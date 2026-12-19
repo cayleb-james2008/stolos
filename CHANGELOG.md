@@ -1,3 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Changed
+
+- README rewritten to the repository standard (summary line, install, features, limits) and a
+  new `INSTALL.md` for agent and manual installs.
+- CI pins `actions/checkout` and `actions/setup-node` to commit SHAs and drops persisted
+  checkout credentials.
+- `AGENTS.md` carries the shared repository standard and no longer names a machine path.
+
 ## [0.2.0] — 2026-12-19
 
 Kairos visual restyle and Rattle backend plan release.
