@@ -1145,3 +1145,27 @@ export function extractPassed(tool: ToolState, exitCode: number | null): boolean
   if (reported.code !== null) return reported.code === 0;
   return true;
 }
+
+export const MAX_TOOL_TEXT = 200_000;
+
+function capOneString(s: string, max: number, tail: boolean): string {
+  if (s.length <= max) return s;
+  const marker = "…[Fleet IDE truncated " + (s.length - max) + " bytes]…";
+  return tail ? marker + s.slice(s.length - max) : s.slice(0, max) + marker;
+}
+
+/** Bound agent-supplied tool text retained, persisted and broadcast by the daemon. Inputs keep
+ *  their head (first lines matter); outputs keep their tail (exit status is read from the end). */
+export function capToolStrings(value: unknown, max: number = MAX_TOOL_TEXT, tail = true, depth = 0): unknown {
+  if (typeof value === "string") return max > 0 ? capOneString(value, max, tail) : value;
+  if (depth >= 6) return value;
+  if (Array.isArray(value)) return value.map((v) => capToolStrings(v, max, tail, depth + 1));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = capToolStrings(v, max, tail, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
