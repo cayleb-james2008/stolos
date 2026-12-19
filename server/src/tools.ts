@@ -498,6 +498,19 @@ function asksForInfo(args: string[]): boolean {
   return args.some((a) => INFO_FLAGS.has(a));
 }
 
+function hasSnapshotUpdateFlag(args: string[]): boolean {
+  return args.some(
+    (a) =>
+      a === "-u" ||
+      a === "--update" ||
+      a === "--updateSnapshot" ||
+      a.startsWith("--updateSnapshot=") ||
+      a === "--update-snapshots" ||
+      a.startsWith("--update-snapshots=") ||
+      a === "--updateSnapshotAll",
+  );
+}
+
 function knownVerifier(base: string, args: string[], depth: number): SegmentVerdict | null {
   if (asksForInfo(args)) return "other";
   const nonFlag = args.filter((a) => !a.startsWith("-"));
@@ -512,14 +525,22 @@ function knownVerifier(base: string, args: string[], depth: number): SegmentVerd
     case "pipenv": {
       const sub = firstPositional(args, new Set(["-C", "--directory", "--project"]));
       if (!sub) return "other";
-      if (sub === "run" || sub === "check" || sub === "build") return "verify";
+      if (sub === "run") {
+        const rest = args.slice(args.indexOf("run") + 1);
+        return hasSnapshotUpdateFlag(rest) ? "mutation" : "verify";
+      }
+      if (sub === "check" || sub === "build") return "verify";
       if (["install", "add", "remove", "update", "lock", "sync", "export", "uninstall", "publish", "clean"].includes(sub)) return "mutation";
       return "other";
     }
     case "uv": {
       const sub = firstPositional(args, new Set(["--directory", "--project", "--python", "-p", "--config-file", "--cache-dir"]));
       if (!sub) return "other";
-      if (sub === "run" || sub === "build") return "verify";
+      if (sub === "run") {
+        const rest = args.slice(args.indexOf("run") + 1);
+        return hasSnapshotUpdateFlag(rest) ? "mutation" : "verify";
+      }
+      if (sub === "build") return "verify";
       if (sub === "pip") {
         const rest = args.slice(args.indexOf("pip") + 1);
         const act = firstPositional(rest, new Set(["-p", "--python", "--target", "-t", "--prefix", "--cache-dir"]));
@@ -669,7 +690,7 @@ function knownVerifier(base: string, args: string[], depth: number): SegmentVerd
     case "vitest":
     case "playwright":
     case "cypress": {
-      if (args.some((a) => a === "-u" || a === "--updateSnapshot" || a.startsWith("--updateSnapshot=") || a === "--update-snapshots" || a.startsWith("--update-snapshots=") || a === "--updateSnapshotAll")) return "mutation";
+      if (hasSnapshotUpdateFlag(args)) return "mutation";
       return "verify";
     }
     case "make": {
@@ -748,8 +769,10 @@ function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
     }
     if (sub === "run" || sub === "run-script") {
       const rest = targetAfter(t, idx + 1);
-      return rest.length ? "verify" : "other";
+      if (!rest.length) return "other";
+      return hasSnapshotUpdateFlag(args) ? "mutation" : "verify";
     }
+    if ((sub === "test" || sub === "t") && hasSnapshotUpdateFlag(args)) return "mutation";
     if (PACKAGE_MUTATIONS.has(sub)) return "mutation";
     if (PACKAGE_INSPECTION.has(sub)) return "other";
     if (sub === "exec" || sub === "x" || sub === "dlx") {
@@ -759,6 +782,7 @@ function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
     }
     if (PACKAGE_CHECKS.has(sub)) return "verify";
     // pnpm/yarn/bun allow a bare script name (pnpm lint, yarn build); npm needs run-script.
+    if (hasSnapshotUpdateFlag(args)) return "mutation";
     return base === "npm" ? "other" : "verify";
   }
   if (base === "npx" || base === "pnpx" || base === "bunx") {
