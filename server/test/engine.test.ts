@@ -673,6 +673,74 @@ test("a changed tool input clears a stale diff preview", async () => {
   }
 });
 
+test("an in-flight setConfig cannot mutate or persist state after dispose", async () => {
+  const prevDelay = process.env.FAKE_FX_CONFIG_DELAY;
+  const prevTerm = process.env.FAKE_FX_IGNORE_TERM;
+  const prevExit = process.env.FAKE_FX_EXIT_AFTER_CONFIG;
+  process.env.FAKE_FX_CONFIG_DELAY = "180";
+  process.env.FAKE_FX_IGNORE_TERM = "1";
+  process.env.FAKE_FX_EXIT_AFTER_CONFIG = "1";
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    const before = t.store.getSession(session.id)?.model;
+    const pending = t.engine.setConfig(session.id, "model", "other-model");
+    await new Promise((r) => setTimeout(r, 40));
+    t.engine.dispose();
+    await assert.rejects(pending);
+    await new Promise((r) => setTimeout(r, 260));
+    assert.equal(t.store.getSession(session.id)?.model, before);
+    const disk = JSON.parse(fs.readFileSync(t.store.statePath, "utf8"));
+    assert.equal(disk.sessions.find((s: { id: string }) => s.id === session.id)?.model, before);
+  } finally {
+    t.engine.dispose();
+    if (prevDelay === undefined) delete process.env.FAKE_FX_CONFIG_DELAY;
+    else process.env.FAKE_FX_CONFIG_DELAY = prevDelay;
+    if (prevTerm === undefined) delete process.env.FAKE_FX_IGNORE_TERM;
+    else process.env.FAKE_FX_IGNORE_TERM = prevTerm;
+    if (prevExit === undefined) delete process.env.FAKE_FX_EXIT_AFTER_CONFIG;
+    else process.env.FAKE_FX_EXIT_AFTER_CONFIG = prevExit;
+  }
+});
+
+test("renaming after dispose does not mutate state", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    t.engine.dispose();
+    await assert.rejects(t.engine.rename(session.id, "After shutdown"), /shutting down/);
+    assert.equal(t.store.getSession(session.id)?.title, "Untitled run");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("destroying an offline session still sends session/close to fx", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
+  const projectDir = path.join(dir, "project");
+  fs.mkdirSync(projectDir);
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const calllog = path.join(dir, "calls.txt");
+  const prevLog = process.env.FAKE_FX_CALLLOG;
+  process.env.FAKE_FX_CALLLOG = calllog;
+  const engine = new Engine({ store, fxPath: FAKE_FX });
+  try {
+    const project = store.addProject(projectDir);
+    const { session } = await engine.createSession(project.id);
+    store.updateSession(session.id, { turns: 1 });
+    await engine.closeRuntime(session.id);
+    assert.ok(!fs.readFileSync(calllog, "utf8").includes("session/close"), "detach does not close the fx session");
+    await engine.closeRuntime(session.id, { destroy: true });
+    assert.match(fs.readFileSync(calllog, "utf8"), /session\/close/, "destroy closes the saved fx session offline");
+    assert.equal(store.getSession(session.id)?.fxSessionId, session.fxSessionId);
+  } finally {
+    engine.dispose();
+    if (prevLog === undefined) delete process.env.FAKE_FX_CALLLOG;
+    else process.env.FAKE_FX_CALLLOG = prevLog;
+  }
+});
+
 test("disposing during a session handshake writes no events after shutdown", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
   const projectDir = path.join(dir, "project");
@@ -693,6 +761,11 @@ test("disposing during a session handshake writes no events after shutdown", asy
     await assert.rejects(creating);
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(events.length, before, "no event is emitted after dispose");
+    assert.equal(store.listSessions().length, 0, "a failed create leaves no session in memory");
+    if (fs.existsSync(store.statePath)) {
+      const disk = JSON.parse(fs.readFileSync(store.statePath, "utf8"));
+      assert.equal(disk.sessions.length, 0, "a failed create leaves no persisted session");
+    }
     for (const s of store.listSessions()) {
       assert.equal(store.readEvents(s.id).length, 0, "no event is logged after dispose");
     }

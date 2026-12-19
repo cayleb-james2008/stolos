@@ -70,8 +70,8 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
         onDecide(reject.optionId);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [primary, reject, onDecide]);
 
   const kind = tool?.kind || "other";

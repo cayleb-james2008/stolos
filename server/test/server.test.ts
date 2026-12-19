@@ -173,6 +173,8 @@ test("workspace files API lists folders, previews files, and blocks escapes", as
   fs.symlinkSync(outside, path.join(folder, "outdir"));
   fs.symlinkSync(path.join(folder, ".hidden"), path.join(folder, "hidden-link.txt"));
   fs.symlinkSync(path.join(folder, ".hidden-dir"), path.join(folder, "hidden-dir-link"));
+  fs.symlinkSync(path.join(folder, "README.md"), path.join(folder, ".link.txt"));
+  fs.symlinkSync(path.join(folder, "src"), path.join(folder, ".dirlink"));
   const p = store.addProject(folder);
   const h = { host: "127.0.0.1:" + port };
   const get = (url: string) => request(port, "GET", url, { headers: h });
@@ -228,11 +230,20 @@ test("workspace files API lists folders, previews files, and blocks escapes", as
     const dirAsFile = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("src"));
     assert.equal(dirAsFile.status, 400);
 
-    for (const hidden of [".hidden", ".hidden-dir", ".hidden-dir/secret-dir.txt", "hidden-link.txt", "hidden-dir-link/secret-dir.txt"]) {
+    for (const hidden of [
+      ".hidden",
+      ".hidden-dir",
+      ".hidden-dir/secret-dir.txt",
+      "hidden-link.txt",
+      "hidden-dir-link/secret-dir.txt",
+      ".link.txt",
+      ".dirlink/app.ts",
+      ".nope/../README.md",
+    ]) {
       const res = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent(hidden));
       assert.equal(res.status, 400, "hidden file " + hidden);
     }
-    for (const hidden of [".hidden-dir", "hidden-dir-link"]) {
+    for (const hidden of [".hidden-dir", "hidden-dir-link", ".dirlink"]) {
       const res = await get("/api/projects/" + p.id + "/files?path=" + encodeURIComponent(hidden));
       assert.equal(res.status, 400, "hidden dir " + hidden);
     }

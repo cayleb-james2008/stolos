@@ -2,7 +2,7 @@
 
 | Library | Need of this product | Part used and its file | If "no need here": why |
 | --- | --- | --- | --- |
-| Motion Primitives | A live-work label while the agent runs and a proof/files sheet that can grow out of its trigger | Text Shimmer (components/ui/text-shimmer.tsx) for the running activity line in ChatHeader; Morphing Dialog (components/ui/morphing-dialog.tsx) via FocusSheet for the proof, turn-proof, files and runs sheets on desktop | |
+| Motion Primitives | A live-work label while the agent runs and a proof/files sheet that can grow out of its trigger | Text Shimmer (components/ui/text-shimmer.tsx) for the running activity line in ChatHeader; Morphing Dialog (components/ui/morphing-dialog.tsx) via FocusSheet for the proof, turn-proof and files sheets on desktop (the sessions sheet is phone-only and uses Vaul) | |
 | COSS UI | Every button, textarea, input, keyboard chip, tab, segmented control and dialog in the workbench and settings | Button, Textarea, Input, Kbd, Badge, Tabs, Segmented Control (components/ui/*) | |
 | Cult UI | Showing the raw proof receipt without hand-wired disclosure | Expandable (components/ui/expandable.tsx) for the raw receipt in the proof sheet | |
 | Kibo UI | Status pills for run state, approvals and each tool step | Pill (components/kibo-ui/pill/index.tsx) in ChatHeader, PermissionCard and the AI Elements tool card | |

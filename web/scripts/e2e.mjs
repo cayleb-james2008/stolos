@@ -323,6 +323,25 @@ try {
   const escCard = page.getByTestId("permission-card");
   await escCard.waitFor({ timeout: 8000 });
   await page2.locator("[data-sonner-toast]").filter({ hasText: "Run needs approval" }).waitFor({ timeout: 5000 });
+  await prompt.focus();
+  const composingPrevented = await prompt.evaluate((el) => {
+    const ev = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "isComposing", { value: true });
+    el.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  assert.equal(composingPrevented, false, "Escape during IME composition must not stop the turn");
+  await page.waitForTimeout(120);
+  const escIme = (await api("GET", "/api/sessions/" + sid2)).events;
+  assert.ok(!escIme.some((e) => e.type === "turn.cancel.requested"), "IME Escape must not cancel the turn");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const pendingSettings = page.getByRole("dialog");
+  await pendingSettings.getByText("Settings", { exact: true }).first().waitFor();
+  await page.keyboard.press("Escape");
+  await pendingSettings.waitFor({ state: "detached", timeout: 5000 });
+  await escCard.waitFor();
+  const escBefore = (await api("GET", "/api/sessions/" + sid2)).events;
+  assert.equal(escBefore.filter((e) => e.type === "permission.resolved").length, 0, "Escape closing a dialog must not reject the permission");
   await escCard.getByRole("button", { name: "Allow once" }).focus();
   await page.keyboard.press("Escape");
   await page.getByTestId("verdict-stamp").filter({ hasText: "NO CHANGES" }).first().waitFor({ timeout: 8000 });

@@ -335,8 +335,13 @@ export default function App() {
       setWorkspaceOpen(false);
       setNewRunOpen(false);
       const latest = res.state.sessions.filter((s) => s.projectId === res.project.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-      if (latest) await openSessionInner(latest.id);
-      else await handleNewSession(res.project.id);
+      if (latest) {
+        try {
+          await openSessionInner(latest.id);
+        } catch (e) {
+          if (!isStaleOpen(e)) throw e;
+        }
+      } else await handleNewSession(res.project.id);
       toast(res.project.name + " opened");
     },
     [openSessionInner, handleNewSession],

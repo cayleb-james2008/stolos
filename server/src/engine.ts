@@ -71,6 +71,7 @@ type Runtime = {
   detaching: boolean;
   busy: number;
   closing: boolean;
+  creating: boolean;
 };
 
 export class Engine {
@@ -246,6 +247,7 @@ export class Engine {
         detaching: false,
         busy: 0,
         closing: false,
+        creating: false,
       };
       this.runtimes.set(rec.id, rt);
     }
@@ -295,6 +297,7 @@ export class Engine {
   }
 
   private applyConfig(rt: Runtime, res: any, emit: boolean): void {
+    if (this.disposed) return;
     const rec = this.store.getSession(rt.sessionId);
     if (!rec) return;
     if (Array.isArray(res?.configOptions)) {
@@ -495,16 +498,19 @@ export class Engine {
     };
     this.store.addSession(rec);
     const rt = this.runtimeFor(rec);
+    rt.creating = true;
     try {
       await this.spawnRuntime(rt, false);
     } catch (err) {
       if (this.disposed) throw err;
+      rt.creating = false;
       this.runtimes.delete(rec.id);
       this.emit(rec.id, "session.error", { message: String((err as Error).message || err) });
       this.store.removeSession(rec.id);
       throw err;
     }
     if (this.disposed) throw new Error("Engine is shutting down");
+    rt.creating = false;
     const fresh = this.store.getSession(rec.id)!;
     this.emit(rec.id, "session.created", { session: fresh, configOptions: rt.configOptions, capabilities: sanitizeCaps(rt.capabilities) });
     return { session: fresh, configOptions: rt.configOptions };
@@ -968,6 +974,7 @@ export class Engine {
         },
         15_000,
       );
+      if (this.disposed) throw new Error("Engine is shutting down");
       const opt = rt.configOptions.find((o) => o.id === configId);
       if (opt) opt.currentValue = String(value);
       if (res && Array.isArray(res.configOptions)) rt.configOptions = res.configOptions;
@@ -994,6 +1001,7 @@ export class Engine {
         },
         120_000,
       );
+      if (this.disposed) throw new Error("Engine is shutting down");
       this.emit(sessionId, "notice", { text: "Context compacted.", tone: "info" });
       return { ok: true, usage: res?.usage ?? null };
     } finally {
@@ -1003,6 +1011,7 @@ export class Engine {
   }
 
   async rename(sessionId: string, title: string): Promise<{ ok: boolean; title: string }> {
+    if (this.disposed) throw new Error("Engine is shutting down");
     const clean = title.replace(/[\r\n]+/g, " ").trim().slice(0, 200);
     if (!clean) throw new Error("Empty title");
     const rec = this.store.updateSession(sessionId, { title: clean, updatedAt: Date.now(), titleLocked: true });
@@ -1042,9 +1051,56 @@ export class Engine {
     return res;
   }
 
+  private async closeOfflineSession(rec: SessionRec): Promise<void> {
+    if (this.disposed || !rec.fxSessionId || (rec.turns || 0) === 0) return;
+    const project = this.store.getProject(rec.projectId);
+    if (!project) return;
+    try {
+      if (!fs.statSync(project.path).isDirectory()) return;
+    } catch {
+      return;
+    }
+    const conn = new AcpConn({
+      command: this.fxPath,
+      args: ["acp", "--permission-mode", rec.mode || "ask"],
+      cwd: project.path,
+    });
+    try {
+      await conn.request(
+        "initialize",
+        {
+          protocolVersion: 1,
+          clientCapabilities: {
+            fs: { readTextFile: true, writeTextFile: true },
+            terminal: true,
+            auth: { terminal: true },
+          },
+          clientInfo: { name: "fleet-ide", title: "Fleet IDE", version: APP_VERSION },
+        },
+        5_000,
+      );
+      await Promise.race([
+        conn.request("session/close", { sessionId: rec.fxSessionId }, 3_000),
+        new Promise((resolve) => setTimeout(resolve, 1_200)),
+      ]);
+    } catch {
+      // the fx session may already be gone
+    } finally {
+      try {
+        conn.close();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   async closeRuntime(sessionId: string, opts: { destroy?: boolean } = {}): Promise<void> {
+    const rec = this.store.getSession(sessionId);
     const rt = this.runtimes.get(sessionId);
-    if (!rt) return;
+    if (!rt) {
+      if (opts.destroy && rec) await this.closeOfflineSession(rec);
+      return;
+    }
     rt.closing = true;
     this.clearIdle(rt);
     if (rt.connecting) {
@@ -1078,8 +1134,10 @@ export class Engine {
       rt.permissions.delete(requestId);
       this.emit(sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
     }
+    let closedOnWire = false;
     if (rt.conn && !rt.conn.exited) {
       if (opts.destroy) {
+        closedOnWire = true;
         try {
           await Promise.race([
             rt.conn.request("session/close", { sessionId: rt.fxSessionId }, 5_000),
@@ -1103,11 +1161,14 @@ export class Engine {
     }
     this.clearIdle(rt);
     this.runtimes.delete(sessionId);
+    if (opts.destroy && !closedOnWire && rec) await this.closeOfflineSession(rec);
   }
 
   dispose(): void {
     this.disposed = true;
+    const pendingCreates: string[] = [];
     for (const [, rt] of this.runtimes) {
+      if (rt.creating) pendingCreates.push(rt.sessionId);
       rt.closing = true;
       this.clearIdle(rt);
       rt.detaching = true;
@@ -1127,6 +1188,7 @@ export class Engine {
         // ignore
       }
     }
+    for (const id of pendingCreates) this.store.removeSession(id);
     this.runtimes.clear();
     this.store.saveNow();
   }

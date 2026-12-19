@@ -123,7 +123,7 @@ export function Composer({
         return;
       }
     }
-    if (e.key === "Escape" && running) {
+    if (e.key === "Escape" && running && !e.nativeEvent.isComposing) {
       e.preventDefault();
       onStop();
       return;

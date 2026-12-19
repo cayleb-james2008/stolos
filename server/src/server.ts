@@ -81,6 +81,12 @@ function hasHiddenSegment(rel: string): boolean {
   return rel.split("/").some((seg) => seg.length > 0 && seg.startsWith("."));
 }
 
+function requestedHasHiddenSegment(projectRoot: string, requested: string): boolean {
+  if (!requested) return false;
+  const raw = path.isAbsolute(requested) ? path.relative(projectRoot, requested) : requested;
+  return raw.split(/[\\/]/).some((seg) => seg.startsWith(".") && seg !== "." && seg !== "..");
+}
+
 function listProjectFolder(root: string, abs: string) {
   const rel = projectRelative(root, abs);
   const entries: Array<{ name: string; path: string; kind: "dir" | "file"; size?: number }> = [];
@@ -352,6 +358,9 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         const project = store.getProject(id);
         if (!project) return sendJson(res, 404, { error: "Unknown project" });
         const requested = url.searchParams.get("path") || "";
+        if (requestedHasHiddenSegment(project.path, requested)) {
+          return sendJson(res, 400, { error: "Hidden paths are not previewed" });
+        }
         const abs = resolveWithin(project.path, requested);
         if (!abs) return sendJson(res, 400, { error: "Path must be inside the workspace" });
         if (hasHiddenSegment(projectRelative(project.path, abs))) {

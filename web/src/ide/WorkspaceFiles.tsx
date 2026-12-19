@@ -36,9 +36,12 @@ export function WorkspaceFiles({
   const loadDir = useCallback(
     async (rel: string) => {
       const req = ++dirReqRef.current;
+      fileReqRef.current += 1;
       setLoading(true);
       setError(null);
       setFileError(null);
+      setFile(null);
+      setFileLoading(false);
       try {
         const data = await api<FileList>(
           "/api/projects/" + encodeURIComponent(projectId) + "/files?path=" + encodeURIComponent(rel),
@@ -57,13 +60,23 @@ export function WorkspaceFiles({
   );
 
   useEffect(() => {
+    dirReqRef.current += 1;
+    fileReqRef.current += 1;
+    setLoading(false);
+    setError(null);
+    setListing(null);
+    setDir("");
+    setFile(null);
+    setFileLoading(false);
+    setFileError(null);
     void loadDir("");
-  }, [loadDir]);
+  }, [loadDir, projectId]);
 
   const openFile = async (rel: string) => {
     const req = ++fileReqRef.current;
     setFileLoading(true);
     setFileError(null);
+    setError(null);
     try {
       const data = await api<FileRead>(
         "/api/projects/" + encodeURIComponent(projectId) + "/file?path=" + encodeURIComponent(rel),

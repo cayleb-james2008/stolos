@@ -30,4 +30,5 @@
 - **Delegate** — a subagent/tool step visible in the transcript and counted in the right rail.
 - **Night Press / Day Press** — the dark and light themes (graphite + ember; warm paper + ember).
 - **FocusSheet** — the house sheet shell (Morphing Dialog on desktop, Vaul drawer on phones) used
-  for the proof card, top-bar sheets and dialogs.
+  for the proof, turn-proof, files and mobile sessions sheets; the other dialogs (settings,
+  workspaces, new run, run manage, retro, command palette) use the COSS Dialog.

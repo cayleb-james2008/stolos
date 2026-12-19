@@ -43,11 +43,12 @@ accent and system fonts.
   they require Fleet approval (or a matching approved write in the turn), auto/full-access
   follow the session mode, and the path is re-checked when a pending card is approved.
 - **Review, files and proof history**: approval cards and tool cards show the diff and expand to
-  the full change (large outputs and parameters expand on demand), and every finished turn leaves
-  an inline proof card in the transcript that opens the full receipt sheet. The workspace path in
-  the run header opens a read-only files sheet (folders and a 512 KB text preview, binary-safe)
-  confined to the workspace. Settings renders every config option the engine advertises
-  (including reasoning effort), and typing `/` in the composer opens the engine's slash commands.
+  the full review preview (server-trimmed diffs stay marked and point to the Files sheet; large
+  outputs and parameters expand on demand), and every finished turn leaves an inline proof card
+  in the transcript that opens the full receipt sheet. The workspace path in the run header opens
+  a read-only files sheet (folders and a 512 KB text preview, binary-safe) confined to the
+  workspace. Settings renders every config option the engine advertises (including reasoning
+  effort), and typing `/` in the composer opens the engine's slash commands.
 - **Idle engines**: an idle fx child is closed after 15 minutes (override with
   `FLEET_IDE_IDLE_MS`; 0 disables) once no turn, permission or engine call is in flight, and the
   next prompt resumes the same session, so open windows do not hold one engine process per idle
@@ -82,8 +83,8 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
    available skills. Tool calls stream into the center transcript with diffs and raw payloads;
    open the workspace path to browse the folder and preview files read-only.
 4. Before writing or running a shell command, Fleet asks through a permission card. The card shows
-   the path, command and diff, with the full change expandable before you decide. Nothing is
-   edited or executed until you choose an option.
+   the path, command and diff; long diffs expand to the review preview (and say when the server
+   trimmed them). Nothing is edited or executed until you choose an option.
 5. Your prompt stays in the transcript (live and after reload). When a turn ends, the engine
    builds a receipt from the edits and checks it saw (including files written through the
    client file API). The gate classifies it as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or
@@ -126,8 +127,8 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
   `Content-Type: application/json` for mutations. No remote assets are served.
 - Workspace file previews resolve through the same confinement as agent file writes (symlinked
   ancestors and symlink escapes are rejected); hidden entries are never listed or previewed
-  (including through symlinks), and files are capped at a 512 KB text preview with binary
-  detection.
+  (requested hidden path segments and resolved hidden targets are both rejected, including
+  through symlinks), and files are capped at a 512 KB text preview with binary detection.
 - No secrets are stored here. `fx` keeps its own login; Fleet never reads credential files.
 
 ### Gate receipt format (v1)
@@ -152,7 +153,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (61 tests, includes Rattle core parity)
+npm test                    # node --test (64 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler

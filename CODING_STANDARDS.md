@@ -27,9 +27,10 @@ rest are judgement calls.
   writing to a deleted log.
 - Workspace file preview routes (`GET /api/projects/:id/files` and `/file`) use
   `resolveWithin(project.path, …)`, reject any requested or resolved relative path with a
-  segment starting `.` (so direct hidden paths and symlinks to hidden targets are blocked), skip
-  escaping symlinks, return a 512 KB text preview with binary detection, and never write. Keep
-  them read-only and covered by the confinement tests.
+  segment starting `.` (so direct hidden paths, hidden names that resolve to visible targets and
+  symlinks to hidden targets are blocked), skip escaping symlinks, return a 512 KB text preview
+  with binary detection, and never write. Keep them read-only and covered by the confinement
+  tests.
 - Idle engine eviction: after `FLEET_IDE_IDLE_MS` (default 15 minutes; 0 disables) with no turn,
   pending permission or in-flight engine call (`setConfig`, `compact`, `rename` hold a busy
   count), close the fx child without emitting a disconnect notice; timers are bound to the runtime
@@ -58,9 +59,10 @@ rest are judgement calls.
 - Sheets and dialogs use `FocusSheet` / the COSS dialog. No fixed bottom overlays in screen files
   (the product rules check for it).
 - Review surfaces must not hide risk: approval and tool diffs show the path/counts and expand to
-  the full diff (`DiffView` "Show all"); long tool parameters and results expand on demand.
-  Each turn's gate event renders its own proof card in the transcript (opens the receipt sheet);
-  the header and right rail track the latest verdict.
+  the full preview (`DiffView` labels "Show all N lines" or "Show preview (N lines)" and keeps
+  the server-trim notice visible when truncated); long tool parameters and results expand on
+  demand. Each turn's gate event renders its own proof card in the transcript (opens the receipt
+  sheet); the header and right rail track the latest verdict.
 - The workspace files sheet is read-only; the engine slash commands in the composer merge built-in
   `/compact` and `/rename` (which call their session routes) with `transcript.commands`.
 - Motion: durations and curves live in `src/motion.ts`; use the shared presets. All animation

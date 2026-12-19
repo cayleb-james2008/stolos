@@ -14,6 +14,11 @@ if (process.env.FAKE_FX_PIDFILE) {
     // ignore
   }
 }
+if (process.env.FAKE_FX_IGNORE_TERM === "1") {
+  process.on("SIGTERM", () => {
+    // stay alive long enough for a delayed response, then exit after it
+  });
+}
 
 let sessionId = "fake_fx_session_1";
 let newSessionSeq = 0;
@@ -312,7 +317,13 @@ rl.on("line", (line) => {
     return;
   }
   if (msg.method === "session/set_config_option") {
-    out({ jsonrpc: "2.0", id: msg.id, result: {} });
+    const delay = Number(process.env.FAKE_FX_CONFIG_DELAY || 0);
+    const respond = () => {
+      out({ jsonrpc: "2.0", id: msg.id, result: {} });
+      if (process.env.FAKE_FX_EXIT_AFTER_CONFIG === "1") setTimeout(() => process.exit(0), 50);
+    };
+    if (delay > 0) setTimeout(respond, delay);
+    else respond();
     return;
   }
   if (msg.id !== undefined) out({ jsonrpc: "2.0", id: msg.id, result: {} });
