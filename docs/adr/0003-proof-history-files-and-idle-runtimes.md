@@ -30,10 +30,13 @@ open window.
   (including reasoning effort). The composer's `/` menu merges built-in `/compact` and
   `/rename` (routed to their session endpoints) with `transcript.commands` from the engine.
 - **Idle eviction**: after `FLEET_IDE_IDLE_MS` (default 15 minutes, 0 disables) an idle runtime
-  with no turn or pending permission closes its fx connection silently; the next prompt resumes
-  the stored fx session. `dispose()` nulls the connection before closing so shutdown writes no
-  events. The client ignores stale session-open responses and shows a toast when a background run
-  needs approval.
+  with no turn or pending permission closes its fx child silently; the next prompt resumes the
+  stored fx session. Detach never sends fx `session/close` (real fx returns "Session not found"
+  for a closed session on resume); only explicit session/workspace removal sends `session/close`.
+  If `session/resume` fails with session-not-found, the engine creates a fresh fx session, stores
+  its id, and emits a warning notice when the run already had turns. `dispose()` nulls the
+  connection before closing so shutdown writes no events. The client ignores stale session-open
+  responses and shows a toast when a background run needs approval.
 - **Regression bar**: `npm run e2e` boots an isolated daemon with `server/test/fixtures/fake-fx.mjs`
   and drives Chromium through the real user path (workspace, run, prompt, keyboard approval,
   VERIFIED, proof sheet, reload replay, files sheet, long-diff expansion, NEEDS_CHECK, slash

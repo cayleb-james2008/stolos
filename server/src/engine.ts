@@ -261,13 +261,13 @@ export class Engine {
     if (!rt.conn || rt.conn.exited) return;
     const timer = setTimeout(() => {
       rt.idleTimer = null;
-      void this.evictIdle(rt.sessionId);
+      this.evictIdle(rt.sessionId);
     }, this.idleMs);
     timer.unref?.();
     rt.idleTimer = timer;
   }
 
-  private async evictIdle(sessionId: string): Promise<void> {
+  private evictIdle(sessionId: string): void {
     const rt = this.runtimes.get(sessionId);
     if (!rt || this.disposed) return;
     if ((rt.turn && !rt.turn.done) || rt.permissions.size > 0) {
@@ -280,19 +280,11 @@ export class Engine {
     rt.conn = null;
     rt.tools = new Map();
     try {
-      await Promise.race([
-        conn.request("session/close", { sessionId: rt.fxSessionId }, 1500).catch(() => undefined),
-        new Promise((resolve) => setTimeout(resolve, 500)),
-      ]);
-    } catch {
-      // ignore close failures
-    }
-    try {
       conn.close();
     } catch {
       // ignore
     }
-    rt.detaching = false;
+    // Detach only: fx keeps its saved session so session/resume works next time.
   }
 
   private applyConfig(rt: Runtime, res: any, emit: boolean): void {
@@ -370,19 +362,29 @@ export class Engine {
       );
       rt.capabilities = init?.agentCapabilities || {};
       if (Array.isArray(init?.authMethods)) rt.capabilities.authMethods = init.authMethods;
+      let resumeLost = false;
       if (resume && rt.fxSessionId) {
-        const res = await conn.request(
-          "session/resume",
-          {
-            sessionId: rt.fxSessionId,
-            cwd: project.path,
-            mcpServers: [],
-            systemPrompt: sysPrompt,
-          },
-          30_000,
-        );
-        this.applyConfig(rt, res, true);
-      } else {
+        const sessionToResume = rt.fxSessionId;
+        try {
+          const res = await conn.request(
+            "session/resume",
+            {
+              sessionId: sessionToResume,
+              cwd: project.path,
+              mcpServers: [],
+              systemPrompt: sysPrompt,
+            },
+            30_000,
+          );
+          this.applyConfig(rt, res, true);
+        } catch (err) {
+          const message = String((err as Error)?.message || err);
+          if (!/session.*not\s*found|unknown session/i.test(message)) throw err;
+          resumeLost = true;
+          rt.fxSessionId = null;
+        }
+      }
+      if (!rt.fxSessionId) {
         const res = await conn.request(
           "session/new",
           {
@@ -395,7 +397,13 @@ export class Engine {
         if (!res?.sessionId) throw new Error("fx did not return a session id");
         rt.fxSessionId = res.sessionId;
         this.store.updateSession(rec.id, { fxSessionId: res.sessionId });
-        this.applyConfig(rt, res, false);
+        this.applyConfig(rt, res, resumeLost);
+        if (resumeLost && (this.store.getSession(rec.id)?.turns || 0) > 0) {
+          this.emit(rec.id, "notice", {
+            text: "The engine could not resume the previous context; started a fresh context for this run.",
+            tone: "warn",
+          });
+        }
       }
     } catch (err) {
       try {
@@ -988,7 +996,7 @@ export class Engine {
     return res;
   }
 
-  async closeRuntime(sessionId: string): Promise<void> {
+  async closeRuntime(sessionId: string, opts: { destroy?: boolean } = {}): Promise<void> {
     const rt = this.runtimes.get(sessionId);
     if (!rt) return;
     this.clearIdle(rt);
@@ -1024,13 +1032,15 @@ export class Engine {
       this.emit(sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
     }
     if (rt.conn && !rt.conn.exited) {
-      try {
-        await Promise.race([
-          rt.conn.request("session/close", { sessionId: rt.fxSessionId }, 5_000),
-          new Promise((resolve) => setTimeout(resolve, 800)),
-        ]);
-      } catch {
-        // ignore
+      if (opts.destroy) {
+        try {
+          await Promise.race([
+            rt.conn.request("session/close", { sessionId: rt.fxSessionId }, 5_000),
+            new Promise((resolve) => setTimeout(resolve, 800)),
+          ]);
+        } catch {
+          // ignore
+        }
       }
       this.finishBrokenTurn(rt, "connection_lost", "idle");
       const conn = rt.conn;

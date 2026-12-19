@@ -30,9 +30,13 @@ rest are judgement calls.
   text preview with binary detection, and never write. Keep them read-only and covered by the
   confinement tests.
 - Idle engine eviction: after `FLEET_IDE_IDLE_MS` (default 15 minutes; 0 disables) with no turn
-  or pending permission, close the fx child without emitting a disconnect notice; the next prompt
-  resumes the stored fx session. `dispose()` must write no events after shutdown. Gate events
-  carry `turnId` alongside the result so the transcript can keep one proof per turn.
+  or pending permission, close the fx child without emitting a disconnect notice. Detach (idle
+  eviction, session switch, the close command) never sends `session/close` because fx drops the
+  ability to resume a closed session; only explicit session/workspace removal sends it
+  (`closeRuntime(id, { destroy: true })`). If `session/resume` fails with session-not-found,
+  open a fresh fx session and emit a warning notice when the run already had turns.
+  `dispose()` must write no events after shutdown. Gate events carry `turnId` alongside the
+  result so the transcript can keep one proof per turn.
 - Don't hold credentials or write them to logs. Engine errors are reported to the UI as text, not
   stack traces with environment detail.
 

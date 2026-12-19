@@ -16,6 +16,8 @@ if (process.env.FAKE_FX_PIDFILE) {
 }
 
 let sessionId = "fake_fx_session_1";
+let newSessionSeq = 0;
+let closed = false;
 let pendingPermission = null; // { rpcId, resolve }
 let pendingClientRequest = null; // { rpcId, resolve }
 let promptResolve = null;
@@ -202,6 +204,13 @@ rl.on("line", (line) => {
   } catch {
     return;
   }
+  if (msg.method && process.env.FAKE_FX_CALLLOG) {
+    try {
+      fs.appendFileSync(process.env.FAKE_FX_CALLLOG, msg.method + "\n");
+    } catch {
+      // ignore
+    }
+  }
   if (pendingClientRequest && msg.id === pendingClientRequest.rpcId) {
     const p = pendingClientRequest;
     pendingClientRequest = null;
@@ -237,6 +246,16 @@ rl.on("line", (line) => {
       out({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "systemPrompt must be an array of content blocks" } });
       return;
     }
+    if (msg.method === "session/resume") {
+      if (closed || process.env.FAKE_FX_FAIL_RESUME === "1") {
+        out({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "Session not found" } });
+        return;
+      }
+      if (typeof msg.params?.sessionId === "string") sessionId = msg.params.sessionId;
+    } else {
+      sessionId = "fake_fx_new_" + process.pid + "_" + ++newSessionSeq;
+      closed = false;
+    }
     sessionReady = true;
     out({
       jsonrpc: "2.0",
@@ -267,6 +286,7 @@ rl.on("line", (line) => {
     return;
   }
   if (msg.method === "session/close") {
+    closed = true;
     out({ jsonrpc: "2.0", id: msg.id, result: {} });
     return;
   }

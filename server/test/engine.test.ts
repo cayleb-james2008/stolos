@@ -529,6 +529,66 @@ test("an idle runtime is evicted and the next prompt resumes it without losing t
   }
 });
 
+test("detaching a runtime closes the child without closing the fx session, and destroy closes it", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
+  const projectDir = path.join(dir, "project");
+  fs.mkdirSync(projectDir);
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const calllog = path.join(dir, "calls.txt");
+  const prevLog = process.env.FAKE_FX_CALLLOG;
+  process.env.FAKE_FX_CALLLOG = calllog;
+  const engine = new Engine({ store, fxPath: FAKE_FX });
+  try {
+    const project = store.addProject(projectDir);
+    const { session } = await engine.createSession(project.id);
+    const fxId = session.fxSessionId;
+    assert.ok(fxId);
+    await engine.closeRuntime(session.id);
+    const callsAfterDetach = fs.readFileSync(calllog, "utf8");
+    assert.match(callsAfterDetach, /session\/new/);
+    assert.ok(!callsAfterDetach.includes("session/close"), "detach must not send session/close");
+    const resumed = await engine.attachSession(session.id);
+    assert.equal(resumed.ok, true);
+    assert.equal(store.getSession(session.id)?.fxSessionId, fxId);
+    await engine.closeRuntime(session.id, { destroy: true });
+    assert.match(fs.readFileSync(calllog, "utf8"), /session\/close/);
+  } finally {
+    engine.dispose();
+    if (prevLog === undefined) delete process.env.FAKE_FX_CALLLOG;
+    else process.env.FAKE_FX_CALLLOG = prevLog;
+  }
+});
+
+test("a lost fx session falls back to a fresh fx session with a notice", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
+  const projectDir = path.join(dir, "project");
+  fs.mkdirSync(projectDir);
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const project = store.addProject(projectDir);
+  store.addSession({ id: "ses_lost", projectId: project.id, fxSessionId: "fake_fx_session_old", title: "Lost", createdAt: 1, updatedAt: 2, status: "idle", turns: 1 });
+  const prevFail = process.env.FAKE_FX_FAIL_RESUME;
+  process.env.FAKE_FX_FAIL_RESUME = "1";
+  const engine = new Engine({ store, fxPath: FAKE_FX });
+  const events: FleetEvent[] = [];
+  engine.subscribe((e) => events.push(e));
+  try {
+    const res = await engine.attachSession("ses_lost");
+    assert.equal(res.ok, true);
+    assert.ok(res.configOptions && res.configOptions.length > 0);
+    const updated = store.getSession("ses_lost");
+    assert.notEqual(updated?.fxSessionId, "fake_fx_session_old");
+    assert.match(String(updated?.fxSessionId), /^fake_fx_new_/);
+    const notice = events.find((e) => e.type === "notice" && /could not resume/i.test(String(e.data.text || "")));
+    assert.ok(notice, "a notice explains the fresh context");
+  } finally {
+    engine.dispose();
+    if (prevFail === undefined) delete process.env.FAKE_FX_FAIL_RESUME;
+    else process.env.FAKE_FX_FAIL_RESUME = prevFail;
+  }
+});
+
 test("disposing the engine during a running turn writes no events after shutdown", async () => {
   const t = setup();
   try {

@@ -362,7 +362,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         if (id === null) return sendJson(res, 400, { error: "Bad project id" });
         const sessionIds = store.listSessions(id).map((s) => s.id);
         for (const s of store.listSessions(id)) {
-          await engine.closeRuntime(s.id);
+          await engine.closeRuntime(s.id, { destroy: true });
         }
         const ok = store.removeProject(id);
         if (ok) {
@@ -421,7 +421,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
               await engine.closeRuntime(id);
               return sendJson(res, 200, { ok: true });
             case "remove": {
-              await engine.closeRuntime(id);
+              await engine.closeRuntime(id, { destroy: true });
               const ok = store.removeSession(id);
               if (ok) engine.broadcast("session.removed", { id }, id);
               return sendJson(res, ok ? 200 : 404, { ok });
