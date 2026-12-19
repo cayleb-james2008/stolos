@@ -39,8 +39,9 @@ accent and system fonts.
   (an explicit name survives engine title updates) and removed, and workspaces removed from the
   UI (with confirmation, cascading their run and fx logs); removals reach other open windows.
   A lesson can be recorded without an open run. Client-side file writes (`fs/write_text_file`)
-  require Fleet approval (or a matching approved write in the turn), need an active turn, and
-  are recorded once in the turn receipt like tool edits.
+  need an active turn and are recorded once in the turn receipt like tool edits; in ask mode
+  they require Fleet approval (or a matching approved write in the turn), auto/full-access
+  follow the session mode, and the path is re-checked when a pending card is approved.
 
 ## Quick start
 
@@ -85,6 +86,7 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 | `server/src/acp.ts` | Small JSON-RPC 2.0 ACP client for an `fx acp` child process (newline-delimited JSON over stdio). |
 | `server/src/engine.ts` | Session runtime: spawns/attaches the engine, streams ACP events as Fleet events, handles prompts, steer/cancel, permissions, config, compact and receipts. |
 | `server/src/gate.ts` | Receipt formatter/parser, the TypeScript mirror classifier, and the bridge to `core/build/fleet-gate`. Resolves the core path with `import.meta.dirname`. |
+| `server/src/tools.ts` | Pure tool helpers: mutation/execute classification, exit-code/status extraction, permission-option decisions and capability sanitising. |
 | `server/src/method.ts` | Always-on Fleet Method kernel (12 rules) and the seven step labels, plus vault memory. |
 | `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills`, appends lessons to the vault, invokes the vault helper. |
 | `server/src/store.ts` | JSON store under `~/.local/share/fleet-ide/` for projects, sessions and event logs. |
@@ -131,7 +133,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (46 tests, includes Rattle core parity)
+npm test                    # node --test (50 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler

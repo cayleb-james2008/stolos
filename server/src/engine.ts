@@ -8,6 +8,8 @@ import { coreInfo, evaluateReceipt, formatReceipt } from "./gate.ts";
 import { listSkills, addLesson } from "./fleet.ts";
 import { buildSystemPrompt, METHOD_STEPS } from "./method.ts";
 import { oneLine, resolveWithin, uid } from "./util.ts";
+import { extractExitCode, extractPassed, isExecuteTool, isMutationTool, normalizedToolPath, permissionDecision, sanitizeCaps } from "./tools.ts";
+import type { PermissionWaiter } from "./tools.ts";
 import type {
   ConfigOption,
   FleetEvent,
@@ -19,6 +21,8 @@ import type {
   ToolState,
 } from "./types.ts";
 import type { Store } from "./store.ts";
+
+export { extractExitCode, extractPassed } from "./tools.ts";
 
 export const APP_VERSION = "0.1.0";
 
@@ -49,17 +53,6 @@ type TurnRuntime = {
   sessionId: string;
 };
 
-type PermissionWaiter = {
-  rpcId: number;
-  sessionId: string;
-  requestId: string;
-  toolCallId: string | null;
-  requestedAt: number;
-  options: PermissionOption[];
-  mutationPath?: string;
-  fsWrite?: { abs: string; rel: string; content: string };
-};
-
 type Runtime = {
   sessionId: string;
   conn: AcpConn | null;
@@ -75,74 +68,6 @@ type Runtime = {
   approvedWritePaths: Map<string, string | null>;
   allowAllWrites: boolean;
 };
-
-function permissionDecision(w: PermissionWaiter, optionId: string | null): { allowed: boolean; always: boolean } {
-  if (!optionId) return { allowed: false, always: false };
-  const chosen = w.options.find((o) => o.optionId === optionId);
-  const kind = String(chosen?.kind || "");
-  if (kind) return { allowed: kind.startsWith("allow"), always: kind === "allow_always" };
-  if (/reject|deny|cancel/i.test(optionId)) return { allowed: false, always: false };
-  return { allowed: true, always: /always|session/i.test(optionId) };
-}
-
-function isMutationTool(tool: ToolState): boolean {
-  const kind = String(tool.kind || "");
-  if (["edit", "delete", "move"].includes(kind)) return true;
-  return /(^|_)(write|edit|delete|move|patch|apply)/i.test(String(tool.name || "")) && kind !== "execute";
-}
-
-function isExecuteTool(tool: ToolState): boolean {
-  if (tool.kind === "execute") return true;
-  return /^(shell|bash|exec|execute|run_command|terminal)$/i.test(String(tool.name || ""));
-}
-
-function outputText(rawOutput: unknown, content: unknown[] | undefined): string {
-  const parts: string[] = [];
-  if (typeof rawOutput === "string") parts.push(rawOutput);
-  else if (rawOutput && typeof rawOutput === "object") {
-    const r = rawOutput as Record<string, unknown>;
-    for (const k of ["stdout", "stderr", "output", "text"]) {
-      if (typeof r[k] === "string") parts.push(r[k] as string);
-    }
-  }
-  if (Array.isArray(content)) {
-    for (const item of content) {
-      const rec = item as Record<string, any> | null;
-      if (rec && rec.type === "content" && rec.content && typeof rec.content.text === "string") parts.push(rec.content.text);
-      if (rec && rec.type === "text" && typeof rec.text === "string") parts.push(rec.text);
-    }
-  }
-  return parts.join("\n");
-}
-
-export function extractExitCode(tool: ToolState): number | null {
-  const out = tool.rawOutput;
-  if (typeof out === "number" && Number.isFinite(out)) return out;
-  if (out && typeof out === "object") {
-    const r = out as Record<string, unknown>;
-    for (const k of ["exit_code", "exitCode", "exit_status", "exitStatus", "returncode", "return_code"]) {
-      if (typeof r[k] === "number") return r[k] as number;
-    }
-  }
-  const text = outputText(out, tool.content);
-  let m = /EXIT_CODE=(-?\d+)/.exec(text);
-  if (m) return Number(m[1]);
-  m = /\bexit(?:ed)?(?:\s+code|\s+status)?[:\s]+(-?\d+)/i.exec(text);
-  if (m) return Number(m[1]);
-  return null;
-}
-
-export function extractPassed(tool: ToolState, exitCode: number | null): boolean {
-  if (exitCode !== null) return exitCode === 0;
-  const out = tool.rawOutput;
-  if (out && typeof out === "object") {
-    const r = out as Record<string, unknown>;
-    if (typeof r.success === "boolean") return r.success;
-    if (typeof r.ok === "boolean") return r.ok;
-    if (r.timed_out === true || r.timedOut === true) return false;
-  }
-  return tool.status === "completed";
-}
 
 export class Engine {
   readonly store: Store;
@@ -604,9 +529,12 @@ export class Engine {
     if (finished && rt.turn) {
       const at = this.tick();
       if (isMutationTool(merged) && newStatus === "completed") {
-        const editPath = toolPaths(merged.rawInput);
+        const rawEditPath = toolPaths(merged.rawInput);
+        const editPath = rawEditPath ? normalizedToolPath(rawEditPath, project?.path) : null;
         if (!rt.turn.edits.some((e) => e.toolCallId === id && e.path === editPath)) {
-          rt.turn.edits.push({ path: editPath, at, toolCallId: id, kind: merged.kind || merged.name || "edit" });
+          const anonymous = [...rt.turn.edits].reverse().find((e) => !e.toolCallId && e.path === editPath);
+          if (anonymous) anonymous.toolCallId = id;
+          else rt.turn.edits.push({ path: editPath, at, toolCallId: id, kind: merged.kind || merged.name || "edit" });
         }
       }
       if (isExecuteTool(merged)) {
@@ -716,10 +644,12 @@ export class Engine {
       if (!abs) return conn.respondError(rpcId, -32602, "path outside workspace");
       if (!rt.turn || rt.turn.done) return conn.respondError(rpcId, -32002, "No active turn for file write");
       const content = String(params?.content ?? "");
-      const autoApproved = rt.allowAllWrites || rt.approvedWritePaths.has(abs);
+      const mode = String(rec?.mode || "ask");
+      const trustMode = mode === "auto" || mode === "full-access";
+      const autoApproved = trustMode || rt.allowAllWrites || rt.approvedWritePaths.has(abs);
       if (autoApproved) {
         const approvedToolId = rt.approvedWritePaths.get(abs) || null;
-        if (!rt.allowAllWrites) rt.approvedWritePaths.delete(abs);
+        rt.approvedWritePaths.delete(abs);
         try {
           this.performFsWrite(rt, project, abs, content, approvedToolId);
           conn.respond(rpcId, {});
@@ -752,7 +682,7 @@ export class Engine {
         toolCallId: null,
         requestedAt: Date.now(),
         options,
-        fsWrite: { abs, rel, content },
+        fsWrite: { path: String(params?.path || ""), rel, content },
       });
       const updated = this.store.updateSession(rt.sessionId, { status: "attention", updatedAt: Date.now() });
       if (updated) this.emit(rt.sessionId, "session.updated", { session: updated });
@@ -873,14 +803,16 @@ export class Engine {
     const w = rt.permissions.get(requestId);
     if (!w) throw new Error("No pending permission request: " + requestId);
     rt.permissions.delete(requestId);
-    const decision = permissionDecision(w, optionId);
+    const decision = permissionDecision(w.options, optionId);
     if (w.fsWrite) {
       if (decision.allowed) {
         const rec = this.store.getSession(sessionId);
         const project = rec ? this.store.getProject(rec.projectId) : undefined;
         try {
           if (!project || !rt.turn || rt.turn.done) throw new Error("No active turn for file write");
-          this.performFsWrite(rt, project, w.fsWrite.abs, w.fsWrite.content, w.toolCallId);
+          const freshAbs = resolveWithin(project.path, w.fsWrite.path);
+          if (!freshAbs) throw new Error("path outside workspace");
+          this.performFsWrite(rt, project, freshAbs, w.fsWrite.content, w.toolCallId);
           rt.conn.respond(w.rpcId, {});
           if (decision.always) rt.allowAllWrites = true;
         } catch (err) {
@@ -896,15 +828,16 @@ export class Engine {
       }
       return { ok: true };
     }
-    const result = optionId
+    const chosen = optionId ? w.options.find((o) => o.optionId === optionId) : undefined;
+    const result = optionId && chosen
       ? { outcome: { outcome: "selected", optionId } }
       : { outcome: { outcome: "cancelled" } };
     rt.conn.respond(w.rpcId, result);
     if (decision.allowed && w.mutationPath) {
       if (decision.always) rt.allowAllWrites = true;
-      else rt.approvedWritePaths.set(w.mutationPath, w.toolCallId);
+      rt.approvedWritePaths.set(w.mutationPath, w.toolCallId);
     }
-    this.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !optionId });
+    this.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !optionId || !chosen });
     if (rt.turn) {
       const rec = this.store.updateSession(sessionId, { status: "running", updatedAt: Date.now() });
       if (rec) this.emit(sessionId, "session.updated", { session: rec });
@@ -1059,13 +992,4 @@ export class Engine {
     this.runtimes.clear();
     this.store.saveNow();
   }
-}
-
-function sanitizeCaps(caps: any): Record<string, unknown> {
-  if (!caps || typeof caps !== "object") return {};
-  return {
-    loadSession: Boolean(caps.loadSession),
-    sessionCapabilities: caps.sessionCapabilities ? Object.keys(caps.sessionCapabilities) : [],
-    promptCapabilities: caps.promptCapabilities || null,
-  };
 }

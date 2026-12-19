@@ -20,10 +20,11 @@ rest are judgement calls.
   Replay reads the full log (never a silent tail cutoff), and appending after a torn last line
   terminates that line first. A structurally invalid `state.json` is quarantined, never
   overwritten; removing a session unlinks its event and fx logs.
-- Treat ACP client file writes as untrusted: confine the path, require an active turn and Fleet
-  approval (a matching approved write in the turn or an allow-for-session choice), and record
-  the edit once in the receipt. `fs/write_text_file` is never a permission bypass. Broadcast
-  removal events without writing to a deleted log.
+- Treat ACP client file writes as untrusted: confine the path and re-check it when a pending
+  card is approved, require an active turn, ask in ask mode (auto/full-access follow the mode),
+  honor only permission options the engine actually offered, and record the edit once in the
+  receipt. `fs/write_text_file` is never a permission bypass. Broadcast removal events without
+  writing to a deleted log.
 - Don't hold credentials or write them to logs. Engine errors are reported to the UI as text, not
   stack traces with environment detail.
 

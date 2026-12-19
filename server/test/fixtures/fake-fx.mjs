@@ -42,7 +42,7 @@ async function runTurn(id, text) {
   if (text === "/fs-approved") {
     inTurn = true;
     const writeId = "call_fs_approved_" + ++toolSeq;
-    const writeInput = { path: "auto-fs.txt", content: "via approved\n" };
+    const writeInput = { path: "./auto-fs.txt", content: "via approved\n" };
     notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
     const decision = await askPermission(
       { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
@@ -75,6 +75,9 @@ async function runTurn(id, text) {
   }
   if (text === "/fs-write") {
     inTurn = true;
+    const fsToolId = "call_fs_write_" + ++toolSeq;
+    const fsToolInput = { path: "via-fs.txt", content: "from fs\n" };
+    notify({ sessionUpdate: "tool_call", toolCallId: fsToolId, name: "write_file", title: "Write file", kind: "edit", status: "in_progress", rawInput: fsToolInput });
     const rpcId = 700 + ++toolSeq;
     const resp = await new Promise((resolve) => {
       pendingClientRequest = { rpcId, resolve };
@@ -85,6 +88,7 @@ async function runTurn(id, text) {
       promptResolve?.({ stopReason: "error", usage: null });
       return;
     }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: fsToolId, status: "completed" });
     const shellId = "call_shell_" + ++toolSeq;
     const shellInput = { command: "cat via-fs.txt", cwd: process.cwd() };
     notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });

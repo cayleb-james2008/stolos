@@ -155,6 +155,79 @@ test("rejecting a client fs write leaves the file absent", async () => {
   }
 });
 
+test("auto and full-access modes let client fs writes through without a synthetic card", async () => {
+  for (const mode of ["auto", "full-access"]) {
+    const t = setup();
+    try {
+      const { session } = await t.engine.createSession(t.project.id);
+      await t.engine.setConfig(session.id, "mode", mode);
+      assert.equal(t.store.getSession(session.id)?.mode, mode);
+      await t.engine.prompt(session.id, "/fs-write");
+      const p = await t.next((e) => e.type === "permission.request", mode + " shell permission");
+      const d = p.data as PermissionData;
+      assert.equal(d.tool?.kind, "execute");
+      assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "from fs\n");
+      t.engine.resolvePermission(session.id, d.requestId, "allow_once");
+      const gate = await t.next((e) => e.type === "gate", mode + " gate");
+      assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
+    } finally {
+      t.engine.dispose();
+    }
+  }
+});
+
+test("a path swapped to an outside symlink while its write card is pending is rejected", async () => {
+  const t = setup();
+  const outside = path.join(t.dir, "outside");
+  fs.mkdirSync(outside);
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-write");
+    const p = await t.next((e) => e.type === "permission.request", "fs write permission");
+    fs.symlinkSync(path.join(outside, "escaped.txt"), path.join(t.projectDir, "via-fs.txt"));
+    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+    assert.equal(fs.existsSync(path.join(outside, "escaped.txt")), false);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("an unknown permission option cannot approve a client fs write", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-write");
+    const p = await t.next((e) => e.type === "permission.request", "fs write permission");
+    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "totally-bogus-option");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal(fs.existsSync(path.join(t.projectDir, "via-fs.txt")), false);
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+    const resolved = t.events.find((e) => e.type === "permission.resolved");
+    assert.equal(resolved?.data.cancelled, true);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("allow-for-session on a tool write still records one edit", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-approved");
+    const p = await t.next((e) => e.type === "permission.request", "write permission");
+    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_always");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.edits.length, 1);
+    assert.equal(g.edits[0].path, "auto-fs.txt");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
 test("a write approved through the tool permission lets the client fs write through without a second card", async () => {
   const t = setup();
   try {
