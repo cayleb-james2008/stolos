@@ -401,6 +401,30 @@ try {
   await page.getByText("saw 1 image(s): image/png").waitFor({ timeout: 8000 });
   ok("an attached image is sent, rendered and replayed after reload");
 
+  // Drag-and-drop: synthesize a drop of a PNG onto the composer textarea.
+  // The bubbled DragEvents reach the React handlers on the composer wrapper div.
+  const dropResult = await page.evaluate(async (b64) => {
+    const textarea = document.querySelector('textarea[aria-label="Prompt"]');
+    if (!textarea) throw new Error("prompt textarea not found for drop");
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const file = new File([bytes], "dropped.png", { type: "image/png" });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    if (!dt.files.length) throw new Error("DataTransfer synthesis failed: items.add produced no files");
+    const opts = { bubbles: true, cancelable: true, dataTransfer: dt };
+    textarea.dispatchEvent(new DragEvent("dragenter", opts));
+    textarea.dispatchEvent(new DragEvent("dragover", opts));
+    textarea.dispatchEvent(new DragEvent("drop", opts));
+    return { files: dt.files.length, name: dt.files[0]?.name || "", type: dt.files[0]?.type || "" };
+  }, pixel.toString("base64"));
+  assert.equal(dropResult.files, 1, "synthetic drop carries one file");
+  assert.equal(dropResult.name, "dropped.png", "synthetic drop file name");
+  await page.getByLabel("Attached images").waitFor({ timeout: 5000 });
+  await page.getByRole("img", { name: "dropped.png" }).waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Remove attached image 1" }).click();
+  await page.getByRole("img", { name: "dropped.png" }).waitFor({ state: "detached", timeout: 5000 });
+  ok("a dropped image attaches to the composer and can be removed");
+
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();
