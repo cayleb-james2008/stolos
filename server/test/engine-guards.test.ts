@@ -132,3 +132,20 @@ test("snapshot restore refuses a corrupt payload instead of truncating the targe
     t.engine.dispose();
   }
 });
+test("fx readiness is reported in state for present and missing binaries", () => {
+  const t = setup();
+  try {
+    assert.equal((t.engine.getState().fx as { ready?: boolean }).ready, true);
+  } finally {
+    t.engine.dispose();
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
+  const store2 = new Store(path.join(dir, "data"));
+  store2.load();
+  const missing = new Engine({ store: store2, fxPath: path.join(dir, "no-such-fx") });
+  try {
+    assert.equal((missing.getState().fx as { ready?: boolean }).ready, false);
+  } finally {
+    missing.dispose();
+  }
+});
