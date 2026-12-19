@@ -5,3 +5,10 @@ web/dist/
 core/build/
 core/rattle-build/
 core/rattle-proved-build/
+
+.env
+.env.*
+!.env.example
+coverage/
+__pycache__/
+*.pyc

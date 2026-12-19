@@ -1,0 +1,48 @@
+# Contributing
+
+Fleet IDE is a local-first agentic IDE: a Node daemon on `127.0.0.1:4780`, a React screen, and an
+`fx acp` engine child process. Read `AGENTS.md`, `README.md`, `GLOSSARY.md`,
+`CODING_STANDARDS.md` and `docs/adr/` before changing anything — they record the invariants the
+checks below enforce.
+
+## Setup
+
+Requirements: Node 26 (the server runs TypeScript directly with type stripping), Python 3 with
+PyGObject + WebKit2GTK 4.1 only for the native window, and `fx` on `PATH` logged in, only to run
+real agent turns. Everything else — tests, typecheck, build, roles, the fake-fx browser suite —
+runs without `fx` and without the Rattle binary.
+
+```sh
+npm --prefix web ci     # web dependencies (the server has none)
+npm run build           # production screen to web/dist (the daemon 404s without it)
+npm test                # server unit tests (node --test)
+npm run typecheck       # web + server TypeScript
+npm run roles           # house library role coverage
+npm run e2e             # isolated daemon + fake fx + Chromium, full user path
+```
+
+`npm run e2e` needs a Chromium/Chrome (`CHROME_PATH`, `/usr/bin/chromium`, or a
+playwright-core cache under `~/.cache/ms-playwright`). `npm run gate` (render-check) needs a
+running seeded daemon on `:4780`; screenshots land in `web/.shots/`.
+
+## Rules that keep the checks honest
+
+- Never relax a test, guard, contrast token or threshold to make a run pass. Fix the work.
+- Server code is erasable TypeScript only: no enums, namespaces, parameter properties or
+  decorators; `import type` for types; explicit `.ts` extensions on relative imports.
+- All caller-supplied paths go through `resolveWithin` / `expandHome` and stay confined;
+  mutations keep the JSON content-type, loopback Host and Origin guards. Never widen the bind.
+- Colours and motion values come from `web/src/tokens.css` and `web/src/motion.ts`; flat
+  surfaces only (no glass, blur, glow or gradient fills). Minimum text size 12px; body contrast
+  at least 4.5:1.
+- New pure server logic gets a `node:test` case in `server/test/`. Behaviour changes that
+  future work depends on get an ADR in `docs/adr/`.
+- No credentials in code, fixtures, state, logs or UI text — ever. Test fixtures use fake values.
+- The Rattle core binary is git-ignored and never committed. Label verdicts `rattle` only when
+  the binary actually ran; otherwise the TypeScript mirror is the honest label.
+
+## Pull requests
+
+Run the setup block above, keep the change as small as fully solves the problem, and say in the
+PR what you ran and what you could not run. One clean, descriptive commit series; no AI
+co-author trailers needed.

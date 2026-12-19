@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
   "description": "Fleet IDE (Stolos): a lightweight local-first agent workspace on the fx core, the always-on Fleet method, and a Rattle-built proof gate with a TypeScript mirror fallback.",
   "scripts": {
     "start": "node server/src/main.ts",

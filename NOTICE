@@ -1,0 +1,23 @@
+Fleet IDE (Stolos)
+Copyright 2026 Cayleb Alvarez-James
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party components:
+
+- Rattle (anthropics/rattle) — Apache-2.0. Gate core source in core/rattle/src/main.rt;
+  the bootstrapped toolchain artifacts are local build inputs, not shipped binaries.
+- fx (vercel-labs/fx) — Apache-2.0. External engine, invoked as a child process; not vendored.
+- @assistant-ui/react — MIT (web/THIRD-PARTY-LICENSES/assistant-ui-LICENSE.txt).
+- AI Elements (vercel/ai-elements), adapted parts — Apache-2.0
+  (web/THIRD-PARTY-LICENSES/ai-elements-LICENSE.txt).
+- Tremor raw components — Apache-2.0 (web/THIRD-PARTY-LICENSES/tremor-raw-LICENSE-Apache-2.0.txt).
+- Motion Primitives, COSS UI, Cult UI, Kibo UI, Vaul, Sonner, Motion, shadcn-style registry
+  parts — MIT. Per-component versions and licence notes are recorded in web/STACK.lock.md;
+  npm dependencies carry their own licences in node_modules.
+- Lucide icons — ISC. Geist fonts — SIL Open Font License 1.1 (web/public/fonts/*-OFL.txt).
+- unslop audit skill by Damir Sokolovsky (heydamir/unslop) — CC BY 4.0; used as a review
+  method, not shipped as code.
+
+Npm dependency licences: each package under web/node_modules carries its licence in its own
+package.json / LICENSE files, resolved from web/package-lock.json.

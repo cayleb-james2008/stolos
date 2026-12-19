@@ -1,6 +1,9 @@
 # Fleet IDE — Stolos
 
-Location: `~/Desktop/Stolos` (Stolos is the Greek word for fleet, στόλος, transliterated).
+[![CI](https://github.com/cayleb-james2008/stolos/actions/workflows/ci.yml/badge.svg)](https://github.com/cayleb-james2008/stolos/actions/workflows/ci.yml)
+
+Stolos is the Greek word for fleet (στόλος), transliterated. This folder is the author's checkout;
+the app itself works from any path (all paths derive from the project location).
 
 Fleet is a local-first Agentic IDE: a three-column desktop workspace where an agent runs a real
 turn, asks for approval before touching files, and leaves a proof behind. It listens only on
@@ -18,9 +21,8 @@ accent and system fonts.
   cards, the three-column screen, and the proof gate.
 - **Proof gate**: the **Bazel-proved Rattle core** at `core/build/fleet-gate` decides receipts
   and is labelled `rattle` with its core hash. Built by `npm run core:prove` through Rattle's
-  Bazel proof rules (`rattle_binary`, `@rattle//library/std`): binary sha256
-  `5d251fdcd188703d9c82c76a32195aa662452ae25b52b5182a5b383f33be13ab`, verdict theorem artifact
-  sha256 `87cc3773008dcdb9e2d064418f49c69c22f4c75df87bb296e1b1cd09c07dbfec` (kept beside it as
+  Bazel proof rules (`rattle_binary`, `@rattle//library/std`): the author's installed binary
+  hashes `5d251fdcd188703d…` with verdict theorem artifact `87cc3773008dcdb9…` (kept beside it as
   `core/build/fleet-gate.theorem`, git-ignored). Rattle's MIR proof verdict checked the gate
   program and the logic/stdlib/backend theorem chain; per Rattle's README the self-hosted
   compiler, the AnTT proof-checker implementation and the stdlib's explicitly declared unproved
@@ -30,7 +32,7 @@ accent and system fonts.
   `source rattle`, 1 edit, 1 check.
 - **Rattle toolchain**: bootstrapped from `anthropics/rattle` (Apache-2.0) on this machine:
   Stages 4 and 5 matched byte for byte, compiler sha256
-  `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`. The bootstrapped compiler
+  `f33002fbf311d44a…` (the live core hash is always reported by `/api/health`). The bootstrapped compiler
   and standard-library artifacts are bundled in `core/rattle-build/` (git-ignored);
   `core/rattle/src/main.rt` is the gate source. `npm run core:build` rebuilds the unproved
   CLI core (`--unproved`) with the bundled compiler; `npm run core:prove` builds the proved
@@ -102,6 +104,8 @@ accent and system fonts.
 ## Quick start
 
 ```sh
+npm --prefix web ci           # web dependencies (the server itself has none)
+npm run build                 # build the screen to web/dist (the daemon 404s without it)
 ./scripts/install-local.sh    # symlink the launcher and desktop entry (no root, no services)
 fleet-ide                     # open the native window; starts the daemon if it is not running
 fleet-ide serve               # start only the daemon and print the URL
@@ -111,10 +115,12 @@ fleet-ide stop                # stop the local daemon
 
 Open `http://127.0.0.1:4780/` in any browser for the same screen.
 
-Requirements on this machine: Node 26 (runs the TypeScript server directly with type stripping),
-Python 3 with PyGObject and WebKit2GTK 4.1 for the native window, and `fx` 0.0.21 at
-`~/.local/bin/fx`, logged in with `fx login codex` (Codex subscription route; no API key lives
-in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
+Requirements: Node 26 (see `.nvmrc`/`engines`; the server runs TypeScript directly with type
+stripping, so tests/typecheck/build/roles/e2e run with no other services), Python 3 with
+PyGObject and WebKit2GTK 4.1 for the native window only, and `fx` 0.0.21 on `PATH` logged in
+(`fx login codex` on the author's machine; no API key lives in this repo) to run real agent
+turns. `fx` is started by the daemon as `fx acp --permission-mode ask`. Without `fx`, the
+daemon, tests and browser suite still run (the suite uses a fake `fx`).
 
 ## What a run does
 
@@ -225,12 +231,14 @@ recorded in `web/ROLE-COVERAGE.md`.
 
 ## Ownership and licences
 
-Fleet IDE is Cayleb's private project. Third-party code:
+Fleet IDE is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`); see
+[ADR 0006](docs/adr/0006-publication-and-licence.md) for the publication decision. Third-party code:
 
 - **Rattle** (`anthropics/rattle`) — Apache-2.0. The bootstrapped compiler, standard-library
-  artifacts and licence notices are bundled in `core/rattle-build/`; upstream bootstrap source is
-  in `~/Work/scratch/rattle-src`.
-- **fx** (`vercel-labs/fx` 0.0.21) — Apache-2.0, installed at `~/.local/bin/fx`.
+  artifacts and licence notices are bundled in `core/rattle-build/` on the author's machine
+  (git-ignored, not shipped); `npm run core:prove` rebuilds the proved core from a local
+  checkout of the Rattle upstream source.
+- **fx** (`vercel-labs/fx` 0.0.21) — Apache-2.0, an external engine invoked as a child process.
 - **@assistant-ui/react** 0.15.42 — MIT; **AI Elements** (`vercel/ai-elements`) — Apache-2.0
   (adapted parts, `web/THIRD-PARTY-LICENSES/`).
 - **Motion Primitives**, **COSS UI**, **Cult UI**, **Kibo UI**, **Vaul**, **Sonner**, **Motion** —
