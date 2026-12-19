@@ -239,10 +239,27 @@ export class Engine {
       method: { steps: METHOD_STEPS },
       skills: listSkills(),
       core: coreInfo(),
-      fx: { path: this.fxPath, version: this.fxVersion },
+      fx: { path: this.fxPath, version: this.fxVersion, ready: this.fxReady() },
       home: os.homedir(),
       dataDir: this.store.dir,
     };
+  }
+
+  /** True when the configured fx binary exists and is executable (login state is fx's own). */
+  fxReady(): boolean {
+    const p = this.fxPath;
+    const candidates = p.includes("/")
+      ? [p]
+      : (process.env.PATH || "").split(":").filter(Boolean).map((d) => path.join(d, p));
+    return candidates.some((c) => {
+      try {
+        if (!fs.statSync(c).isFile()) return false;
+        fs.accessSync(c, fs.constants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    });
   }
 
   private runtimeFor(rec: SessionRec): Runtime {

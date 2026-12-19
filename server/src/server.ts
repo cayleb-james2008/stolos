@@ -333,7 +333,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
           name: "fleet-ide",
           version: APP_VERSION,
           core: coreInfo(),
-          fx: { path: engine.fxPath },
+          fx: { path: engine.fxPath, ready: engine.fxReady() },
         });
       }
       if (pathname === "/api/state" && method === "GET") {
