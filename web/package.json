@@ -38,7 +38,7 @@
     "date-fns": "^4.4.0",
     "jotai": "^3.0.2",
     "lodash.throttle": "^4.1.1",
-    "lucide-react": "^1.71.0",
+    "lucide-react": "^1.93.0",
     "motion": "^14.11.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
