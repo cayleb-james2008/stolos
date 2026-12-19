@@ -93,13 +93,34 @@ function requestedHasHiddenSegment(projectRoot: string, requested: string): bool
 function listProjectFolder(root: string, abs: string) {
   const rel = projectRelative(root, abs);
   const entries: Array<{ name: string; path: string; kind: "dir" | "file"; size?: number }> = [];
-  for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
-    if (e.name.startsWith(".")) continue;
+  // Name-sort first, then stop after MAX+1 visible entries: resolving/stat-ing every entry in a
+  // huge folder (tens of thousands) would block the event loop for seconds before the cap applies.
+  const dirents = fs
+    .readdirSync(abs, { withFileTypes: true })
+    .filter((e) => !e.name.startsWith("."))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const e of dirents) {
+    if (entries.length > MAX_DIR_ENTRIES) break;
     const entryRel = rel ? rel + "/" + e.name : e.name;
     const target = resolveWithin(root, entryRel);
     if (!target) continue;
     if (hasHiddenSegment(projectRelative(root, target))) continue;
     if (isSecretWorkspacePath(root, target) || isSecretWorkspacePath(root, path.resolve(root, entryRel))) continue;
+    if (e.isDirectory()) {
+      entries.push({ name: e.name, path: entryRel, kind: "dir" });
+      continue;
+    }
+    if (e.isFile()) {
+      let size: number;
+      try {
+        size = fs.statSync(target).size;
+      } catch {
+        continue;
+      }
+      entries.push({ name: e.name, path: entryRel, kind: "file", size });
+      continue;
+    }
+    // Symlink or special file: stat the resolved target to classify it.
     let st: fs.Stats;
     try {
       st = fs.statSync(target);
