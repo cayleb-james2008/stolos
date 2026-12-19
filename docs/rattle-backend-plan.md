@@ -244,10 +244,11 @@ this cycle.
 - `fleet-receipt`/recovery/compaction wait for phase 1's protocol and worker measurements.
 - `fleet-coordinator` waits for the fleet agent/skill manifest and plan schema; its execution
   half depends on fx ACP orchestration, which belongs in the TS engine.
-- HTTP/SSE daemon, ACP client, store/snapshots/search and native window wait for Rattle to have
-  proven networking/async/process/filesystem capabilities for this workload, maintainership and
+- HTTP/SSE daemon, ACP client, store/snapshots/search wait for Rattle to have proven
+  networking/async/process/filesystem capabilities for this workload, maintainership and
   security footing, and a CI/release path; in the checked 2026-12-19 preview those are not
-  proven for this use and there is no release/CI path.
+  proven for this use and there is no release/CI path. The native GTK window
+  (`shell/fleet_ide_window.py`) is a Python shell, not a backend migration target.
 
 ## 10. Open owner decisions
 
