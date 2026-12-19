@@ -7,6 +7,7 @@ import { listSkills } from "./fleet.ts";
 import { APP_VERSION, type Engine } from "./engine.ts";
 import { normalizePromptImages } from "./tools.ts";
 import { searchWorkspace } from "./search.ts";
+import { missingBuildBody } from "./buildPage.ts";
 import { expandHome, isSecretWorkspacePath, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
 
@@ -193,6 +194,19 @@ export function createHttpServer(opts: HttpOptions): http.Server {
     return true;
   }
 
+  function sendMissingBuild(res: http.ServerResponse): void {
+    const body = missingBuildBody();
+    res.writeHead(200, {
+      "content-type": "text/html; charset=utf-8",
+      "content-length": Buffer.byteLength(body),
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+    });
+    res.end(body);
+  }
+
   function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void {
     if (req.method !== "GET" && req.method !== "HEAD") {
       sendJson(res, 405, { error: "Method not allowed" });
@@ -204,6 +218,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
       return;
     }
     if (rel === "/" || rel === "") rel = "/index.html";
+    const isRoot = rel === "/index.html";
     let abs: string;
     try {
       const relPath = rel.replace(/^\/+/, "") || ".";
@@ -223,14 +238,16 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         abs = index;
       }
     } catch {
-      sendJson(res, 404, { error: "Not found" });
+      if (isRoot) sendMissingBuild(res);
+      else sendJson(res, 404, { error: "Not found" });
       return;
     }
     let body: Buffer;
     try {
       body = fs.readFileSync(abs);
     } catch {
-      sendJson(res, 404, { error: "Not found" });
+      if (isRoot) sendMissingBuild(res);
+      else sendJson(res, 404, { error: "Not found" });
       return;
     }
     const ext = path.extname(abs).toLowerCase();
