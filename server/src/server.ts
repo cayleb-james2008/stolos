@@ -1,0 +1,332 @@
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { coreInfo } from "./gate.ts";
+import { listSkills } from "./fleet.ts";
+import { APP_VERSION, type Engine } from "./engine.ts";
+import { expandHome, resolveWithin } from "./util.ts";
+import type { Store } from "./store.ts";
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".map": "application/json",
+};
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  const data = JSON.stringify(body);
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+  });
+  res.end(data);
+}
+
+async function readJson(req: http.IncomingMessage): Promise<any> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer);
+    size += buf.length;
+    if (size > 2 * 1024 * 1024) throw Object.assign(new Error("Body too large"), { status: 413 });
+    chunks.push(buf);
+  }
+  if (size === 0) return {};
+  const type = String(req.headers["content-type"] || "");
+  if (!type.toLowerCase().startsWith("application/json")) {
+    throw Object.assign(new Error("Expected application/json"), { status: 415 });
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw Object.assign(new Error("Invalid JSON body"), { status: 400 });
+  }
+}
+
+export type HttpOptions = {
+  engine: Engine;
+  store: Store;
+  staticDir: string;
+  port: number;
+};
+
+export function createHttpServer(opts: HttpOptions): http.Server {
+  const { engine, store, staticDir, port } = opts;
+  const origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
+  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+
+  function guard(req: http.IncomingMessage, res: http.ServerResponse): boolean {
+    const localPort = req.socket.localPort;
+    const allowedHosts = new Set([...hosts, `127.0.0.1:${localPort}`, `localhost:${localPort}`]);
+    const allowedOrigins = new Set([...origins, `http://127.0.0.1:${localPort}`, `http://localhost:${localPort}`]);
+    const host = String(req.headers.host || "");
+    if (!allowedHosts.has(host)) {
+      sendJson(res, 403, { error: "Forbidden host" });
+      return false;
+    }
+    const origin = req.headers.origin;
+    if (origin && !allowedOrigins.has(String(origin))) {
+      sendJson(res, 403, { error: "Forbidden origin" });
+      return false;
+    }
+    const site = req.headers["sec-fetch-site"];
+    if (site && site !== "same-origin" && site !== "none") {
+      sendJson(res, 403, { error: "Cross-site request blocked" });
+      return false;
+    }
+    return true;
+  }
+
+  function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      sendJson(res, 405, { error: "Method not allowed" });
+      return;
+    }
+    let rel = decodeURIComponent(pathname);
+    if (rel === "/" || rel === "") rel = "/index.html";
+    let abs: string;
+    try {
+      const root = fs.realpathSync(staticDir);
+      const normalized = path.normalize(path.join(root, rel));
+      if (normalized !== root && !normalized.startsWith(root + path.sep)) {
+        sendJson(res, 403, { error: "Forbidden" });
+        return;
+      }
+      abs = normalized;
+      const st = fs.statSync(abs);
+      if (st.isDirectory()) {
+        abs = path.join(abs, "index.html");
+      }
+    } catch {
+      sendJson(res, 404, { error: "Not found" });
+      return;
+    }
+    let body: Buffer;
+    try {
+      body = fs.readFileSync(abs);
+    } catch {
+      sendJson(res, 404, { error: "Not found" });
+      return;
+    }
+    const ext = path.extname(abs).toLowerCase();
+    const mime = MIME[ext] || "application/octet-stream";
+    const base = path.basename(abs);
+    const cache = base === "index.html" ? "no-store" : /-[A-Za-z0-9_-]{6,}\./.test(base) ? "public, max-age=31536000, immutable" : "public, max-age=300";
+    res.writeHead(200, {
+      "content-type": mime,
+      "content-length": body.length,
+      "cache-control": cache,
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      "content-security-policy":
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+    });
+    res.end(req.method === "HEAD" ? undefined : body);
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const method = req.method || "GET";
+      const url = new URL(req.url || "/", `http://127.0.0.1:${port}`);
+      if (!guard(req, res)) return;
+      const pathname = url.pathname;
+
+      // ---- SSE stream ----
+      if (pathname === "/api/events" && method === "GET") {
+        res.writeHead(200, {
+          "content-type": "text/event-stream; charset=utf-8",
+          "cache-control": "no-cache, no-transform",
+          connection: "keep-alive",
+          "x-accel-buffering": "no",
+        });
+        res.write("retry: 1500\n\n");
+        res.write("event: hello\ndata: " + JSON.stringify({ at: Date.now() }) + "\n\n");
+        const unsub = engine.subscribe((ev) => {
+          try {
+            res.write("event: fleet\ndata: " + JSON.stringify(ev) + "\n\n");
+          } catch {
+            // connection closing
+          }
+        });
+        const ping = setInterval(() => {
+          try {
+            res.write(": ping\n\n");
+          } catch {
+            // ignore
+          }
+        }, 15000);
+        ping.unref?.();
+        req.on("close", () => {
+          clearInterval(ping);
+          unsub();
+        });
+        return;
+      }
+
+      // ---- API ----
+      if (pathname === "/api/health" && method === "GET") {
+        return sendJson(res, 200, {
+          ok: true,
+          name: "fleet-ide",
+          version: APP_VERSION,
+          core: coreInfo(),
+          fx: { path: engine.fxPath },
+        });
+      }
+      if (pathname === "/api/state" && method === "GET") {
+        return sendJson(res, 200, engine.getState());
+      }
+      if (pathname === "/api/skills" && method === "GET") {
+        return sendJson(res, 200, { skills: listSkills() });
+      }
+
+      if (pathname === "/api/fs/list" && method === "GET") {
+        const home = fs.realpathSync(os.homedir());
+        const raw = url.searchParams.get("path") || "~";
+        const requested = path.resolve(expandHome(raw));
+        const real = resolveWithin(home, requested);
+        if (!real) return sendJson(res, 400, { error: "Path must be inside your home folder" });
+        let st: fs.Stats;
+        try {
+          st = fs.statSync(real);
+        } catch {
+          return sendJson(res, 404, { error: "Folder not found" });
+        }
+        if (!st.isDirectory()) return sendJson(res, 400, { error: "Not a directory" });
+        const dirs: Array<{ name: string; path: string }> = [];
+        try {
+          for (const e of fs.readdirSync(real, { withFileTypes: true })) {
+            if (e.name.startsWith(".")) continue;
+            let isDir = e.isDirectory();
+            if (!isDir && e.isSymbolicLink()) {
+              try {
+                isDir = fs.statSync(path.join(real, e.name)).isDirectory();
+              } catch {
+                isDir = false;
+              }
+            }
+            if (isDir) dirs.push({ name: e.name, path: path.join(real, e.name) });
+          }
+        } catch {
+          return sendJson(res, 403, { error: "Cannot read folder" });
+        }
+        dirs.sort((a, b) => a.name.localeCompare(b.name));
+        return sendJson(res, 200, {
+          path: real,
+          home,
+          parent: real === home ? null : path.dirname(real),
+          dirs: dirs.slice(0, 500),
+        });
+      }
+
+      if (pathname === "/api/projects" && method === "POST") {
+        const body = await readJson(req);
+        const folder = typeof body.path === "string" ? body.path : "";
+        if (!folder.trim()) return sendJson(res, 400, { error: "Missing path" });
+        const project = store.addProject(folder);
+        return sendJson(res, 201, { project, state: engine.getState() });
+      }
+
+      const parts = pathname.split("/").filter(Boolean); // ["api", ...]
+      if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {
+        const id = decodeURIComponent(parts[2]);
+        for (const s of store.listSessions(id)) {
+          await engine.closeRuntime(s.id);
+        }
+        const ok = store.removeProject(id);
+        return sendJson(res, ok ? 200 : 404, { ok });
+      }
+
+      if (parts[0] === "api" && parts[1] === "sessions" && parts[2]) {
+        const id = decodeURIComponent(parts[2]);
+        if (parts.length === 3 && method === "GET") {
+          const session = store.getSession(id);
+          if (!session) return sendJson(res, 404, { error: "Unknown session" });
+          return sendJson(res, 200, { session, events: engine.eventsFor(id) });
+        }
+        const action = parts[3];
+        if (parts.length === 4 && method === "POST") {
+          const body = await readJson(req);
+          switch (action) {
+            case "prompt": {
+              if (typeof body.text !== "string") return sendJson(res, 400, { error: "Missing text" });
+              const r = await engine.prompt(id, body.text);
+              return sendJson(res, 200, r);
+            }
+            case "steer": {
+              if (typeof body.text !== "string") return sendJson(res, 400, { error: "Missing text" });
+              return sendJson(res, 200, await engine.steer(id, body.text));
+            }
+            case "cancel":
+              return sendJson(res, 200, engine.cancel(id));
+            case "permission": {
+              if (typeof body.requestId !== "string") return sendJson(res, 400, { error: "Missing requestId" });
+              const optionId = typeof body.optionId === "string" && body.optionId ? body.optionId : null;
+              return sendJson(res, 200, engine.resolvePermission(id, body.requestId, optionId));
+            }
+            case "config": {
+              if (typeof body.configId !== "string" || body.value === undefined) return sendJson(res, 400, { error: "Missing configId or value" });
+              const configOptions = await engine.setConfig(id, body.configId, String(body.value));
+              return sendJson(res, 200, { configOptions });
+            }
+            case "compact":
+              return sendJson(res, 200, await engine.compact(id));
+            case "rename": {
+              if (typeof body.title !== "string") return sendJson(res, 400, { error: "Missing title" });
+              return sendJson(res, 200, await engine.rename(id, body.title));
+            }
+            case "retro": {
+              if (typeof body.note !== "string") return sendJson(res, 400, { error: "Missing note" });
+              return sendJson(res, 200, await engine.retro(id, body.note));
+            }
+            case "attach":
+              return sendJson(res, 200, await engine.attachSession(id));
+            case "close":
+              await engine.closeRuntime(id);
+              return sendJson(res, 200, { ok: true });
+            case "remove": {
+              await engine.closeRuntime(id);
+              const ok = store.removeSession(id);
+              return sendJson(res, ok ? 200 : 404, { ok });
+            }
+            default:
+              return sendJson(res, 404, { error: "Unknown session action" });
+          }
+        }
+      }
+
+      if (pathname === "/api/sessions" && method === "POST") {
+        const body = await readJson(req);
+        if (typeof body.projectId !== "string") return sendJson(res, 400, { error: "Missing projectId" });
+        const out = await engine.createSession(body.projectId);
+        return sendJson(res, 201, out);
+      }
+
+      if (pathname.startsWith("/api/")) {
+        return sendJson(res, 404, { error: "Unknown API route" });
+      }
+
+      return serveStatic(req, res, pathname);
+    } catch (err: any) {
+      const status = typeof err?.status === "number" ? err.status : 500;
+      const message = String(err?.message || err || "error");
+      if (!res.headersSent) sendJson(res, status, { error: message });
+      else res.end();
+    }
+  });
+
+  return server;
+}

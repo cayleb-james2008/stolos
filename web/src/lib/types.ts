@@ -1,0 +1,89 @@
+export type ProjectRec = { id: string; path: string; name: string; addedAt: number };
+
+export type SessionStatus = "idle" | "running" | "attention" | "done" | "error";
+
+export type SessionRec = {
+  id: string;
+  projectId: string;
+  fxSessionId: string | null;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  status: SessionStatus;
+  model?: string;
+  provider?: string;
+  mode?: string;
+  turns: number;
+  lastStopReason?: string | null;
+};
+
+export type DiffLine = { t: "ctx" | "add" | "del" | "hunk"; text: string };
+
+export type DiffPreview = {
+  path: string;
+  additions: number;
+  deletions: number;
+  lines: DiffLine[];
+  truncated: boolean;
+};
+
+export type PermissionOption = { optionId: string; name: string; kind: string };
+
+export type ToolState = {
+  toolCallId: string;
+  name?: string;
+  title?: string;
+  kind?: string;
+  status: string;
+  rawInput?: unknown;
+  rawOutput?: unknown;
+  content?: unknown[];
+  locations?: unknown[];
+  diff?: DiffPreview | null;
+  meta?: Record<string, unknown>;
+};
+
+export type ReceiptCheck = { command: string; exitCode: number | null; passed: boolean; at: number; toolCallId?: string };
+export type ReceiptEdit = { path: string | null; at: number; toolCallId?: string; kind?: string };
+
+export type GateVerdict = "VERIFIED" | "NEEDS_CHECK" | "FAILED" | "NO_CHANGES" | "RUNNING";
+
+export type GateResult = {
+  verdict: GateVerdict;
+  source: "rattle" | "ts";
+  coreHash?: string;
+  summary: string;
+  checks: ReceiptCheck[];
+  edits: ReceiptEdit[];
+  receiptText: string;
+  at: number;
+};
+
+export type FleetEvent = { seq: number; at: number; sessionId?: string; type: string; data: any };
+
+export type ConfigOption = {
+  id: string;
+  name: string;
+  category?: string;
+  description?: string;
+  type: string;
+  currentValue?: string;
+  options?: Array<{ value: string; name: string; description?: string; meta?: unknown }>;
+};
+
+export type SkillInfo = { name: string; description: string; path: string };
+
+export type MethodStep = { id: string; label: string; hint: string };
+
+export type CoreInfo = { path: string; exists: boolean; hash?: string };
+
+export type AppState = {
+  app: { name: string; version: string };
+  projects: ProjectRec[];
+  sessions: SessionRec[];
+  method: { steps: MethodStep[] };
+  skills: SkillInfo[];
+  core: CoreInfo;
+  fx: { path: string; version?: string | null };
+  dataDir: string;
+};

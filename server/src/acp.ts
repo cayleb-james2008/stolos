@@ -1,0 +1,144 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import readline from "node:readline";
+
+type Pending = { resolve: (value: any) => void; reject: (err: Error) => void };
+
+/** Small JSON-RPC 2.0 client for an `fx acp` child process (newline-delimited JSON over stdio). */
+export class AcpConn {
+  proc: ChildProcessWithoutNullStreams;
+  private nextId = 1;
+  private pending = new Map<number, Pending>();
+  private rl: readline.Interface;
+  private closing = false;
+  exited = false;
+
+  onNotification?: (method: string, params: any) => void;
+  onRequest?: (method: string, params: any, id: number) => void;
+  onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
+  onLog?: (line: string) => void;
+
+  constructor(opts: { command: string; args: string[]; cwd: string; env?: NodeJS.ProcessEnv; onLog?: (line: string) => void }) {
+    this.onLog = opts.onLog;
+    this.proc = spawn(opts.command, opts.args, {
+      cwd: opts.cwd,
+      env: opts.env || process.env,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    this.rl = readline.createInterface({ input: this.proc.stdout });
+    this.rl.on("line", (line) => this.handleLine(line));
+    this.proc.stderr.on("data", (chunk) => {
+      this.onLog?.(String(chunk));
+    });
+    this.proc.on("error", (err) => {
+      this.exited = true;
+      this.failAll(new Error("fx acp failed to start: " + String((err as Error).message || err)));
+    });
+    this.proc.on("exit", (code, signal) => {
+      this.exited = true;
+      this.failAll(new Error("fx acp exited (code " + code + ")"));
+      this.onExit?.(code, signal);
+    });
+  }
+
+  private failAll(err: Error): void {
+    for (const [, p] of this.pending) p.reject(err);
+    this.pending.clear();
+  }
+
+  private write(obj: unknown): boolean {
+    if (this.closing || this.exited) return false;
+    try {
+      this.proc.stdin.write(JSON.stringify(obj) + "\n");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  request(method: string, params?: unknown): Promise<any> {
+    if (this.exited || this.closing) return Promise.reject(new Error("fx acp connection is closed"));
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      if (!this.write({ jsonrpc: "2.0", id, method, params: params ?? {} })) {
+        this.pending.delete(id);
+        reject(new Error("fx acp stdin is closed"));
+      }
+    });
+  }
+
+  notify(method: string, params?: unknown): void {
+    this.write({ jsonrpc: "2.0", method, params: params ?? {} });
+  }
+
+  respond(id: number, result: unknown): void {
+    this.write({ jsonrpc: "2.0", id, result });
+  }
+
+  respondError(id: number, code: number, message: string): void {
+    this.write({ jsonrpc: "2.0", id, error: { code, message } });
+  }
+
+  private handleLine(line: string): void {
+    const text = line.trim();
+    if (!text) return;
+    let msg: any;
+    try {
+      msg = JSON.parse(text);
+    } catch {
+      this.onLog?.("[acp non-json] " + text.slice(0, 200) + "\n");
+      return;
+    }
+    if (msg && typeof msg.id !== "undefined" && typeof msg.method === "string") {
+      try {
+        this.onRequest?.(msg.method, msg.params ?? {}, msg.id);
+      } catch (err) {
+        this.respondError(msg.id, -32603, "client handler failed: " + String((err as Error).message || err));
+      }
+      return;
+    }
+    if (msg && typeof msg.id !== "undefined" && ("result" in msg || "error" in msg)) {
+      const p = this.pending.get(msg.id);
+      if (!p) return;
+      this.pending.delete(msg.id);
+      if (msg.error) {
+        const err = new Error(String(msg.error.message || "JSON-RPC error"));
+        (err as any).code = msg.error.code;
+        p.reject(err);
+      } else p.resolve(msg.result);
+      return;
+    }
+    if (msg && typeof msg.method === "string") {
+      try {
+        this.onNotification?.(msg.method, msg.params ?? {});
+      } catch (err) {
+        this.onLog?.("[acp notification handler error] " + String((err as Error).message || err) + "\n");
+      }
+    }
+  }
+
+  /** Graceful stop, then hard kill after a short grace period. */
+  close(): void {
+    this.closing = true;
+    try {
+      this.proc.stdin.end();
+    } catch {
+      // ignore
+    }
+    try {
+      this.proc.kill("SIGTERM");
+    } catch {
+      // ignore
+    }
+    const timer = setTimeout(() => {
+      if (!this.exited) {
+        try {
+          this.proc.kill("SIGKILL");
+        } catch {
+          // ignore
+        }
+      }
+    }, 1500);
+    timer.unref?.();
+  }
+}

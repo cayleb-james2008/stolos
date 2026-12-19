@@ -1,0 +1,6 @@
+node_modules/
+web/dist/
+*.log
+.DS_Store
+core/build/
+core/rattle-build/

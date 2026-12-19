@@ -1,0 +1,796 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { AcpConn } from "./acp.ts";
+import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
+import { coreInfo, evaluateReceipt, formatReceipt } from "./gate.ts";
+import { listSkills, addLesson } from "./fleet.ts";
+import { buildSystemPrompt, METHOD_STEPS } from "./method.ts";
+import { resolveWithin, uid } from "./util.ts";
+import type {
+  ConfigOption,
+  FleetEvent,
+  GateResult,
+  PermissionOption,
+  ReceiptCheck,
+  ReceiptEdit,
+  SessionRec,
+  ToolState,
+} from "./types.ts";
+import type { Store } from "./store.ts";
+
+export const APP_VERSION = "0.1.0";
+
+export function resolveFxPath(): string {
+  const candidates = [
+    process.env.FLEET_IDE_FX,
+    path.join(os.homedir(), ".local", "bin", "fx"),
+    "/usr/local/bin/fx",
+    "/usr/bin/fx",
+  ].filter(Boolean) as string[];
+  for (const c of candidates) {
+    try {
+      fs.accessSync(c, fs.constants.X_OK);
+      if (fs.statSync(c).isFile()) return c;
+    } catch {
+      // keep looking
+    }
+  }
+  return "fx";
+}
+
+type TurnRuntime = {
+  id: string;
+  startedAt: number;
+  edits: ReceiptEdit[];
+  checks: ReceiptCheck[];
+  done: boolean;
+  sessionId: string;
+};
+
+type PermissionWaiter = {
+  rpcId: number;
+  sessionId: string;
+  requestId: string;
+  toolCallId: string | null;
+  requestedAt: number;
+};
+
+type Runtime = {
+  sessionId: string;
+  conn: AcpConn | null;
+  fxSessionId: string | null;
+  capabilities: any;
+  configOptions: ConfigOption[];
+  commands: Array<{ name: string; description?: string }>;
+  tools: Map<string, ToolState>;
+  turn: TurnRuntime | null;
+  permissions: Map<string, PermissionWaiter>;
+  notices: string[];
+};
+
+function isMutationTool(tool: ToolState): boolean {
+  const kind = String(tool.kind || "");
+  if (["edit", "delete", "move"].includes(kind)) return true;
+  return /(^|_)(write|edit|delete|move|patch|apply)/i.test(String(tool.name || "")) && kind !== "execute";
+}
+
+function isExecuteTool(tool: ToolState): boolean {
+  if (tool.kind === "execute") return true;
+  return /^(shell|bash|exec|execute|run_command|terminal)$/i.test(String(tool.name || ""));
+}
+
+function outputText(rawOutput: unknown, content: unknown[] | undefined): string {
+  const parts: string[] = [];
+  if (typeof rawOutput === "string") parts.push(rawOutput);
+  else if (rawOutput && typeof rawOutput === "object") {
+    const r = rawOutput as Record<string, unknown>;
+    for (const k of ["stdout", "stderr", "output", "text"]) {
+      if (typeof r[k] === "string") parts.push(r[k] as string);
+    }
+  }
+  if (Array.isArray(content)) {
+    for (const item of content) {
+      const rec = item as Record<string, any> | null;
+      if (rec && rec.type === "content" && rec.content && typeof rec.content.text === "string") parts.push(rec.content.text);
+      if (rec && rec.type === "text" && typeof rec.text === "string") parts.push(rec.text);
+    }
+  }
+  return parts.join("\n");
+}
+
+export function extractExitCode(tool: ToolState): number | null {
+  const out = tool.rawOutput;
+  if (typeof out === "number" && Number.isFinite(out)) return out;
+  if (out && typeof out === "object") {
+    const r = out as Record<string, unknown>;
+    for (const k of ["exit_code", "exitCode", "exit_status", "exitStatus", "returncode", "return_code"]) {
+      if (typeof r[k] === "number") return r[k] as number;
+    }
+  }
+  const text = outputText(out, tool.content);
+  let m = /EXIT_CODE=(-?\d+)/.exec(text);
+  if (m) return Number(m[1]);
+  m = /\bexit(?:ed)?(?:\s+code|\s+status)?[:\s]+(-?\d+)/i.exec(text);
+  if (m) return Number(m[1]);
+  return null;
+}
+
+export function extractPassed(tool: ToolState, exitCode: number | null): boolean {
+  if (exitCode !== null) return exitCode === 0;
+  const out = tool.rawOutput;
+  if (out && typeof out === "object") {
+    const r = out as Record<string, unknown>;
+    if (typeof r.success === "boolean") return r.success;
+    if (typeof r.ok === "boolean") return r.ok;
+    if (r.timed_out === true || r.timedOut === true) return false;
+  }
+  return tool.status === "completed";
+}
+
+export class Engine {
+  readonly store: Store;
+  readonly fxPath: string;
+  private runtimes = new Map<string, Runtime>();
+  private subs = new Set<(ev: FleetEvent) => void>();
+  private seq = 0;
+  private lastTick = 0;
+
+  constructor(opts: { store: Store; fxPath?: string }) {
+    this.store = opts.store;
+    this.fxPath = opts.fxPath || resolveFxPath();
+  }
+
+  private tick(): number {
+    this.lastTick = Math.max(Date.now(), this.lastTick + 1);
+    return this.lastTick;
+  }
+
+  subscribe(fn: (ev: FleetEvent) => void): () => void {
+    this.subs.add(fn);
+    return () => this.subs.delete(fn);
+  }
+
+  emit(sessionId: string | undefined, type: string, data: Record<string, unknown>): FleetEvent {
+    const ev: FleetEvent = { seq: ++this.seq, at: Date.now(), sessionId, type, data };
+    if (sessionId) this.store.appendEvent(ev);
+    for (const fn of this.subs) {
+      try {
+        fn(ev);
+      } catch {
+        // subscriber errors must not break the engine
+      }
+    }
+    return ev;
+  }
+
+  eventsFor(sessionId: string): FleetEvent[] {
+    return this.store.readEvents(sessionId);
+  }
+
+  private systemPromptFor(project: { name: string; path: string }): Array<{ type: "text"; text: string }> {
+    // fx's ACP server takes systemPrompt as text content blocks (append is the only mode).
+    return [{ type: "text", text: buildSystemPrompt(project.name, project.path) }];
+  }
+
+  getState() {
+    const fxVersion = process.env.FLEET_IDE_FX_VERSION || null;
+    return {
+      app: { name: "fleet-ide", version: APP_VERSION },
+      projects: this.store.listProjects(),
+      sessions: this.store.listSessions(),
+      method: { steps: METHOD_STEPS },
+      skills: listSkills(),
+      core: coreInfo(),
+      fx: { path: this.fxPath, version: fxVersion },
+      dataDir: this.store.dir,
+    };
+  }
+
+  private runtimeFor(rec: SessionRec): Runtime {
+    let rt = this.runtimes.get(rec.id);
+    if (!rt) {
+      rt = {
+        sessionId: rec.id,
+        conn: null,
+        fxSessionId: rec.fxSessionId,
+        capabilities: null,
+        configOptions: [],
+        commands: [],
+        tools: new Map(),
+        turn: null,
+        permissions: new Map(),
+        notices: [],
+      };
+      this.runtimes.set(rec.id, rt);
+    }
+    return rt;
+  }
+
+  private applyConfig(rt: Runtime, res: any, emit: boolean): void {
+    const rec = this.store.getSession(rt.sessionId);
+    if (!rec) return;
+    if (Array.isArray(res?.configOptions)) {
+      rt.configOptions = res.configOptions as ConfigOption[];
+      const pick = (id: string) => rt.configOptions.find((o) => o.id === id)?.currentValue;
+      const patch: Partial<SessionRec> = {};
+      const model = pick("model");
+      const provider = pick("provider");
+      const mode = pick("mode");
+      if (model) patch.model = model;
+      if (provider) patch.provider = provider;
+      if (mode) patch.mode = mode;
+      if (Object.keys(patch).length) this.store.updateSession(rt.sessionId, patch);
+    }
+    if (emit) this.emit(rt.sessionId, "config", { configOptions: rt.configOptions });
+  }
+
+  private async spawnRuntime(rt: Runtime, resume: boolean): Promise<void> {
+    const rec = this.store.getSession(rt.sessionId);
+    if (!rec) throw new Error("Unknown session " + rt.sessionId);
+    const project = this.store.getProject(rec.projectId);
+    if (!project) throw new Error("Unknown project for session " + rt.sessionId);
+    if (rt.conn && !rt.conn.exited) return;
+
+    const logsDir = path.join(this.store.dir, "logs");
+    fs.mkdirSync(logsDir, { recursive: true });
+    const logFile = path.join(logsDir, "fx-" + rec.id + ".log");
+    const args = ["acp", "--permission-mode", rec.mode || "ask", "--log-file", logFile];
+    const conn = new AcpConn({ command: this.fxPath, args, cwd: project.path });
+    rt.conn = conn;
+    conn.onLog = (line) => {
+      try {
+        fs.appendFileSync(logFile, line);
+      } catch {
+        // ignore
+      }
+    };
+    conn.onNotification = (method, params) => this.onNotification(rt, method, params);
+    conn.onRequest = (method, params, id) => this.onRequest(rt, method, params, id);
+    conn.onExit = (code, signal) => this.onConnExit(rt, conn, code, signal);
+
+    const init = await conn.request("initialize", {
+      protocolVersion: 1,
+      clientCapabilities: {
+        fs: { readTextFile: true, writeTextFile: true },
+        terminal: true,
+        auth: { terminal: true },
+      },
+      clientInfo: { name: "fleet-ide", title: "Fleet IDE", version: APP_VERSION },
+    });
+    rt.capabilities = init?.agentCapabilities || {};
+    if (Array.isArray(init?.authMethods)) rt.capabilities.authMethods = init.authMethods;
+
+    const sysPrompt = this.systemPromptFor(project);
+    try {
+      if (resume && rt.fxSessionId) {
+        const res = await conn.request("session/resume", {
+          sessionId: rt.fxSessionId,
+          cwd: project.path,
+          mcpServers: [],
+          systemPrompt: sysPrompt,
+        });
+        this.applyConfig(rt, res, true);
+      } else {
+        const res = await conn.request("session/new", {
+          cwd: project.path,
+          mcpServers: [],
+          systemPrompt: sysPrompt,
+        });
+        if (!res?.sessionId) throw new Error("fx did not return a session id");
+        rt.fxSessionId = res.sessionId;
+        this.store.updateSession(rec.id, { fxSessionId: res.sessionId });
+        this.applyConfig(rt, res, false);
+      }
+    } catch (err) {
+      try {
+        conn.close();
+      } catch {
+        // ignore
+      }
+      rt.conn = null;
+      throw err;
+    }
+  }
+
+  private onConnExit(rt: Runtime, conn: AcpConn, code: number | null, signal: NodeJS.Signals | null): void {
+    if (rt.conn !== conn) return;
+    rt.conn = null;
+    // Fail any pending permission waiters
+    for (const [requestId] of rt.permissions) {
+      rt.permissions.delete(requestId);
+      this.emit(rt.sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
+    }
+    if (rt.turn && !rt.turn.done) {
+      const turn = rt.turn;
+      rt.turn = null;
+      const rec = this.store.updateSession(rt.sessionId, { status: "error", updatedAt: Date.now(), lastStopReason: "connection_lost" });
+      this.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason: "connection_lost", usage: null });
+      const endedAt = this.tick();
+      const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, "connection_lost", turn.edits, turn.checks);
+      const g = evaluateReceipt(receipt, { dir: path.join(this.store.dir, "gate-tmp") });
+      g.checks = turn.checks;
+      g.edits = turn.edits;
+      this.emit(rt.sessionId, "gate", { result: g });
+      if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
+    }
+    const detail = code === 0 || signal === "SIGTERM" ? "" : ` (code ${code}${signal ? ", " + signal : ""})`;
+    this.emit(rt.sessionId, "notice", { text: "fx engine disconnected" + detail, tone: "warn" });
+  }
+
+  async createSession(projectId: string): Promise<{ session: SessionRec; configOptions: ConfigOption[] }> {
+    const project = this.store.getProject(projectId);
+    if (!project) throw new Error("Unknown project");
+    const now = this.tick();
+    const rec: SessionRec = {
+      id: uid("ses"),
+      projectId,
+      fxSessionId: null,
+      title: "Untitled run",
+      createdAt: now,
+      updatedAt: now,
+      status: "idle",
+      mode: "ask",
+      turns: 0,
+    };
+    this.store.addSession(rec);
+    const rt = this.runtimeFor(rec);
+    try {
+      await this.spawnRuntime(rt, false);
+    } catch (err) {
+      this.runtimes.delete(rec.id);
+      this.store.removeSession(rec.id);
+      this.emit(rec.id, "session.error", { message: String((err as Error).message || err) });
+      throw err;
+    }
+    const fresh = this.store.getSession(rec.id)!;
+    this.emit(rec.id, "session.created", { session: fresh, configOptions: rt.configOptions, capabilities: sanitizeCaps(rt.capabilities) });
+    return { session: fresh, configOptions: rt.configOptions };
+  }
+
+  private async ensureRuntime(sessionId: string): Promise<Runtime> {
+    const rec = this.store.getSession(sessionId);
+    if (!rec) throw new Error("Unknown session " + sessionId);
+    const rt = this.runtimeFor(rec);
+    if (rt.conn && !rt.conn.exited) return rt;
+    if (!rt.fxSessionId && rec.fxSessionId) rt.fxSessionId = rec.fxSessionId;
+    await this.spawnRuntime(rt, Boolean(rt.fxSessionId));
+    return rt;
+  }
+
+  /** Attach (resume) an existing stored session to a fresh fx process. Used when reopening after a restart. */
+  async attachSession(sessionId: string): Promise<{ ok: boolean; configOptions?: ConfigOption[] }> {
+    const rec = this.store.getSession(sessionId);
+    if (!rec) throw new Error("Unknown session");
+    const rt = this.runtimeFor(rec);
+    if (rt.conn && !rt.conn.exited) return { ok: true, configOptions: rt.configOptions };
+    await this.spawnRuntime(rt, Boolean(rt.fxSessionId));
+    return { ok: true, configOptions: rt.configOptions };
+  }
+
+  private onNotification(rt: Runtime, method: string, params: any): void {
+    if (method !== "session/update") return;
+    const u = params?.update;
+    if (!u || typeof u !== "object") return;
+    const su = String(u.sessionUpdate || "");
+    switch (su) {
+      case "agent_message_chunk":
+      case "agent_thought_chunk": {
+        const text = u.content && u.content.type === "text" ? String(u.content.text ?? "") : "";
+        if (!text) return;
+        this.emit(rt.sessionId, "message.delta", {
+          messageId: String(u.messageId || ""),
+          role: su === "agent_message_chunk" ? "agent" : "thought",
+          text,
+        });
+        return;
+      }
+      case "user_message_chunk": {
+        const text = u.content && u.content.type === "text" ? String(u.content.text ?? "") : "";
+        if (!text) return;
+        this.emit(rt.sessionId, "message.delta", { messageId: String(u.messageId || "user"), role: "user", text });
+        return;
+      }
+      case "tool_call":
+      case "tool_call_update":
+        this.onToolUpdate(rt, u, su === "tool_call");
+        return;
+      case "session_info_update": {
+        const rec = this.store.getSession(rt.sessionId);
+        if (!rec) return;
+        const title = typeof u.title === "string" && u.title.trim() ? u.title.trim() : rec.title;
+        const updated = this.store.updateSession(rt.sessionId, { title, updatedAt: Date.now() })!;
+        this.emit(rt.sessionId, "session.info", { title: updated.title, updatedAt: updated.updatedAt });
+        this.emit(rt.sessionId, "session.updated", { session: updated });
+        return;
+      }
+      case "available_commands_update": {
+        rt.commands = Array.isArray(u.availableCommands) ? u.availableCommands : [];
+        this.emit(rt.sessionId, "commands", { commands: rt.commands });
+        return;
+      }
+      case "usage_update":
+        this.emit(rt.sessionId, "usage", { used: u.used ?? null, size: u.size ?? null });
+        return;
+      case "config_option_update": {
+        if (Array.isArray(u.configOptions)) {
+          rt.configOptions = u.configOptions;
+          this.applyConfig(rt, { configOptions: u.configOptions }, true);
+        }
+        return;
+      }
+      case "current_mode_update": {
+        if (typeof u.currentModeId === "string") {
+          const rec = this.store.updateSession(rt.sessionId, { mode: u.currentModeId });
+          if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
+        }
+        return;
+      }
+      case "plan": {
+        this.emit(rt.sessionId, "plan", { entries: u.entries || [] });
+        return;
+      }
+      case "notice": {
+        const text = typeof u.text === "string" ? u.text : typeof u.message === "string" ? u.message : "";
+        if (text) this.emit(rt.sessionId, "notice", { text, tone: u.tone || "info" });
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  private onToolUpdate(rt: Runtime, u: any, isFirst: boolean): void {
+    const id = String(u.toolCallId || "");
+    if (!id) return;
+    const existing = rt.tools.get(id);
+    const first = !existing;
+    const merged: ToolState = existing ? { ...existing } : { toolCallId: id, status: String(u.status || "pending") };
+    const hadRawInput = Boolean(existing && existing.rawInput !== undefined);
+    for (const k of ["name", "title", "kind", "status", "rawInput", "rawOutput", "content", "locations"] as const) {
+      if (u[k] !== undefined) (merged as any)[k] = u[k];
+    }
+    if (u._meta && typeof u._meta === "object") merged.meta = { ...(merged.meta || {}), ...u._meta };
+    if (!merged.status) merged.status = "pending";
+
+    const project = this.store.getProject(this.store.getSession(rt.sessionId)?.projectId || "");
+    if (project && (first || u.rawInput !== undefined || u.kind !== undefined) && !hadRawInput) {
+      const preview = previewForTool(project.path, merged);
+      if (preview) merged.diff = preview;
+    }
+
+    const prevStatus = existing?.status;
+    const newStatus = merged.status;
+    const finished = (newStatus === "completed" || newStatus === "failed") && prevStatus !== newStatus;
+    if (finished && rt.turn) {
+      const at = this.tick();
+      if (isMutationTool(merged) && newStatus === "completed") {
+        rt.turn.edits.push({ path: toolPaths(merged.rawInput), at, toolCallId: id, kind: merged.kind || merged.name || "edit" });
+      }
+      if (isExecuteTool(merged)) {
+        const exitCode = extractExitCode(merged);
+        const passed = extractPassed(merged, exitCode);
+        rt.turn.checks.push({
+          command: toolCommand(merged.rawInput) || merged.title || merged.name || "command",
+          exitCode,
+          passed,
+          at,
+          toolCallId: id,
+        });
+      }
+    }
+
+    rt.tools.set(id, merged);
+    this.emit(rt.sessionId, first ? "tool.call" : "tool.update", { tool: merged });
+  }
+
+  private onRequest(rt: Runtime, method: string, params: any, rpcId: number): void {
+    const rec = this.store.getSession(rt.sessionId);
+    const project = rec ? this.store.getProject(rec.projectId) : undefined;
+    const conn = rt.conn;
+    if (!conn) return;
+
+    if (method === "session/request_permission") {
+      const requestId = uid("perm");
+      const incoming = params?.toolCall && typeof params.toolCall === "object" ? params.toolCall : {};
+      const toolCallId = typeof incoming.toolCallId === "string" ? incoming.toolCallId : null;
+      let merged: ToolState | null = toolCallId ? rt.tools.get(toolCallId) || null : null;
+      if (toolCallId) {
+        const base: ToolState = merged ? { ...merged } : { toolCallId, status: "pending" };
+        for (const k of ["name", "title", "kind", "rawInput", "rawOutput", "content", "locations"] as const) {
+          // Fill details only; keep richer info already reported by the tool_call update.
+          if (incoming[k] !== undefined && (base[k] === undefined || base[k] === "" || (k === "title" && !merged))) {
+            (base as any)[k] = incoming[k];
+          }
+        }
+        if (project && base.rawInput !== undefined && !base.diff) {
+          const preview = previewForTool(project.path, base);
+          if (preview) base.diff = preview;
+        }
+        merged = base;
+        rt.tools.set(toolCallId, base);
+      }
+      const options: PermissionOption[] = Array.isArray(params?.options) ? params.options : [];
+      rt.permissions.set(requestId, {
+        rpcId,
+        sessionId: rt.sessionId,
+        requestId,
+        toolCallId,
+        requestedAt: Date.now(),
+      });
+      if (rec && rt.turn) {
+        const updated = this.store.updateSession(rt.sessionId, { status: "attention", updatedAt: Date.now() })!;
+        this.emit(rt.sessionId, "session.updated", { session: updated });
+      }
+      this.emit(rt.sessionId, "permission.request", {
+        requestId,
+        toolCallId,
+        tool: merged,
+        toolCall: merged,
+        options,
+      });
+      return;
+    }
+
+    if (method === "fs/read_text_file") {
+      if (!project) return conn.respondError(rpcId, -32603, "no project");
+      const abs = resolveWithin(project.path, String(params?.path || ""));
+      if (!abs) return conn.respondError(rpcId, -32602, "path outside workspace");
+      try {
+        let content = fs.readFileSync(abs, "utf8");
+        if (typeof params?.line === "number" || typeof params?.limit === "number") {
+          const lines = content.split("\n");
+          const start = Math.max(0, (Number(params.line) || 1) - 1);
+          const count = Number(params.limit) > 0 ? Number(params.limit) : 2000;
+          content = lines.slice(start, start + count).join("\n");
+        }
+        conn.respond(rpcId, { content });
+      } catch (err) {
+        conn.respondError(rpcId, -32002, "read failed: " + String((err as Error).message || err));
+      }
+      return;
+    }
+
+    if (method === "fs/write_text_file") {
+      if (!project) return conn.respondError(rpcId, -32603, "no project");
+      const abs = resolveWithin(project.path, String(params?.path || ""));
+      if (!abs) return conn.respondError(rpcId, -32602, "path outside workspace");
+      try {
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, String(params?.content ?? ""), "utf8");
+        conn.respond(rpcId, {});
+      } catch (err) {
+        conn.respondError(rpcId, -32002, "write failed: " + String((err as Error).message || err));
+      }
+      return;
+    }
+
+    conn.respondError(rpcId, -32601, "Method not implemented by Fleet IDE: " + method);
+  }
+
+  async prompt(sessionId: string, text: string): Promise<{ turnId: string }> {
+    const message = text.trim();
+    if (!message) throw new Error("Empty prompt");
+    const rt = await this.ensureRuntime(sessionId);
+    const rec = this.store.getSession(sessionId);
+    if (!rec) throw new Error("Unknown session");
+    if (!rt.fxSessionId) throw new Error("Session has no fx session");
+    if (rt.turn && !rt.turn.done) throw new Error("A turn is already running. Steer or cancel it.");
+
+    const startedAt = this.tick();
+    const turn: TurnRuntime = { id: uid("turn"), startedAt, edits: [], checks: [], done: false, sessionId };
+    rt.turn = turn;
+    const updated = this.store.updateSession(sessionId, {
+      status: "running",
+      updatedAt: Date.now(),
+      turns: (rec.turns || 0) + 1,
+    })!;
+    this.emit(sessionId, "session.updated", { session: updated });
+    this.emit(sessionId, "turn.started", { turnId: turn.id, at: startedAt });
+
+    const payload = { sessionId: rt.fxSessionId, prompt: [{ type: "text", text: message }] };
+    rt.conn!
+      .request("session/prompt", payload)
+      .then((res) => this.finishTurn(rt, turn, res, null))
+      .catch((err) => this.finishTurn(rt, turn, null, err as Error));
+    return { turnId: turn.id };
+  }
+
+  private finishTurn(rt: Runtime, turn: TurnRuntime, result: any, err: Error | null): void {
+    if (turn.done) return;
+    turn.done = true;
+    const endedAt = this.tick();
+    const stopReason = String(result?.stopReason || (err ? "error" : "unknown"));
+    const usage = result?.usage || null;
+    const rec = this.store.updateSession(rt.sessionId, {
+      status: err ? "error" : "idle",
+      updatedAt: Date.now(),
+      lastStopReason: stopReason,
+    });
+    rt.turn = null;
+    this.emit(rt.sessionId, "turn.ended", {
+      turnId: turn.id,
+      stopReason,
+      usage,
+      error: err ? String(err.message || err) : undefined,
+    });
+    const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks);
+    const g: GateResult = evaluateReceipt(receipt, { dir: path.join(this.store.dir, "gate-tmp") });
+    g.checks = turn.checks;
+    g.edits = turn.edits;
+    this.emit(rt.sessionId, "gate", { result: g });
+    if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
+  }
+
+  async steer(sessionId: string, text: string): Promise<{ ok: boolean }> {
+    const message = text.trim();
+    if (!message) throw new Error("Empty steer");
+    if (message.length > 64 * 1024) throw new Error("Steer message too large");
+    const rt = this.runtimes.get(sessionId);
+    if (!rt || !rt.conn || !rt.turn || rt.turn.done) throw new Error("No running turn to steer");
+    if (!rt.capabilities?._meta?.fx?.steering) throw new Error("This engine does not support steering");
+    const conn = rt.conn;
+    conn
+      .request("session/prompt", {
+        sessionId: rt.fxSessionId,
+        prompt: [{ type: "text", text: message }],
+        _meta: { fx: { steer: true } },
+      })
+      .then((res) => {
+        const delivered = res?._meta?.fx?.steering;
+        if (delivered === "dropped") this.emit(sessionId, "notice", { text: "Steer was dropped (turn ended).", tone: "warn" });
+      })
+      .catch((err) => {
+        this.emit(sessionId, "notice", { text: "Steer failed: " + String((err as Error).message || err) + " — send it as a new prompt.", tone: "warn" });
+      });
+    this.emit(sessionId, "turn.steered", { text: message });
+    return { ok: true };
+  }
+
+  cancel(sessionId: string): { ok: boolean } {
+    const rt = this.runtimes.get(sessionId);
+    if (!rt || !rt.conn || rt.conn.exited) return { ok: true };
+    for (const [requestId, w] of rt.permissions) {
+      rt.conn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+      rt.permissions.delete(requestId);
+      this.emit(sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
+    }
+    rt.conn.notify("session/cancel", { sessionId: rt.fxSessionId });
+    this.emit(sessionId, "turn.cancel.requested", {});
+    return { ok: true };
+  }
+
+  resolvePermission(sessionId: string, requestId: string, optionId: string | null): { ok: boolean } {
+    const rt = this.runtimes.get(sessionId);
+    if (!rt || !rt.conn) throw new Error("Session is not connected");
+    const w = rt.permissions.get(requestId);
+    if (!w) throw new Error("No pending permission request: " + requestId);
+    rt.permissions.delete(requestId);
+    const result = optionId
+      ? { outcome: { outcome: "selected", optionId } }
+      : { outcome: { outcome: "cancelled" } };
+    rt.conn.respond(w.rpcId, result);
+    this.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !optionId });
+    if (rt.turn) {
+      const rec = this.store.updateSession(sessionId, { status: "running", updatedAt: Date.now() });
+      if (rec) this.emit(sessionId, "session.updated", { session: rec });
+    }
+    return { ok: true };
+  }
+
+  async setConfig(sessionId: string, configId: string, value: string): Promise<ConfigOption[]> {
+    const rt = await this.ensureRuntime(sessionId);
+    if (!rt.conn) throw new Error("Session is not connected");
+    const res = await rt.conn.request("session/set_config_option", {
+      sessionId: rt.fxSessionId,
+      configId,
+      value: String(value),
+    });
+    const opt = rt.configOptions.find((o) => o.id === configId);
+    if (opt) opt.currentValue = String(value);
+    if (res && Array.isArray(res.configOptions)) rt.configOptions = res.configOptions;
+    this.applyConfig(rt, { configOptions: rt.configOptions }, true);
+    return rt.configOptions;
+  }
+
+  async compact(sessionId: string): Promise<{ ok: boolean; usage?: unknown }> {
+    const rt = await this.ensureRuntime(sessionId);
+    if (!rt.conn) throw new Error("Session is not connected");
+    if (rt.turn && !rt.turn.done) throw new Error("Cannot compact while a turn is running");
+    const res = await rt.conn.request("session/prompt", {
+      sessionId: rt.fxSessionId,
+      prompt: [{ type: "text", text: "/compact" }],
+    });
+    this.emit(sessionId, "notice", { text: "Context compacted.", tone: "info" });
+    return { ok: true, usage: res?.usage ?? null };
+  }
+
+  async rename(sessionId: string, title: string): Promise<{ ok: boolean; title: string }> {
+    const clean = title.replace(/[\r\n]+/g, " ").trim().slice(0, 200);
+    if (!clean) throw new Error("Empty title");
+    const rec = this.store.updateSession(sessionId, { title: clean, updatedAt: Date.now() });
+    if (!rec) throw new Error("Unknown session");
+    this.emit(sessionId, "session.info", { title: clean, updatedAt: rec.updatedAt });
+    this.emit(sessionId, "session.updated", { session: rec });
+    const rt = this.runtimes.get(sessionId);
+    if (rt?.conn && !rt.conn.exited && !rt.turn) {
+      try {
+        await rt.conn.request("session/prompt", { sessionId: rt.fxSessionId, prompt: [{ type: "text", text: "/rename " + clean }] });
+      } catch {
+        // local title stands even if the engine couldn't rename its stored session
+      }
+    }
+    return { ok: true, title: clean };
+  }
+
+  async retro(sessionId: string, note: string): Promise<{ ok: boolean; output: string }> {
+    const rec = this.store.getSession(sessionId);
+    if (!rec) throw new Error("Unknown session");
+    const res = await addLesson(note);
+    this.emit(sessionId, "notice", {
+      text: res.ok ? "Lesson recorded in the Fleet vault." : "Lesson not recorded: " + res.output,
+      tone: res.ok ? "info" : "warn",
+    });
+    return res;
+  }
+
+  async closeRuntime(sessionId: string): Promise<void> {
+    const rt = this.runtimes.get(sessionId);
+    if (!rt) return;
+    if (rt.turn && !rt.turn.done) {
+      try {
+        this.cancel(sessionId);
+      } catch {
+        // ignore
+      }
+    }
+    for (const [requestId, w] of rt.permissions) {
+      try {
+        rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+      } catch {
+        // ignore
+      }
+      rt.permissions.delete(requestId);
+    }
+    if (rt.conn && !rt.conn.exited) {
+      try {
+        await Promise.race([
+          rt.conn.request("session/close", { sessionId: rt.fxSessionId }),
+          new Promise((resolve) => setTimeout(resolve, 800)),
+        ]);
+      } catch {
+        // ignore
+      }
+      rt.conn.close();
+    }
+    rt.conn = null;
+  }
+
+  dispose(): void {
+    for (const [, rt] of this.runtimes) {
+      for (const [, w] of rt.permissions) {
+        try {
+          rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+        } catch {
+          // ignore
+        }
+      }
+      try {
+        rt.conn?.close();
+      } catch {
+        // ignore
+      }
+    }
+    this.runtimes.clear();
+    this.store.saveNow();
+  }
+}
+
+function sanitizeCaps(caps: any): Record<string, unknown> {
+  if (!caps || typeof caps !== "object") return {};
+  return {
+    loadSession: Boolean(caps.loadSession),
+    sessionCapabilities: caps.sessionCapabilities ? Object.keys(caps.sessionCapabilities) : [],
+    promptCapabilities: caps.promptCapabilities || null,
+  };
+}

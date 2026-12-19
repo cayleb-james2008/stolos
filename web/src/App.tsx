@@ -1,0 +1,583 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Toaster, toast } from "sonner";
+import { api } from "@/lib/api";
+import type { AppState, FleetEvent, ProjectRec, SessionRec } from "@/lib/types";
+import { applyEvent, emptyTranscript, activePermission } from "@/lib/reduce";
+import type { Transcript } from "@/lib/reduce";
+import { maskHome } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { TopBar } from "@/ide/TopBar";
+import { RunList } from "@/ide/RunList";
+import { ProofBand } from "@/ide/ProofBand";
+import { Transcript as TranscriptView } from "@/ide/Transcript";
+import { Composer } from "@/ide/Composer";
+import { PermissionCard } from "@/ide/PermissionCard";
+import { StartPlate } from "@/ide/StartPlate";
+import { NewRunDialog, PaletteDialog, RetroDialog, SettingsDialog, WorkspaceDialog, type PaletteCommand, type ThemeMode } from "@/ide/Dialogs";
+import { CrownMark } from "@/ide/Marks";
+
+const THEME_KEY = "fleet-ide-theme";
+
+function errText(e: unknown): string {
+  return String((e as Error)?.message || e || "unknown error");
+}
+
+function upsertSession(list: SessionRec[], s: SessionRec): SessionRec[] {
+  const found = list.some((x) => x.id === s.id);
+  const next = found ? list.map((x) => (x.id === s.id ? { ...x, ...s } : x)) : [s, ...list];
+  return next.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+function readThemeMode(): ThemeMode {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    if (v === "system" || v === "light" || v === "dark") return v;
+  } catch {
+    // storage can be unavailable
+  }
+  return "system";
+}
+
+export default function App() {
+  const [state, setState] = useState<AppState | null>(null);
+  const [booting, setBooting] = useState(true);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [fallbackProjectId, setFallbackProjectId] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<Transcript>(emptyTranscript);
+  const [draft, setDraft] = useState("");
+  const [busySend, setBusySend] = useState(false);
+  const [busyPerm, setBusyPerm] = useState(false);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(readThemeMode);
+  const [systemDark, setSystemDark] = useState(() => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)").matches : false));
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [newRunOpen, setNewRunOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [retroOpen, setRetroOpen] = useState(false);
+
+  const stateRef = useRef<AppState | null>(null);
+  const transcriptRef = useRef<Transcript>(transcript);
+  const activeSessionRef = useRef<string | null>(null);
+  const bufferRef = useRef<FleetEvent[]>([]);
+  const stickRef = useRef(true);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const theme: "light" | "dark" = themeMode === "system" ? (systemDark ? "dark" : "light") : themeMode;
+
+  useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-world", "fleet");
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(THEME_KEY, themeMode);
+    } catch {
+      // ignore
+    }
+  }, [themeMode]);
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const openSessionInner = useCallback(async (id: string) => {
+    const prev = activeSessionRef.current;
+    if (prev && prev !== id && !transcriptRef.current.running) {
+      void api("/api/sessions/" + encodeURIComponent(prev) + "/close", { body: {} }).catch(() => undefined);
+    }
+    const res = await api<{ session: SessionRec; events: FleetEvent[] }>("/api/sessions/" + encodeURIComponent(id));
+    let t = emptyTranscript();
+    let maxSeq = 0;
+    for (const ev of res.events) {
+      t = applyEvent(t, ev);
+      if (ev.seq > maxSeq) maxSeq = ev.seq;
+    }
+    for (const ev of bufferRef.current) {
+      if (ev.sessionId === id && ev.seq > maxSeq) {
+        t = applyEvent(t, ev);
+        if (ev.seq > maxSeq) maxSeq = ev.seq;
+      }
+    }
+    t = { ...t, title: t.title || res.session.title };
+    activeSessionRef.current = id;
+    transcriptRef.current = t;
+    stickRef.current = true;
+    setActiveSessionId(id);
+    setFallbackProjectId(res.session.projectId);
+    setTranscript(t);
+    setState((s) => (s ? { ...s, sessions: upsertSession(s.sessions, res.session) } : s));
+    void api<{ configOptions?: Transcript["configOptions"] }>("/api/sessions/" + encodeURIComponent(id) + "/attach", { body: {} })
+      .then((r) => {
+        if (r?.configOptions?.length) {
+          setTranscript((cur) => (cur.configOptions.length ? cur : { ...cur, configOptions: r.configOptions! }));
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const s = await api<AppState>("/api/state");
+        if (cancelled) return;
+        setState(s);
+        const latest = [...s.sessions].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        if (latest) {
+          setFallbackProjectId(latest.projectId);
+          await openSessionInner(latest.id);
+        } else if (s.projects[0]) {
+          setFallbackProjectId(s.projects[0].id);
+        }
+      } catch (e) {
+        if (!cancelled) setBootError(errText(e));
+      } finally {
+        if (!cancelled) setBooting(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [openSessionInner]);
+
+  useEffect(() => {
+    const es = new EventSource("/api/events");
+    es.addEventListener("hello", () => {
+      void (async () => {
+        try {
+          const s = await api<AppState>("/api/state");
+          setState(s);
+          const id = activeSessionRef.current;
+          if (id && s.sessions.some((x) => x.id === id)) await openSessionInner(id);
+        } catch {
+          // transient
+        }
+      })();
+    });
+    es.addEventListener("fleet", (raw) => {
+      let ev: FleetEvent;
+      try {
+        ev = JSON.parse((raw as MessageEvent).data) as FleetEvent;
+      } catch {
+        return;
+      }
+      bufferRef.current.push(ev);
+      if (bufferRef.current.length > 800) bufferRef.current.splice(0, bufferRef.current.length - 800);
+
+      if (ev.type === "session.updated" || ev.type === "session.created") {
+        const s = ev.data?.session as SessionRec | undefined;
+        if (s) setState((prev) => (prev ? { ...prev, sessions: upsertSession(prev.sessions, s) } : prev));
+      } else if (ev.type === "session.info") {
+        setState((prev) =>
+          prev
+            ? {
+                ...prev,
+                sessions: prev.sessions.map((x) =>
+                  x.id === ev.sessionId ? { ...x, title: String(ev.data?.title || x.title), updatedAt: Number(ev.data?.updatedAt || x.updatedAt) } : x,
+                ),
+              }
+            : prev,
+        );
+      }
+      if (ev.sessionId && ev.sessionId === activeSessionRef.current) {
+        setTranscript((t) => applyEvent(t, ev));
+      }
+    });
+    return () => es.close();
+  }, [openSessionInner]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [transcript]);
+
+  useEffect(() => {
+    document.title = transcript.title ? "Fleet — " + transcript.title : "Fleet — Agentic IDE";
+  }, [transcript.title]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const activeSession = state ? state.sessions.find((s) => s.id === activeSessionId) || null : null;
+  const activeProjectId = activeSession?.projectId || fallbackProjectId;
+  const activeProject = state && activeProjectId ? state.projects.find((p) => p.id === activeProjectId) || null : null;
+  const perm = activePermission(transcript);
+
+  const clearActiveSession = useCallback(() => {
+    activeSessionRef.current = null;
+    setActiveSessionId(null);
+    setTranscript(emptyTranscript());
+  }, []);
+
+  const handleNewSession = useCallback(
+    async (projectId: string) => {
+      try {
+        const res = await api<{ session: SessionRec }>("/api/sessions", { body: { projectId } });
+        setState((prev) => (prev ? { ...prev, sessions: upsertSession(prev.sessions, res.session) } : prev));
+        setNewRunOpen(false);
+        setWorkspaceOpen(false);
+        await openSessionInner(res.session.id);
+        const name = stateRef.current?.projects.find((p) => p.id === projectId)?.name || "workspace";
+        toast("New run started in " + name + ".");
+      } catch (e) {
+        toast("Could not start a run: " + errText(e));
+      }
+    },
+    [openSessionInner],
+  );
+
+  const handlePickFolder = useCallback(
+    async (folder: string) => {
+      const res = await api<{ project: ProjectRec; state: AppState }>("/api/projects", { body: { path: folder } });
+      setState(res.state);
+      setFallbackProjectId(res.project.id);
+      setWorkspaceOpen(false);
+      setNewRunOpen(false);
+      const latest = res.state.sessions.filter((s) => s.projectId === res.project.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      if (latest) await openSessionInner(latest.id);
+      else await handleNewSession(res.project.id);
+      toast(res.project.name + " is open in Fleet.");
+    },
+    [openSessionInner, handleNewSession],
+  );
+
+  const handleSelectProject = useCallback(
+    async (p: ProjectRec) => {
+      setWorkspaceOpen(false);
+      setFallbackProjectId(p.id);
+      const list = stateRef.current?.sessions || [];
+      const latest = list.filter((s) => s.projectId === p.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      if (latest) await openSessionInner(latest.id);
+      else clearActiveSession();
+    },
+    [openSessionInner, clearActiveSession],
+  );
+
+  const handleOpenProject = useCallback(
+    async (p: ProjectRec) => {
+      setFallbackProjectId(p.id);
+      const list = stateRef.current?.sessions || [];
+      const latest = list.filter((s) => s.projectId === p.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      if (latest) await openSessionInner(latest.id);
+      else await handleNewSession(p.id);
+    },
+    [openSessionInner, handleNewSession],
+  );
+
+  const sendText = useCallback(async (text: string) => {
+    const clean = text.trim();
+    const sid = activeSessionRef.current;
+    if (!clean || !sid) return false;
+    setBusySend(true);
+    try {
+      if (transcriptRef.current.running) {
+        await api("/api/sessions/" + encodeURIComponent(sid) + "/steer", { body: { text: clean } });
+      } else {
+        await api("/api/sessions/" + encodeURIComponent(sid) + "/prompt", { body: { text: clean } });
+      }
+      stickRef.current = true;
+      return true;
+    } catch (e) {
+      toast("Send failed: " + errText(e));
+      return false;
+    } finally {
+      setBusySend(false);
+    }
+  }, []);
+
+  const handleSend = useCallback(async () => {
+    const ok = await sendText(draft);
+    if (ok) setDraft("");
+  }, [draft, sendText]);
+
+  const handleStop = useCallback(async () => {
+    const sid = activeSessionRef.current;
+    if (!sid) return;
+    try {
+      await api("/api/sessions/" + encodeURIComponent(sid) + "/cancel", { body: {} });
+      toast("Stopping the running turn.");
+    } catch (e) {
+      toast("Stop failed: " + errText(e));
+    }
+  }, []);
+
+  const handlePermission = useCallback(async (optionId: string | null) => {
+    const sid = activeSessionRef.current;
+    const req = activePermission(transcriptRef.current);
+    if (!sid || !req) return;
+    setBusyPerm(true);
+    try {
+      await api("/api/sessions/" + encodeURIComponent(sid) + "/permission", { body: { requestId: req.requestId, optionId } });
+    } catch (e) {
+      toast("Approval failed: " + errText(e));
+    } finally {
+      setBusyPerm(false);
+    }
+  }, []);
+
+  const handleSetConfig = useCallback(async (configId: string, value: string) => {
+    const sid = activeSessionRef.current;
+    if (!sid) {
+      toast("Open a run before changing the model.");
+      return;
+    }
+    try {
+      const res = await api<{ configOptions: Transcript["configOptions"] }>("/api/sessions/" + encodeURIComponent(sid) + "/config", {
+        body: { configId, value },
+      });
+      if (res?.configOptions) setTranscript((t) => ({ ...t, configOptions: res.configOptions }));
+    } catch (e) {
+      toast("Setting failed: " + errText(e));
+    }
+  }, []);
+
+  const handleCompact = useCallback(async () => {
+    const sid = activeSessionRef.current;
+    if (!sid) return;
+    toast("Compacting the run context.");
+    try {
+      await api("/api/sessions/" + encodeURIComponent(sid) + "/compact", { body: {} });
+      toast("Context compacted for the next turn.");
+    } catch (e) {
+      toast("Compact failed: " + errText(e));
+    }
+  }, []);
+
+  const handleCloseRuntime = useCallback(async () => {
+    const sid = activeSessionRef.current;
+    if (!sid) return;
+    try {
+      await api("/api/sessions/" + encodeURIComponent(sid) + "/close", { body: {} });
+      toast("Engine disconnected. Your next prompt resumes the session.");
+    } catch (e) {
+      toast("Disconnect failed: " + errText(e));
+    }
+  }, []);
+
+  const handleRetro = useCallback(async (note: string) => {
+    const sid = activeSessionRef.current;
+    if (!sid) return { ok: false, output: "Open a run first." };
+    try {
+      const res = await api<{ ok: boolean; output: string }>("/api/sessions/" + encodeURIComponent(sid) + "/retro", { body: { note } });
+      if (res.ok) toast("Lesson recorded in the Fleet vault.");
+      return res;
+    } catch (e) {
+      return { ok: false, output: errText(e) };
+    }
+  }, []);
+
+  const insertSkill = useCallback((name: string) => {
+    setDraft((d) => (d.trim() ? "$" + name + " " + d : "$" + name + " "));
+    setSettingsOpen(false);
+    setPaletteOpen(false);
+    toast("Skill $" + name + " placed at the start of the prompt.");
+  }, []);
+
+  const commands: PaletteCommand[] = useMemo(() => {
+    const out: PaletteCommand[] = [];
+    const s = state;
+    if (!s) return out;
+    out.push({ id: "new-run", group: "Run", label: "Start a new run", hint: "pick a workspace", run: () => setNewRunOpen(true) });
+    out.push({ id: "workspaces", group: "Run", label: "Switch or add a workspace", hint: "folders on this machine", run: () => setWorkspaceOpen(true) });
+    out.push({ id: "settings", group: "Run", label: "Open settings", hint: "theme, model, method, skills", run: () => setSettingsOpen(true) });
+    out.push({ id: "retro", group: "Run", label: "Record a lesson for the next run", hint: "fleet lessons", run: () => setRetroOpen(true) });
+    if (activeSessionId) {
+      if (transcript.running) out.push({ id: "stop", group: "Run", label: "Stop the running turn", hint: "Escape also stops it", run: () => void handleStop() });
+      out.push({ id: "compact", group: "Run", label: "Compact context", hint: "summarise older turns", run: () => void handleCompact() });
+      out.push({ id: "close", group: "Run", label: "Disconnect the engine", hint: "resumes on the next prompt", run: () => void handleCloseRuntime() });
+    }
+    for (const run of s.sessions) {
+      const p = s.projects.find((x) => x.id === run.projectId);
+      out.push({
+        id: "run:" + run.id,
+        group: "Runs",
+        label: run.title || "Untitled run",
+        hint: (p?.name || "workspace") + " · " + run.turns + (run.turns === 1 ? " turn" : " turns"),
+        run: () => void openSessionInner(run.id),
+      });
+    }
+    for (const p of s.projects) {
+      out.push({ id: "ws:" + p.id, group: "Workspaces", label: "Open " + p.name, hint: maskHome(p.path), run: () => void handleSelectProject(p) });
+    }
+    for (const opt of transcript.configOptions) {
+      const group = opt.id === "model" ? "Model" : opt.id === "provider" ? "Provider" : opt.id === "mode" ? "Permission mode" : "Config";
+      for (const o of opt.options || []) {
+        out.push({
+          id: "cfg:" + opt.id + ":" + o.value,
+          group,
+          label: (opt.currentValue === o.value ? "Current " : "") + (o.name || o.value),
+          hint: o.description || o.value,
+          run: () => void handleSetConfig(opt.id, o.value),
+        });
+      }
+    }
+    for (const sk of s.skills) {
+      out.push({
+        id: "skill:" + sk.name,
+        group: "Skills",
+        label: "$" + sk.name,
+        hint: (sk.description || "").slice(0, 72),
+        run: () => insertSkill(sk.name),
+      });
+    }
+    return out;
+  }, [state, activeSessionId, transcript.running, transcript.configOptions, handleStop, handleCompact, handleCloseRuntime, openSessionInner, handleSelectProject, handleSetConfig, insertSkill]);
+
+  if (booting) {
+    return (
+      <div className="flex h-full items-center justify-center bg-canvas" role="status" aria-label="Loading Fleet">
+        <div className="flex items-center gap-2.5">
+          <CrownMark size={24} />
+          <span className="text-sm text-ink-2">Opening Fleet</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (bootError || !state) {
+    return (
+      <div className="flex h-full items-center justify-center bg-canvas p-6">
+        <div className="max-w-[460px] rounded-xl border border-hairline bg-surface p-5">
+          <h1 className="text-title font-medium text-ink">Fleet cannot reach its local daemon.</h1>
+          <p className="mt-2 text-sm leading-5 text-ink-2">{bootError || "No state came back from the server."}</p>
+          <p className="mt-1.5 text-sm leading-5 text-ink-2">
+            Start it with <code className="rounded bg-board px-1 py-0.5 font-mono text-xs text-ink">fleet-ide serve</code>, then try again.
+          </p>
+          <Button variant="default" className="mt-4" onClick={() => location.reload()}>
+            Try again
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-canvas text-ink">
+      <TopBar
+        state={state}
+        activeSessionId={activeSessionId}
+        activeProjectId={activeProjectId}
+        onOpenPalette={() => setPaletteOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSession={(id) => void openSessionInner(id)}
+        onOpenWorkspaces={() => setWorkspaceOpen(true)}
+        onNewRun={() => setNewRunOpen(true)}
+      />
+
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-[268px] shrink-0 border-r border-hairline bg-canvas md:block" aria-label="Workspaces and runs">
+          <RunList
+            state={state}
+            activeSessionId={activeSessionId}
+            activeProjectId={activeProjectId}
+            onOpenSession={(id) => void openSessionInner(id)}
+            onOpenWorkspaces={() => setWorkspaceOpen(true)}
+            onNewRun={() => setNewRunOpen(true)}
+          />
+        </aside>
+
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+          {activeSession ? (
+            <>
+              <ProofBand state={state} session={activeSession} project={activeProject} transcript={transcript} />
+              <div
+                ref={scrollRef}
+                className="min-h-0 flex-1 overflow-y-auto"
+                onScroll={() => {
+                  const el = scrollRef.current;
+                  if (!el) return;
+                  stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+                }}
+              >
+                <TranscriptView transcript={transcript} onSuggestion={(text) => void sendText(text)} />
+              </div>
+              {perm ? (
+                <div className="shrink-0 pt-3">
+                  <PermissionCard req={perm} busy={busyPerm} onDecide={(oid) => void handlePermission(oid)} />
+                </div>
+              ) : null}
+              <Composer
+                value={draft}
+                onChange={setDraft}
+                onSend={() => void handleSend()}
+                onStop={() => void handleStop()}
+                running={transcript.running}
+                busy={busySend}
+                blocked={!activeSessionId}
+              />
+            </>
+          ) : (
+            <StartPlate state={state} onPickFolder={handlePickFolder} onOpenProject={(p) => void handleOpenProject(p)} />
+          )}
+        </main>
+      </div>
+
+      <PaletteDialog open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
+      <WorkspaceDialog
+        open={workspaceOpen}
+        onOpenChange={setWorkspaceOpen}
+        state={state}
+        activeProjectId={activeProjectId}
+        onSelectProject={(p) => void handleSelectProject(p)}
+        onPickFolder={handlePickFolder}
+      />
+      <NewRunDialog
+        open={newRunOpen}
+        onOpenChange={setNewRunOpen}
+        state={state}
+        activeProjectId={activeProjectId}
+        onStart={handleNewSession}
+      />
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        state={state}
+        transcript={transcript}
+        session={activeSession}
+        themeMode={themeMode}
+        onThemeMode={setThemeMode}
+        onSetConfig={handleSetConfig}
+        onRetro={() => {
+          setSettingsOpen(false);
+          setRetroOpen(true);
+        }}
+        onInsertSkill={insertSkill}
+      />
+      <RetroDialog open={retroOpen} onOpenChange={setRetroOpen} onSubmit={handleRetro} />
+
+      <Toaster
+        theme={theme}
+        position="bottom-right"
+        toastOptions={{
+          style: {
+            background: "var(--surface)",
+            color: "var(--ink)",
+            border: "1px solid var(--hairline)",
+            fontSize: "14px",
+          },
+        }}
+      />
+    </div>
+  );
+}

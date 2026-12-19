@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+// Minimal fake of `fx acp` for engine tests. Speaks newline-delimited JSON-RPC on stdio.
+import readline from "node:readline";
+
+let sessionId = "fake_fx_session_1";
+let pendingPermission = null; // { rpcId, resolve }
+let promptResolve = null;
+let inTurn = false;
+let toolSeq = 0;
+const out = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
+
+function notify(update) {
+  out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update } });
+}
+
+function askPermission(toolCall, options) {
+  return new Promise((resolve) => {
+    const rpcId = 900 + toolSeq;
+    pendingPermission = { rpcId, resolve };
+    out({ jsonrpc: "2.0", id: rpcId, method: "session/request_permission", params: { sessionId, toolCall, options } });
+  });
+}
+
+async function runTurn(id, text) {
+  if (text === "/compact") {
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0 } } });
+    return;
+  }
+  inTurn = true;
+  notify({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "compact" }, { name: "rename" }] });
+  notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_m1", content: { type: "text", text: "I will write " } });
+  notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_m1", content: { type: "text", text: "hello.txt." } });
+
+  const writeId = "call_write_" + ++toolSeq;
+  const writeInput = { path: "hello.txt", content: "pong\n" };
+  notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+  const writeDecision = await askPermission(
+    { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+    [
+      { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+      { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
+      { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+    ],
+  );
+  if (writeDecision?.outcome === "selected" && String(writeDecision.optionId).startsWith("allow")) {
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote hello.txt (5 bytes)" } }] });
+  } else {
+    inTurn = false;
+    promptResolve?.({ stopReason: "cancelled", usage: null });
+    return;
+  }
+
+  const shellId = "call_shell_" + ++toolSeq;
+  const shellInput = { command: "cat hello.txt", cwd: process.cwd() };
+  notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+  const shellDecision = await askPermission(
+    { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+    [
+      { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+      { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+    ],
+  );
+  if (shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow")) {
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "pong\n" } });
+  } else {
+    inTurn = false;
+    promptResolve?.({ stopReason: "cancelled", usage: null });
+    return;
+  }
+
+  notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_m2", content: { type: "text", text: "done" } });
+  notify({ sessionUpdate: "session_info_update", title: "Fake verified run", updatedAt: new Date().toISOString() });
+  notify({ sessionUpdate: "usage_update", used: 1200, size: 272000 });
+  inTurn = false;
+  out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 42, inputTokens: 30, outputTokens: 12 } } });
+}
+
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  let msg;
+  try {
+    msg = JSON.parse(line);
+  } catch {
+    return;
+  }
+  // responses to our permission requests
+  if (pendingPermission && msg.id === pendingPermission.rpcId && (msg.result || msg.error)) {
+    const p = pendingPermission;
+    pendingPermission = null;
+    p.resolve(msg.result?.outcome);
+    return;
+  }
+  if (msg.method === "initialize") {
+    out({
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: {
+        protocolVersion: 1,
+        agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {}, systemPrompt: {} }, _meta: { fx: { steering: true } } },
+        agentInfo: { name: "fake-fx", version: "0.0.0" },
+      },
+    });
+    return;
+  }
+  if (msg.method === "session/new" || msg.method === "session/resume") {
+    if (msg.params?.systemPrompt !== undefined && !Array.isArray(msg.params.systemPrompt)) {
+      out({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "systemPrompt must be an array of content blocks" } });
+      return;
+    }
+    out({
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: {
+        sessionId,
+        configOptions: [
+          { id: "provider", name: "Provider", type: "select", currentValue: "codex", options: [{ value: "codex", name: "Codex" }] },
+          { id: "model", name: "Model", type: "select", currentValue: "gpt-6-luna", options: [{ value: "gpt-6-luna", name: "gpt-6-luna" }] },
+          { id: "mode", name: "Session Mode", type: "select", currentValue: msg.params?.mode || "ask", options: [{ value: "ask", name: "Ask" }, { value: "auto", name: "Auto" }, { value: "full-access", name: "Full access" }] },
+        ],
+      },
+    });
+    return;
+  }
+  if (msg.method === "session/prompt") {
+    if (inTurn) {
+      out({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+      return;
+    }
+    const text = (msg.params?.prompt || []).map((b) => b.text || "").join("");
+    promptResolve = (res) => out({ jsonrpc: "2.0", id: msg.id, result: res });
+    void runTurn(msg.id, text);
+    return;
+  }
+  if (msg.method === "session/close") {
+    out({ jsonrpc: "2.0", id: msg.id, result: {} });
+    return;
+  }
+  if (msg.method === "session/set_config_option") {
+    out({ jsonrpc: "2.0", id: msg.id, result: {} });
+    return;
+  }
+  if (msg.id !== undefined) out({ jsonrpc: "2.0", id: msg.id, result: {} });
+});

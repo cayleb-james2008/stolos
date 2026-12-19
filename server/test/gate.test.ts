@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { classifyTS, evaluateReceipt, formatReceipt } from "../src/gate.ts";
+import type { ReceiptCheck, ReceiptEdit } from "../src/types.ts";
+
+const edit = (at: number, p = "hello.txt"): ReceiptEdit => ({ at, path: p, kind: "edit" });
+const check = (at: number, passed: boolean, exitCode: number | null = passed ? 0 : 1, command = "cat hello.txt"): ReceiptCheck => ({
+  command,
+  passed,
+  exitCode,
+  at,
+});
+
+function receipt(edits: ReceiptEdit[], checks: ReceiptCheck[]): string {
+  return formatReceipt("turn_test", 1, 200, "end_turn", edits, checks);
+}
+
+test("verified only when a check passes after the last edit", () => {
+  assert.equal(classifyTS(receipt([edit(100)], [check(110, true)])).verdict, "VERIFIED");
+});
+
+test("needs check when the edit came after the only check", () => {
+  assert.equal(classifyTS(receipt([edit(100)], [check(90, true)])).verdict, "NEEDS_CHECK");
+});
+
+test("needs check when an edit has no check at all", () => {
+  assert.equal(classifyTS(receipt([edit(100)], [])).verdict, "NEEDS_CHECK");
+});
+
+test("failed when the last check after the edit failed", () => {
+  assert.equal(classifyTS(receipt([edit(100)], [check(110, false, 2)])).verdict, "FAILED");
+});
+
+test("a later passing check after the last edit wins over an earlier failure", () => {
+  assert.equal(classifyTS(receipt([edit(100)], [check(110, false, 1), check(120, true)])).verdict, "VERIFIED");
+});
+
+test("no edits means no changes to verify even if a check ran", () => {
+  assert.equal(classifyTS(receipt([], [check(110, true)])).verdict, "NO_CHANGES");
+});
+
+test("the Rattle core binary is authoritative when present", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-gate-"));
+  const fake = path.join(dir, "fleet-gate");
+  fs.writeFileSync(fake, "#!/bin/sh\necho NEEDS_CHECK\necho 'core says the edit is unproven'\nexit 0\n");
+  fs.chmodSync(fake, 0o755);
+  const text = receipt([edit(100)], [check(110, true)]);
+  const res = evaluateReceipt(text, { dir: path.join(dir, "tmp"), env: { ...process.env, FLEET_IDE_RATTLE_CORE: fake } });
+  assert.equal(res.source, "rattle");
+  assert.equal(res.verdict, "NEEDS_CHECK");
+  assert.equal(res.summary, "core says the edit is unproven");
+  assert.ok(res.coreHash && res.coreHash.length >= 8);
+});
+
+test("a malformed core output falls back to the TS mirror", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-gate-"));
+  const fake = path.join(dir, "fleet-gate");
+  fs.writeFileSync(fake, "#!/bin/sh\necho garbage\nexit 0\n");
+  fs.chmodSync(fake, 0o755);
+  const res = evaluateReceipt(receipt([edit(100)], [check(110, true)]), { dir: path.join(dir, "tmp"), env: { ...process.env, FLEET_IDE_RATTLE_CORE: fake } });
+  assert.equal(res.source, "ts");
+  assert.equal(res.verdict, "VERIFIED");
+});

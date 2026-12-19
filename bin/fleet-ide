@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Fleet IDE launcher: ensure the local daemon + open the native window.
+#   fleet-ide            open (start the server if needed, then the window)
+#   fleet-ide serve      start the server and print its URL
+#   fleet-ide stop       stop the daemon
+#   fleet-ide status     print health JSON
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+PORT="${FLEET_IDE_PORT:-4780}"
+URL="http://127.0.0.1:${PORT}/"
+NODE="${NODE:-$(command -v node || true)}"
+LOG="${XDG_STATE_HOME:-$HOME/.local/state}/fleet-ide.log"
+
+usage() {
+  sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+ensure_server() {
+  if curl -fsS --max-time 0.4 "${URL}api/health" >/dev/null 2>&1; then
+    return 0
+  fi
+  if [ -z "${NODE}" ]; then
+    echo "fleet-ide: node was not found on PATH" >&2
+    return 1
+  fi
+  mkdir -p "$(dirname "${LOG}")"
+  if command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --unit=fleet-ide --collect \
+      --setenv=HOME="$HOME" --setenv=PATH="$PATH" --setenv=FLEET_IDE_PORT="$PORT" \
+      "${NODE}" "${HERE}/server/src/main.ts" >/dev/null 2>&1 || true
+  else
+    (nohup "${NODE}" "${HERE}/server/src/main.ts" >>"${LOG}" 2>&1 &)
+  fi
+  for _ in $(seq 1 60); do
+    if curl -fsS --max-time 0.3 "${URL}api/health" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.05
+  done
+  echo "fleet-ide: server did not come up on ${URL}" >&2
+  return 1
+}
+
+cmd="${1:-open}"
+case "${cmd}" in
+  open)
+    ensure_server
+    exec /usr/bin/python3 "${HERE}/shell/fleet_ide_window.py"
+    ;;
+  serve)
+    ensure_server
+    echo "${URL}"
+    ;;
+  stop)
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl --user stop fleet-ide >/dev/null 2>&1 || true
+    fi
+    echo "fleet-ide daemon stopped"
+    ;;
+  status)
+    curl -fsS "${URL}api/health"
+    echo
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  *)
+    echo "fleet-ide: unknown command '${cmd}'" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
