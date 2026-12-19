@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Seed a clean demo run through the live Fleet IDE API (for the render check and manual review)."""
-import json, os, sys, time, urllib.request
+import json, os, sys, tempfile, time, urllib.request
 
 BASE = os.environ.get("FLEET_IDE_BASE", "http://127.0.0.1:4780").rstrip("/")
-FOLDER = os.environ.get("FLEET_IDE_DEMO", "/home/cayleb/Work/scratch/fleet-ide-e2e/demo")
+FOLDER = os.environ.get("FLEET_IDE_DEMO", os.path.join(tempfile.gettempdir(), "fleet-ide-e2e", "demo"))
 CHECK = "node -e \"const s=require('fs').readFileSync('hello.txt','utf8').trim(); if(s!=='pong') process.exit(1)\""
 PROMPT = "Create hello.txt containing exactly pong, then run the shell command " + CHECK + " to prove it, and reply done."
 
