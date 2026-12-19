@@ -25,6 +25,16 @@ export function ProofDetail({
   const editCount = gate ? gate.edits.length : 0;
   const checkCount = gate ? gate.checks.length : 0;
 
+  const askVerify = () => {
+    if (!gate) return;
+    const failed = [...gate.checks].reverse().find((c) => !c.passed);
+    const text =
+      gate.verdict === "FAILED"
+        ? "The check '" + (failed?.command || "last check") + "' failed. Fix the cause, re-run it, then run the broader checks."
+        : "Verify the last change: run the project's checks (tests, build, lint as appropriate) now and report the result.";
+    window.dispatchEvent(new CustomEvent("fleet:ask-verify", { detail: text }));
+  };
+
   const copyReceipt = () => {
     if (!gate) return;
     const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
@@ -64,6 +74,14 @@ export function ProofDetail({
           </p>
         )}
       </S.Desc>
+
+      {gate && (gate.verdict === "NEEDS_CHECK" || gate.verdict === "FAILED") ? (
+        <div className="mt-4">
+          <Button variant="default" size="sm" onClick={askVerify}>
+            {gate.verdict === "FAILED" ? "Ask Fleet to fix and re-check" : "Ask Fleet to verify"}
+          </Button>
+        </div>
+      ) : null}
 
       {gate ? (
         <div className="mt-5 space-y-5">

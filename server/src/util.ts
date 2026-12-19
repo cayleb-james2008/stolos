@@ -78,7 +78,7 @@ const SECRET_DIRS = new Set([
 ]);
 const SECRET_FILES = new Set([
   "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".netrc", "credentials", "credentials.json", ".npmrc",
-  ".pypirc", ".git-credentials", ".htpasswd",
+  ".pypirc", ".git-credentials", ".htpasswd", "key.json", "keys.json",
 ]);
 const SECRET_EXT = /\.(pem|key|p12|pfx|jks|keystore)$/i;
 
@@ -96,7 +96,7 @@ export function isSecretWorkspacePath(projectRoot: string, absPath: string): boo
   if (SECRET_FILES.has(base)) return true;
   if (SECRET_EXT.test(base)) return true;
   // Credential-shaped data files (auth.ts source code stays readable; auth.json does not).
-  if (/^(secrets?|client_secret|service[-_]account|auth|wallet|mnemonic)\.(json|ya?ml|toml|txt|ini|db|sqlite3?|env)$/.test(base)) return true;
+  if (/^[a-z0-9._-]*(secrets?|client_secret|service[-_]account|auth|wallet|mnemonic|tokens?|credentials?|passwd|password|api[-_]?key|access[-_]?key|private[-_]?key|private|seed)[a-z0-9._-]*\.(json|ya?ml|toml|txt|ini|dat|db|sqlite3?|env)$/.test(base)) return true;
   return false;
 }
 

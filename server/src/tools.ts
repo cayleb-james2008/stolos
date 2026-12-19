@@ -988,6 +988,11 @@ function extractEmbeddedCommands(command: string): string[] {
 function commandVerdict(command: string, depth = 0): { verdict: SegmentVerdict; sawVerify: boolean } {
   const text = String(command || "").trim();
   if (!text) return { verdict: "other", sawVerify: false };
+  // || and pipelines take their exit status from a later command, so a passing
+  // whole-command exit cannot prove the verify segment passed.
+  if (/\|\|/.test(text) || /[^|]\|(?![|&])/.test(text) || text.startsWith("|")) {
+    return { verdict: "other", sawVerify: false };
+  }
   let sawVerify = false;
   if (/\$\(\s*shell[\s)]/.test(text)) return { verdict: "mutation", sawVerify };
   if (depth <= 6) {
@@ -1005,7 +1010,7 @@ function commandVerdict(command: string, depth = 0): { verdict: SegmentVerdict; 
     const tokens = tokenizeSegment(seg);
     const verdict = segmentVerdict(tokens, depth);
     if (verdict === "mutation") return { verdict: "mutation", sawVerify };
-    if (verdict === "verify") sawVerify = true;
+    if (verdict === "verify" && !seg.startsWith("!")) sawVerify = true;
     const stripped = stripPrefixes(tokens);
     const base = stripped.length ? baseName(stripped[0]) : "";
     if (SHELLS.has(base)) {
@@ -1150,7 +1155,7 @@ export const MAX_TOOL_TEXT = 200_000;
 
 function capOneString(s: string, max: number, tail: boolean): string {
   if (s.length <= max) return s;
-  const marker = "…[Fleet IDE truncated " + (s.length - max) + " bytes]…";
+  const marker = "…[Fleet IDE truncated " + (s.length - max) + " characters]…";
   return tail ? marker + s.slice(s.length - max) : s.slice(0, max) + marker;
 }
 

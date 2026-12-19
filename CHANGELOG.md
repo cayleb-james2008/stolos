@@ -7,6 +7,8 @@ Apache-2.0 licence text; from v0.1.1 the project is MIT (see ADR 0006 amendment)
 
 ### Added
 
+- Proof sheets for NEEDS_CHECK/FAILED offer a one-click follow-up prompt (prefilled
+  in the composer); the telemetry rail offers Compact context at high usage.
 - fx readiness reporting (`fx.ready` in state/health) with setup guidance in the start
   plate and sidebar when the engine binary is missing.
 - Typed workspace paths in the folder browser (`/…` or `~/…`) for folders outside the
@@ -41,6 +43,11 @@ Apache-2.0 licence text; from v0.1.1 the project is MIT (see ADR 0006 amendment)
 - Removing a run tombstones it during the close so a concurrent prompt cannot
   resurrect it; compact/rename/prompt can no longer interleave on one engine session.
 - Composer drafts no longer leak across runs.
+- Selecting a project with no runs opens a fresh run there instead of dropping back
+  to the folder picker.
+- Masked-exit compound shell commands (||, pipelines, negated commands) no longer
+  count as checks, and secret-name coverage now includes token/wallet/seed/private
+  credential-shaped data files.
 
 ## [0.1.0] — 2026-12-19
 

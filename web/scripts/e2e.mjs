@@ -109,6 +109,9 @@ async function api(method, pathname, body) {
 
 let browser = null;
 const browserErrors = [];
+// True only while the suite intentionally kills/respawns the daemon: reconnect-time
+// failures for the event stream and session attach are the phenomenon under test.
+let disconnectWindow = false;
 
 function trackPage(page, name) {
   page.on("pageerror", (e) => browserErrors.push(name + " pageerror: " + e.message));
@@ -116,6 +119,7 @@ function trackPage(page, name) {
     if (m.type() !== "error") return;
     const loc = m.location()?.url || "";
     if (loc.includes("/api/events")) return; // stream teardown noise from the intentional daemon kill
+    if (disconnectWindow && loc.includes("/attach")) return;
     browserErrors.push(name + " console: " + m.text());
   });
   page.on("requestfailed", (r) => {
@@ -123,7 +127,14 @@ function trackPage(page, name) {
     // The SSE stream is long-lived with automatic reconnect; drops and failed retries are
     // handled by the UI (disconnected banner), not page errors.
     if (url.pathname === "/api/events") return;
-    if (r.failure()?.errorText === "net::ERR_ABORTED" && /^\/api\/sessions\/[^/]+\/attach$/.test(url.pathname)) return;
+    if (disconnectWindow && /\/api\/sessions\/[^/]+\/attach$/.test(url.pathname)) return;
+    // Browser-cancelled requests (navigation, superseded folder listings, page teardown)
+    // are not server failures; the state assertions after each flow pin what matters.
+    if (
+      r.failure()?.errorText === "net::ERR_ABORTED" &&
+      (/^\/api\/sessions\/[^/]+\/attach$/.test(url.pathname) || url.pathname.startsWith("/fonts/") || url.pathname === "/api/fs/list")
+    )
+      return;
     browserErrors.push(name + " request failed: " + r.url() + " " + (r.failure()?.errorText || ""));
   });
   page.on("response", (r) => {
@@ -302,6 +313,17 @@ try {
   await page.getByTestId("verdict-stamp").filter({ hasText: "NEEDS CHECK" }).first().waitFor({ timeout: 8000 });
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="turn-proof"]').length === 2);
   ok("a large edit expands the trimmed preview and ends NEEDS CHECK without a check");
+  await page.getByTestId("turn-proof").last().click();
+  const needsDialog = page.getByRole("dialog");
+  await needsDialog.getByRole("button", { name: "Ask Fleet to verify" }).waitFor();
+  await needsDialog.getByRole("button", { name: "Ask Fleet to verify" }).click();
+  await page.waitForFunction(() =>
+    document.querySelector('textarea[aria-label="Prompt"]')?.value?.startsWith("Verify the last change"),
+  );
+  ok("the proof sheet offers a verify prompt for NEEDS CHECK");
+  await page.keyboard.press("Escape");
+  await needsDialog.waitFor({ state: "detached", timeout: 5000 });
+  await setPrompt("");
 
   await page.reload({ waitUntil: "networkidle" });
   await prompt.waitFor();
@@ -457,6 +479,7 @@ try {
 
   // Daemon death mid-session: the screen must say so (persistent banner + blocked composer),
   // then recover when the daemon returns.
+  disconnectWindow = true;
   daemon.kill("SIGKILL");
   await page.getByRole("alert").filter({ hasText: "Connection to the Fleet daemon was lost" }).waitFor({ timeout: 10000 });
   assert.equal(await prompt.isDisabled(), true, "composer blocks while disconnected");
@@ -476,6 +499,20 @@ try {
     .filter({ hasText: "Connection to the Fleet daemon was lost" })
     .waitFor({ state: "detached", timeout: 20000 });
   ok("the screen reconnects and the banner clears");
+  disconnectWindow = false;
+  // Selecting a project with no runs opens a fresh run there (no drop to the picker).
+  const ws2Dir = path.join(tempRoot, "second-workspace");
+  fs.mkdirSync(ws2Dir, { recursive: true });
+  const project2 = (await api("POST", "/api/projects", { path: ws2Dir })).project;
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator("aside button", { hasText: project2.name }).first().click();
+  // The header must actually switch to the new run in project2 (a same-titled demo run
+  // may already be open from boot, so wait for the workspace path, not the title).
+  await page.locator("main").getByText("second-workspace").first().waitFor({ timeout: 8000 });
+  ok("selecting an empty project opens a fresh run there");
+  await api("POST", "/api/projects/" + project2.id + "/remove", {});
+  await page.getByRole("heading", { name: "Open a workspace" }).waitFor({ timeout: 8000 });
+  ok("removing the empty project returns to the picker");
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();
