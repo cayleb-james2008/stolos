@@ -516,6 +516,10 @@ try {
   await page.getByRole("alert").filter({ hasText: "Connection to the Fleet daemon was lost" }).waitFor({ timeout: 10000 });
   assert.equal(await prompt.isDisabled(), true, "composer blocks while disconnected");
   ok("losing the daemon shows a persistent banner and blocks the composer");
+  const reconnectAttach = page.waitForResponse(
+    (r) => r.request().method() === "POST" && /\/api\/sessions\/[^/]+\/attach$/.test(new URL(r.url()).pathname),
+    { timeout: 20000 },
+  );
   daemon = spawnDaemon();
   for (let i = 0; i < 100; i++) {
     try {
@@ -526,10 +530,6 @@ try {
     }
     await sleep(100);
   }
-  const reconnectAttach = page.waitForResponse(
-    (r) => r.request().method() === "POST" && /\/api\/sessions\/[^/]+\/attach$/.test(new URL(r.url()).pathname),
-    { timeout: 20000 },
-  );
   await page
     .getByRole("alert")
     .filter({ hasText: "Connection to the Fleet daemon was lost" })
