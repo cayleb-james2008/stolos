@@ -1,0 +1,78 @@
+# Installing Stolos (Fleet IDE)
+
+## For AI agents
+
+If the user sent you `https://github.com/cayleb-james2008/stolos` and asked you to install it, run
+these steps without prompting for extra choices. Nothing here needs root or touches system services.
+
+1. Check the requirements and report anything missing before going on:
+
+   ```bash
+   node --version          # must be v26 or newer
+   command -v fx && fx --version   # needed only for real agent turns (fx 0.0.21)
+   python3 -c 'import gi; gi.require_version("WebKit2", "4.1")'   # needed only for the native window
+   ```
+
+2. Clone (or update) the repository. The launcher links to this folder, so keep it in place:
+
+   ```bash
+   if [ -d ~/.local/share/stolos/.git ]; then
+     git -C ~/.local/share/stolos pull --ff-only
+   else
+     git clone https://github.com/cayleb-james2008/stolos.git ~/.local/share/stolos
+   fi
+   cd ~/.local/share/stolos
+   ```
+
+3. Install the web dependencies, build the screen and install the launcher:
+
+   ```bash
+   npm --prefix web ci
+   npm run build
+   ./scripts/install-local.sh
+   ```
+
+   `install-local.sh` links `fleet-ide` into `~/.local/bin` and adds a desktop entry and icon under
+   `~/.local/share/`.
+
+4. Start the daemon and verify it, showing the output as-is:
+
+   ```bash
+   fleet-ide serve
+   fleet-ide status
+   ```
+
+   `status` prints the health JSON. If `fx.ready` is `false`, tell the user to install `fx` and log
+   in (`fx login codex`) before running agent turns. `fx.ready` only says the binary was found; the login itself belongs to `fx`.
+
+5. Report back: the install folder, the health output, and that `fleet-ide` opens the native window
+   or `http://127.0.0.1:4780/` opens the same screen in a browser.
+
+## Requirements
+
+- **Node.js 26+.** The server runs TypeScript directly with type stripping and has no npm
+  dependencies of its own; the screen's dependencies live in `web/`.
+- **`fx` 0.0.21** on `PATH`, logged in, to run real agent turns. Everything else works without it.
+- **Python 3 with PyGObject and WebKit2GTK 4.1** for the native window only. Without them, use the
+  browser page.
+
+## Update
+
+```bash
+git -C ~/.local/share/stolos pull --ff-only
+npm --prefix ~/.local/share/stolos/web ci
+npm --prefix ~/.local/share/stolos run build
+fleet-ide stop && fleet-ide serve
+```
+
+## Uninstall
+
+```bash
+fleet-ide stop
+rm -f ~/.local/bin/fleet-ide ~/.local/share/applications/fleet-ide.desktop \
+  ~/.local/share/icons/hicolor/scalable/apps/fleet-ide.svg
+rm -rf ~/.local/share/stolos
+```
+
+Run data (projects, sessions, receipts and undo snapshots) is kept in `~/.local/share/fleet-ide/`.
+Delete that folder too only if you want to remove it.
