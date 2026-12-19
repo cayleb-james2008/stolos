@@ -491,6 +491,23 @@ function knownVerifier(base: string, args: string[], depth: number): SegmentVerd
       }
       return "other";
     }
+    case "deno": {
+      const sub = firstPositional(args, new Set(["--config", "-c", "--import-map", "--lock", "--env-file", "--cert", "--location", "--ext", "--seed"]));
+      if (!sub) return "other";
+      if (sub === "fmt") return args.some((a) => a === "--check" || a.startsWith("--check=") || a === "--check-formatting") ? "verify" : "mutation";
+      if (sub === "lint") return args.includes("--fix") ? "mutation" : "verify";
+      if (["test", "bench", "check", "task", "run", "eval", "doc", "info"].includes(sub)) return "verify";
+      if (["install", "add", "remove", "uninstall", "upgrade", "cache", "clean", "compile", "bundle"].includes(sub)) return "mutation";
+      return "other";
+    }
+    case "ruff": {
+      const sub = firstPositional(args, new Set(["--config", "--select", "--ignore", "--extend-select", "--extend-ignore", "--target-version", "--line-length", "-o"]));
+      if (!sub) return "other";
+      if (sub === "format") return args.includes("--check") ? "verify" : "mutation";
+      if (sub === "check" || sub === "lint") return args.includes("--fix") || args.includes("--unsafe-fixes") ? "mutation" : "verify";
+      if (sub === "rule" || sub === "config" || sub === "linter" || sub === "formatter" || sub === "version") return "other";
+      return "verify";
+    }
     case "cargo":
     case "cargo-clippy": {
       const sub = firstPositional(
@@ -498,6 +515,7 @@ function knownVerifier(base: string, args: string[], depth: number): SegmentVerd
         new Set(["--manifest-path", "-p", "--package", "--features", "-F", "--target", "--profile", "-j", "--jobs", "--color", "--config", "-Z", "--bin", "--example", "--test", "--bench", "--message-format"]),
       );
       if (!sub) return "other";
+      if (args.includes("--fix")) return "mutation";
       if (["test", "build", "check", "clippy", "bench", "doc"].includes(sub)) return "verify";
       if (sub === "fmt") return args.includes("--check") ? "verify" : "mutation";
       if (["clean", "install", "uninstall", "publish", "add", "remove", "update", "fix", "generate"].includes(sub)) return "mutation";
@@ -591,7 +609,8 @@ function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
       }
       return /^-[A-Za-z]*[xcruA]/.test(a);
     });
-    return mutFlag ? "mutation" : "other";
+    const oldStyle = args.length > 0 && !args[0].startsWith("-") && /^[A-Za-z]+$/.test(args[0]) && /[xcruA]/.test(args[0]);
+    return mutFlag || oldStyle ? "mutation" : "other";
   }
   if (base === "find") {
     if (args.some((a) => ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls"].includes(a))) return "mutation";
