@@ -1,0 +1,34 @@
+import path from "node:path";
+import type { State } from "./types.ts";
+
+export const EMPTY_STATE: State = { version: 1, projects: [], sessions: [] };
+
+export function nameFor(folder: string): string {
+  const base = path.basename(folder);
+  return base || folder;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
+export function isValidState(raw: unknown): raw is State {
+  if (!isRecord(raw) || raw.version !== 1) return false;
+  if (!Array.isArray(raw.projects) || !Array.isArray(raw.sessions)) return false;
+  const projectsOk = raw.projects.every(
+    (p) => isRecord(p) && typeof p.id === "string" && typeof p.path === "string" && typeof p.name === "string" && typeof p.addedAt === "number",
+  );
+  const sessionsOk = raw.sessions.every(
+    (s) =>
+      isRecord(s) &&
+      typeof s.id === "string" &&
+      typeof s.projectId === "string" &&
+      typeof s.title === "string" &&
+      (s.fxSessionId === null || typeof s.fxSessionId === "string") &&
+      typeof s.createdAt === "number" &&
+      typeof s.updatedAt === "number" &&
+      typeof s.status === "string" &&
+      typeof s.turns === "number",
+  );
+  return projectsOk && sessionsOk;
+}
