@@ -23,6 +23,13 @@ export function StartPlate({ state, onPickFolder, onOpenProject }: Props) {
           Fleet reads the project first, asks before editing files, and leaves a proof with every run.
         </p>
 
+        {state.fx.ready === false ? (
+          <p role="alert" className="mt-4 rounded-lg border border-hairline bg-surface px-3 py-2 text-sm leading-5 text-ink">
+            The <span className="font-mono">fx</span> agent engine was not found on this machine, so runs cannot start
+            yet. Install fx, run <span className="font-mono">fx login codex</span>, then restart Fleet IDE.
+          </p>
+        ) : null}
+
         <section className="mt-5 rounded-xl border border-hairline bg-surface p-3" aria-label="Choose a workspace">
           <FolderBrowser onPick={onPickFolder} pickLabel="Open this workspace" />
         </section>
