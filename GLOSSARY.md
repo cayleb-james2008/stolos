@@ -56,6 +56,10 @@
 - **Log compaction** — merging consecutive streamed deltas and repeated tool updates in a
   session log over 256 KB when a turn ends, and compacting replay, while keeping seq and final
   transcript state.
+- **Scrim** — the flat overlay behind dialogs and sheets (`--scrim` / `bg-scrim` in
+  `tokens.css`); no blur or hardcoded overlay colours.
+- **Finish notice** — the toast shown when a run that is not on screen emits its gate proof; it
+  names the verdict and offers **Open run**. Active-run proofs do not toast.
 - **FocusSheet** — the house sheet shell (Morphing Dialog on desktop, Vaul drawer on phones) used
   for the proof, turn-proof, files and mobile sessions sheets; the other dialogs (settings,
   workspaces, new run, run manage, retro, command palette) use the COSS Dialog.
