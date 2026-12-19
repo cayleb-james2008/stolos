@@ -444,6 +444,9 @@ export class Store {
     }
     const cached = this.eventCache.get(sessionId);
     if (cached && cached.size === st.size && cached.mtimeMs === st.mtimeMs) {
+      // Refresh recency so the bounded cache keeps frequently read logs.
+      this.eventCache.delete(sessionId);
+      this.eventCache.set(sessionId, cached);
       return limit > 0 ? cached.events.slice(-limit) : cached.events.slice();
     }
     let text: string;
@@ -461,6 +464,11 @@ export class Store {
       }
     }
     this.eventCache.set(sessionId, { size: st.size, mtimeMs: st.mtimeMs, events: out });
+    while (this.eventCache.size > 32) {
+      const oldest = this.eventCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.eventCache.delete(oldest);
+    }
     return limit > 0 ? out.slice(-limit) : out.slice();
   }
 

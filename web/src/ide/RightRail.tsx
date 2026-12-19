@@ -4,14 +4,16 @@ import { Task, TaskContent, TaskItem, TaskTrigger } from "@/components/ai-elemen
 import type { AppState, GateResult, SessionRec } from "@/lib/types";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { fmtNum } from "@/lib/format";
+import { Button } from "@/components/ui/button";
 
 type Props = {
   state: AppState;
   session: SessionRec | null;
   transcript: TranscriptState;
+  onCompact?: () => void;
 };
 
-function ContextSection({ transcript }: { transcript: TranscriptState }) {
+function ContextSection({ transcript, onCompact }: { transcript: TranscriptState; onCompact?: () => void }) {
   const used = transcript.usage.used;
   const size = transcript.usage.size;
   const pct = used !== null && size ? Math.min(100, Math.max(0, Math.round((used / size) * 100))) : 0;
@@ -53,6 +55,11 @@ function ContextSection({ transcript }: { transcript: TranscriptState }) {
       <p className="mt-2 text-xs leading-5 text-ink-3">
         {lit} of {dots} context dots in use
       </p>
+      {pct >= 78 && onCompact ? (
+        <Button variant="outline" size="sm" className="mt-2.5" onClick={onCompact} disabled={transcript.running}>
+          Compact context
+        </Button>
+      ) : null}
     </section>
   );
 }
@@ -169,7 +176,7 @@ function SkillsSection({ state, delegates }: { state: AppState; delegates: strin
   );
 }
 
-export function RightRail({ state, transcript }: Props) {
+export function RightRail({ state, transcript, onCompact }: Props) {
   const delegates = transcript.toolOrder
     .map((id) => transcript.tools[id])
     .filter((t) => t && /subagent|delegate|spawn_agent|agent_/i.test((t.name || "") + " " + (t.title || "")))
@@ -177,7 +184,7 @@ export function RightRail({ state, transcript }: Props) {
   return (
     <aside className="hidden w-[304px] shrink-0 overflow-y-auto border-l border-hairline bg-board lg:block" aria-label="Run telemetry">
       <div className="space-y-4 p-4">
-        <ContextSection transcript={transcript} />
+        <ContextSection transcript={transcript} onCompact={onCompact} />
         <ProofSection gate={transcript.gate} running={transcript.running} interrupted={transcript.stopReason === "connection_lost" && !transcript.running} />
         <MethodSection state={state} />
         <SkillsSection state={state} delegates={delegates} />
