@@ -71,20 +71,24 @@ fs.writeFileSync(path.join(projectDir, "src", "notes.txt"), "notes from disk\n")
 const port = await freePort();
 const base = "http://127.0.0.1:" + port + "/";
 const daemonLog = [];
-const daemon = spawn(process.execPath, [path.join(repoDir, "server", "src", "main.ts")], {
-  cwd: repoDir,
-  env: {
-    ...process.env,
-    FLEET_IDE_PORT: String(port),
-    FLEET_IDE_DATA: dataDir,
-    FLEET_IDE_FX: fakeFx,
-    FLEET_IDE_WEB: dist,
-    FLEET_IDE_IDLE_MS: "0",
-  },
-  stdio: ["ignore", "pipe", "pipe"],
-});
-daemon.stdout.on("data", (d) => daemonLog.push(d.toString()));
-daemon.stderr.on("data", (d) => daemonLog.push(d.toString()));
+function spawnDaemon() {
+  const child = spawn(process.execPath, [path.join(repoDir, "server", "src", "main.ts")], {
+    cwd: repoDir,
+    env: {
+      ...process.env,
+      FLEET_IDE_PORT: String(port),
+      FLEET_IDE_DATA: dataDir,
+      FLEET_IDE_FX: fakeFx,
+      FLEET_IDE_WEB: dist,
+      FLEET_IDE_IDLE_MS: "0",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout.on("data", (d) => daemonLog.push(d.toString()));
+  child.stderr.on("data", (d) => daemonLog.push(d.toString()));
+  return child;
+}
+let daemon = spawnDaemon();
 
 async function api(method, pathname, body) {
   const res = await fetch(base.replace(/\/$/, "") + pathname, {
@@ -109,11 +113,17 @@ const browserErrors = [];
 function trackPage(page, name) {
   page.on("pageerror", (e) => browserErrors.push(name + " pageerror: " + e.message));
   page.on("console", (m) => {
-    if (m.type() === "error") browserErrors.push(name + " console: " + m.text());
+    if (m.type() !== "error") return;
+    const loc = m.location()?.url || "";
+    if (loc.includes("/api/events")) return; // stream teardown noise from the intentional daemon kill
+    browserErrors.push(name + " console: " + m.text());
   });
   page.on("requestfailed", (r) => {
     const url = new URL(r.url());
-    if (r.failure()?.errorText === "net::ERR_ABORTED" && /^\/api\/(events|sessions\/[^/]+\/attach)$/.test(url.pathname)) return;
+    // The SSE stream is long-lived with automatic reconnect; drops and failed retries are
+    // handled by the UI (disconnected banner), not page errors.
+    if (url.pathname === "/api/events") return;
+    if (r.failure()?.errorText === "net::ERR_ABORTED" && /^\/api\/sessions\/[^/]+\/attach$/.test(url.pathname)) return;
     browserErrors.push(name + " request failed: " + r.url() + " " + (r.failure()?.errorText || ""));
   });
   page.on("response", (r) => {
@@ -425,11 +435,52 @@ try {
   await page.getByRole("img", { name: "dropped.png" }).waitFor({ state: "detached", timeout: 5000 });
   ok("a dropped image attaches to the composer and can be removed");
 
+  // Composer drafts are per-run: text typed for one run must not leak into another.
+  await setPrompt("only for this run");
+  await page.getByRole("button", { name: "New run" }).click();
+  const draftDialog = page.getByRole("dialog");
+  await draftDialog.getByRole("button", { name: "Start run" }).click();
+  await draftDialog.waitFor({ state: "detached", timeout: 5000 });
+  await prompt.waitFor();
+  await page.waitForFunction(
+    () => document.querySelector('textarea[aria-label="Prompt"]')?.value === "",
+    undefined,
+    { timeout: 5000 },
+  );
+  ok("composer draft does not leak into another run");
+  await page.locator("aside button", { hasText: "write hello and check it" }).first().click();
+  await page.waitForFunction(
+    () => document.querySelector('textarea[aria-label="Prompt"]')?.value === "only for this run",
+  );
+  ok("composer draft is restored when switching back");
+  await setPrompt("");
+
+  // Daemon death mid-session: the screen must say so (persistent banner + blocked composer),
+  // then recover when the daemon returns.
+  daemon.kill("SIGKILL");
+  await page.getByRole("alert").filter({ hasText: "Connection to the Fleet daemon was lost" }).waitFor({ timeout: 10000 });
+  assert.equal(await prompt.isDisabled(), true, "composer blocks while disconnected");
+  ok("losing the daemon shows a persistent banner and blocks the composer");
+  daemon = spawnDaemon();
+  for (let i = 0; i < 100; i++) {
+    try {
+      const res = await fetch(base + "api/health");
+      if (res.ok) break;
+    } catch {
+      // still starting
+    }
+    await sleep(100);
+  }
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "Connection to the Fleet daemon was lost" })
+    .waitFor({ state: "detached", timeout: 20000 });
+  ok("the screen reconnects and the banner clears");
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();
   await wsDialog.getByRole("button", { name: "Remove workspace " + project.name }).click();
-  await wsDialog.getByText(/This removes the workspace and its 1 run/).waitFor();
+  await wsDialog.getByText(/This removes the workspace and its \d+ runs?/).waitFor();
   await wsDialog.getByRole("button", { name: "Remove workspace", exact: true }).click();
   await wsDialog.getByRole("button", { name: /Add a folder/ }).waitFor();
   await page.keyboard.press("Escape");
