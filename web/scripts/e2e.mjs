@@ -128,7 +128,13 @@ function trackPage(page, name) {
     // handled by the UI (disconnected banner), not page errors.
     if (url.pathname === "/api/events") return;
     if (disconnectWindow && /\/api\/sessions\/[^/]+\/attach$/.test(url.pathname)) return;
-    if (r.failure()?.errorText === "net::ERR_ABORTED" && /^\/api\/sessions\/[^/]+\/attach$/.test(url.pathname)) return;
+    // Browser-cancelled requests (navigation, superseded folder listings, page teardown)
+    // are not server failures; the state assertions after each flow pin what matters.
+    if (
+      r.failure()?.errorText === "net::ERR_ABORTED" &&
+      (/^\/api\/sessions\/[^/]+\/attach$/.test(url.pathname) || url.pathname.startsWith("/fonts/") || url.pathname === "/api/fs/list")
+    )
+      return;
     browserErrors.push(name + " request failed: " + r.url() + " " + (r.failure()?.errorText || ""));
   });
   page.on("response", (r) => {
