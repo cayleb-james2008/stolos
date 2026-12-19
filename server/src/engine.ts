@@ -22,6 +22,7 @@ import type {
   ToolState,
 } from "./types.ts";
 import { compactEvents, type Store } from "./store.ts";
+import { failOpenTool, isOpenToolStatus, openToolsFromEvents } from "./tool-recovery.ts";
 
 export { extractExitCode, extractPassed } from "./tools.ts";
 
@@ -164,10 +165,14 @@ export class Engine {
         else if (ev.type === "permission.request") openPermissions.add(String(ev.data?.requestId || ""));
         else if (ev.type === "permission.resolved") openPermissions.delete(String(ev.data?.requestId || ""));
       }
-      if (!activeTurn && !openPermissions.size && session.status !== "running" && session.status !== "attention") continue;
+      const openTools = openToolsFromEvents(events);
+      if (!activeTurn && !openPermissions.size && !openTools.length && session.status !== "running" && session.status !== "attention") continue;
       for (const requestId of openPermissions) {
         if (!requestId) continue;
         this.emit(session.id, "permission.resolved", { requestId, optionId: null, cancelled: true, recovered: true });
+      }
+      for (const tool of openTools) {
+        this.emit(session.id, "tool.update", { tool: failOpenTool(tool, "Fleet restarted before this step finished.") });
       }
       if (activeTurn) {
         this.emit(session.id, "turn.ended", { turnId: activeTurn, stopReason: "connection_lost", usage: null, recovered: true });
@@ -304,6 +309,16 @@ export class Engine {
     if (rt.cancelTimer) {
       clearTimeout(rt.cancelTimer);
       rt.cancelTimer = null;
+    }
+  }
+
+  /** Mark tool steps that were still pending/in_progress when their turn stopped as failed. */
+  private failOpenTools(rt: Runtime, reason: string): void {
+    for (const [toolCallId, tool] of [...rt.tools]) {
+      if (!isOpenToolStatus(tool.status)) continue;
+      const failed = failOpenTool(tool, reason);
+      rt.tools.set(toolCallId, failed);
+      this.emit(rt.sessionId, "tool.update", { tool: failed });
     }
   }
 
@@ -552,6 +567,7 @@ export class Engine {
     turn.done = true;
     rt.turn = null;
     this.resolvePendingPermissions(rt);
+    this.failOpenTools(rt, stopReason === "cancelled" ? "The turn was cancelled before this step finished." : "The engine disconnected before this step finished.");
     const rec = this.store.updateSession(rt.sessionId, { status, updatedAt: Date.now(), lastStopReason: stopReason });
     this.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason, usage: null });
     const endedAt = this.tick();
@@ -1186,6 +1202,7 @@ export class Engine {
     });
     rt.turn = null;
     this.resolvePendingPermissions(rt);
+    this.failOpenTools(rt, stopReason === "cancelled" ? "The turn was cancelled before this step finished." : "The turn ended before this step finished.");
     this.emit(rt.sessionId, "turn.ended", {
       turnId: turn.id,
       stopReason,
