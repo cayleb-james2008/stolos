@@ -53,6 +53,16 @@ test("previewForTool computes a diff preview for edits inside the workspace", ()
   assert.equal(preview.path, "hello.txt");
   assert.equal(preview.additions, 1);
   assert.equal(preview.deletions, 0);
+  assert.equal(preview.changed, true);
+  assert.equal(preview.created, false);
+  fs.writeFileSync(path.join(root, "crlf.txt"), "a\r\n");
+  const crlf = previewForTool(root, { name: "write_file", kind: "edit", rawInput: { path: "crlf.txt", content: "a\n" }, rawOutput: undefined });
+  assert.ok(crlf);
+  assert.equal(crlf.changed, true, "a line-ending-only edit is still a change");
+  const same = previewForTool(root, { name: "write_file", kind: "edit", rawInput: { path: "hello.txt", content: "pong\n" }, rawOutput: undefined });
+  assert.ok(same);
+  assert.equal(same.changed, false);
+  assert.equal(same.additions, 0);
   const outside = previewForTool(root, { name: "write_file", kind: "edit", rawInput: { path: "../evil.txt", content: "x" }, rawOutput: undefined });
   assert.equal(outside, null);
   fs.writeFileSync(path.join(root, "big.txt"), "x".repeat(2_000_001));

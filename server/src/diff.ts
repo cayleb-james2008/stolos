@@ -193,5 +193,6 @@ export function previewForTool(projectRoot: string, tool: Pick<ToolState, "name"
     lines: d.lines,
     truncated: d.truncated,
     created: !existed,
+    changed: !existed || before !== after,
   };
 }

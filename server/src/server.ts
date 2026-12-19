@@ -450,7 +450,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
             case "attach":
               return sendJson(res, 200, await engine.attachSession(id));
             case "close":
-              await engine.closeRuntime(id);
+              await engine.closeRuntime(id, { onlyIfIdle: body.onlyIfIdle === true });
               return sendJson(res, 200, { ok: true });
             case "remove": {
               await engine.closeRuntime(id, { destroy: true });

@@ -14,6 +14,7 @@ export type PermissionWaiter = {
   options: PermissionOption[];
   mutationPath?: string;
   fsWrite?: { path: string; rel: string; content: string };
+  fsToolId?: string;
 };
 
 /** Canonical workspace-relative path for receipt edits and dedupe. */
@@ -59,23 +60,25 @@ export function isExecuteTool(tool: ToolState): boolean {
 
 // A check is a shell command that verifies the workspace (tests, build, lint, typecheck, a script, an
 // assertion) rather than reading or changing it. Receipts only record checks, so "VERIFIED" means a real
-// verification passed after the last edit — not that `cat`, `ls` or `git status` exited 0.
+// verification passed after the last edit — not that `cat`, `ls`, `git status` or `node --version` exited 0.
 const INSPECTION_WORDS = new Set([
   "cat", "head", "tail", "less", "more", "ls", "ll", "la", "dir", "tree", "find", "fd", "pwd",
   "echo", "printf", "true", "false", ":", "sleep", "date", "uname", "whoami", "id", "which",
-  "whereis", "type", "command", "env", "printenv", "export", "set", "unset", "cd", "pushd",
+  "whereis", "type", "command", "env", "printenv", "export", "set", "unset", "shopt", "cd", "pushd",
   "popd", "wc", "stat", "file", "du", "df", "lsblk", "ps", "top", "free", "uptime", "nl", "cut",
   "sort", "uniq", "tr", "column", "clear", "history", "alias", "grep", "egrep", "fgrep", "rg",
   "ag", "ack", "awk", "gawk", "mawk", "sed", "diff", "cmp", "comm", "join", "paste", "fold",
   "fmt", "rev", "tac", "strings", "xxd", "hexdump", "od", "base64", "md5sum", "sha1sum",
   "sha256sum", "realpath", "readlink", "dirname", "basename", "hostname", "locale", "tty",
-  "stty", "ulimit", "umask", "wait", "jobs", "bg", "fg",
+  "stty", "ulimit", "umask", "wait", "jobs", "bg", "fg", "exit", "return", "break", "continue",
+  "eval", "source", ".", "trap", "read", "let", "declare", "local", "typeset", "readonly",
+  "getopts", "shift", "readarray", "mapfile",
 ]);
 
 const MUTATION_WORDS = new Set([
   "rm", "rmdir", "mv", "cp", "ln", "touch", "mkdir", "chmod", "chown", "chgrp", "dd", "truncate",
-  "tee", "install", "patch", "mkfifo", "mknod", "shred", "unlink", "rsync", "scp", "ssh", "tar",
-  "zip", "unzip", "gzip", "gunzip",
+  "tee", "install", "patch", "mkfifo", "mknod", "shred", "unlink", "rsync", "scp", "ssh", "zip",
+  "unzip", "gzip", "gunzip",
 ]);
 
 const PACKAGE_MUTATIONS = new Set([
@@ -90,11 +93,66 @@ const PACKAGE_INSPECTION = new Set([
   "cache", "team", "token", "profile", "repo", "star", "stars", "bugs", "docs", "home",
 ]);
 
-function splitShell(command: string): { segments: string[]; mutatingRedirect: boolean } {
+const PACKAGE_FLAG_VALUES = new Set([
+  "--prefix", "-C", "--cwd", "--dir", "--filter", "-F", "--workspace", "-w", "--registry",
+  "--cache", "--loglevel", "--userconfig", "--config", "--store-dir", "--virtual-store-dir", "-o",
+  "--package", "-p",
+]);
+
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "fish"]);
+const INFO_FLAGS = new Set(["--version", "-V", "-version", "--help", "-help", "--usage"]);
+const TEST_RUNNER_EMPTY = new Set(["pytest", "py.test", "vitest", "jest", "mocha", "ava", "tap", "rspec", "rake", "tox", "nox", "playwright"]);
+const VERIFIERS = new Set([
+  "tsc", "rustc", "vitest", "jest", "mocha", "ava", "tap", "playwright", "cypress", "rspec", "rake",
+  "phpunit", "dotnet", "mvn", "mvnw", "gradle", "gradlew", "swift", "xcodebuild", "cmake", "ninja",
+  "bazel", "bazelisk", "shellcheck", "hadolint", "ruff", "mypy", "flake8", "clang", "gcc", "g++",
+  "clang++", "javac", "zig", "elm", "sbt", "tox", "nox", "pytest", "py.test", "uv", "poetry",
+  "pipenv", "golangci-lint", "staticcheck", "deno", "clang-format", "rustfmt", "dotnet", "phpcs",
+  "psalm", "phpstan", "biome", "eslint", "stylelint",
+]);
+
+const GIT_MUTATIONS = new Set([
+  "checkout", "switch", "restore", "reset", "clean", "apply", "am", "merge", "rebase",
+  "cherry-pick", "revert", "rm", "mv", "pull", "submodule",
+]);
+
+type Heredoc = { delim: string; stripTabs: boolean };
+type SegmentVerdict = "verify" | "other" | "mutation";
+
+function baseName(word: string): string {
+  return word.includes("/") ? word.slice(word.lastIndexOf("/") + 1) : word;
+}
+
+function readHeredocBodies(command: string, start: number, docs: Heredoc[]): { pos: number; bodies: string[] } {
+  let pos = start;
+  const bodies: string[] = [];
+  for (const doc of docs) {
+    const lines: string[] = [];
+    while (pos < command.length) {
+      const nl = command.indexOf("\n", pos);
+      const lineEnd = nl < 0 ? command.length : nl;
+      let line = command.slice(pos, lineEnd).replace(/\r$/, "");
+      pos = nl < 0 ? command.length : nl + 1;
+      const compare = doc.stripTabs ? line.replace(/^\t+/, "") : line;
+      if (compare === doc.delim) break;
+      lines.push(line);
+    }
+    bodies.push(lines.join("\n"));
+  }
+  return { pos, bodies };
+}
+
+function splitShell(command: string): {
+  segments: string[];
+  mutatingRedirect: boolean;
+  heredocBodies: Array<{ segmentIndex: number; body: string }>;
+} {
   const segments: string[] = [];
+  const heredocBodies: Array<{ segmentIndex: number; body: string }> = [];
   let cur = "";
   let quote: string | null = null;
   let mutatingRedirect = false;
+  let heredocs: Heredoc[] = [];
   for (let i = 0; i < command.length; i++) {
     const ch = command[i];
     if (quote) {
@@ -115,7 +173,42 @@ function splitShell(command: string): { segments: string[]; mutatingRedirect: bo
       cur += ch + command[++i];
       continue;
     }
-    if (ch === ";" || ch === "\n") {
+    if (ch === "<" && command[i + 1] === "<" && command[i + 2] !== "<") {
+      let j = i + 2;
+      const stripTabs = command[j] === "-";
+      if (stripTabs) j++;
+      while (j < command.length && (command[j] === " " || command[j] === "\t")) j++;
+      let delim = "";
+      while (j < command.length && !/[\s;|&<>()]/.test(command[j])) {
+        const d = command[j];
+        if (d === "'" || d === '"') {
+          j++;
+          while (j < command.length && command[j] !== d) delim += command[j++];
+          if (command[j] === d) j++;
+        } else if (d === "\\") {
+          j++;
+          if (j < command.length) delim += command[j++];
+        } else {
+          delim += d;
+          j++;
+        }
+      }
+      if (delim) heredocs.push({ delim, stripTabs });
+      cur += command.slice(i, j);
+      i = j - 1;
+      continue;
+    }
+    if (ch === "\n" && heredocs.length) {
+      segments.push(cur);
+      cur = "";
+      const segIndex = segments.length - 1;
+      const read = readHeredocBodies(command, i + 1, heredocs);
+      for (const body of read.bodies) heredocBodies.push({ segmentIndex: segIndex, body });
+      i = read.pos - 1;
+      heredocs = [];
+      continue;
+    }
+    if (ch === ";" || ch === "\n" || ch === "(" || ch === ")") {
       segments.push(cur);
       cur = "";
       continue;
@@ -140,12 +233,13 @@ function splitShell(command: string): { segments: string[]; mutatingRedirect: bo
       let j = i + 1;
       if (command[j] === ">") j++;
       if (command[j] === "|") j++;
-      while (j < command.length && /\s/.test(command[j])) j++;
-      if (command[j] !== "&") {
+      if (command[j] === "&" && (command[j + 1] === "-" || /\d/.test(command[j + 1] || ""))) {
+        // fd duplication such as 2>&1 or >&2: no file is written
+      } else {
+        if (command[j] === "&") j++;
+        while (j < command.length && /\s/.test(command[j])) j++;
         let target = "";
-        while (j < command.length && !/[\s;|&]/.test(command[j])) {
-          target += command[j++];
-        }
+        while (j < command.length && !/[\s;|&]/.test(command[j])) target += command[j++];
         if (target && !/^\/dev\/(null|stdout|stderr)$/.test(target)) mutatingRedirect = true;
       }
       cur += ch;
@@ -154,7 +248,7 @@ function splitShell(command: string): { segments: string[]; mutatingRedirect: bo
     cur += ch;
   }
   segments.push(cur);
-  return { segments: segments.map((s) => s.trim()).filter(Boolean), mutatingRedirect };
+  return { segments, mutatingRedirect, heredocBodies };
 }
 
 function tokenizeSegment(segment: string): string[] {
@@ -199,21 +293,33 @@ function stripPrefixes(tokens: string[]): string[] {
     while (t.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[0])) t.shift();
     const first = t[0] || "";
     if (!first) return [];
+    const firstBase = baseName(first);
     if (first === "!") {
       t.shift();
       continue;
     }
-    if (first === "time" || first === "nohup" || first === "stdbuf") {
+    if (firstBase === "time" || firstBase === "nohup" || firstBase === "stdbuf") {
       t.shift();
       while (t.length && t[0].startsWith("-")) t.shift();
       continue;
     }
-    if (first === "env") {
+    if (firstBase === "env") {
       t.shift();
-      while (t.length && (t[0].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[0]))) t.shift();
+      while (t.length) {
+        if (t[0] === "-u" || t[0] === "--unset" || t[0] === "-S" || t[0] === "--split-string") {
+          t.shift();
+          t.shift();
+          continue;
+        }
+        if (t[0].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[0])) {
+          t.shift();
+          continue;
+        }
+        break;
+      }
       continue;
     }
-    if (first === "timeout") {
+    if (firstBase === "timeout") {
       t.shift();
       while (t.length && t[0].startsWith("-")) {
         const flag = t.shift();
@@ -222,7 +328,7 @@ function stripPrefixes(tokens: string[]): string[] {
       t.shift();
       continue;
     }
-    if (first === "nice") {
+    if (firstBase === "nice") {
       t.shift();
       while (t.length && t[0].startsWith("-")) {
         const flag = t.shift();
@@ -230,10 +336,31 @@ function stripPrefixes(tokens: string[]): string[] {
       }
       continue;
     }
-    if (first === "command") {
+    if (firstBase === "sudo" || firstBase === "doas") {
+      t.shift();
+      while (t.length && t[0].startsWith("-")) {
+        const flag = t.shift();
+        if (flag && /^-(?:u|g|h|p|C|D|r|t)$/.test(flag)) t.shift();
+      }
+      continue;
+    }
+    if (firstBase === "command") {
       if (t[1] === "-v" || t[1] === "-V") return [];
       t.shift();
       while (t.length && t[0].startsWith("-")) t.shift();
+      continue;
+    }
+    if (firstBase === "exec") {
+      t.shift();
+      while (t.length && t[0].startsWith("-")) t.shift();
+      continue;
+    }
+    if (firstBase === "xargs") {
+      t.shift();
+      while (t.length && t[0].startsWith("-")) {
+        const flag = t.shift();
+        if (flag && /^-(?:n|P|I|L|d|s|E|a)$/.test(flag)) t.shift();
+      }
       continue;
     }
     break;
@@ -241,11 +368,26 @@ function stripPrefixes(tokens: string[]): string[] {
   return t;
 }
 
-function gitIsVerification(args: string[]): boolean {
+function firstPositional(args: string[], flagValues: Set<string>): string {
   let i = 0;
   while (i < args.length) {
     const a = args[i];
-    if (a === "-C" || a === "-c" || a === "--git-dir" || a === "--work-tree") {
+    if (!a.startsWith("-")) return a;
+    if (flagValues.has(a)) i += 2;
+    else i += 1;
+  }
+  return "";
+}
+
+function packageSubcommand(tokens: string[]): string {
+  return firstPositional(tokens.slice(1), PACKAGE_FLAG_VALUES);
+}
+
+function gitVerdict(args: string[]): SegmentVerdict {
+  let i = 0;
+  while (i < args.length) {
+    const a = args[i];
+    if (a === "-C" || a === "-c" || a === "--git-dir" || a === "--work-tree" || a === "--namespace") {
       i += 2;
       continue;
     }
@@ -256,22 +398,175 @@ function gitIsVerification(args: string[]): boolean {
     break;
   }
   const sub = args[i];
-  if (!sub) return false;
-  // Only git diff in error-checking mode verifies anything; status/log/show/diff are inspection.
-  if (sub === "diff") return args.slice(i + 1).some((a) => a === "--check" || a === "--exit-code");
-  return false;
+  if (!sub) return "other";
+  const rest = args.slice(i + 1);
+  if (sub === "diff") return rest.some((a) => a === "--check" || a === "--exit-code") ? "verify" : "other";
+  if (sub === "stash") {
+    const action = rest.find((a) => !a.startsWith("-")) || "";
+    return ["list", "show"].includes(action) ? "other" : "mutation";
+  }
+  if (GIT_MUTATIONS.has(sub)) return "mutation";
+  return "other";
 }
 
-type SegmentVerdict = "verify" | "other" | "mutation";
+function asksForInfo(args: string[]): boolean {
+  return args.some((a) => INFO_FLAGS.has(a));
+}
 
-function segmentVerdict(tokens: string[]): SegmentVerdict {
+function knownVerifier(base: string, args: string[], depth: number): SegmentVerdict | null {
+  if (asksForInfo(args)) return "other";
+  const nonFlag = args.filter((a) => !a.startsWith("-"));
+  switch (base) {
+    case "node":
+    case "nodejs": {
+      if (args.length === 0 || args.includes("-v") || args.includes("-p") || args.includes("--print")) return "other";
+      return "verify";
+    }
+    case "python":
+    case "python3":
+    case "pypy":
+    case "pypy3":
+      if (args.length === 0 || args.includes("-v")) return "other";
+      return "verify";
+    case "ruby":
+    case "php":
+    case "lua":
+    case "luajit":
+    case "elixir":
+    case "mix":
+      if (args.length === 0 || args.includes("-v")) return "other";
+      return "verify";
+    case "perl": {
+      if (args.some((a) => /^-[A-Za-z]*i/.test(a) || a === "--in-place")) return "mutation";
+      if (args.length === 0 || args.includes("-v")) return "other";
+      return args.some((a) => a === "-e" || a === "-E" || !a.startsWith("-")) ? "verify" : "other";
+    }
+    case "prettier": {
+      if (args.some((a) => a === "--write" || a === "-w")) return "mutation";
+      if (args.some((a) => a === "--check" || a === "-c" || a === "--list-different" || a === "-l")) return "verify";
+      return "other";
+    }
+    case "eslint":
+    case "stylelint": {
+      if (args.includes("--fix")) return "mutation";
+      if (args.includes("--print-config")) return "other";
+      return nonFlag.length ? "verify" : "other";
+    }
+    case "biome": {
+      if (args.some((a) => a === "--write" || a === "--apply" || a === "--apply-unsafe")) return "mutation";
+      const sub = firstPositional(args, new Set());
+      if (["check", "ci", "lint"].includes(sub)) return "verify";
+      if (sub === "format") return args.includes("--check") ? "verify" : "other";
+      return "other";
+    }
+    case "black": {
+      if (args.includes("--check")) return "verify";
+      if (args.includes("--diff")) return "other";
+      return nonFlag.length ? "mutation" : "other";
+    }
+    case "isort": {
+      if (args.some((a) => a === "--check" || a === "--check-only")) return "verify";
+      if (args.includes("--diff")) return "other";
+      return nonFlag.length ? "mutation" : "other";
+    }
+    case "gofmt":
+      return args.some((a) => a === "-w") ? "mutation" : "other";
+    case "clang-format": {
+      if (args.some((a) => a === "-i")) return "mutation";
+      if (args.some((a) => a === "--dry-run" || a === "-n")) return "verify";
+      return "other";
+    }
+    case "rustfmt": {
+      if (args.includes("--check")) return "verify";
+      return nonFlag.length ? "mutation" : "other";
+    }
+    case "go": {
+      const sub = firstPositional(args, new Set(["-C", "-modfile"]));
+      if (!sub) return "other";
+      if (["test", "build", "vet", "run"].includes(sub)) return "verify";
+      if (["clean", "install", "fmt", "generate"].includes(sub)) return "mutation";
+      if (sub === "mod") {
+        const act = firstPositional(args.slice(args.indexOf("mod") + 1), new Set());
+        return ["tidy", "download", "vendor"].includes(act) ? "mutation" : "other";
+      }
+      return "other";
+    }
+    case "cargo":
+    case "cargo-clippy": {
+      const sub = firstPositional(
+        args,
+        new Set(["--manifest-path", "-p", "--package", "--features", "-F", "--target", "--profile", "-j", "--jobs", "--color", "--config", "-Z", "--bin", "--example", "--test", "--bench", "--message-format"]),
+      );
+      if (!sub) return "other";
+      if (["test", "build", "check", "clippy", "bench", "doc"].includes(sub)) return "verify";
+      if (sub === "fmt") return args.includes("--check") ? "verify" : "mutation";
+      if (["clean", "install", "uninstall", "publish", "add", "remove", "update", "fix", "generate"].includes(sub)) return "mutation";
+      return "other";
+    }
+    case "make": {
+      const targets = args.filter((a, i) => {
+        if (a.startsWith("-")) return false;
+        const prev = args[i - 1];
+        return !(prev && ["-C", "-f", "-I", "-o", "-W", "--directory", "--file", "--makefile", "--include-dir", "--old-file", "--what-if"].includes(prev));
+      });
+      const mut = new Set(["clean", "distclean", "mrproper", "mostlyclean", "realclean", "install", "uninstall", "install-strip"]);
+      if (targets.some((t) => mut.has(t.toLowerCase()))) return "mutation";
+      return "verify";
+    }
+    case "just":
+    case "task":
+    case "mise": {
+      if (args.some((a) => a === "--list" || a === "-l" || a === "--summary" || a === "--show")) return "other";
+      const target = firstPositional(args, new Set(["-f", "--justfile", "-d", "--working-directory", "--set", "--shell", "--color", "--dotenv-path", "-t", "--output"]));
+      if (target && ["clean", "install", "uninstall", "publish", "deploy"].includes(target.toLowerCase())) return "mutation";
+      return "verify";
+    }
+    default:
+      break;
+  }
+  if (VERIFIERS.has(base)) {
+    if (args.length === 0) return TEST_RUNNER_EMPTY.has(base) ? "verify" : "other";
+    return "verify";
+  }
+  return null;
+}
+
+function npxTarget(tokens: string[]): string[] {
+  let i = 1;
+  while (i < tokens.length) {
+    const a = tokens[i];
+    if (a === "-p" || a === "--package" || a === "--cache") {
+      i += 2;
+      continue;
+    }
+    if (a.startsWith("-")) {
+      i++;
+      continue;
+    }
+    return tokens.slice(i);
+  }
+  return [];
+}
+
+function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
   const t = stripPrefixes(tokens);
   if (!t.length) return "other";
   const word = t[0];
-  const base = word.includes("/") ? word.slice(word.lastIndexOf("/") + 1) : word;
-  if (base === "git") return gitIsVerification(t.slice(1)) ? "verify" : "other";
+  const base = baseName(word);
+  const args = t.slice(1);
+  if (base === "git") return gitVerdict(args);
+  if (SHELLS.has(base)) {
+    const cIdx = t.findIndex((a, i) => i > 0 && (a === "-c" || /^-[A-Za-z]*c[A-Za-z]*$/.test(a)));
+    if (cIdx >= 0 && t[cIdx + 1] !== undefined) {
+      if (depth > 6) return "other";
+      return commandVerdict(t[cIdx + 1], depth + 1).verdict;
+    }
+    if (asksForInfo(args)) return "other";
+    const scriptArgs = args.filter((a) => !a.startsWith("-") && !a.startsWith("<") && !a.startsWith(">") && !/^\d*[<>]/.test(a));
+    return scriptArgs.length ? "verify" : "other";
+  }
   if (base === "npm" || base === "pnpm" || base === "yarn" || base === "bun") {
-    const sub = t.slice(1).find((x) => !x.startsWith("-")) || "";
+    const sub = packageSubcommand(t);
     if (!sub) return "other";
     if (PACKAGE_MUTATIONS.has(sub)) return "mutation";
     if (PACKAGE_INSPECTION.has(sub)) return "other";
@@ -279,44 +574,95 @@ function segmentVerdict(tokens: string[]): SegmentVerdict {
     // pnpm/yarn/bun allow a bare script name (pnpm lint, yarn build); npm needs run-script.
     return base === "npm" ? "other" : "verify";
   }
-  if (base === "npx" || base === "pnpx" || base === "bunx") return "verify";
+  if (base === "npx" || base === "pnpx" || base === "bunx") {
+    if (depth > 6) return "other";
+    const rest = npxTarget(t);
+    return rest.length ? segmentVerdict(rest, depth + 1) : "other";
+  }
   if (["pip", "pip3", "apt", "apt-get", "pacman", "yay", "dnf", "brew"].includes(base)) {
-    const sub = t.slice(1).find((x) => !x.startsWith("-")) || "";
+    const sub = packageSubcommand(t);
     if (PACKAGE_MUTATIONS.has(sub)) return "mutation";
     return "other";
   }
-  if (MUTATION_WORDS.has(base)) return "mutation";
-  if (base === "sed" && t.slice(1).some((a) => a === "-i" || a.startsWith("-i") || a === "--in-place")) return "mutation";
-  if (base === "curl" || base === "wget") {
-    if (t.slice(1).some((a) => a === "-o" || a === "-O" || a === "--output" || a === "--output-document")) return "mutation";
-    return "verify";
+  if (base === "tar") {
+    const mutFlag = args.some((a) => {
+      if (a.startsWith("--")) {
+        return ["--create", "--extract", "--get", "--append", "--update", "--delete", "--concatenate"].includes(a);
+      }
+      return /^-[A-Za-z]*[xcruA]/.test(a);
+    });
+    return mutFlag ? "mutation" : "other";
   }
+  if (base === "find") {
+    if (args.some((a) => ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls"].includes(a))) return "mutation";
+    return "other";
+  }
+  if (base === "fd") {
+    if (args.some((a) => ["-x", "--exec", "-X", "--exec-batch"].includes(a))) return "mutation";
+    return "other";
+  }
+  if (base === "curl") {
+    const hasOutput = args.some((a) => a === "-o" || a === "-O" || a === "--output" || a === "--remote-name" || a === "--output-dir" || (/^-[A-Za-z]+$/.test(a) && a.includes("o")));
+    if (hasOutput) return "mutation";
+    const fails = args.some((a) => a === "--fail" || a === "--fail-with-body" || (/^-[A-Za-z]+$/.test(a) && a.includes("f")));
+    return fails ? "verify" : "other";
+  }
+  if (base === "wget") {
+    if (args.includes("--spider")) return "verify";
+    const outIdx = args.findIndex((a) => a === "-O" || a === "--output-document");
+    if (outIdx >= 0 && args[outIdx + 1] === "-") return "other";
+    return "mutation";
+  }
+  if (base === "sed") {
+    return args.some((a) => /^-[A-Za-z]*i/.test(a) || a === "--in-place") ? "mutation" : "other";
+  }
+  if (base === "test" || base === "[") return "verify";
+  if (MUTATION_WORDS.has(base)) return "mutation";
+  const known = knownVerifier(base, args, depth);
+  if (known) return known;
   if (INSPECTION_WORDS.has(base)) return "other";
-  return "verify";
+  if (word.startsWith("./") || word.startsWith("../") || word.startsWith("/")) {
+    if (/(test|check|verify|build|lint|typecheck|spec|ci)/i.test(base)) return "verify";
+  }
+  return "other";
+}
+
+function commandVerdict(command: string, depth = 0): { verdict: SegmentVerdict; sawVerify: boolean } {
+  const text = String(command || "").trim();
+  if (!text) return { verdict: "other", sawVerify: false };
+  const { segments, mutatingRedirect, heredocBodies } = splitShell(text);
+  if (mutatingRedirect) return { verdict: "mutation", sawVerify: false };
+  let sawVerify = false;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i].trim();
+    if (!seg) continue;
+    const tokens = tokenizeSegment(seg);
+    const verdict = segmentVerdict(tokens, depth);
+    if (verdict === "mutation") return { verdict: "mutation", sawVerify };
+    if (verdict === "verify") sawVerify = true;
+    const stripped = stripPrefixes(tokens);
+    const base = stripped.length ? baseName(stripped[0]) : "";
+    if (SHELLS.has(base)) {
+      for (const doc of heredocBodies) {
+        if (doc.segmentIndex !== i) continue;
+        if (depth > 6) continue;
+        const inner = commandVerdict(doc.body, depth + 1);
+        if (inner.verdict === "mutation") return { verdict: "mutation", sawVerify };
+        if (inner.verdict === "verify") sawVerify = true;
+      }
+    }
+  }
+  return { verdict: sawVerify ? "verify" : "other", sawVerify };
 }
 
 /** True when a shell command verifies the workspace (test, build, lint, typecheck, script, assertion). */
 export function isCheckCommand(command: string): boolean {
-  const text = String(command || "").trim();
-  if (!text) return false;
-  const { segments, mutatingRedirect } = splitShell(text);
-  if (mutatingRedirect) return false;
-  let sawVerify = false;
-  for (const seg of segments) {
-    const verdict = segmentVerdict(tokenizeSegment(seg));
-    if (verdict === "mutation") return false;
-    if (verdict === "verify") sawVerify = true;
-  }
-  return sawVerify;
+  return commandVerdict(command).verdict === "verify";
 }
 
 /** True when a shell command changes files or state (redirection, rm/mv/cp, package install, ...). */
 export function isMutatingCommand(command: string): boolean {
-  const text = String(command || "").trim();
-  if (!text) return false;
-  const { segments, mutatingRedirect } = splitShell(text);
-  if (mutatingRedirect) return true;
-  return segments.some((seg) => segmentVerdict(tokenizeSegment(seg)) === "mutation");
+  return commandVerdict(command).verdict === "mutation";
 }
 
 /** True when a tool result counts as a receipt check (an execute tool running a verification command). */
@@ -332,15 +678,15 @@ export function isCheckTool(tool: ToolState): boolean {
 
 const SECRET_DIRS = new Set([
   ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".talos-wallet", ".bifrost", ".mahoraga-backup",
-  ".hermes", ".password-store",
+  ".hermes", ".password-store", ".git",
 ]);
 const SECRET_FILES = new Set([
-  "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".netrc", "credentials.json", ".npmrc", ".pypirc",
-  ".git-credentials", ".htpasswd",
+  "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".netrc", "credentials", "credentials.json", ".npmrc",
+  ".pypirc", ".git-credentials", ".htpasswd",
 ]);
 const SECRET_EXT = /\.(pem|key|p12|pfx|jks|keystore)$/i;
 
-// owner(2026-12-14): "Never read, copy, print or delete .env files, credential files, keys, tokens, credential
+// owner(2026-12-14): "Never read, copy, print or delete .env* files, credential files, keys, tokens, credential
 // or wallet stores or private databases." The client fs API stays inside the workspace; this keeps the agent from
 // reading secret files the preview route already hides.
 export function isSecretWorkspacePath(projectRoot: string, absPath: string): boolean {
@@ -376,6 +722,29 @@ export function outputText(rawOutput: unknown, content: unknown[] | undefined): 
   return parts.join("\n");
 }
 
+/** Parse a terminal status line from tool output text (never prose in the middle of stdout). */
+export function reportedExitFromText(text: string): { code: number | null; nonZero: boolean } {
+  let code: number | null = null;
+  let nonZero = false;
+  for (const raw of String(text || "").split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    let m = /^(?:EXIT_CODE|exit_code)\s*=\s*(-?\d+)$/.exec(line);
+    if (!m) {
+      m = /^(?:(?:the\s+)?(?:command|process)\s+)?(?:exit(?:ed)?|finished|returned)(?:\s+with)?(?:\s+(?:exit|return))?(?:\s+(?:code|status))?\s*[:=]?\s*(-?\d+)$/i.exec(line);
+    }
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n)) code = n;
+      continue;
+    }
+    if (/^(?:(?:the\s+)?(?:command|process)\s+)?(?:exit(?:ed)?|finished|returned)(?:\s+with)?\s+(?:a\s+)?non-?zero(?:\s+(?:status|code))?$/i.test(line)) {
+      nonZero = true;
+    }
+  }
+  return { code, nonZero };
+}
+
 export function extractExitCode(tool: ToolState): number | null {
   const out = tool.rawOutput;
   if (typeof out === "number" && Number.isFinite(out)) return out;
@@ -385,12 +754,7 @@ export function extractExitCode(tool: ToolState): number | null {
       if (typeof r[k] === "number") return r[k] as number;
     }
   }
-  const text = outputText(out, tool.content);
-  let m = /EXIT_CODE=(-?\d+)/.exec(text);
-  if (m) return Number(m[1]);
-  m = /\bexit(?:ed)?(?:\s+code|\s+status)?[:\s]+(-?\d+)/i.exec(text);
-  if (m) return Number(m[1]);
-  return null;
+  return reportedExitFromText(outputText(out, tool.content)).code;
 }
 
 export function extractPassed(tool: ToolState, exitCode: number | null): boolean {
@@ -403,9 +767,9 @@ export function extractPassed(tool: ToolState, exitCode: number | null): boolean
     if (r.timed_out === true || r.timedOut === true) return false;
   }
   if (tool.status !== "completed") return false;
-  // fx's ACP shell result carries the outcome in its text sometimes; a reported non-zero exit is a failure.
-  const text = outputText(out, tool.content);
-  if (/\b(?:command|process)\s+(?:exited\s+with|returned)\s+(?:a\s+)?non-?zero\b/i.test(text)) return false;
-  if (/\bexit(?:ed)?\s+(?:with\s+)?code\s*[:=]?\s*[1-9]\d*\b/i.test(text)) return false;
+  // fx's ACP shell result may carry a terminal status line in its text; trust only an anchored result line.
+  const reported = reportedExitFromText(outputText(out, tool.content));
+  if (reported.code !== null) return reported.code === 0;
+  if (reported.nonZero) return false;
   return true;
 }

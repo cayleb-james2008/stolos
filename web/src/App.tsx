@@ -108,6 +108,11 @@ export default function App() {
   const openSessionInner = useCallback(async (id: string) => {
     const token = ++openSeqRef.current;
     openingRef.current = id;
+    const prev = activeSessionRef.current;
+    if (prev && prev !== id) {
+      // Detach the run we left only when nothing is running or waiting on it, so another window's turn is safe.
+      void api("/api/sessions/" + encodeURIComponent(prev) + "/close", { body: { onlyIfIdle: true } }).catch(() => undefined);
+    }
     let res: { session: SessionRec; events: FleetEvent[] };
     try {
       res = await api<{ session: SessionRec; events: FleetEvent[] }>("/api/sessions/" + encodeURIComponent(id));

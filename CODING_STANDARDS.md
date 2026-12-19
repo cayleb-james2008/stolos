@@ -43,8 +43,8 @@ rest are judgement calls.
   and connection they were scheduled for. Detach (idle eviction, the close command) never sends
   `session/close` because fx drops the ability to resume a closed session; only explicit
   session/workspace removal sends it (`closeRuntime(id, { destroy: true })`). Switching viewed
-  runs in the UI leaves the old runtime to idle eviction instead of closing it, so a background
-  turn is never cancelled. If `session/resume` fails with session-not-found, open a fresh fx
+  runs asks the server to close the old runtime only when idle (`onlyIfIdle: true`), so a
+  background turn or pending approval is never cancelled. If `session/resume` fails with session-not-found, open a fresh fx
   session and emit a warning notice when the run already had turns. A cancelled turn arms
   `cancelGraceMs` (default 15 s, `FLEET_IDE_CANCEL_GRACE_MS`); if fx ignores `session/cancel`
   the turn finishes as cancelled and the child is detached with a notice. Any permission still

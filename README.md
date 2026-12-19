@@ -55,11 +55,14 @@ accent and system fonts.
   workspace (tests, build, lint, typecheck, a script, an assertion); read-only inspection
   (`cat`, `ls`, `git status`, `rg`), navigation and file-mutating commands are not checks.
   Shell commands that write files are recorded as `shell` edits, and a write that leaves an
-  existing file byte-identical is not counted as an edit. A cancelled turn detaches from an
-  engine that ignores `session/cancel` after a grace period (default 15 s, `FLEET_IDE_CANCEL_GRACE_MS`)
-  and a pending permission left at turn end is cancelled instead of wedging the run. Agent
-  `fs/read_text_file` requests refuse secret workspace files (dotenv files, key stores and
-  credential files) in addition to paths outside the workspace.
+  existing file byte-identical is not counted as an edit (a line-ending-only rewrite still is),
+  and a failed shell command that may have written a file is recorded as a shell edit. A
+  cancelled turn detaches from an engine that ignores `session/cancel` after a grace period
+  (default 15 s, `FLEET_IDE_CANCEL_GRACE_MS`) and a pending permission left at turn end is
+  cancelled instead of wedging the run. Switching viewed runs detaches the old engine only when
+  it is idle, so a turn running in another window keeps going. Agent `fs/read_text_file`
+  requests refuse secret workspace files (dotenv files, key stores including `.git`, and
+  credential files, including secret-named symlinks) in addition to paths outside the workspace.
 - **Idle engines**: an idle fx child is closed after 15 minutes (override with
   `FLEET_IDE_IDLE_MS`; 0 disables) once no turn, permission or engine call is in flight, and the
   next prompt resumes the same session, so open windows do not hold one engine process per idle
@@ -170,7 +173,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (79 tests, includes Rattle core parity)
+npm test                    # node --test (87 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler

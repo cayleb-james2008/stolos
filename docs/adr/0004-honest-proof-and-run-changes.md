@@ -18,37 +18,53 @@ another window.
 ## Decision
 
 - **Checks mean verification.** `isCheckCommand`/`isCheckTool` in `server/src/tools.ts` classify
-  shell commands. Verification commands (tests, build, lint, typecheck, scripts, assertions)
-  count; read-only inspection (`cat`, `ls`, `grep`, `rg`, `sed`, `git status/log/diff` except
-  `git diff --check/--exit-code`), navigation and file-mutating commands do not. A shell command
-  that writes files is recorded as a `shell` edit so the turn cannot be `NO_CHANGES`. A write that
-  leaves an existing file byte-identical is not an edit (`DiffPreview.created` separates a new
-  empty file from a no-op). A completed tool with no exit code still fails when its text reports
-  a non-zero exit.
+  shell commands with an allow-list of verification tools and script tasks; unknown commands,
+  version/help flags, navigation, read-only inspection (`cat`, `ls`, `grep`, `rg`, `sed`,
+  `git status/log/diff` except `git diff --check/--exit-code`) and file-mutating commands do not
+  count. Package flags that take values are parsed (`pnpm -C web install`), shell `-c` and
+  heredoc scripts are evaluated recursively, and `npx` resolves its target (`prettier --write`
+  is a mutation, `prettier --check` a check). A shell command that writes files — including a
+  failed command that partially wrote — is recorded as a `shell` edit so the turn cannot be
+  `NO_CHANGES`. A write that leaves an existing file byte-identical is not an edit
+  (`DiffPreview.changed`, exact `before !== after` or a new file); a preview computed only on the
+  completion update (late `rawInput`) is treated as changed so a real edit is never dropped.
+  A completed tool with no exit code fails only on an anchored terminal status line reporting a
+  non-zero exit or non-zero status (``exit code 2``, ``Process exited with status 1``), never on
+  prose inside stdout.
 - **Run changes sheet.** `web/src/lib/changes.ts` groups completed tool diff previews with the
   edit paths from turn receipts; the header's Changes trigger opens `RunChanges` in a FocusSheet
-  with each file's diffs (or a note when a shell write has no preview).
-- **Review details.** Approval cards show the tool's working folder (`Runs in`, home masked);
-  plan entries render completed / in progress / pending states.
+  with each file's diffs (or a note when a shell write has no preview). A client
+  `fs/write_text_file` reuses the engine's pending edit tool card for the same path when one
+  exists, otherwise it emits one synthetic tool card; either way one write is one card and one
+  diff.
+- **Review details.** Approval cards show the tool's working folder (`Runs in`, home masked in
+  both text and title); plan entries render completed / in progress / pending states.
 - **Turn recovery.** `finishTurn` and `finishBrokenTurn` cancel and resolve any permission still
   pending when the turn ends; the reducer also clears permissions on `turn.ended`. Cancelling a
   turn arms a grace timer (`cancelGraceMs`, default 15 s, `FLEET_IDE_CANCEL_GRACE_MS`); if fx
   ignores `session/cancel` the turn is finished as cancelled, the child detached with a notice,
-  and the next prompt resumes the run. Changing a run title only bumps `updatedAt` when the title
-  actually changes.
+  and the next prompt resumes the run. Automatic `session_info_update` titles only bump
+  `updatedAt` when the title actually changes (an explicit rename still updates it).
 - **Trust boundary.** The engine's `fs/read_text_file` refuses secret workspace paths
-  (`isSecretWorkspacePath`: dotenv names, key directories, key/credential extensions and
-  credential filenames). The ACP initialize capabilities advertise only file read/write, not
-  terminal or auth. Switching viewed runs no longer calls `/close`; idle eviction reclaims the
-  child. A failed attach shows a toast instead of being swallowed, and a background approval
-  toast has an **Open run** action.
+  (`isSecretWorkspacePath`: dotenv names, key directories including `.git`, key/credential
+  extensions and credential filenames) on both the requested lexical path and the resolved
+  target, so a secret-named symlink to a visible file is blocked. The ACP initialize capabilities
+  advertise only file read/write, not terminal or auth. Switching viewed runs calls `/close`
+  with `onlyIfIdle: true`: the server detaches the old child only when it has no active turn,
+  pending permission or in-flight call, so a turn running in another window is never cancelled
+  (a run waiting on approval stays alive until answered; idle eviction reclaims the rest). A
+  failed attach shows a toast instead of being swallowed, and a background approval toast has an
+  **Open run** action.
 
 ## Consequences
 
 - A run that edits then only inspects files now ends `NEEDS_CHECK`, and a no-op write plus
-  inspection ends `NO_CHANGES` — honest, even when an agent asks for "cat" as proof.
+  inspection ends `NO_CHANGES` — honest, even when an agent asks for "cat" as proof or runs
+  `node --version` after an edit.
 - Existing receipts and Rattle parity are unchanged: the core still classifies the same receipt
   format; only what the engine chooses to record changed. The regression bar is
-  `server/test/tools.test.ts` plus engine tests for inspection-only, no-op, failing-check,
-  shell-write, secret-read, stale-permission and cancel-grace turns, and the full-stack e2e suite
-  (plan status, changes sheet, cwd line, background toast action).
+  `server/test/tools.test.ts` (check/mutation classification, exit text parsing, secret paths),
+  `server/test/changes.test.ts`, engine tests for inspection-only, no-op, late-`rawInput`,
+  failing-check, shell-write, failed shell-write, secret-read, secret-symlink, stale-permission,
+  cancel-grace and only-idle detach turns, and the full-stack e2e suite (plan status, changes
+  sheet, cwd line, background toast action).

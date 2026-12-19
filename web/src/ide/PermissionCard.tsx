@@ -113,7 +113,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
       {cwd ? (
         <div className="flex items-baseline gap-1.5 text-xs leading-5 text-ink-3">
           <span className="shrink-0">Runs in</span>
-          <span className="min-w-0 truncate font-mono text-ink-2" title={cwd}>
+          <span className="min-w-0 truncate font-mono text-ink-2" title={maskHome(cwd, home)}>
             {maskHome(cwd, home)}
           </span>
         </div>

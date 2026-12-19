@@ -80,7 +80,9 @@ export function ProofDetail({
           <div>
             <h3 className="text-sm font-medium text-ink">Checks</h3>
             {gate.checks.length === 0 ? (
-              <p className="mt-1.5 text-sm text-ink-2">No check has been recorded yet.</p>
+              <p className="mt-1.5 text-sm leading-5 text-ink-2">
+                No check has been recorded yet. A test, build, lint, typecheck or script counts; reading files (cat, ls, git status) does not.
+              </p>
             ) : (
               <ul className="mt-2 space-y-1.5">
                 {gate.checks.map((c, i) => (

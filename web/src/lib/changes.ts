@@ -8,7 +8,9 @@ export type RunChangeGroup = {
 };
 
 function isNoOpEdit(toolKind: string | undefined, diff: DiffPreview): boolean {
-  return toolKind === "edit" && !diff.created && diff.additions === 0 && diff.deletions === 0;
+  if (toolKind !== "edit") return false;
+  if (diff.changed !== undefined) return diff.changed === false;
+  return !diff.created && diff.additions === 0 && diff.deletions === 0;
 }
 
 /** Every file a run has changed, from completed tool cards and the per-turn receipts. */

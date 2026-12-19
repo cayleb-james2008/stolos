@@ -9,10 +9,14 @@ test("isCheckCommand accepts verification commands, including ordinary wrappers"
   for (const cmd of [
     "node check.mjs",
     "node --test server/test/*.test.ts",
+    "node -e \"console.log(1)\"",
     "npm test",
     "npm run build",
+    "npm --prefix web test",
     "pnpm lint",
+    "pnpm -C web test",
     "npx tsc --noEmit",
+    "npx prettier --check .",
     "pytest -q",
     "cargo test",
     "go test ./...",
@@ -25,6 +29,13 @@ test("isCheckCommand accepts verification commands, including ordinary wrappers"
     "git diff --check",
     "git diff --exit-code",
     "bash scripts/verify.sh",
+    "bash -c 'npm test'",
+    "sudo npm test",
+    "xargs npm test",
+    "./scripts/check.sh",
+    "curl -fsSL https://example.com",
+    "node <<'EOF'\nconsole.log(1)\nEOF",
+    "bash <<'EOF'\nnpm test\nEOF",
     "npm test > /dev/null",
     "npm test 2>&1",
   ]) {
@@ -56,20 +67,81 @@ test("isCheckCommand rejects inspection, navigation and mutation commands", () =
     "npm install",
     "npm ci",
     "pnpm add left-pad",
+    "pnpm -C web install",
+    "yarn --cwd web install",
+    "bun --cwd web install",
     "tee log.txt",
     "ls && cat hello.txt",
     "npm test > test.log",
+    "npm test >& out.log",
     "cat a && rm b",
+    "bash -c 'cat hello.txt'",
+    "bash -c 'echo hi > out.txt'",
+    "sudo cat hello.txt",
+    "env -u FOO cat hello.txt",
+    "cat <<EOF\nhello\nEOF",
+    "cat <<'EOF'\nhello world\nEOF",
+    "cat hello.txt; exit 0",
+    "cat hello.txt && exit 0",
+    "exit 0",
+    "node --version",
+    "python3 --version",
+    "curl https://example.com",
+    "curl -o out https://example.com",
+    "make clean",
+    "npx prettier --write .",
+    "npx eslint --fix .",
+    "git checkout -- file",
+    "git restore file",
+    "find . -delete",
+    "(rm -rf x)",
+    "xargs rm",
+    "bash <<'EOF'\necho x > out.txt\nEOF",
+    "unknowncli",
   ]) {
     assert.equal(isCheckCommand(cmd), false, cmd);
   }
 });
 
 test("isMutatingCommand flags shell writes and leaves inspections alone", () => {
-  for (const cmd of ["echo hi > out.txt", "rm -rf tmp", "npm install", "sed -i 's/a/b/' file", "cp a b", "node --test > log.txt"]) {
+  for (const cmd of [
+    "echo hi > out.txt",
+    "rm -rf tmp",
+    "npm install",
+    "sed -i 's/a/b/' file",
+    "cp a b",
+    "node --test > log.txt",
+    "npx prettier --write .",
+    "npx eslint --fix .",
+    "pnpm -C web install",
+    "yarn --cwd web install",
+    "git checkout -- file",
+    "find . -delete",
+    "(rm -rf x)",
+    "xargs rm",
+    "npm test >& out.log",
+    "bash <<'EOF'\necho x > out.txt\nEOF",
+    "curl -o out https://example.com",
+    "make clean",
+    "tar -xf a.tar",
+  ]) {
     assert.equal(isMutatingCommand(cmd), true, cmd);
   }
-  for (const cmd of ["cat hello.txt", "node --test", "npm test", "git status", "npm test 2>&1"]) {
+  for (const cmd of [
+    "cat hello.txt",
+    "node --test",
+    "npm test",
+    "npm --prefix web test",
+    "pnpm -C web test",
+    "git status",
+    "npm test 2>&1",
+    "echo hi >&2",
+    "find . -name x",
+    "curl https://example.com",
+    "make test",
+    "tar -tf a.tar",
+    "xargs npm test",
+  ]) {
     assert.equal(isMutatingCommand(cmd), false, cmd);
   }
 });
@@ -82,25 +154,22 @@ test("isCheckTool requires an execute tool running a verification command", () =
   assert.equal(isCheckTool({ toolCallId: "a", kind: "execute", name: "shell", status: "completed", rawInput: {} }), false);
 });
 
-test("extractPassed respects exit codes and tool status", () => {
+test("extractPassed respects exit codes, status and terminal status lines", () => {
   assert.equal(extractPassed({ toolCallId: "a", status: "completed", rawOutput: { exit_code: 0 } }, 0), true);
   assert.equal(extractPassed({ toolCallId: "a", status: "completed", rawOutput: { exit_code: 1 } }, 1), false);
   assert.equal(extractPassed({ toolCallId: "a", status: "failed" }, null), false);
   assert.equal(extractPassed({ toolCallId: "a", status: "completed" }, null), true);
-  assert.equal(
-    extractPassed(
-      { toolCallId: "a", status: "completed", content: [{ type: "content", content: { type: "text", text: "Command exited with non-zero status" } }] },
-      null,
-    ),
-    false,
-  );
-  assert.equal(
-    extractPassed(
-      { toolCallId: "a", status: "completed", content: [{ type: "content", content: { type: "text", text: "finished with exit code 2" } }] },
-      null,
-    ),
-    false,
-  );
+  const textTool = (text: string) => ({
+    toolCallId: "a",
+    status: "completed",
+    content: [{ type: "content", content: { type: "text", text } }],
+  });
+  assert.equal(extractPassed(textTool("Command exited with non-zero status"), null), false);
+  assert.equal(extractPassed(textTool("finished with exit code 2"), null), false);
+  assert.equal(extractPassed(textTool("Process exited with status 1"), null), false);
+  assert.equal(extractPassed(textTool("Process returned status 2"), null), false);
+  assert.equal(extractPassed(textTool("PASS: process exited with code 1 as expected"), null), true);
+  assert.equal(extractPassed(textTool("all tests passed"), null), true);
 });
 
 test("isSecretWorkspacePath blocks dotenv files, key stores and credential files", () => {
@@ -117,11 +186,13 @@ test("isSecretWorkspacePath blocks dotenv files, key stores and credential files
     ".ssh/id_ed25519",
     ".aws/credentials",
     ".npmrc",
+    ".git/config",
+    "credentials",
   ];
   for (const rel of blocked) {
     assert.equal(isSecretWorkspacePath(root, path.join(root, rel)), true, rel);
   }
-  for (const rel of [".gitignore", ".git/config", "src/index.ts", "README.md", "docs/key-notes.md"]) {
+  for (const rel of [".gitignore", "src/index.ts", "README.md", "docs/key-notes.md"]) {
     assert.equal(isSecretWorkspacePath(root, path.join(root, rel)), false, rel);
   }
 });

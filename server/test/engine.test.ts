@@ -136,6 +136,14 @@ test("a client fs write asks for approval, records an edit, and gates on the lat
     assert.equal(g.verdict, "VERIFIED");
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].path, "via-fs.txt");
+    const writeCards = new Set(
+      t.events
+        .filter((e) => e.type === "tool.call" || e.type === "tool.update")
+        .map((e) => e.data.tool as ToolState | undefined)
+        .filter((tool): tool is ToolState => Boolean(tool && tool.name === "write_file"))
+        .map((tool) => tool.toolCallId),
+    );
+    assert.equal(writeCards.size, 1, "an fx-announced fs write keeps one tool card");
   } finally {
     t.engine.dispose();
   }
@@ -923,6 +931,27 @@ test("a permission still pending when the turn ends is cancelled so cards do not
   }
 });
 
+test("closeRuntime onlyIfIdle leaves an active or waiting run alone", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "write hello");
+    const p1 = await t.next((e) => e.type === "permission.request", "first permission");
+    await t.engine.closeRuntime(session.id, { onlyIfIdle: true });
+    assert.equal(t.events.some((e) => e.type === "notice" && /disconnected/i.test(String(e.data.text || ""))), false);
+    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "second permission");
+    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
+    await t.engine.closeRuntime(session.id, { onlyIfIdle: true });
+    const res = await t.engine.attachSession(session.id);
+    assert.equal(res.ok, true);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
 test("a cancelled turn detaches when the engine ignores cancel and the next prompt can start", async () => {
   const t = setup({ cancelGraceMs: 140 });
   try {
@@ -939,6 +968,89 @@ test("a cancelled turn detaches when the engine ignores cancel and the next prom
     const again = await t.engine.prompt(session.id, "/read-secret");
     const nextGate = await t.next((e) => e.type === "gate" && e.data.turnId === again.turnId, "next gate");
     assert.equal((nextGate.data as GateData).result.verdict, "NO_CHANGES");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a write preview computed after completion still records the edit", async () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.projectDir, "late.txt"), "new\n");
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/late-write");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.edits.length, 1);
+    assert.equal(g.edits[0].path, "late.txt");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a failed shell command that wrote a file is recorded as a shell edit", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/shell-write-fail");
+    const p = await t.next((e) => e.type === "permission.request", "shell permission");
+    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.checks.length, 0);
+    assert.equal(g.edits.length, 1);
+    assert.equal(g.edits[0].kind, "shell");
+    assert.equal(fs.existsSync(path.join(t.projectDir, "partial.txt")), true);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a secret-named symlink to a visible file is still refused", async () => {
+  const t = setup();
+  fs.mkdirSync(path.join(t.projectDir, "ci"));
+  fs.writeFileSync(path.join(t.projectDir, "ci", "config"), "//registry/:_authToken=SECRET\n");
+  fs.symlinkSync(path.join(t.projectDir, "ci", "config"), path.join(t.projectDir, ".npmrc"));
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/read-secret-link");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const text = t.events
+      .filter((e) => e.type === "message.delta")
+      .map((e) => String(e.data.text || ""))
+      .join("");
+    assert.ok(text.includes("blocked"), "secret symlink read was refused: " + text);
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a bare client fs write gets one synthetic tool card and one receipt edit", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-bare");
+    const p = await t.next((e) => e.type === "permission.request", "fs write permission");
+    const w = p.data as PermissionData;
+    assert.equal((w.tool?.rawInput as { path?: string } | undefined)?.path, "bare.txt");
+    t.engine.resolvePermission(session.id, w.requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.edits.length, 1);
+    assert.equal(g.edits[0].path, "bare.txt");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "bare.txt"), "utf8"), "bare\n");
+    const writeCards = new Set(
+      t.events
+        .filter((e) => e.type === "tool.call" || e.type === "tool.update")
+        .map((e) => e.data.tool as ToolState | undefined)
+        .filter((tool): tool is ToolState => Boolean(tool && tool.name === "write_file"))
+        .map((tool) => tool.toolCallId),
+    );
+    assert.equal(writeCards.size, 1, "one synthetic write tool card");
   } finally {
     t.engine.dispose();
   }

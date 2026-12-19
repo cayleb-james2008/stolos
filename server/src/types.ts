@@ -39,6 +39,8 @@ export type DiffPreview = {
   truncated: boolean;
   /** True when the file did not exist before this edit (a new empty file is still a change). */
   created?: boolean;
+  /** False only when the file already existed and its text is unchanged by this edit. */
+  changed?: boolean;
 };
 
 export type PermissionOption = {

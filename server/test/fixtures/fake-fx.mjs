@@ -227,6 +227,81 @@ async function runTurn(id, text) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/late-write") {
+    inTurn = true;
+    const writeId = "call_late_" + ++toolSeq;
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending" });
+    fs.writeFileSync("late.txt", "new\n");
+    notify({
+      sessionUpdate: "tool_call_update",
+      toolCallId: writeId,
+      status: "completed",
+      rawInput: { path: "late.txt", content: "new\n" },
+      content: [{ type: "content", content: { type: "text", text: "wrote late.txt" } }],
+    });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/shell-write-fail") {
+    inTurn = true;
+    const shellId = "call_shell_write_fail_" + ++toolSeq;
+    const shellInput = { command: "echo x > partial.txt; exit 1", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    const shellDecision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    fs.writeFileSync("partial.txt", "x\n");
+    notify({
+      sessionUpdate: "tool_call_update",
+      toolCallId: shellId,
+      status: "failed",
+      rawOutput: { exit_code: 1, stdout: "" },
+      content: [{ type: "content", content: { type: "text", text: "Command exited with non-zero status" } }],
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_shell_fail", content: { type: "text", text: "command failed" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/read-secret-link") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/read_text_file", params: { sessionId, path: ".npmrc" } });
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_secret_link", content: { type: "text", text: resp?.error ? "blocked" : "read" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/fs-bare") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/write_text_file", params: { sessionId, path: "bare.txt", content: "bare\n" } });
+    });
+    if (resp?.error) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "error", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_bare", content: { type: "text", text: "wrote bare.txt" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/inspect-only") {
     inTurn = true;
     const writeId = "call_inspect_write_" + ++toolSeq;

@@ -44,6 +44,10 @@ export function resolveFxPath(): string {
   return "fx";
 }
 
+function newStatusIsSafe(status: string | undefined): boolean {
+  return status !== "completed" && status !== "failed";
+}
+
 type TurnRuntime = {
   id: string;
   startedAt: number;
@@ -289,6 +293,7 @@ export class Engine {
       } catch {
         // ignore a closing connection
       }
+      if (w.fsWrite) this.finishFsWriteTool(rt, w, "failed", "Turn ended before the write was answered");
       rt.permissions.delete(requestId);
       this.emit(rt.sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
     }
@@ -695,7 +700,11 @@ export class Engine {
     const kindChanged = u.kind !== undefined && existing?.kind !== u.kind;
     const project = this.store.getProject(this.store.getSession(rt.sessionId)?.projectId || "");
     if (project && merged.rawInput !== undefined && (first || !hadRawInput || rawInputChanged || kindChanged)) {
+      // Only trust a "same bytes" preview when it is computed before the tool finishes; a preview
+      // computed on the completion update may read the post-edit file as the before state.
+      const observedBefore = newStatusIsSafe(merged.status);
       merged.diff = previewForTool(project.path, merged);
+      if (merged.diff && !observedBefore) merged.diff = { ...merged.diff, changed: true };
     }
 
     const prevStatus = existing?.status;
@@ -710,18 +719,19 @@ export class Engine {
         const noOpEdit =
           merged.kind === "edit" &&
           Boolean(merged.diff) &&
-          !merged.diff!.created &&
-          merged.diff!.additions === 0 &&
-          merged.diff!.deletions === 0;
+          (merged.diff!.changed !== undefined
+            ? merged.diff!.changed === false
+            : !merged.diff!.created && merged.diff!.additions === 0 && merged.diff!.deletions === 0);
         if (!noOpEdit && !rt.turn.edits.some((e) => e.toolCallId === id && e.path === editPath)) {
           const anonymous = [...rt.turn.edits].reverse().find((e) => !e.toolCallId && e.path === editPath);
           if (anonymous) anonymous.toolCallId = id;
           else rt.turn.edits.push({ path: editPath, at, toolCallId: id, kind: merged.kind || merged.name || "edit" });
         }
       }
-      if (isExecuteTool(merged) && newStatus === "completed") {
+      if (isExecuteTool(merged)) {
         const command = toolCommand(merged.rawInput);
-        // Shell commands that write files are edits even when the engine did not report an edit tool.
+        // Shell commands that write files are edits even when the engine did not report an edit tool;
+        // a failed command may have written a partial file before exiting.
         if (isMutatingCommand(command) && !rt.turn.edits.some((e) => e.toolCallId === id && e.kind === "shell")) {
           rt.turn.edits.push({ path: null, at, toolCallId: id, kind: "shell" });
         }
@@ -741,6 +751,19 @@ export class Engine {
 
     rt.tools.set(id, merged);
     this.emit(rt.sessionId, first ? "tool.call" : "tool.update", { tool: merged });
+  }
+
+  private finishFsWriteTool(rt: Runtime, w: PermissionWaiter, status: "completed" | "failed", text: string): void {
+    const id = w.fsToolId || "fs_" + w.rpcId;
+    const existing = rt.tools.get(id);
+    if (!existing) return;
+    const updated: ToolState = {
+      ...existing,
+      status,
+      content: [{ type: "content", content: { type: "text", text } }],
+    };
+    rt.tools.set(id, updated);
+    this.emit(rt.sessionId, "tool.update", { tool: updated });
   }
 
   private performFsWrite(rt: Runtime, project: { path: string }, abs: string, content: string, toolCallId?: string | null): void {
@@ -818,9 +841,13 @@ export class Engine {
 
     if (method === "fs/read_text_file") {
       if (!project) return conn.respondError(rpcId, -32603, "no project");
-      const abs = resolveWithin(project.path, String(params?.path || ""));
+      const requested = String(params?.path || "");
+      const abs = resolveWithin(project.path, requested);
       if (!abs) return conn.respondError(rpcId, -32602, "path outside workspace");
-      if (isSecretWorkspacePath(project.path, abs)) {
+      // Check both the requested lexical path and the resolved target: a secret-named symlink to a
+      // visible target must not bypass the guard.
+      const lexical = path.resolve(project.path, requested);
+      if (isSecretWorkspacePath(project.path, abs) || isSecretWorkspacePath(project.path, lexical)) {
         return conn.respondError(rpcId, -32602, "secret file cannot be read by the agent");
       }
       try {
@@ -860,16 +887,36 @@ export class Engine {
       }
       const rel = path.relative(project.path, abs) || path.basename(abs);
       const requestId = uid("perm");
-      const tool: ToolState = {
-        toolCallId: "fs_" + rpcId,
-        name: "write_file",
-        title: "Write file",
-        kind: "edit",
-        status: "pending",
-        rawInput: { path: rel, content },
-      };
-      const preview = previewForTool(project.path, tool);
-      if (preview) tool.diff = preview;
+      // Reuse the engine's own pending edit tool for the same path when fx already announced it, so
+      // one write is one tool card and one diff; otherwise create a synthetic tool card.
+      let matchedTool: ToolState | null = null;
+      for (const [, candidate] of rt.tools) {
+        if (!candidate || candidate.status === "completed" || candidate.status === "failed") continue;
+        if (!isMutationTool(candidate)) continue;
+        const candidatePath = toolPaths(candidate.rawInput);
+        if (!candidatePath) continue;
+        if (resolveWithin(project.path, candidatePath) === abs) {
+          matchedTool = candidate;
+          break;
+        }
+      }
+      let tool: ToolState;
+      if (matchedTool) {
+        const rawInput = matchedTool.rawInput ?? { path: rel, content };
+        const diff = matchedTool.diff ?? previewForTool(project.path, { ...matchedTool, rawInput });
+        tool = { ...matchedTool, rawInput, ...(diff ? { diff } : {}) };
+      } else {
+        tool = {
+          toolCallId: "fs_" + rpcId,
+          name: "write_file",
+          title: "Write file",
+          kind: "edit",
+          status: "pending",
+          rawInput: { path: rel, content },
+        };
+        const preview = previewForTool(project.path, tool);
+        if (preview) tool.diff = preview;
+      }
       const options: PermissionOption[] = [
         { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
         { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
@@ -879,16 +926,21 @@ export class Engine {
         rpcId,
         sessionId: rt.sessionId,
         requestId,
-        toolCallId: null,
+        toolCallId: tool.toolCallId,
         requestedAt: Date.now(),
         options,
         fsWrite: { path: String(params?.path || ""), rel, content },
+        fsToolId: tool.toolCallId,
       });
+      if (!matchedTool) {
+        rt.tools.set(tool.toolCallId, tool);
+        this.emit(rt.sessionId, "tool.call", { tool });
+      }
       const updated = this.store.updateSession(rt.sessionId, { status: "attention", updatedAt: Date.now() });
       if (updated) this.emit(rt.sessionId, "session.updated", { session: updated });
       this.emit(rt.sessionId, "permission.request", {
         requestId,
-        toolCallId: null,
+        toolCallId: tool.toolCallId,
         tool,
         toolCall: tool,
         options,
@@ -992,8 +1044,10 @@ export class Engine {
     const rt = this.runtimes.get(sessionId);
     if (!rt || !rt.conn || rt.conn.exited) return { ok: true };
     for (const [requestId, w] of rt.permissions) {
-      if (w.fsWrite) rt.conn.respondError(w.rpcId, -32003, "Write cancelled");
-      else rt.conn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+      if (w.fsWrite) {
+        rt.conn.respondError(w.rpcId, -32003, "Write cancelled");
+        this.finishFsWriteTool(rt, w, "failed", "Write cancelled");
+      } else rt.conn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
       rt.permissions.delete(requestId);
       this.emit(sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
     }
@@ -1021,11 +1075,14 @@ export class Engine {
           this.performFsWrite(rt, project, freshAbs, w.fsWrite.content, w.toolCallId);
           rt.conn.respond(w.rpcId, {});
           if (decision.always) rt.allowAllWrites = true;
+          this.finishFsWriteTool(rt, w, "completed", "Wrote " + w.fsWrite.rel);
         } catch (err) {
           rt.conn.respondError(w.rpcId, -32002, "write failed: " + String((err as Error).message || err));
+          this.finishFsWriteTool(rt, w, "failed", "Write failed");
         }
       } else {
         rt.conn.respondError(w.rpcId, -32003, "Write denied by user");
+        this.finishFsWriteTool(rt, w, "failed", "Write denied by user");
       }
       this.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !decision.allowed });
       if (rt.turn) {
@@ -1184,11 +1241,14 @@ export class Engine {
     }
   }
 
-  async closeRuntime(sessionId: string, opts: { destroy?: boolean } = {}): Promise<void> {
+  async closeRuntime(sessionId: string, opts: { destroy?: boolean; onlyIfIdle?: boolean } = {}): Promise<void> {
     const rec = this.store.getSession(sessionId);
     const rt = this.runtimes.get(sessionId);
     if (!rt) {
       if (opts.destroy && rec) await this.closeOfflineSession(rec);
+      return;
+    }
+    if (opts.onlyIfIdle && ((rt.turn && !rt.turn.done) || rt.permissions.size > 0 || rt.busy > 0 || rt.connecting || rt.creating)) {
       return;
     }
     rt.closing = true;
@@ -1217,8 +1277,10 @@ export class Engine {
     }
     for (const [requestId, w] of rt.permissions) {
       try {
-        if (w.fsWrite) rt.conn?.respondError(w.rpcId, -32003, "Write cancelled");
-        else rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+        if (w.fsWrite) {
+          rt.conn?.respondError(w.rpcId, -32003, "Write cancelled");
+          this.finishFsWriteTool(rt, w, "failed", "Write cancelled");
+        } else rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
       } catch {
         // ignore
       }

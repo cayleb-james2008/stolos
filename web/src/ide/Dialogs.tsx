@@ -462,7 +462,7 @@ export function SettingsDialog({
               </SegmentedControl>
             </div>
             <div className="rounded-lg border border-hairline bg-track p-3 text-xs leading-5 text-ink-2">
-              This app is local-first. The daemon listens on 127.0.0.1:4780, decisions stay on this machine, and state lives in ~/.local/share/fleet-ide. The gate marks a run verified only when a real check passed after its last edit.
+              This app is local-first. The daemon listens on 127.0.0.1:4780, decisions stay on this machine, and state lives in ~/.local/share/fleet-ide. The gate marks a run verified only when a real check (a test, build, lint, typecheck or script) passed after its last edit.
             </div>
           </TabsPanel>
 
