@@ -1,0 +1,68 @@
+# ADR 0009 — Rattle backend boundaries and the Fleet engine target
+
+- Date: 2026-12-19
+- Status: accepted (roadmap; only the existing gate is adopted now)
+
+## Context
+
+The owner's direction for Stolos: it is the IDE for the Fleet engine. The front end stays
+TypeScript + React. The long-term back end should be Rattle (`.rt`) where sound. Fleet is the
+proactive coordination method: a `/fleet` prompt should select and coordinate dynamic agents,
+choose the best skills for the field, account for the owner's tastes, and fold in Matt Pocock's
+software-factory ideas to deliver more than asked with minimal user work.
+
+Rattle facts checked 2026-12-19: Apache-2.0, published 2026-12-17 as a single-commit research
+preview; not maintained, not accepting contributions, not security audited; Rust-like `.rt` with
+`requires`/`ensures` contracts proved in AnTT down to x86-64 Linux machine code; x86-64 Linux
+only; no package manager or prebuilt binaries; built from source with Bazel (roughly 4-6 hours
+on 12 cores / 32 GiB).
+
+Today only the proof gate is in Rattle: `core/rattle/src/main.rt` (178 lines) reads a receipt
+file and prints the verdict/summary; `server/src/gate.ts` runs `core/build/fleet-gate`, labels a
+valid result `source: "rattle"` with its hash and otherwise falls back to the TS mirror
+(`source: "ts"`); `server/test/gate-core.test.ts` checks parity; CI has no Rattle binary and
+never claims `rattle`. The rest of the backend (HTTP/SSE daemon, ACP client, engine, store,
+snapshots, search, policy helpers) is TypeScript.
+
+## Decision
+
+- Adopt the phased Rattle backend plan in
+  [`docs/rattle-backend-plan.md`](../rattle-backend-plan.md).
+- Keep the TypeScript loopback daemon as the only front-end boundary (HTTP JSON + SSE). React
+  never runs `.rt` binaries directly. New Rattle modules are invoked by the daemon through
+  versioned, bounded contracts with a TypeScript mirror, parity tests and fallback; `rattle` is
+  shown only when the binary ran and returned a valid result.
+- **Adopt now:** the Bazel-proved gate remains the only Rattle-owned runtime decision. Document
+  its source contract and trust limits in `core/rattle/README.md`. Do not add another `.rt`
+  runtime module or move backend behavior in this cycle.
+- **Migration order:** (1) pure policy kernel (`fleet-policy`: lexical secret/hidden path rules,
+  tool/check classification, permission decision, image bounds) after protocol/worker design and
+  parity corpus; (2) pure receipt/recovery/compaction kernel (`fleet-receipt`); (3) Fleet
+  `/fleet` coordinator planning kernel (`fleet-coordinator`) in shadow mode then opt-in, with
+  actual agent execution still in the TS/fx boundary; (4) re-evaluate daemon I/O only if Rattle
+  gains the needed runtime support, maintainership/security footing and release path.
+- **Training rule:** any future Rattle module needs a plan/ADR update, a bounded interface, a
+  TS mirror parity table, honest fallback labels, and a proved or explicitly unproved build path.
+  No unproved CLI build may be presented as Bazel-proved.
+- **Product target for `/fleet`:** the Rattle coordinator owns deterministic planning/taste/
+  skill/agent selection and proved invariants (allow-listed skills, budget cap, every workstream
+  has a proof check, unique agents, merge order). The TypeScript daemon owns manifests, ACP
+  process orchestration, worktrees, permissions, cancellation and proof collection.
+
+## Consequences
+
+- The repo stays runnable on any machine with Node 26 and no Rattle toolchain; CI stays green
+  and tests the mirror/fallback; the proved gate is used first where present on the author's
+  machine.
+- Backend expansion in Rattle is planned and reviewable rather than ad hoc, and the trust story
+  remains honest: proved gate verdict vs trusted compiler/checker/stdlib vs tested parity.
+- Backend pieces that need networking, streaming, process supervision, atomic storage or
+  portability wait. Rattle is a research preview with no maintenance/security audit and a
+  long x86-64-only proof build; putting fragile or security-sensitive I/O there now would lower
+  reliability.
+- Shipping future Rattle modules to other users requires a release-artifact policy (prebuilt
+  binaries + theorem + hashes + source commit, or local build) and owner acceptance of the
+  platform limit. Until then, Rattle remains an optional verified kernel with TS fallback.
+- Open owner decisions are listed in section 10 of the plan (platform support, release
+  artifacts, binary shape, `/fleet` first scope, and whether to fork/vendor Rattle if upstream
+  stays unmaintained).
