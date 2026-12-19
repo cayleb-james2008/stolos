@@ -47,6 +47,31 @@ async function runTurn(id, text) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/long-write") {
+    inTurn = true;
+    const writeId = "call_long_write_" + ++toolSeq;
+    const content = Array.from({ length: 30 }, (_, i) => "line " + (i + 1)).join("\n") + "\n";
+    const writeInput = { path: "long.txt", content };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    const decision = await askPermission(
+      { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote long.txt" } }] });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_long", content: { type: "text", text: "wrote long.txt" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/fs-approved") {
     inTurn = true;
     const writeId = "call_fs_approved_" + ++toolSeq;

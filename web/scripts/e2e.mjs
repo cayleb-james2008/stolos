@@ -1,0 +1,344 @@
+#!/usr/bin/env node
+// Full-stack browser E2E for Fleet IDE using the fake fx engine.
+// Boots an isolated daemon (temp data dir + temp workspace), serves web/dist, and drives Chromium
+// through the real user path: workspace, new run, prompt, approvals, proof, replay, files,
+// slash commands, window sync and removal.
+// Usage: npm run build && node web/scripts/e2e.mjs   (or: npm run e2e from the repo root)
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { chromium } from "playwright-core";
+
+const webDir = path.resolve(import.meta.dirname, "..");
+const repoDir = path.resolve(webDir, "..");
+const dist = path.join(webDir, "dist");
+const fakeFx = path.join(repoDir, "server", "test", "fixtures", "fake-fx.mjs");
+if (!fs.existsSync(path.join(dist, "index.html"))) {
+  console.error("dist/ is missing: run `npm run build` first");
+  process.exit(2);
+}
+
+function findBrowser() {
+  const cache = path.join(os.homedir(), ".cache", "ms-playwright");
+  const cached = fs.existsSync(cache)
+    ? fs
+        .readdirSync(cache)
+        .filter((d) => /^chromium-\d+$/.test(d))
+        .sort((x, y) => y.slice(9) - x.slice(9))
+        .flatMap((d) => ["chrome-linux64", "chrome-linux"].map((o) => path.join(cache, d, o, "chrome")))
+    : [];
+  return [process.env.CHROME_PATH, "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", ...cached].find(
+    (p) => p && fs.existsSync(p),
+  );
+}
+
+const chromePath = findBrowser();
+if (!chromePath) {
+  console.error("No Chromium or Chrome found: install chromium or set CHROME_PATH.");
+  process.exit(2);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.unref();
+    s.on("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const p = s.address().port;
+      s.close(() => resolve(p));
+    });
+  });
+}
+
+let checks = 0;
+function ok(message) {
+  checks++;
+  console.log("ok   " + message);
+}
+
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-e2e-"));
+const projectDir = path.join(tempRoot, "workspace-demo");
+const dataDir = path.join(tempRoot, "data");
+fs.mkdirSync(path.join(projectDir, "src"), { recursive: true });
+fs.writeFileSync(path.join(projectDir, "README.md"), "# E2E workspace\n");
+fs.writeFileSync(path.join(projectDir, "src", "notes.txt"), "notes from disk\n");
+
+const port = await freePort();
+const base = "http://127.0.0.1:" + port + "/";
+const daemonLog = [];
+const daemon = spawn(process.execPath, [path.join(repoDir, "server", "src", "main.ts")], {
+  cwd: repoDir,
+  env: {
+    ...process.env,
+    FLEET_IDE_PORT: String(port),
+    FLEET_IDE_DATA: dataDir,
+    FLEET_IDE_FX: fakeFx,
+    FLEET_IDE_WEB: dist,
+    FLEET_IDE_IDLE_MS: "0",
+  },
+  stdio: ["ignore", "pipe", "pipe"],
+});
+daemon.stdout.on("data", (d) => daemonLog.push(d.toString()));
+daemon.stderr.on("data", (d) => daemonLog.push(d.toString()));
+
+async function api(method, pathname, body) {
+  const res = await fetch(base.replace(/\/$/, "") + pathname, {
+    method,
+    headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // non-json
+  }
+  if (!res.ok) throw new Error(method + " " + pathname + " -> " + res.status + " " + (json?.error || text));
+  return json;
+}
+
+let browser = null;
+const browserErrors = [];
+
+function trackPage(page, name) {
+  page.on("pageerror", (e) => browserErrors.push(name + " pageerror: " + e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") browserErrors.push(name + " console: " + m.text());
+  });
+  page.on("requestfailed", (r) => {
+    const url = new URL(r.url());
+    if (r.failure()?.errorText === "net::ERR_ABORTED" && /^\/api\/(events|sessions\/[^/]+\/attach)$/.test(url.pathname)) return;
+    browserErrors.push(name + " request failed: " + r.url() + " " + (r.failure()?.errorText || ""));
+  });
+  page.on("response", (r) => {
+    if (r.url().startsWith(base) && r.status() >= 400) browserErrors.push(name + " HTTP " + r.status() + " " + r.url());
+  });
+}
+
+try {
+  let healthy = false;
+  for (let i = 0; i < 80; i++) {
+    try {
+      const res = await fetch(base + "api/health");
+      if (res.ok) {
+        healthy = true;
+        break;
+      }
+    } catch {
+      // still starting
+    }
+    await sleep(100);
+  }
+  assert.ok(healthy, "daemon did not become healthy on " + base);
+
+  browser = await chromium.launch({ headless: true, executablePath: chromePath });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
+  const page = await context.newPage();
+  trackPage(page, "page1");
+
+  await page.goto(base, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "Open a workspace" }).waitFor();
+  ok("start plate renders");
+
+  const project = (await api("POST", "/api/projects", { path: projectDir })).project;
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /workspace-demo/ }).first().waitFor();
+  ok("workspace appears after adding a folder");
+
+  await page.getByRole("button", { name: "New run" }).click();
+  const startDialog = page.getByRole("dialog");
+  await startDialog.getByText("Start a run").waitFor();
+  await startDialog.getByRole("button", { name: "Start run" }).click();
+  const prompt = page.getByLabel("Prompt");
+  await prompt.waitFor();
+  const stateAfterNew = await api("GET", "/api/state");
+  const sid = stateAfterNew.sessions[0]?.id;
+  assert.ok(sid, "new run should create a session");
+  ok("new run opens an empty channel");
+
+  async function setPrompt(text) {
+    await prompt.fill(text);
+    await page.waitForFunction((v) => document.querySelector('textarea[aria-label="Prompt"]')?.value === v, text);
+  }
+
+  await setPrompt("write hello and check it");
+  await prompt.press("Enter");
+  await page.locator(".bubble-user", { hasText: "write hello and check it" }).waitFor();
+  ok("prompt appears in the transcript immediately");
+
+  const firstCard = page.getByTestId("permission-card");
+  await firstCard.waitFor({ timeout: 8000 });
+  await firstCard.getByRole("heading", { name: "Allow this edit?" }).waitFor();
+  await firstCard.getByText("hello.txt").first().waitFor();
+  await firstCard.getByText("+1", { exact: true }).waitFor();
+  assert.equal(await page.getByText("tool-write_file").count(), 0, "raw tool id should not leak into the tool card");
+  ok("edit approval carries the path and diff preview");
+
+  // Keyboard regression: Enter on a focused secondary button must trigger that button, not the primary action.
+  await firstCard.getByRole("button", { name: "Allow for this session" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: "Allow this command?" }).waitFor({ timeout: 8000 });
+  const eventsAfterWrite = (await api("GET", "/api/sessions/" + sid)).events;
+  const resolvedWrite = eventsAfterWrite.filter((e) => e.type === "permission.resolved");
+  assert.equal(resolvedWrite[0]?.data.optionId, "allow_always", "focused secondary button should decide its own option");
+  assert.ok(
+    !(await page.locator("[data-sonner-toast]").allInnerTexts()).some((t) => t.includes("Approval failed")),
+    "no failed approval toast",
+  );
+  ok("keyboard activation on the focused permission button resolves that option");
+
+  await page.getByTestId("permission-card").getByRole("button", { name: "Allow once" }).click();
+  await page.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).first().waitFor({ timeout: 8000 });
+  await page.getByTestId("turn-proof").first().waitFor();
+  await page.locator("h1", { hasText: "Fake verified run" }).waitFor({ timeout: 8000 });
+  await page.getByText("$ cat hello.txt", { exact: true }).first().waitFor();
+  assert.equal(await page.getByTestId("turn-proof").count(), 1, "one inline proof after the first turn");
+  ok("approving the check ends VERIFIED with an inline proof");
+
+  await page.getByTestId("turn-proof").first().click();
+  const proofDialog = page.getByRole("dialog");
+  await proofDialog.waitFor();
+  await proofDialog.getByText("Proof").first().waitFor();
+  await proofDialog.getByText("cat hello.txt").first().waitFor();
+  await proofDialog.getByText("hello.txt").first().waitFor();
+  await proofDialog.getByRole("button", { name: "Toggle expand" }).click();
+  await proofDialog.getByText("fleet-gate-receipt v1", { exact: true }).waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  await proofDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("the proof sheet shows checks, edits and the raw receipt");
+
+  await page.reload({ waitUntil: "networkidle" });
+  await prompt.waitFor();
+  await page.locator(".bubble-user", { hasText: "write hello and check it" }).waitFor();
+  await page.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).first().waitFor();
+  await page.locator("h1", { hasText: "Fake verified run" }).waitFor();
+  await page.getByText("$ cat hello.txt", { exact: true }).first().waitFor();
+  assert.equal(await page.getByTestId("turn-proof").count(), 1, "one proof after replay");
+  ok("transcript, title and proof replay after reload");
+
+  await page.locator('[data-thing^="files-"]').click();
+  const filesDialog = page.getByRole("dialog");
+  await filesDialog.getByText("Workspace files").waitFor();
+  await filesDialog.getByRole("button", { name: /README\.md/ }).waitFor();
+  await filesDialog.getByRole("button", { name: "src", exact: true }).click();
+  await filesDialog.getByRole("button", { name: /notes\.txt/ }).click();
+  await filesDialog.getByText("notes from disk").waitFor();
+  await filesDialog.getByRole("button", { name: "Files", exact: true }).click();
+  await filesDialog.getByRole("button", { name: /notes\.txt/ }).waitFor();
+  await filesDialog.getByRole("button", { name: "Up", exact: true }).click();
+  await filesDialog.getByRole("button", { name: /README\.md/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await filesDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("workspace files sheet lists folders and previews a file");
+
+  await setPrompt("/long-write");
+  await prompt.press("Enter");
+  const longCard = page.getByTestId("permission-card");
+  await longCard.waitFor({ timeout: 8000 });
+  await longCard.getByText("+30", { exact: true }).waitFor();
+  await longCard.getByRole("button", { name: /Show all 30 lines/ }).click();
+  await longCard.getByRole("button", { name: "Collapse diff" }).waitFor();
+  await longCard.getByText("line 30", { exact: true }).waitFor();
+  await longCard.getByRole("button", { name: "Allow once" }).click();
+  await page.getByTestId("verdict-stamp").filter({ hasText: "NEEDS CHECK" }).first().waitFor({ timeout: 8000 });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="turn-proof"]').length === 2);
+  ok("a large edit expands to the full diff and ends NEEDS CHECK without a check");
+
+  await page.reload({ waitUntil: "networkidle" });
+  await prompt.waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="turn-proof"]').length === 2);
+  ok("both turn proofs replay");
+
+  await setPrompt("/compact");
+  const commandList = page.getByRole("listbox", { name: "Commands" });
+  await commandList.waitFor();
+  await commandList.getByRole("option").filter({ hasText: "/compact" }).first().waitFor();
+  await prompt.press("Enter");
+  await page.getByText("Context compacted.").first().waitFor({ timeout: 8000 });
+  assert.equal(await prompt.inputValue(), "", "compact clears the draft");
+  ok("slash command menu runs /compact");
+
+  await setPrompt("/rename Renamed by slash");
+  await prompt.press("Enter");
+  await page.locator("h1", { hasText: "Renamed by slash" }).waitFor({ timeout: 5000 });
+  ok("slash /rename updates the run title");
+
+  const page2 = await context.newPage();
+  trackPage(page2, "page2");
+  await page2.goto(base, { waitUntil: "networkidle" });
+  await page2.getByLabel("Prompt").waitFor();
+  await page2.locator("h1", { hasText: "Renamed by slash" }).waitFor();
+  await page2.waitForFunction(() => document.querySelectorAll('[data-testid="turn-proof"]').length === 2);
+  ok("a second window opens the same run with its proofs");
+
+  await page.getByRole("button", { name: "Manage run Renamed by slash" }).click();
+  const manageDialog = page.getByRole("dialog");
+  await manageDialog.getByText("Manage run").waitFor();
+  await manageDialog.getByRole("button", { name: "Remove run" }).click();
+  await manageDialog.getByRole("button", { name: "Remove run" }).click();
+  await page.getByRole("heading", { name: "Open a workspace" }).waitFor();
+  await page2.getByRole("heading", { name: "Open a workspace" }).waitFor({ timeout: 8000 });
+  const stateAfterRemove = await api("GET", "/api/state");
+  assert.equal(stateAfterRemove.sessions.length, 0, "removing the run drops it from state");
+  ok("removing a run clears both open windows");
+
+  await page.getByRole("button", { name: "Add or switch workspace" }).click();
+  const wsDialog = page.getByRole("dialog");
+  await wsDialog.getByText("Workspaces").first().waitFor();
+  await wsDialog.getByRole("button", { name: "Remove workspace " + project.name }).click();
+  await wsDialog.getByRole("button", { name: "Remove workspace", exact: true }).click();
+  await wsDialog.getByRole("button", { name: /Add a folder/ }).waitFor();
+  await page.keyboard.press("Escape");
+  const stateAfterWorkspace = await api("GET", "/api/state");
+  assert.equal(stateAfterWorkspace.projects.length, 0, "removing the workspace drops it from state");
+  ok("removing a workspace leaves no projects or runs");
+
+  await page.waitForTimeout(150);
+  assert.equal(browserErrors.length, 0, "browser errors: " + browserErrors.slice(0, 5).join(" | "));
+  console.log("e2e PASSED (" + checks + " checks)");
+} catch (err) {
+  console.error("e2e FAILED:", err?.message || err);
+  if (daemonLog.length) console.error("--- daemon output ---\n" + daemonLog.join("").slice(-3000));
+  process.exitCode = 1;
+} finally {
+  try {
+    if (browser) await browser.close();
+  } catch {
+    // ignore
+  }
+  let exited = daemon.exitCode !== null || daemon.signalCode !== null;
+  daemon.once("exit", () => {
+    exited = true;
+  });
+  try {
+    daemon.kill("SIGTERM");
+  } catch {
+    // ignore
+  }
+  await Promise.race([
+    new Promise((resolve) => daemon.once("exit", resolve)),
+    sleep(2000),
+  ]);
+  if (!exited) {
+    try {
+      daemon.kill("SIGKILL");
+    } catch {
+      // ignore
+    }
+  }
+  if (process.env.FLEET_E2E_KEEP !== "1") {
+    try {
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+  } else {
+    console.log("kept temp dir", tempRoot);
+  }
+}

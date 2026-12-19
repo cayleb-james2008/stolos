@@ -13,6 +13,7 @@
     "roles": "cd web && node scripts/role-coverage.mjs",
     "install-local": "bash scripts/install-local.sh",
     "seed": "python3 scripts/seed-demo.py",
-    "core:build": "bash scripts/build-rattle-core.sh"
+    "core:build": "bash scripts/build-rattle-core.sh",
+    "e2e": "npm run build && node web/scripts/e2e.mjs"
   }
 }
