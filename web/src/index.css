@@ -92,9 +92,14 @@ body { overflow: hidden; }
 .kairos-signal-dot-pink {
   box-shadow: 0 0 7px var(--signal-glow-pink);
 }
+.kairos-signal-dot-amber {
+  box-shadow: 0 0 7px var(--signal-glow-amber);
+}
 .kairos-glow-green { box-shadow: 0 0 14px var(--signal-glow-green); }
 .kairos-glow-pink { box-shadow: 0 0 14px var(--signal-glow-pink); }
 .kairos-ring svg { filter: drop-shadow(0 0 5px var(--signal-glow-green)); }
+.kairos-ring-warn svg { filter: drop-shadow(0 0 5px var(--signal-glow-amber)); }
+.kairos-ring-error svg { filter: drop-shadow(0 0 5px var(--signal-glow-pink)); }
 .kairos-node { filter: drop-shadow(0 0 4px currentColor); }
 .kairos-arc { stroke-linecap: round; }
 

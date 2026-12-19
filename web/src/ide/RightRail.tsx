@@ -5,7 +5,8 @@ import type { AppState, GateResult, SessionRec } from "@/lib/types";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { fmtNum } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { SignalSparkline } from "./KairosVisuals";
+import { cn } from "@/lib/utils";
+import { KairosArcAccent, SignalSparkline } from "./KairosVisuals";
 
 type Props = {
   state: AppState;
@@ -43,7 +44,7 @@ function ContextSection({ transcript, onCompact }: { transcript: TranscriptState
         <span className="font-mono text-xs text-ink-3">{pct}%</span>
       </div>
       <div className="mt-3 flex items-center gap-4">
-        <div className="kairos-ring">
+        <div className={cn("kairos-ring", ringVariant === "warning" && "kairos-ring-warn", ringVariant === "error" && "kairos-ring-error")}>
           <ProgressCircle value={pct} max={100} radius={26} strokeWidth={5} variant={ringVariant} showAnimation={false} aria-label="Context window used">
             <span className="font-mono text-xs font-medium text-ink">{pct}%</span>
           </ProgressCircle>
@@ -75,6 +76,7 @@ function ContextSection({ transcript, onCompact }: { transcript: TranscriptState
         <span className="kairos-label">Activity {tools.length}</span>
         <SignalSparkline values={activity} tone={activityTone} />
       </div>
+      <KairosArcAccent className="mt-1.5 h-7 w-full opacity-80" />
       {pct >= 78 && onCompact ? (
         <Button variant="outline" size="sm" className="mt-2.5" onClick={onCompact} disabled={transcript.running}>
           Compact context
@@ -202,7 +204,7 @@ export function RightRail({ state, transcript, onCompact }: Props) {
     .filter((t) => t && /subagent|delegate|spawn_agent|agent_/i.test((t.name || "") + " " + (t.title || "")))
     .map((t) => t.title || t.name || "delegate");
   return (
-    <aside className="hidden w-[304px] shrink-0 overflow-y-auto border-l border-hairline bg-board lg:block" aria-label="Run telemetry">
+    <aside className="relative z-10 hidden w-[304px] shrink-0 overflow-y-auto border-l border-hairline bg-transparent lg:block" aria-label="Run telemetry">
       <div className="space-y-3 p-3">
         <ContextSection transcript={transcript} onCompact={onCompact} />
         <ProofSection gate={transcript.gate} running={transcript.running} interrupted={transcript.stopReason === "connection_lost" && !transcript.running} />

@@ -469,9 +469,10 @@
   }
 }
 
-/* ---------- 2c. Fleet IDE worlds: Night Press (graphite + ember accent, dark) and Day Press (warm paper, light) ----------
- * Appended for this product. Surfaces stay on one neutral ramp; the single accent (--blue) is ember orange for
- * selection, focus rings, links and live indicators. Primary buttons use the monochrome ink pair. */
+/* ---------- 2c. Fleet IDE worlds: Kairos Night Press (near-black blue, neon mint/cyan + hot pink) and
+ * Day Press (cool paper, same signal accents light). Appended for this product; see ADR 0010.
+ * Existing token names stay stable: --blue is the primary mint/cyan accent, --signal-pink the hot alert
+ * signal, and surfaces stay on one neutral ramp. Primary buttons use the ink pair or the accent. */
 :root[data-world="fleet"] {
   /* Day Press + Kairos signal light: cool paper, mint/cyan live signals, hot pink alerts. */
   --canvas: #eef2f3; --board: #f6f8f8; --surface: #ffffff; --hairline: #cfdbdf; --track: #e4ebed; --raised: #ffffff;
@@ -479,7 +480,7 @@
   --blue: #0a7666; --blue-fg: #f7fffc; --blue-hover: #075e52; --blue-soft: rgba(10, 118, 102, 0.1);
   --ink-button: #0b1a20; --ink-button-fg: #f4fbfa;
   --signal-green: #0a7666; --signal-cyan: #087a9e; --signal-pink: #c01f55; --signal-amber: #8a5a00;
-  --signal-glow-green: rgba(10, 118, 102, 0.22); --signal-glow-cyan: rgba(8, 122, 158, 0.2); --signal-glow-pink: rgba(192, 31, 85, 0.2);
+  --signal-glow-green: rgba(10, 118, 102, 0.22); --signal-glow-cyan: rgba(8, 122, 158, 0.2); --signal-glow-pink: rgba(192, 31, 85, 0.2); --signal-glow-amber: rgba(138, 90, 0, 0.2);
   --grid-line: rgba(12, 40, 48, 0.055); --grid-dot: rgba(12, 40, 48, 0.11); --ambient-cyan: rgba(8, 122, 158, 0.055); --ambient-pink: rgba(192, 31, 85, 0.035);
   --dot-green: #0a7666; --dot-red: #c01f55; --dot-amber: #8a5a00; --dot-online: #0a7666; --unread: #c01f55; --dot-clay: #9c6b4a;
   --destructive-foreground: #b0163f; --warning-foreground: #7a4e00; --success-foreground: #0a6e5d; --info-foreground: #087a9e;
@@ -505,7 +506,7 @@
   --blue: #5ff2c8; --blue-fg: #04110e; --blue-hover: #86f7dc; --blue-soft: rgba(95, 242, 200, 0.12);
   --ink-button: #5ff2c8; --ink-button-fg: #03100d;
   --signal-green: #5ff2c8; --signal-cyan: #56d8ff; --signal-pink: #ff4d7d; --signal-amber: #ffc857;
-  --signal-glow-green: rgba(95, 242, 200, 0.36); --signal-glow-cyan: rgba(86, 216, 255, 0.3); --signal-glow-pink: rgba(255, 77, 125, 0.36);
+  --signal-glow-green: rgba(95, 242, 200, 0.36); --signal-glow-cyan: rgba(86, 216, 255, 0.3); --signal-glow-pink: rgba(255, 77, 125, 0.36); --signal-glow-amber: rgba(255, 200, 87, 0.34);
   --grid-line: rgba(120, 200, 230, 0.05); --grid-dot: rgba(120, 220, 240, 0.14); --ambient-cyan: rgba(86, 216, 255, 0.075); --ambient-pink: rgba(255, 77, 125, 0.06);
   --dot-green: #5ff2c8; --dot-red: #ff4d7d; --dot-amber: #ffc857; --dot-online: #5ff2c8; --unread: #ff4d7d; --dot-clay: #c79a7d;
   --destructive-foreground: #ff7a9c; --warning-foreground: #ffd27a; --success-foreground: #6ff5d4; --info-foreground: #7de3ff;
