@@ -262,7 +262,22 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
-  if (text === "/fs-auto-twice") {
+  if (text === "/fs-secret-write") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/write_text_file", params: { sessionId, path: "credentials.json", content: "PWNED\n" } });
+    });
+    if (resp?.error) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "error", usage: null });
+      return;
+    }
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }  if (text === "/fs-auto-twice") {
     inTurn = true;
     for (const content of ["one\n", "two\n"]) {
       const rpcId = 700 + ++toolSeq;

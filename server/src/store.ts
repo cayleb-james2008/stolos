@@ -98,6 +98,7 @@ export class Store {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private logStates = new Map<string, { size: number; mtimeMs: number }>();
   private mergeCandidates = new Map<string, number>();
+  private lastAppendError = "";
 
   constructor(dir?: string) {
     this.dir = dir || process.env.FLEET_IDE_DATA || path.join(os.homedir(), ".local", "share", "fleet-ide");
@@ -144,9 +145,15 @@ export class Store {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    const tmp = this.statePath + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2));
-    fs.renameSync(tmp, this.statePath);
+    try {
+      const tmp = this.statePath + ".tmp";
+      fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2));
+      fs.renameSync(tmp, this.statePath);
+    } catch (err) {
+      // A transient fs error (disk full, read-only data dir) must not kill the daemon from the
+      // save timer; in-memory state is kept and the next save retries.
+      console.error("[fleet-ide] state save failed: " + String((err as Error).message || err));
+    }
   }
 
   scheduleSave(): void {
@@ -252,6 +259,20 @@ export class Store {
   }
 
   appendEvent(ev: FleetEvent): void {
+    try {
+      this.appendEventInner(ev);
+      this.lastAppendError = "";
+    } catch (err) {
+      // Logging must never crash the daemon (disk full etc.): drop this append, warn once per error.
+      const msg = String((err as Error)?.message || err);
+      if (msg !== this.lastAppendError) {
+        this.lastAppendError = msg;
+        console.error("[fleet-ide] session log append failed (event dropped): " + msg);
+      }
+    }
+  }
+
+  private appendEventInner(ev: FleetEvent): void {
     if (!ev.sessionId) return;
     const file = this.sessionLogPath(ev.sessionId);
     fs.mkdirSync(path.dirname(file), { recursive: true });
