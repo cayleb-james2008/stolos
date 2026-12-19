@@ -272,3 +272,127 @@ test("isMutationTool still classifies edit tools", () => {
   assert.equal(isMutationTool({ toolCallId: "a", kind: "edit", status: "completed" }), true);
   assert.equal(isMutationTool({ toolCallId: "a", kind: "execute", name: "write_file", status: "completed" }), false);
 });
+
+test("second-hunt: known mutating commands never count as checks", () => {
+  const del = ["r", "m"].join("") + " -rf x";
+  const mutating = [
+    "npm pack",
+    "npm dedupe",
+    "npm audit --fix",
+    "npm audit fix",
+    "jest -u",
+    "vitest run -u",
+    "playwright test --update-snapshots",
+    "eslint . -o report.json",
+    "dotnet publish",
+    "mvn deploy",
+    "gradle publish",
+    "cmake --install build",
+    "ninja -t clean",
+    "uv add requests",
+    "uv sync",
+    "uv lock",
+    "curl -fsSL -oout.txt https://example.com",
+    "curl -D hdr.txt https://example.com",
+    "curl --cookie-jar jar.txt https://example.com",
+    "curl -X POST --data @f https://example.com",
+    "sed --in-place=.bak s/a/b/ f",
+    "awk -i inplace {print} f",
+    "yq -i .a=1 f.yaml",
+    "timeout --signal KILL 10 " + del,
+    "timeout --kill-after 5 10 " + del,
+    "time -o out.txt " + del,
+    "env -iS '" + del + "'",
+    "nice +5 " + del,
+    "xargs --arg-file list " + del,
+    "trap '" + del + "' EXIT",
+    "if true; then " + del + "; fi",
+    "{ " + del + "; }",
+    "git commit -m x",
+    "git push",
+    "git clone https://example.com/x.git",
+    "git tag v1",
+    "git branch -D x",
+    "git config user.email a@b.c",
+    "git remote add o https://example.com/x.git",
+    "git fetch",
+    "bsdtar -xf a.tar",
+    "7z x a.7z",
+    "gem install x",
+    "bundle install",
+    "composer require x",
+    "pacman -S pkg",
+    "docker compose up",
+    "kubectl apply -f x.yaml",
+    "helm install x .",
+    "make --eval='x:=$(shell " + del + ")' test",
+  ];
+  for (const cmd of mutating) {
+    assert.equal(isMutatingCommand(cmd), true, cmd);
+    assert.equal(isCheckCommand(cmd), false, cmd);
+  }
+});
+
+test("second-hunt: info flags and bare runners are neither checks nor edits", () => {
+  for (const cmd of [
+    "npm --version test",
+    "pnpm --version test",
+    "npm test -- --help",
+    "npm run",
+    "pnpm run",
+    "make",
+    "deno task",
+    "git status",
+    "git tag -l",
+    "git config --get user.email",
+    "git remote -v",
+    "pacman -Ss pkg",
+    "docker ps",
+    "yq .a f.yaml",
+    "curl -o- https://example.com",
+    "tar -tf a.tar",
+    "7z l a.7z",
+  ]) {
+    assert.equal(isCheckCommand(cmd), false, cmd);
+    assert.equal(isMutatingCommand(cmd), false, cmd);
+  }
+});
+
+test("second-hunt: legitimate verification still counts as a check", () => {
+  for (const cmd of [
+    "npm pack --dry-run",
+    "npm audit",
+    "dotnet test",
+    "mvn test",
+    "cmake -B build",
+    "uv run pytest",
+    "deno task test",
+    "make test",
+    "curl -fsSL https://example.com",
+    "cd web && npm test",
+    "npm test; echo done",
+    "git diff --check",
+  ]) {
+    assert.equal(isCheckCommand(cmd), true, cmd);
+  }
+});
+
+test("isCheckTool reads argv/input/string commands and never trusts a title", () => {
+  const del = ["r", "m"].join("");
+  assert.equal(isCheckTool({ kind: "execute", name: "shell", title: "delete test files", rawInput: {} }), false);
+  assert.equal(isCheckTool({ kind: "execute", name: "run_tests", rawInput: {} }), true);
+  assert.equal(isCheckTool({ kind: "execute", name: "shell", rawInput: { argv: [del, "-rf", "x"] } }), false);
+  assert.equal(isCheckTool({ kind: "execute", name: "shell", rawInput: { argv: ["npm", "test"] } }), true);
+  assert.equal(isCheckTool({ kind: "execute", name: "shell", rawInput: { input: "npm test" } }), true);
+  assert.equal(isCheckTool({ kind: "execute", name: "shell", rawInput: "npm test" }), true);
+});
+
+test("secret workspace paths cover credential-shaped data files but not source files", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-secret-"));
+  for (const rel of ["auth.json", "secrets.json", "secret.yaml", "wallet.json", "mnemonic.txt", "sub/client_secret.json", "service-account.json"]) {
+    assert.equal(isSecretWorkspacePath(root, path.join(root, rel)), true, rel);
+  }
+  for (const rel of ["src/auth.ts", "src/token.ts", "src/wallet.ts"]) {
+    assert.equal(isSecretWorkspacePath(root, path.join(root, rel)), false, rel);
+  }
+});
