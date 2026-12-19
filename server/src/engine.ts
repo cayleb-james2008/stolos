@@ -55,6 +55,9 @@ type PermissionWaiter = {
   requestId: string;
   toolCallId: string | null;
   requestedAt: number;
+  options: PermissionOption[];
+  mutationPath?: string;
+  fsWrite?: { abs: string; rel: string; content: string };
 };
 
 type Runtime = {
@@ -69,7 +72,18 @@ type Runtime = {
   turn: TurnRuntime | null;
   permissions: Map<string, PermissionWaiter>;
   notices: string[];
+  approvedWritePaths: Map<string, string | null>;
+  allowAllWrites: boolean;
 };
+
+function permissionDecision(w: PermissionWaiter, optionId: string | null): { allowed: boolean; always: boolean } {
+  if (!optionId) return { allowed: false, always: false };
+  const chosen = w.options.find((o) => o.optionId === optionId);
+  const kind = String(chosen?.kind || "");
+  if (kind) return { allowed: kind.startsWith("allow"), always: kind === "allow_always" };
+  if (/reject|deny|cancel/i.test(optionId)) return { allowed: false, always: false };
+  return { allowed: true, always: /always|session/i.test(optionId) };
+}
 
 function isMutationTool(tool: ToolState): boolean {
   const kind = String(tool.kind || "");
@@ -179,7 +193,7 @@ export class Engine {
   /** A daemon restart loses in-memory turn and permission waiters; close them cleanly in the event log. */
   private recoverInterrupted(): void {
     for (const session of this.store.listSessions()) {
-      const events = this.store.readEvents(session.id);
+      const events = this.store.readEvents(session.id, 0);
       if (!events.length) {
         if (session.status === "running" || session.status === "attention") {
           this.store.updateSession(session.id, { status: "idle", updatedAt: Date.now() });
@@ -235,6 +249,19 @@ export class Engine {
     return ev;
   }
 
+  /** Send an event to live subscribers without persisting it (used after a run or workspace is removed). */
+  broadcast(type: string, data: Record<string, unknown>, sessionId?: string): FleetEvent {
+    const ev: FleetEvent = { seq: ++this.seq, at: Date.now(), sessionId, type, data: structuredClone(data) };
+    for (const fn of this.subs) {
+      try {
+        fn(ev);
+      } catch {
+        // subscriber errors must not break the engine
+      }
+    }
+    return ev;
+  }
+
   eventsFor(sessionId: string): FleetEvent[] {
     return this.store.readEvents(sessionId);
   }
@@ -273,6 +300,8 @@ export class Engine {
         turn: null,
         permissions: new Map(),
         notices: [],
+        approvedWritePaths: new Map(),
+        allowAllWrites: false,
       };
       this.runtimes.set(rec.id, rt);
     }
@@ -298,8 +327,8 @@ export class Engine {
   }
 
   private spawnRuntime(rt: Runtime, resume: boolean): Promise<void> {
-    if (rt.conn && !rt.conn.exited) return Promise.resolve();
     if (rt.connecting) return rt.connecting;
+    if (rt.conn && !rt.conn.exited) return Promise.resolve();
     const p = this.connectRuntime(rt, resume).finally(() => {
       if (rt.connecting === p) rt.connecting = null;
     });
@@ -336,24 +365,23 @@ export class Engine {
     conn.onRequest = (method, params, id) => this.onRequest(rt, method, params, id);
     conn.onExit = (code, signal) => this.onConnExit(rt, conn, code, signal);
 
-    const init = await conn.request(
-      "initialize",
-      {
-        protocolVersion: 1,
-        clientCapabilities: {
-          fs: { readTextFile: true, writeTextFile: true },
-          terminal: true,
-          auth: { terminal: true },
-        },
-        clientInfo: { name: "fleet-ide", title: "Fleet IDE", version: APP_VERSION },
-      },
-      30_000,
-    );
-    rt.capabilities = init?.agentCapabilities || {};
-    if (Array.isArray(init?.authMethods)) rt.capabilities.authMethods = init.authMethods;
-
     const sysPrompt = this.systemPromptFor(project);
     try {
+      const init = await conn.request(
+        "initialize",
+        {
+          protocolVersion: 1,
+          clientCapabilities: {
+            fs: { readTextFile: true, writeTextFile: true },
+            terminal: true,
+            auth: { terminal: true },
+          },
+          clientInfo: { name: "fleet-ide", title: "Fleet IDE", version: APP_VERSION },
+        },
+        30_000,
+      );
+      rt.capabilities = init?.agentCapabilities || {};
+      if (Array.isArray(init?.authMethods)) rt.capabilities.authMethods = init.authMethods;
       if (resume && rt.fxSessionId) {
         const res = await conn.request(
           "session/resume",
@@ -387,9 +415,31 @@ export class Engine {
       } catch {
         // ignore
       }
-      rt.conn = null;
+      if (rt.conn === conn) rt.conn = null;
       throw err;
     }
+  }
+
+  /** Finish an in-flight turn after the connection is gone, with the receipt seen so far. */
+  private finishBrokenTurn(rt: Runtime, stopReason: string, status: SessionRec["status"]): void {
+    if (!rt.turn || rt.turn.done) return;
+    if (!this.store.getSession(rt.sessionId)) {
+      rt.turn.done = true;
+      rt.turn = null;
+      return;
+    }
+    const turn = rt.turn;
+    turn.done = true;
+    rt.turn = null;
+    const rec = this.store.updateSession(rt.sessionId, { status, updatedAt: Date.now(), lastStopReason: stopReason });
+    this.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason, usage: null });
+    const endedAt = this.tick();
+    const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks);
+    const g = evaluateReceipt(receipt, { dir: path.join(this.store.dir, "gate-tmp") });
+    g.checks = turn.checks;
+    g.edits = turn.edits;
+    this.emit(rt.sessionId, "gate", { result: g });
+    if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
   }
 
   private onConnExit(rt: Runtime, conn: AcpConn, code: number | null, signal: NodeJS.Signals | null): void {
@@ -400,19 +450,7 @@ export class Engine {
       rt.permissions.delete(requestId);
       this.emit(rt.sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
     }
-    if (rt.turn && !rt.turn.done) {
-      const turn = rt.turn;
-      rt.turn = null;
-      const rec = this.store.updateSession(rt.sessionId, { status: "error", updatedAt: Date.now(), lastStopReason: "connection_lost" });
-      this.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason: "connection_lost", usage: null });
-      const endedAt = this.tick();
-      const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, "connection_lost", turn.edits, turn.checks);
-      const g = evaluateReceipt(receipt, { dir: path.join(this.store.dir, "gate-tmp") });
-      g.checks = turn.checks;
-      g.edits = turn.edits;
-      this.emit(rt.sessionId, "gate", { result: g });
-      if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
-    }
+    this.finishBrokenTurn(rt, "connection_lost", "error");
     const detail = code === 0 || signal === "SIGTERM" ? "" : ` (code ${code}${signal ? ", " + signal : ""})`;
     this.emit(rt.sessionId, "notice", { text: "fx engine disconnected" + detail, tone: "warn" });
   }
@@ -451,6 +489,7 @@ export class Engine {
     const rec = this.store.getSession(sessionId);
     if (!rec) throw new Error("Unknown session " + sessionId);
     const rt = this.runtimeFor(rec);
+    if (rt.connecting) await rt.connecting;
     if (rt.conn && !rt.conn.exited) return rt;
     if (!rt.fxSessionId && rec.fxSessionId) rt.fxSessionId = rec.fxSessionId;
     await this.spawnRuntime(rt, Boolean(rt.fxSessionId));
@@ -462,6 +501,7 @@ export class Engine {
     const rec = this.store.getSession(sessionId);
     if (!rec) throw new Error("Unknown session");
     const rt = this.runtimeFor(rec);
+    if (rt.connecting) await rt.connecting;
     if (rt.conn && !rt.conn.exited) return { ok: true, configOptions: rt.configOptions };
     await this.spawnRuntime(rt, Boolean(rt.fxSessionId));
     return { ok: true, configOptions: rt.configOptions };
@@ -496,7 +536,7 @@ export class Engine {
         return;
       case "session_info_update": {
         const rec = this.store.getSession(rt.sessionId);
-        if (!rec) return;
+        if (!rec || rec.titleLocked) return;
         const title = typeof u.title === "string" && u.title.trim() ? u.title.trim() : rec.title;
         const updated = this.store.updateSession(rt.sessionId, { title, updatedAt: Date.now() })!;
         this.emit(rt.sessionId, "session.info", { title: updated.title, updatedAt: updated.updatedAt });
@@ -564,7 +604,10 @@ export class Engine {
     if (finished && rt.turn) {
       const at = this.tick();
       if (isMutationTool(merged) && newStatus === "completed") {
-        rt.turn.edits.push({ path: toolPaths(merged.rawInput), at, toolCallId: id, kind: merged.kind || merged.name || "edit" });
+        const editPath = toolPaths(merged.rawInput);
+        if (!rt.turn.edits.some((e) => e.toolCallId === id && e.path === editPath)) {
+          rt.turn.edits.push({ path: editPath, at, toolCallId: id, kind: merged.kind || merged.name || "edit" });
+        }
       }
       if (isExecuteTool(merged)) {
         const exitCode = extractExitCode(merged);
@@ -581,6 +624,16 @@ export class Engine {
 
     rt.tools.set(id, merged);
     this.emit(rt.sessionId, first ? "tool.call" : "tool.update", { tool: merged });
+  }
+
+  private performFsWrite(rt: Runtime, project: { path: string }, abs: string, content: string, toolCallId?: string | null): void {
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, content, "utf8");
+    if (rt.turn && !rt.turn.done) {
+      const rel = path.relative(project.path, abs) || path.basename(abs);
+      const recorded = toolCallId && rt.turn.edits.some((e) => e.toolCallId === toolCallId && e.path === rel);
+      if (!recorded) rt.turn.edits.push({ path: rel, at: this.tick(), kind: "edit", toolCallId: toolCallId || undefined });
+    }
   }
 
   private onRequest(rt: Runtime, method: string, params: any, rpcId: number): void {
@@ -610,12 +663,19 @@ export class Engine {
         rt.tools.set(toolCallId, base);
       }
       const options: PermissionOption[] = Array.isArray(params?.options) ? params.options : [];
+      let mutationPath: string | undefined;
+      if (merged && project && isMutationTool(merged)) {
+        const rel = toolPaths(merged.rawInput);
+        if (rel) mutationPath = resolveWithin(project.path, rel) || undefined;
+      }
       rt.permissions.set(requestId, {
         rpcId,
         sessionId: rt.sessionId,
         requestId,
         toolCallId,
         requestedAt: Date.now(),
+        options,
+        mutationPath,
       });
       if (rec && rt.turn) {
         const updated = this.store.updateSession(rt.sessionId, { status: "attention", updatedAt: Date.now() })!;
@@ -654,17 +714,55 @@ export class Engine {
       if (!project) return conn.respondError(rpcId, -32603, "no project");
       const abs = resolveWithin(project.path, String(params?.path || ""));
       if (!abs) return conn.respondError(rpcId, -32602, "path outside workspace");
-      try {
-        fs.mkdirSync(path.dirname(abs), { recursive: true });
-        fs.writeFileSync(abs, String(params?.content ?? ""), "utf8");
-        if (rt.turn && !rt.turn.done) {
-          const rel = path.relative(project.path, abs) || path.basename(abs);
-          rt.turn.edits.push({ path: rel, at: this.tick(), kind: "edit" });
+      if (!rt.turn || rt.turn.done) return conn.respondError(rpcId, -32002, "No active turn for file write");
+      const content = String(params?.content ?? "");
+      const autoApproved = rt.allowAllWrites || rt.approvedWritePaths.has(abs);
+      if (autoApproved) {
+        const approvedToolId = rt.approvedWritePaths.get(abs) || null;
+        if (!rt.allowAllWrites) rt.approvedWritePaths.delete(abs);
+        try {
+          this.performFsWrite(rt, project, abs, content, approvedToolId);
+          conn.respond(rpcId, {});
+        } catch (err) {
+          conn.respondError(rpcId, -32002, "write failed: " + String((err as Error).message || err));
         }
-        conn.respond(rpcId, {});
-      } catch (err) {
-        conn.respondError(rpcId, -32002, "write failed: " + String((err as Error).message || err));
+        return;
       }
+      const rel = path.relative(project.path, abs) || path.basename(abs);
+      const requestId = uid("perm");
+      const tool: ToolState = {
+        toolCallId: "fs_" + rpcId,
+        name: "write_file",
+        title: "Write file",
+        kind: "edit",
+        status: "pending",
+        rawInput: { path: rel, content },
+      };
+      const preview = previewForTool(project.path, tool);
+      if (preview) tool.diff = preview;
+      const options: PermissionOption[] = [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ];
+      rt.permissions.set(requestId, {
+        rpcId,
+        sessionId: rt.sessionId,
+        requestId,
+        toolCallId: null,
+        requestedAt: Date.now(),
+        options,
+        fsWrite: { abs, rel, content },
+      });
+      const updated = this.store.updateSession(rt.sessionId, { status: "attention", updatedAt: Date.now() });
+      if (updated) this.emit(rt.sessionId, "session.updated", { session: updated });
+      this.emit(rt.sessionId, "permission.request", {
+        requestId,
+        toolCallId: null,
+        tool,
+        toolCall: tool,
+        options,
+      });
       return;
     }
 
@@ -678,17 +776,19 @@ export class Engine {
     const rec = this.store.getSession(sessionId);
     if (!rec) throw new Error("Unknown session");
     if (!rt.fxSessionId) throw new Error("Session has no fx session");
+    if (!rt.conn || rt.conn.exited) throw new Error("Session is not connected");
     if (rt.turn && !rt.turn.done) throw new Error("A turn is already running. Steer or cancel it.");
 
     const startedAt = this.tick();
     const turn: TurnRuntime = { id: uid("turn"), startedAt, edits: [], checks: [], done: false, sessionId };
     rt.turn = turn;
+    rt.approvedWritePaths.clear();
     const patch: Partial<SessionRec> = {
       status: "running",
       updatedAt: Date.now(),
       turns: (rec.turns || 0) + 1,
     };
-    if (!rec.title || rec.title === "Untitled run") patch.title = oneLine(message, 60);
+    if (!rec.titleLocked && (!rec.title || rec.title === "Untitled run")) patch.title = oneLine(message, 60);
     const updated = this.store.updateSession(sessionId, patch)!;
     this.emit(sessionId, "session.updated", { session: updated });
     this.emit(sessionId, "user.message", { text: message, turnId: turn.id });
@@ -757,7 +857,8 @@ export class Engine {
     const rt = this.runtimes.get(sessionId);
     if (!rt || !rt.conn || rt.conn.exited) return { ok: true };
     for (const [requestId, w] of rt.permissions) {
-      rt.conn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+      if (w.fsWrite) rt.conn.respondError(w.rpcId, -32003, "Write cancelled");
+      else rt.conn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
       rt.permissions.delete(requestId);
       this.emit(sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
     }
@@ -772,10 +873,37 @@ export class Engine {
     const w = rt.permissions.get(requestId);
     if (!w) throw new Error("No pending permission request: " + requestId);
     rt.permissions.delete(requestId);
+    const decision = permissionDecision(w, optionId);
+    if (w.fsWrite) {
+      if (decision.allowed) {
+        const rec = this.store.getSession(sessionId);
+        const project = rec ? this.store.getProject(rec.projectId) : undefined;
+        try {
+          if (!project || !rt.turn || rt.turn.done) throw new Error("No active turn for file write");
+          this.performFsWrite(rt, project, w.fsWrite.abs, w.fsWrite.content, w.toolCallId);
+          rt.conn.respond(w.rpcId, {});
+          if (decision.always) rt.allowAllWrites = true;
+        } catch (err) {
+          rt.conn.respondError(w.rpcId, -32002, "write failed: " + String((err as Error).message || err));
+        }
+      } else {
+        rt.conn.respondError(w.rpcId, -32003, "Write denied by user");
+      }
+      this.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !decision.allowed });
+      if (rt.turn) {
+        const rec = this.store.updateSession(sessionId, { status: "running", updatedAt: Date.now() });
+        if (rec) this.emit(sessionId, "session.updated", { session: rec });
+      }
+      return { ok: true };
+    }
     const result = optionId
       ? { outcome: { outcome: "selected", optionId } }
       : { outcome: { outcome: "cancelled" } };
     rt.conn.respond(w.rpcId, result);
+    if (decision.allowed && w.mutationPath) {
+      if (decision.always) rt.allowAllWrites = true;
+      else rt.approvedWritePaths.set(w.mutationPath, w.toolCallId);
+    }
     this.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !optionId });
     if (rt.turn) {
       const rec = this.store.updateSession(sessionId, { status: "running", updatedAt: Date.now() });
@@ -822,12 +950,12 @@ export class Engine {
   async rename(sessionId: string, title: string): Promise<{ ok: boolean; title: string }> {
     const clean = title.replace(/[\r\n]+/g, " ").trim().slice(0, 200);
     if (!clean) throw new Error("Empty title");
-    const rec = this.store.updateSession(sessionId, { title: clean, updatedAt: Date.now() });
+    const rec = this.store.updateSession(sessionId, { title: clean, updatedAt: Date.now(), titleLocked: true });
     if (!rec) throw new Error("Unknown session");
     this.emit(sessionId, "session.info", { title: clean, updatedAt: rec.updatedAt });
     this.emit(sessionId, "session.updated", { session: rec });
     const rt = this.runtimes.get(sessionId);
-    if (rt?.conn && !rt.conn.exited && !rt.turn) {
+    if (rt?.conn && !rt.conn.exited && !rt.turn && !rt.connecting) {
       try {
         await rt.conn.request("session/prompt", { sessionId: rt.fxSessionId, prompt: [{ type: "text", text: "/rename " + clean }] }, 15_000);
       } catch {
@@ -857,6 +985,20 @@ export class Engine {
   async closeRuntime(sessionId: string): Promise<void> {
     const rt = this.runtimes.get(sessionId);
     if (!rt) return;
+    if (rt.connecting) {
+      const pendingConn = rt.conn;
+      rt.conn = null;
+      try {
+        pendingConn?.close();
+      } catch {
+        // ignore
+      }
+      try {
+        await rt.connecting;
+      } catch {
+        // the aborted handshake rejects
+      }
+    }
     if (rt.turn && !rt.turn.done) {
       try {
         this.cancel(sessionId);
@@ -866,11 +1008,13 @@ export class Engine {
     }
     for (const [requestId, w] of rt.permissions) {
       try {
-        rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+        if (w.fsWrite) rt.conn?.respondError(w.rpcId, -32003, "Write cancelled");
+        else rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
       } catch {
         // ignore
       }
       rt.permissions.delete(requestId);
+      this.emit(sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
     }
     if (rt.conn && !rt.conn.exited) {
       try {
@@ -881,16 +1025,27 @@ export class Engine {
       } catch {
         // ignore
       }
-      rt.conn.close();
+      this.finishBrokenTurn(rt, "connection_lost", "idle");
+      const conn = rt.conn;
+      rt.conn = null;
+      try {
+        conn.close();
+      } catch {
+        // ignore
+      }
+    } else {
+      this.finishBrokenTurn(rt, "connection_lost", "idle");
+      rt.conn = null;
     }
-    rt.conn = null;
+    this.runtimes.delete(sessionId);
   }
 
   dispose(): void {
     for (const [, rt] of this.runtimes) {
       for (const [, w] of rt.permissions) {
         try {
-          rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+          if (w.fsWrite) rt.conn?.respondError(w.rpcId, -32003, "Write cancelled");
+          else rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
         } catch {
           // ignore
         }

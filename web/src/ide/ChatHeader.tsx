@@ -24,6 +24,7 @@ function ProofBody({
   slots,
   gate,
   quiet,
+  interrupted,
   editCount,
   checkCount,
   title,
@@ -32,6 +33,7 @@ function ProofBody({
   slots: Slots;
   gate: GateResult | null;
   quiet: boolean;
+  interrupted: boolean;
   editCount: number;
   checkCount: number;
   title: string;
@@ -56,9 +58,11 @@ function ProofBody({
           </div>
         ) : (
           <p className="text-sm leading-5 text-ink-2">
-            {quiet
-              ? "The gate decides when a turn ends. A run is verified only when a real check passes after its last edit."
-              : "A turn is running. The proof is written when the turn ends."}
+            {interrupted
+              ? "The last turn was interrupted before a proof was written."
+              : quiet
+                ? "The gate decides when a turn ends. A run is verified only when a real check passes after its last edit."
+                : "A turn is running. The proof is written when the turn ends."}
           </p>
         )}
       </S.Desc>
@@ -176,7 +180,7 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
   const pct = used !== null && size ? Math.min(100, Math.max(0, Math.round((used / size) * 100))) : 0;
 
   const verdict = gate ? gate.verdict : running ? "RUNNING" : null;
-  const interrupted = !gate && !running && transcript.stopReason === "connection_lost";
+  const interrupted = !running && transcript.stopReason === "connection_lost";
   const summary = gate
     ? gate.summary
     : running
@@ -305,6 +309,7 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
               slots={slots}
               gate={gate}
               quiet={!running}
+              interrupted={interrupted}
               editCount={editCount}
               checkCount={checkCount}
               title={title}

@@ -6,9 +6,14 @@ import path from "node:path";
 import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
 import { coreInfo } from "../src/gate.ts";
-import type { FleetEvent } from "../src/types.ts";
+import type { FleetEvent, GateResult, ToolState } from "../src/types.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
+const BAD_FX = path.join(import.meta.dirname, "fixtures", "fake-fx-bad-init.mjs");
+
+type PermissionData = { requestId: string; options: Array<{ kind: string }>; tool: ToolState | null };
+type GateData = { result: GateResult };
+const eventTitle = (e: FleetEvent): string | undefined => (e.data.session as { title?: string } | undefined)?.title;
 
 function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
@@ -52,16 +57,18 @@ test("a run with two approvals ends verified with a receipt", async () => {
     assert.ok(turn.turnId);
 
     const p1 = await t.next((e) => e.type === "permission.request", "first permission");
-    assert.equal((p1.data as any).options[0].kind, "allow_once");
-    assert.equal((p1.data.tool as any).rawInput.path, "hello.txt");
-    t.engine.resolvePermission(session.id, String(p1.data.requestId), "allow_once");
+    const p1d = p1.data as PermissionData;
+    assert.equal(p1d.options[0].kind, "allow_once");
+    assert.equal((p1d.tool?.rawInput as { path?: string } | undefined)?.path, "hello.txt");
+    t.engine.resolvePermission(session.id, p1d.requestId, "allow_once");
 
-    const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== p1.data.requestId, "second permission");
-    assert.equal((p2.data as any).options[0].kind, "allow_once");
-    t.engine.resolvePermission(session.id, String(p2.data.requestId), "allow_once");
+    const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== p1d.requestId, "second permission");
+    const p2d = p2.data as PermissionData;
+    assert.equal(p2d.options[0].kind, "allow_once");
+    t.engine.resolvePermission(session.id, p2d.requestId, "allow_once");
 
     const gate = await t.next((e) => e.type === "gate", "gate");
-    const g = gate.data.result as any;
+    const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "VERIFIED");
     assert.equal(g.source, coreInfo().exists ? "rattle" : "ts");
     assert.equal(g.edits.length, 1);
@@ -78,7 +85,7 @@ test("a run with two approvals ends verified with a receipt", async () => {
     const userMsg = logged.find((e) => e.type === "user.message");
     assert.equal(userMsg?.data.text, "write hello and check it");
     assert.ok(logged.findIndex((e) => e.type === "user.message") < logged.findIndex((e) => e.type === "turn.started"));
-    assert.ok(t.events.some((e) => e.type === "session.updated" && (e.data.session as any)?.title === "write hello and check it"));
+    assert.ok(t.events.some((e) => e.type === "session.updated" && eventTitle(e) === "write hello and check it"));
     assert.ok(logged.every((e, i) => i === 0 || e.seq > logged[i - 1].seq));
     const rec = t.store.getSession(session.id);
     assert.equal(rec?.status, "idle");
@@ -97,9 +104,9 @@ test("rejecting the first approval cancels the turn and leaves nothing verified"
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "write hello");
     const p1 = await t.next((e) => e.type === "permission.request", "permission");
-    t.engine.resolvePermission(session.id, String(p1.data.requestId), "reject_once");
+    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "reject_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
-    const g = gate.data.result as any;
+    const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NO_CHANGES");
     assert.equal(g.edits.length, 0);
     const ended = t.events.find((e) => e.type === "turn.ended");
@@ -109,19 +116,59 @@ test("rejecting the first approval cancels the turn and leaves nothing verified"
   }
 });
 
-test("a client fs write is recorded in the receipt as an edit", async () => {
+test("a client fs write asks for approval, records an edit, and gates on the later check", async () => {
   const t = setup();
   try {
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
-    const p = await t.next((e) => e.type === "permission.request", "permission");
-    t.engine.resolvePermission(session.id, String(p.data.requestId), "allow_once");
+    const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
+    const w = pWrite.data as PermissionData;
+    assert.equal(w.tool?.kind, "edit");
+    assert.equal((w.tool?.rawInput as { path?: string } | undefined)?.path, "via-fs.txt");
+    assert.equal(fs.existsSync(path.join(t.projectDir, "via-fs.txt")), false);
+    t.engine.resolvePermission(session.id, w.requestId, "allow_once");
+    const pShell = await t.next((e) => e.type === "permission.request" && e.data.requestId !== w.requestId, "shell permission");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "from fs\n");
+    t.engine.resolvePermission(session.id, (pShell.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
-    const g = gate.data.result as any;
+    const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "VERIFIED");
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].path, "via-fs.txt");
-    assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "from fs\n");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("rejecting a client fs write leaves the file absent", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-write");
+    const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
+    t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "reject_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+    assert.equal(fs.existsSync(path.join(t.projectDir, "via-fs.txt")), false);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a write approved through the tool permission lets the client fs write through without a second card", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-approved");
+    const pWrite = await t.next((e) => e.type === "permission.request", "write permission");
+    t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "auto-fs.txt"), "utf8"), "via approved\n");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.edits.length, 1);
+    assert.equal(g.edits[0].path, "auto-fs.txt");
+    assert.equal(t.events.filter((e) => e.type === "permission.request").length, 1);
   } finally {
     t.engine.dispose();
   }
@@ -159,7 +206,7 @@ test("a fresh engine recovers an interrupted turn, clears pending permissions, a
   }
 });
 
-test("two concurrent prompts on an unattached session start one turn and one runtime", async () => {
+test("concurrent prompts wait for the ACP handshake and start one ordered turn", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
   const projectDir = path.join(dir, "project");
   fs.mkdirSync(projectDir);
@@ -167,6 +214,8 @@ test("two concurrent prompts on an unattached session start one turn and one run
   store.load();
   const project = store.addProject(projectDir);
   store.addSession({ id: "ses_race", projectId: project.id, fxSessionId: "fake_fx_session_1", title: "Race", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
+  const prevDelay = process.env.FAKE_FX_INIT_DELAY;
+  process.env.FAKE_FX_INIT_DELAY = "120";
   const engine = new Engine({ store, fxPath: FAKE_FX });
   try {
     const settled = await Promise.allSettled([engine.prompt("ses_race", "first"), engine.prompt("ses_race", "second")]);
@@ -176,9 +225,135 @@ test("two concurrent prompts on an unattached session start one turn and one run
     assert.match(String(bad[0].reason?.message || bad[0].reason), /already running/i);
     const evs = store.readEvents("ses_race");
     assert.equal(evs.filter((e) => e.type === "turn.started").length, 1);
-    assert.equal(evs.filter((e) => e.type === "user.message").length, 1);
+    const prompts = evs.filter((e) => e.type === "user.message");
+    assert.equal(prompts.length, 1);
+    assert.equal(prompts[0].data.text, "first");
+    assert.equal(evs.filter((e) => e.type === "turn.ended").length, 0);
   } finally {
     engine.dispose();
+    if (prevDelay === undefined) delete process.env.FAKE_FX_INIT_DELAY;
+    else process.env.FAKE_FX_INIT_DELAY = prevDelay;
+  }
+});
+
+test("an initialize failure closes the spawned engine and leaves no runtime", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
+  const projectDir = path.join(dir, "project");
+  fs.mkdirSync(projectDir);
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const pidfile = path.join(dir, "pids.txt");
+  const prevPid = process.env.FAKE_FX_PIDFILE;
+  process.env.FAKE_FX_PIDFILE = pidfile;
+  const engine = new Engine({ store, fxPath: BAD_FX });
+  try {
+    const project = store.addProject(projectDir);
+    await assert.rejects(engine.createSession(project.id), /boom/);
+    assert.equal(store.listSessions().length, 0);
+    store.addSession({ id: "ses_pre", projectId: project.id, fxSessionId: "old_fx", title: "Existing", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
+    await assert.rejects(engine.prompt("ses_pre", "hello"), /boom/);
+    await assert.rejects(engine.prompt("ses_pre", "hello again"), /boom/);
+    assert.equal(store.readEvents("ses_pre").filter((e) => e.type === "turn.started").length, 0);
+    const pids = fs.readFileSync(pidfile, "utf8").trim().split("\n").map(Number).filter(Boolean);
+    assert.ok(pids.length >= 3);
+    let alive = pids.length;
+    for (let i = 0; i < 40; i++) {
+      alive = pids.filter((pid) => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      }).length;
+      if (!alive) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.equal(alive, 0);
+  } finally {
+    if (prevPid === undefined) delete process.env.FAKE_FX_PIDFILE;
+    else process.env.FAKE_FX_PIDFILE = prevPid;
+    engine.dispose();
+  }
+});
+
+test("restart recovery closes a turn older than 4000 streamed events and survives a torn tail", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
+  const projectDir = path.join(dir, "project");
+  fs.mkdirSync(projectDir);
+  const dataDir = path.join(dir, "data");
+  const store = new Store(dataDir);
+  store.load();
+  const project = store.addProject(projectDir);
+  store.addSession({ id: "ses_long", projectId: project.id, fxSessionId: "fake_fx_session_1", title: "Long", createdAt: 1, updatedAt: 2, status: "running", turns: 1 });
+  const lines = [JSON.stringify({ seq: 1, at: 1, sessionId: "ses_long", type: "turn.started", data: { turnId: "turn_long", at: 1 } })];
+  for (let i = 0; i < 4005; i++) {
+    lines.push(JSON.stringify({ seq: i + 2, at: i + 2, sessionId: "ses_long", type: "message.delta", data: { role: "agent", messageId: "m", text: "" } }));
+  }
+  store.saveNow();
+  const file = store.sessionLogPath("ses_long");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, lines.join("\n") + "\n" + '{"seq":999999,"type":"message.delta"');
+
+  const reloaded = new Store(dataDir);
+  reloaded.load();
+  const engine = new Engine({ store: reloaded, fxPath: FAKE_FX });
+  try {
+    const evs = reloaded.readEvents("ses_long");
+    assert.ok(evs.some((e) => e.type === "turn.ended" && e.data.stopReason === "connection_lost"));
+    assert.equal(reloaded.getSession("ses_long")?.lastStopReason, "connection_lost");
+    assert.ok(evs.every((e, i) => i === 0 || e.seq > evs[i - 1].seq));
+  } finally {
+    engine.dispose();
+  }
+});
+
+test("closing a runtime during a turn ends the turn cleanly and allows a new prompt", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "write hello");
+    await t.next((e) => e.type === "permission.request", "permission");
+    await t.engine.closeRuntime(session.id);
+    const ended = await t.next((e) => e.type === "turn.ended", "turn end");
+    assert.ok(["cancelled", "connection_lost"].includes(String(ended.data.stopReason)));
+    assert.equal(t.store.getSession(session.id)?.status, "idle");
+    const again = await t.engine.prompt(session.id, "write hello again");
+    assert.ok(again.turnId);
+    assert.equal(t.store.readEvents(session.id).filter((e) => e.type === "turn.started").length, 2);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("broadcast reaches subscribers without writing to a session log", () => {
+  const t = setup();
+  try {
+    const ev = t.engine.broadcast("session.removed", { id: "ses_gone" }, "ses_gone");
+    assert.ok(ev.seq > 0);
+    assert.ok(t.events.some((e) => e.type === "session.removed" && e.seq === ev.seq));
+    assert.equal(t.store.readEvents("ses_gone").length, 0);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("renaming a run while a turn is running is not overwritten by the engine title update", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "write hello");
+    const p1 = await t.next((e) => e.type === "permission.request", "first permission");
+    const firstId = (p1.data as PermissionData).requestId;
+    await t.engine.rename(session.id, "My explicit name");
+    t.engine.resolvePermission(session.id, firstId, "allow_once");
+    const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== firstId, "second permission");
+    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    await t.next((e) => e.type === "gate", "gate");
+    assert.equal(t.store.getSession(session.id)?.title, "My explicit name");
+    assert.equal(t.store.getSession(session.id)?.titleLocked, true);
+  } finally {
+    t.engine.dispose();
   }
 });
 

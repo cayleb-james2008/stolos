@@ -63,3 +63,15 @@ test("resolveWithin rejects a symlinked directory escape even for new files", ()
   const inside = resolveWithin(root, "alias/new.txt");
   assert.ok(inside && inside.startsWith(fs.realpathSync(root) + path.sep));
 });
+
+test("resolveWithin rejects a dangling symlink pointing outside the workspace", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-"));
+  const root = path.join(base, "root");
+  const outside = path.join(base, "outside");
+  fs.mkdirSync(root);
+  fs.mkdirSync(outside);
+  fs.symlinkSync(path.join(outside, "new.txt"), path.join(root, "dangling"));
+  assert.equal(resolveWithin(root, "dangling"), null);
+  fs.symlinkSync(path.join(root, "inside-new.txt"), path.join(root, "inside-link"));
+  assert.equal(resolveWithin(root, "inside-link"), path.join(fs.realpathSync(root), "inside-new.txt"));
+});

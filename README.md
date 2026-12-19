@@ -30,13 +30,17 @@ accent and system fonts.
   `server/test/gate-core.test.ts` checks it agrees with the TypeScript mirror on the verdict
   table.
 - **Restart safety**: on daemon start, any turn or permission left open in a session log is
-  closed as `connection_lost`, stale permission cards are resolved, and event `seq` continues
-  monotonically from the highest persisted event. Declining a permission, a crash mid-turn, or
-  closing a workspace leaves the UI and store consistent.
-- **Product loop**: prompts appear in the transcript live and on reload; runs can be renamed and
-  removed and workspaces removed from the UI (with confirmation, cascading their run logs); a
-  lesson can be recorded without an open run; client-side file writes are recorded in the
-  proposal's receipt like tool edits.
+  closed as `connection_lost`, stale permission cards are resolved, torn trailing log lines are
+  terminated before appending, and event `seq` continues monotonically from the highest
+  persisted event. Session replay returns the full log so prompts are never dropped after a
+  long turn. Declining a permission, a crash mid-turn, or closing a workspace leaves the UI and
+  store consistent.
+- **Product loop**: prompts appear in the transcript live and on reload; runs can be renamed
+  (an explicit name survives engine title updates) and removed, and workspaces removed from the
+  UI (with confirmation, cascading their run and fx logs); removals reach other open windows.
+  A lesson can be recorded without an open run. Client-side file writes (`fs/write_text_file`)
+  require Fleet approval (or a matching approved write in the turn), need an active turn, and
+  are recorded once in the turn receipt like tool edits.
 
 ## Quick start
 
@@ -127,7 +131,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (36 tests, includes Rattle core parity)
+npm test                    # node --test (46 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler

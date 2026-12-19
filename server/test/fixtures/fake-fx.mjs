@@ -13,6 +13,9 @@ let pendingClientRequest = null; // { rpcId, resolve }
 let promptResolve = null;
 let inTurn = false;
 let toolSeq = 0;
+let initialized = false;
+let sessionReady = false;
+const initDelay = Number(process.env.FAKE_FX_INIT_DELAY || 0);
 const out = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 
 function notify(update) {
@@ -33,6 +36,40 @@ async function runTurn(id, text) {
     return;
   }
   if (text.startsWith("/rename")) {
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/fs-approved") {
+    inTurn = true;
+    const writeId = "call_fs_approved_" + ++toolSeq;
+    const writeInput = { path: "auto-fs.txt", content: "via approved\n" };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    const decision = await askPermission(
+      { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/write_text_file", params: { sessionId, path: "auto-fs.txt", content: "via approved\n" } });
+    });
+    if (resp?.error) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "error", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed" });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_fs_ok", content: { type: "text", text: "done" } });
+    inTurn = false;
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
@@ -142,15 +179,20 @@ rl.on("line", (line) => {
     return;
   }
   if (msg.method === "initialize") {
-    out({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: 1,
-        agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {}, systemPrompt: {} }, _meta: { fx: { steering: true } } },
-        agentInfo: { name: "fake-fx", version: "0.0.0" },
-      },
-    });
+    const respond = () => {
+      initialized = true;
+      out({
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: {
+          protocolVersion: 1,
+          agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {}, systemPrompt: {} }, _meta: { fx: { steering: true } } },
+          agentInfo: { name: "fake-fx", version: "0.0.0" },
+        },
+      });
+    };
+    if (initDelay > 0) setTimeout(respond, initDelay);
+    else respond();
     return;
   }
   if (msg.method === "session/new" || msg.method === "session/resume") {
@@ -158,6 +200,7 @@ rl.on("line", (line) => {
       out({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "systemPrompt must be an array of content blocks" } });
       return;
     }
+    sessionReady = true;
     out({
       jsonrpc: "2.0",
       id: msg.id,
@@ -173,6 +216,10 @@ rl.on("line", (line) => {
     return;
   }
   if (msg.method === "session/prompt") {
+    if (!initialized || !sessionReady) {
+      out({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: "not initialized" } });
+      return;
+    }
     if (inTurn) {
       out({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
       return;

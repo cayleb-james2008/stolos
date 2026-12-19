@@ -15,6 +15,7 @@ export type SessionRec = {
   createdAt: number;
   updatedAt: number;
   status: SessionStatus;
+  titleLocked?: boolean;
   model?: string;
   provider?: string;
   mode?: "ask" | "auto" | "full-access" | string;

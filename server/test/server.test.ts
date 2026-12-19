@@ -75,6 +75,12 @@ test("loopback host, origin and content-type guards", async () => {
       body: JSON.stringify({ path: "/tmp" }),
     });
     assert.equal(sameOrigin.status, 201);
+    const projectId = JSON.parse(sameOrigin.text).project.id;
+
+    const removeNoType = await request(port, "POST", "/api/projects/" + projectId + "/remove", {
+      headers: { host: "127.0.0.1:" + port },
+    });
+    assert.equal(removeNoType.status, 415);
   } finally {
     engine.dispose();
     server.close();
@@ -132,6 +138,10 @@ test("global lesson recording validates input and calls the Fleet helper", async
     const headers = { host: "127.0.0.1:" + port, "content-type": "application/json" };
     const bad = await request(port, "POST", "/api/lessons", { headers, body: JSON.stringify({ note: "  " }) });
     assert.equal(bad.status, 400);
+    for (const body of ["null", "[]", "\"text\"", "{bad"]) {
+      const malformed = await request(port, "POST", "/api/lessons", { headers, body });
+      assert.equal(malformed.status, 400, "body " + body);
+    }
     const ok = await request(port, "POST", "/api/lessons", { headers, body: JSON.stringify({ note: "check licences first" }) });
     assert.equal(ok.status, 200);
     assert.equal(JSON.parse(ok.text).ok, true);

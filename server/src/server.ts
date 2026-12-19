@@ -43,7 +43,11 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
   res.end(data);
 }
 
-async function readJson(req: http.IncomingMessage): Promise<any> {
+async function readJson(req: http.IncomingMessage): Promise<Record<string, any>> {
+  const type = String(req.headers["content-type"] || "").toLowerCase();
+  if (!type.startsWith("application/json")) {
+    throw Object.assign(new Error("Expected application/json"), { status: 415 });
+  }
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -53,15 +57,16 @@ async function readJson(req: http.IncomingMessage): Promise<any> {
     chunks.push(buf);
   }
   if (size === 0) return {};
-  const type = String(req.headers["content-type"] || "");
-  if (!type.toLowerCase().startsWith("application/json")) {
-    throw Object.assign(new Error("Expected application/json"), { status: 415 });
-  }
+  let parsed: unknown;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
     throw Object.assign(new Error("Invalid JSON body"), { status: 400 });
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw Object.assign(new Error("Invalid JSON body"), { status: 400 });
+  }
+  return parsed as Record<string, any>;
 }
 
 export type HttpOptions = {
@@ -261,12 +266,18 @@ export function createHttpServer(opts: HttpOptions): http.Server {
 
       const parts = pathname.split("/").filter(Boolean); // ["api", ...]
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {
+        await readJson(req);
         const id = decodeParam(parts[2]);
         if (id === null) return sendJson(res, 400, { error: "Bad project id" });
+        const sessionIds = store.listSessions(id).map((s) => s.id);
         for (const s of store.listSessions(id)) {
           await engine.closeRuntime(s.id);
         }
         const ok = store.removeProject(id);
+        if (ok) {
+          for (const sid of sessionIds) engine.broadcast("session.removed", { id: sid, projectId: id }, sid);
+          engine.broadcast("project.removed", { id, sessionIds });
+        }
         return sendJson(res, ok ? 200 : 404, { ok });
       }
 
@@ -321,6 +332,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
             case "remove": {
               await engine.closeRuntime(id);
               const ok = store.removeSession(id);
+              if (ok) engine.broadcast("session.removed", { id }, id);
               return sendJson(res, ok ? 200 : 404, { ok });
             }
             default:

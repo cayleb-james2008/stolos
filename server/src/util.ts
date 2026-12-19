@@ -17,27 +17,52 @@ export function expandHome(p: string): string {
   return p;
 }
 
+/** Resolve every symlink component, including dangling links, before checking confinement. */
+function resolveWithSymlinks(abs: string, depth: number): string | null {
+  if (depth > 40) return null;
+  let cur = abs;
+  const tail: string[] = [];
+  let st: fs.Stats | null = null;
+  while (true) {
+    try {
+      st = fs.lstatSync(cur);
+      break;
+    } catch {
+      const parent = path.dirname(cur);
+      if (parent === cur) return null;
+      tail.unshift(path.basename(cur));
+      cur = parent;
+    }
+  }
+  if (!st) return null;
+  if (st.isSymbolicLink()) {
+    let link: string;
+    try {
+      link = fs.readlinkSync(cur);
+    } catch {
+      return null;
+    }
+    const target = path.resolve(path.dirname(cur), link);
+    return resolveWithSymlinks(tail.length ? path.join(target, ...tail) : target, depth + 1);
+  }
+  let real: string;
+  try {
+    real = fs.realpathSync(cur);
+  } catch {
+    return null;
+  }
+  return tail.length ? path.join(real, ...tail) : real;
+}
+
 /** Resolve a user-supplied path and make sure it stays inside root. Returns null if it escapes.
- *  Resolves the nearest existing ancestor through realpath so a symlinked directory inside the
- *  workspace cannot be used to read or create files outside it. */
+ *  Resolves symlinked ancestors and dangling symlinks so a link inside the workspace cannot be
+ *  used to read or create files outside it. */
 export function resolveWithin(root: string, candidate: string): string | null {
   try {
     const realRoot = fs.realpathSync(root);
     const abs = path.resolve(realRoot, candidate);
-    let cur = abs;
-    const tail: string[] = [];
-    while (!fs.existsSync(cur)) {
-      const parent = path.dirname(cur);
-      if (parent === cur) break;
-      tail.unshift(path.basename(cur));
-      cur = parent;
-    }
-    let real: string;
-    if (fs.existsSync(cur)) {
-      real = path.join(fs.realpathSync(cur), ...tail);
-    } else {
-      real = abs;
-    }
+    const real = resolveWithSymlinks(abs, 0);
+    if (!real) return null;
     const normalized = path.normalize(real);
     if (normalized === realRoot) return normalized;
     if (!normalized.startsWith(realRoot + path.sep)) return null;

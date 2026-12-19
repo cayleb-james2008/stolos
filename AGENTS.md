@@ -5,7 +5,7 @@ Global owner rules live in `~/.agents/AGENTS.md`; this file only adds what is sp
 
 ## Commands
 
-- `npm test` — server unit tests (node:test, 36 tests, includes Rattle core parity)
+- `npm test` — server unit tests (node:test, 46 tests, includes Rattle core parity)
 - `npm run typecheck` — web and server TypeScript
 - `npm run build` — Vite build to `web/dist` (served live by the daemon)
 - `npm run core:build` — rebuild `core/build/fleet-gate` from `core/rattle/src/main.rt` with the bundled Rattle compiler

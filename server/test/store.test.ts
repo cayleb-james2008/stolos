@@ -57,23 +57,58 @@ test("removing a project removes its sessions and session logs", () => {
   store.addSession({ id: "ses_b", projectId: p2.id, fxSessionId: null, title: "B", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
   store.appendEvent({ seq: 1, at: 1, sessionId: "ses_a", type: "notice", data: {} });
   store.appendEvent({ seq: 2, at: 2, sessionId: "ses_b", type: "notice", data: {} });
+  fs.mkdirSync(path.join(dir, "logs"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "logs", "fx-ses_a.log"), "fx log\n");
+  fs.writeFileSync(path.join(dir, "logs", "fx-ses_b.log"), "fx log\n");
   assert.equal(store.removeProject(p1.id), true);
   assert.equal(store.listProjects().length, 1);
   assert.equal(store.getSession("ses_a"), undefined);
   assert.ok(store.getSession("ses_b"));
   assert.equal(fs.existsSync(path.join(dir, "sessions", "ses_a.jsonl")), false);
+  assert.equal(fs.existsSync(path.join(dir, "logs", "fx-ses_a.log")), false);
   assert.equal(fs.existsSync(path.join(dir, "sessions", "ses_b.jsonl")), true);
+  assert.equal(fs.existsSync(path.join(dir, "logs", "fx-ses_b.log")), true);
 });
 
 test("a corrupt state file is quarantined instead of overwritten", () => {
+  for (const bad of ["{not json", JSON.stringify({ version: 1, projects: {}, sessions: [] }), JSON.stringify({ version: 1, projects: [], sessions: [null] })]) {
+    const dir = tempDir("fleet-store-");
+    fs.writeFileSync(path.join(dir, "state.json"), bad);
+    const store = new Store(dir);
+    store.load();
+    assert.deepEqual(store.listProjects(), []);
+    assert.deepEqual(store.listSessions(), []);
+    const files = fs.readdirSync(dir).filter((f) => f.startsWith("state.json.corrupt-"));
+    assert.equal(files.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, files[0]), "utf8"), bad);
+  }
+});
+
+test("appendEvent terminates a torn last line before writing the next event", () => {
   const dir = tempDir("fleet-store-");
-  fs.writeFileSync(path.join(dir, "state.json"), "{not json");
   const store = new Store(dir);
-  store.load();
-  assert.deepEqual(store.listProjects(), []);
-  const files = fs.readdirSync(dir).filter((f) => f.startsWith("state.json.corrupt-"));
-  assert.equal(files.length, 1);
-  assert.equal(fs.readFileSync(path.join(dir, files[0]), "utf8"), "{not json");
+  store.appendEvent({ seq: 1, at: 1, sessionId: "s", type: "a", data: {} });
+  fs.appendFileSync(path.join(dir, "sessions", "s.jsonl"), '{"seq":2,"broken"');
+  store.appendEvent({ seq: 3, at: 3, sessionId: "s", type: "c", data: {} });
+  const evs = store.readEvents("s");
+  assert.deepEqual(evs.map((e) => e.seq), [1, 3]);
+});
+
+test("readEvents returns the full log by default and honors an explicit tail limit", () => {
+  const dir = tempDir("fleet-store-");
+  const store = new Store(dir);
+  const lines = [JSON.stringify({ seq: 1, at: 1, sessionId: "s", type: "user.message", data: { text: "first" } })];
+  for (let i = 2; i <= 4010; i++) {
+    lines.push(JSON.stringify({ seq: i, at: i, sessionId: "s", type: "message.delta", data: { text: "" } }));
+  }
+  fs.mkdirSync(path.join(dir, "sessions"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "sessions", "s.jsonl"), lines.join("\n") + "\n");
+  const all = store.readEvents("s");
+  assert.equal(all.length, 4010);
+  assert.equal(all[0].type, "user.message");
+  const tail = store.readEvents("s", 5);
+  assert.equal(tail.length, 5);
+  assert.equal(tail[4].seq, 4010);
 });
 
 test("maxEventSeq reads the last persisted seq across session logs", () => {

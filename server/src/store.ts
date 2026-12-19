@@ -11,6 +11,31 @@ function nameFor(folder: string): string {
   return base || folder;
 }
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
+function isValidState(raw: unknown): raw is State {
+  if (!isRecord(raw) || raw.version !== 1) return false;
+  if (!Array.isArray(raw.projects) || !Array.isArray(raw.sessions)) return false;
+  const projectsOk = raw.projects.every(
+    (p) => isRecord(p) && typeof p.id === "string" && typeof p.path === "string" && typeof p.name === "string" && typeof p.addedAt === "number",
+  );
+  const sessionsOk = raw.sessions.every(
+    (s) =>
+      isRecord(s) &&
+      typeof s.id === "string" &&
+      typeof s.projectId === "string" &&
+      typeof s.title === "string" &&
+      (s.fxSessionId === null || typeof s.fxSessionId === "string") &&
+      typeof s.createdAt === "number" &&
+      typeof s.updatedAt === "number" &&
+      typeof s.status === "string" &&
+      typeof s.turns === "number",
+  );
+  return projectsOk && sessionsOk;
+}
+
 export class Store {
   readonly dir: string;
   readonly statePath: string;
@@ -41,9 +66,9 @@ export class Store {
     this.state = structuredClone(EMPTY);
     if (text !== null) {
       try {
-        const raw = JSON.parse(text) as State;
-        if (raw && raw.version === 1) {
-          this.state = { version: 1, projects: raw.projects || [], sessions: raw.sessions || [] };
+        const raw: unknown = JSON.parse(text);
+        if (isValidState(raw)) {
+          this.state = { version: 1, projects: raw.projects, sessions: raw.sessions };
         } else {
           this.quarantineState();
         }
@@ -138,10 +163,12 @@ export class Store {
     const before = this.state.sessions.length;
     this.state.sessions = this.state.sessions.filter((s) => s.id !== id);
     if (this.state.sessions.length !== before) {
-      try {
-        fs.unlinkSync(this.sessionLogPath(id));
-      } catch {
-        // the log may not exist
+      for (const file of [this.sessionLogPath(id), this.fxLogPath(id)]) {
+        try {
+          fs.unlinkSync(file);
+        } catch {
+          // the log may not exist
+        }
       }
       this.scheduleSave();
       return true;
@@ -154,14 +181,39 @@ export class Store {
     return path.join(this.dir, "sessions", sessionId + ".jsonl");
   }
 
+  fxLogPath(sessionId: string): string {
+    return path.join(this.dir, "logs", "fx-" + sessionId + ".log");
+  }
+
   appendEvent(ev: FleetEvent): void {
     if (!ev.sessionId) return;
     const file = this.sessionLogPath(ev.sessionId);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.appendFileSync(file, JSON.stringify(ev) + "\n");
+    const line = JSON.stringify(ev) + "\n";
+    try {
+      const st = fs.statSync(file);
+      if (st.size > 0) {
+        const fd = fs.openSync(file, "r");
+        const last = Buffer.alloc(1);
+        try {
+          fs.readSync(fd, last, 0, 1, st.size - 1);
+        } finally {
+          fs.closeSync(fd);
+        }
+        // A crash can leave a torn last line without a newline; terminate it before appending.
+        if (last[0] !== 10) {
+          fs.appendFileSync(file, "\n" + line);
+          return;
+        }
+      }
+    } catch {
+      // new log file
+    }
+    fs.appendFileSync(file, line);
   }
 
-  readEvents(sessionId: string, limit = 4000): FleetEvent[] {
+  /** Read a session log. By default returns every event so prompts and turns are never dropped on reload. */
+  readEvents(sessionId: string, limit = 0): FleetEvent[] {
     const file = this.sessionLogPath(sessionId);
     let text: string;
     try {
@@ -170,8 +222,9 @@ export class Store {
       return [];
     }
     const lines = text.split("\n").filter(Boolean);
+    const selected = limit > 0 ? lines.slice(-limit) : lines;
     const out: FleetEvent[] = [];
-    for (const line of lines.slice(-limit)) {
+    for (const line of selected) {
       try {
         out.push(JSON.parse(line) as FleetEvent);
       } catch {

@@ -127,6 +127,17 @@ export default function App() {
       .catch(() => undefined);
   }, []);
 
+  const openSessionUi = useCallback(
+    async (id: string) => {
+      try {
+        await openSessionInner(id);
+      } catch (e) {
+        toast("Could not open run: " + errText(e));
+      }
+    },
+    [openSessionInner],
+  );
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -176,7 +187,35 @@ export default function App() {
       bufferRef.current.push(ev);
       if (bufferRef.current.length > 800) bufferRef.current.splice(0, bufferRef.current.length - 800);
 
-      if (ev.type === "session.updated" || ev.type === "session.created") {
+      if (ev.type === "session.removed") {
+        const id = String(ev.data?.id || ev.sessionId || "");
+        if (id) {
+          setState((prev) => (prev ? { ...prev, sessions: prev.sessions.filter((x) => x.id !== id) } : prev));
+          if (activeSessionRef.current === id) {
+            activeSessionRef.current = null;
+            setActiveSessionId(null);
+            setTranscript(emptyTranscript());
+          }
+        }
+      } else if (ev.type === "project.removed") {
+        const id = String(ev.data?.id || "");
+        const removed = new Set<string>(Array.isArray(ev.data?.sessionIds) ? (ev.data.sessionIds as unknown[]).map(String) : []);
+        setState((prev) =>
+          prev
+            ? {
+                ...prev,
+                projects: prev.projects.filter((p) => p.id !== id),
+                sessions: prev.sessions.filter((s) => s.projectId !== id && !removed.has(s.id)),
+              }
+            : prev,
+        );
+        if (activeSessionRef.current && removed.has(activeSessionRef.current)) {
+          activeSessionRef.current = null;
+          setActiveSessionId(null);
+          setTranscript(emptyTranscript());
+        }
+        setFallbackProjectId((prev) => (prev === id ? null : prev));
+      } else if (ev.type === "session.updated" || ev.type === "session.created") {
         const s = ev.data?.session as SessionRec | undefined;
         if (s) {
           setState((prev) =>
@@ -268,8 +307,13 @@ export default function App() {
       setFallbackProjectId(p.id);
       const list = stateRef.current?.sessions || [];
       const latest = list.filter((s) => s.projectId === p.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-      if (latest) await openSessionInner(latest.id);
-      else clearActiveSession();
+      if (latest) {
+        try {
+          await openSessionInner(latest.id);
+        } catch (e) {
+          toast("Could not open run: " + errText(e));
+        }
+      } else clearActiveSession();
     },
     [openSessionInner, clearActiveSession],
   );
@@ -279,8 +323,13 @@ export default function App() {
       setFallbackProjectId(p.id);
       const list = stateRef.current?.sessions || [];
       const latest = list.filter((s) => s.projectId === p.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-      if (latest) await openSessionInner(latest.id);
-      else await handleNewSession(p.id);
+      if (latest) {
+        try {
+          await openSessionInner(latest.id);
+        } catch (e) {
+          toast("Could not open run: " + errText(e));
+        }
+      } else await handleNewSession(p.id);
     },
     [openSessionInner, handleNewSession],
   );
@@ -491,7 +540,7 @@ export default function App() {
         group: "Sessions",
         label: run.title || "Untitled run",
         hint: (p?.name || "workspace") + " / " + run.turns + (run.turns === 1 ? " turn" : " turns"),
-        run: () => void openSessionInner(run.id),
+        run: () => void openSessionUi(run.id),
       });
     }
     for (const p of s.projects) {
@@ -519,7 +568,7 @@ export default function App() {
       });
     }
     return out;
-  }, [state, activeSessionId, transcript.running, transcript.configOptions, handleStop, handleCompact, handleCloseRuntime, openSessionInner, handleSelectProject, handleSetConfig, insertSkill]);
+  }, [state, activeSessionId, transcript.running, transcript.configOptions, handleStop, handleCompact, handleCloseRuntime, openSessionUi, handleSelectProject, handleSetConfig, insertSkill]);
 
   if (booting) {
     return (
@@ -553,7 +602,7 @@ export default function App() {
     state,
     activeSessionId,
     activeProjectId,
-    onOpenSession: (id: string) => void openSessionInner(id),
+    onOpenSession: (id: string) => void openSessionUi(id),
     onManageSession: (id: string) => setManageSessionId(id),
     onSelectProject: (p: ProjectRec) => void handleSelectProject(p),
     onOpenWorkspaces: () => setWorkspaceOpen(true),
@@ -576,7 +625,7 @@ export default function App() {
           activeProjectId={activeProjectId}
           onOpenPalette={() => setPaletteOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenSession={(id) => void openSessionInner(id)}
+          onOpenSession={(id) => void openSessionUi(id)}
           onManageSession={(id) => setManageSessionId(id)}
           onSelectProject={(p) => void handleSelectProject(p)}
           onOpenWorkspaces={() => setWorkspaceOpen(true)}

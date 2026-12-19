@@ -64,7 +64,7 @@ function ProofSection({ gate, running, interrupted }: { gate: GateResult | null;
     <section className="border-b border-hairline pb-4" aria-label="Proof details">
       <div className="flex items-center justify-between">
         <h2 className="text-xs font-medium text-ink-3">Proof</h2>
-        <span className="font-mono text-xs text-ink-3">{gate ? (gate.source === "rattle" ? "rattle core" : "mirror") : "pending"}</span>
+        <span className="font-mono text-xs text-ink-3">{gate ? (gate.source === "rattle" ? "rattle core" : "mirror") : interrupted ? "interrupted" : "pending"}</span>
       </div>
 
       {gate ? (
