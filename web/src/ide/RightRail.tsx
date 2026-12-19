@@ -57,7 +57,7 @@ function ContextSection({ transcript }: { transcript: TranscriptState }) {
   );
 }
 
-function ProofSection({ gate, running }: { gate: GateResult | null; running: boolean }) {
+function ProofSection({ gate, running, interrupted }: { gate: GateResult | null; running: boolean; interrupted: boolean }) {
   const edits = gate?.edits || [];
   const checks = gate?.checks || [];
   return (
@@ -110,7 +110,11 @@ function ProofSection({ gate, running }: { gate: GateResult | null; running: boo
         </div>
       ) : (
         <p className="mt-2 text-sm leading-5 text-ink-2">
-          {running ? "The proof is written when the turn ends." : "No proof yet. A check must pass after the last edit."}
+          {running
+            ? "The proof is written when the turn ends."
+            : interrupted
+              ? "The last turn was interrupted before a proof was written."
+              : "No proof yet. A check must pass after the last edit."}
         </p>
       )}
     </section>
@@ -174,7 +178,7 @@ export function RightRail({ state, transcript }: Props) {
     <aside className="hidden w-[304px] shrink-0 overflow-y-auto border-l border-hairline bg-board lg:block" aria-label="Run telemetry">
       <div className="space-y-4 p-4">
         <ContextSection transcript={transcript} />
-        <ProofSection gate={transcript.gate} running={transcript.running} />
+        <ProofSection gate={transcript.gate} running={transcript.running} interrupted={transcript.stopReason === "connection_lost" && !transcript.running} />
         <MethodSection state={state} />
         <SkillsSection state={state} delegates={delegates} />
       </div>

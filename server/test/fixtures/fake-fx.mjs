@@ -32,6 +32,10 @@ async function runTurn(id, text) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0 } } });
     return;
   }
+  if (text.startsWith("/rename")) {
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/fs-write") {
     inTurn = true;
     const rpcId = 700 + ++toolSeq;

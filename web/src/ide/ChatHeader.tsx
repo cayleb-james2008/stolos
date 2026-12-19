@@ -162,8 +162,8 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
   const gate = transcript.gate;
   const running = transcript.running;
 
-  const editCount = gate ? gate.edits.length : tools.filter((t) => ["edit", "delete", "move"].includes(t.kind || "")).length;
-  const checkCount = gate ? gate.checks.length : tools.filter((t) => t.kind === "execute").length;
+  const editCount = gate ? gate.edits.length : 0;
+  const checkCount = gate ? gate.checks.length : 0;
 
   const cfg = transcript.configOptions;
   const model = cfg.find((o) => o.id === "model")?.currentValue || session.model || "unknown model";
@@ -176,7 +176,16 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
   const pct = used !== null && size ? Math.min(100, Math.max(0, Math.round((used / size) * 100))) : 0;
 
   const verdict = gate ? gate.verdict : running ? "RUNNING" : null;
-  const summary = gate ? gate.summary : running ? "The proof lands when the turn ends." : "No proof yet. Send a goal to start.";
+  const interrupted = !gate && !running && transcript.stopReason === "connection_lost";
+  const summary = gate
+    ? gate.summary
+    : running
+      ? "The proof lands when the turn ends."
+      : interrupted
+        ? "The last turn was interrupted before a proof was written."
+        : transcript.items.length
+          ? "No proof from the last turn yet. Run a check after editing."
+          : "No proof yet. Send a goal to start.";
 
   let statusLabel = "Idle";
   let statusVariant: "success" | "warning" | "error" | "info" | "secondary" = "secondary";
@@ -193,6 +202,10 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
     statusLabel = "Running";
     statusVariant = "info";
     statusText = "Fleet is working.";
+  } else if (interrupted) {
+    statusLabel = "Interrupted";
+    statusVariant = "warning";
+    statusText = "The engine disconnected before the turn finished.";
   }
 
   const lastAgent = [...transcript.items].reverse().find((it) => it.kind === "message" && it.role === "agent") as
@@ -278,11 +291,13 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
                 <span className="text-xs text-ink-3">Proof</span>
               </div>
               <span className="line-clamp-1 text-xs leading-5 text-ink-2">{summary}</span>
-              <span className="text-xs leading-5 text-ink-3">
-                <span className="font-mono text-ink-2">{editCount}</span> {editCount === 1 ? "edit" : "edits"}
-                <span className="mx-1.5 text-icon" aria-hidden="true">/</span>
-                <span className="font-mono text-ink-2">{checkCount}</span> {checkCount === 1 ? "check" : "checks"}
-              </span>
+              {gate ? (
+                <span className="text-xs leading-5 text-ink-3">
+                  <span className="font-mono text-ink-2">{editCount}</span> {editCount === 1 ? "edit" : "edits"}
+                  <span className="mx-1.5 text-icon" aria-hidden="true">/</span>
+                  <span className="font-mono text-ink-2">{checkCount}</span> {checkCount === 1 ? "check" : "checks"}
+                </span>
+              ) : null}
             </div>
           }
           body={(slots) => (

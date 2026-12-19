@@ -128,7 +128,8 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
       if (role === "user") return next;
       if (role === "agent") {
         if (messageId && next.ignoredMessageIds.includes(messageId)) return next;
-        const id = "m:" + (messageId || "anon");
+        // Scope streamed ids by turn: a resumed engine can reuse a message id across turns.
+        const id = "m:" + (next.turnId || "") + ":" + (messageId || "anon");
         if (!messageId) {
           // fall back to appending to the last agent message when ids are missing
           const last = [...next.items].reverse().find((it) => it.kind === "message" && it.role === "agent");
@@ -146,7 +147,7 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         return withItem(next, { kind: "message", id, role: "agent", text, at: ev.at, messageId });
       }
       if (role === "thought") {
-        const id = "th:" + (messageId || "anon");
+        const id = "th:" + (next.turnId || "") + ":" + (messageId || "anon");
         const updated = next.items.some((it) => it.id === id) ? updateMessage(next, id, text) : null;
         if (updated) return updated;
         return withItem(next, { kind: "message", id, role: "thought", text, at: ev.at, messageId });

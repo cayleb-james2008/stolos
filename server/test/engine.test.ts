@@ -182,6 +182,20 @@ test("two concurrent prompts on an unattached session start one turn and one run
   }
 });
 
+test("renaming a session updates the title without starting a turn", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    const res = await t.engine.rename(session.id, "A clearer name");
+    assert.equal(res.title, "A clearer name");
+    assert.equal(t.store.getSession(session.id)?.title, "A clearer name");
+    assert.equal(t.store.readEvents(session.id).filter((e) => e.type === "turn.started").length, 0);
+    assert.equal(t.events.filter((e) => e.type === "permission.request").length, 0);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
 test("a workspace folder removed from disk fails with a clear message", async () => {
   const t = setup();
   fs.rmSync(t.projectDir, { recursive: true, force: true });
