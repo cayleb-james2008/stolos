@@ -26,17 +26,20 @@ rest are judgement calls.
   receipt. `fs/write_text_file` is never a permission bypass. Broadcast removal events without
   writing to a deleted log.
 - Workspace file preview routes (`GET /api/projects/:id/files` and `/file`) use
-  `resolveWithin(project.path, …)`, skip hidden entries and escaping symlinks, return a 512 KB
-  text preview with binary detection, and never write. Keep them read-only and covered by the
-  confinement tests.
-- Idle engine eviction: after `FLEET_IDE_IDLE_MS` (default 15 minutes; 0 disables) with no turn
-  or pending permission, close the fx child without emitting a disconnect notice. Detach (idle
-  eviction, session switch, the close command) never sends `session/close` because fx drops the
-  ability to resume a closed session; only explicit session/workspace removal sends it
-  (`closeRuntime(id, { destroy: true })`). If `session/resume` fails with session-not-found,
-  open a fresh fx session and emit a warning notice when the run already had turns.
-  `dispose()` must write no events after shutdown. Gate events carry `turnId` alongside the
-  result so the transcript can keep one proof per turn.
+  `resolveWithin(project.path, …)`, reject any requested or resolved relative path with a
+  segment starting `.` (so direct hidden paths and symlinks to hidden targets are blocked), skip
+  escaping symlinks, return a 512 KB text preview with binary detection, and never write. Keep
+  them read-only and covered by the confinement tests.
+- Idle engine eviction: after `FLEET_IDE_IDLE_MS` (default 15 minutes; 0 disables) with no turn,
+  pending permission or in-flight engine call (`setConfig`, `compact`, `rename` hold a busy
+  count), close the fx child without emitting a disconnect notice; timers are bound to the runtime
+  and connection they were scheduled for. Detach (idle eviction, session switch, the close
+  command) never sends `session/close` because fx drops the ability to resume a closed session;
+  only explicit session/workspace removal sends it (`closeRuntime(id, { destroy: true })`). If
+  `session/resume` fails with session-not-found, open a fresh fx session and emit a warning
+  notice when the run already had turns. `dispose()` must write no events after shutdown (guarded
+  in `emit`/`broadcast` and the await paths). Gate events carry `turnId` alongside the result
+  so the transcript can keep one proof per turn.
 - Don't hold credentials or write them to logs. Engine errors are reported to the UI as text, not
   stack traces with environment detail.
 

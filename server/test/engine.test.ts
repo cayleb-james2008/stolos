@@ -15,13 +15,13 @@ type PermissionData = { requestId: string; options: Array<{ kind: string }>; too
 type GateData = { result: GateResult };
 const eventTitle = (e: FleetEvent): string | undefined => (e.data.session as { title?: string } | undefined)?.title;
 
-function setup() {
+function setup(opts: { idleMs?: number } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
   const projectDir = path.join(dir, "project");
   fs.mkdirSync(projectDir);
   const store = new Store(path.join(dir, "data"));
   store.load();
-  const engine = new Engine({ store, fxPath: FAKE_FX });
+  const engine = new Engine({ store, fxPath: FAKE_FX, ...opts });
   const events: FleetEvent[] = [];
   const waiting: Array<{ pred: (e: FleetEvent) => boolean; resolve: (e: FleetEvent) => void; timer: NodeJS.Timeout }> = [];
   engine.subscribe((e) => {
@@ -391,6 +391,8 @@ test("closing a runtime during a turn ends the turn cleanly and allows a new pro
     await t.engine.closeRuntime(session.id);
     const ended = await t.next((e) => e.type === "turn.ended", "turn end");
     assert.ok(["cancelled", "connection_lost"].includes(String(ended.data.stopReason)));
+    const brokenGate = await t.next((e) => e.type === "gate" && e.data.turnId === ended.data.turnId, "broken gate");
+    assert.equal((brokenGate.data as GateData).result.verdict, "NO_CHANGES");
     assert.equal(t.store.getSession(session.id)?.status, "idle");
     const again = await t.engine.prompt(session.id, "write hello again");
     assert.ok(again.turnId);
@@ -466,6 +468,8 @@ test("an idle runtime is evicted and the next prompt resumes it without losing t
   const prevPid = process.env.FAKE_FX_PIDFILE;
   process.env.FAKE_FX_PIDFILE = pidfile;
   const engine = new Engine({ store, fxPath: FAKE_FX, idleMs: 120 });
+  const allEvents: FleetEvent[] = [];
+  engine.subscribe((e) => allEvents.push(e));
   const waitForPids = async (n: number) => {
     for (let i = 0; i < 80; i++) {
       try {
@@ -522,6 +526,8 @@ test("an idle runtime is evicted and the next prompt resumes it without losing t
     assert.ok((await waitForPids(2)).length >= 2, "a fresh fx child should resume the session");
     assert.equal(store.getSession(session.id)?.status, "idle");
     assert.ok(!events.some((e) => e.type === "notice" && String(e.data.text || "").includes("disconnected")));
+    assert.ok(!allEvents.some((e) => e.type === "notice" && String(e.data.text || "").includes("disconnected")));
+    assert.ok(!store.readEvents(session.id).some((e) => e.type === "notice" && String(e.data.text || "").includes("disconnected")));
   } finally {
     engine.dispose();
     if (prevPid === undefined) delete process.env.FAKE_FX_PIDFILE;
@@ -586,6 +592,114 @@ test("a lost fx session falls back to a fresh fx session with a notice", async (
     engine.dispose();
     if (prevFail === undefined) delete process.env.FAKE_FX_FAIL_RESUME;
     else process.env.FAKE_FX_FAIL_RESUME = prevFail;
+  }
+});
+
+test("a pending permission keeps the runtime alive past the idle window", async () => {
+  const t = setup({ idleMs: 60 });
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await new Promise((r) => setTimeout(r, 140));
+    await t.engine.prompt(session.id, "write hello");
+    const p1 = await t.next((e) => e.type === "permission.request", "first permission");
+    await new Promise((r) => setTimeout(r, 160));
+    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "second permission");
+    await new Promise((r) => setTimeout(r, 160));
+    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
+    assert.ok(!t.events.some((e) => e.type === "notice" && /disconnected/i.test(String(e.data.text || ""))));
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("compact in flight is not evicted by an idle timer", async () => {
+  const prev = process.env.FAKE_FX_COMPACT_DELAY;
+  process.env.FAKE_FX_COMPACT_DELAY = "250";
+  const t = setup({ idleMs: 80 });
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    const compacting = t.engine.compact(session.id);
+    await new Promise((r) => setTimeout(r, 140));
+    const res = await compacting;
+    assert.equal(res.ok, true);
+    assert.ok(t.events.some((e) => e.type === "notice" && e.data.text === "Context compacted."));
+  } finally {
+    t.engine.dispose();
+    if (prev === undefined) delete process.env.FAKE_FX_COMPACT_DELAY;
+    else process.env.FAKE_FX_COMPACT_DELAY = prev;
+  }
+});
+
+test("closing a runtime does not leave an idle timer that evicts the next attach", async () => {
+  const t = setup({ idleMs: 70 });
+  const prevDelay = process.env.FAKE_FX_INIT_DELAY;
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "write hello");
+    await t.next((e) => e.type === "permission.request", "permission");
+    await t.engine.closeRuntime(session.id, { destroy: true });
+    process.env.FAKE_FX_INIT_DELAY = "220";
+    const attached = t.engine.attachSession(session.id);
+    await new Promise((r) => setTimeout(r, 130));
+    const res = await attached;
+    assert.equal(res.ok, true);
+    assert.ok(!t.events.some((e) => e.type === "notice" && /exited|disconnected/i.test(String(e.data.text || ""))));
+  } finally {
+    if (prevDelay === undefined) delete process.env.FAKE_FX_INIT_DELAY;
+    else process.env.FAKE_FX_INIT_DELAY = prevDelay;
+    t.engine.dispose();
+  }
+});
+
+test("a changed tool input clears a stale diff preview", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/diff-flip");
+    await t.next((e) => e.type === "gate", "gate");
+    const updates = t.events.filter((e) => e.type === "tool.update" || e.type === "tool.call");
+    const odd = updates.find((e) => {
+      const tool = e.data.tool as ToolState | undefined;
+      const input = tool?.rawInput as { odd?: boolean } | undefined;
+      return Boolean(input && input.odd);
+    });
+    assert.ok(odd, "the changed input update was emitted");
+    assert.equal((odd.data.tool as ToolState).diff, null);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("disposing during a session handshake writes no events after shutdown", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
+  const projectDir = path.join(dir, "project");
+  fs.mkdirSync(projectDir);
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const prevDelay = process.env.FAKE_FX_INIT_DELAY;
+  process.env.FAKE_FX_INIT_DELAY = "250";
+  const engine = new Engine({ store, fxPath: FAKE_FX });
+  const events: FleetEvent[] = [];
+  engine.subscribe((e) => events.push(e));
+  try {
+    const project = store.addProject(projectDir);
+    const creating = engine.createSession(project.id);
+    await new Promise((r) => setTimeout(r, 40));
+    engine.dispose();
+    const before = events.length;
+    await assert.rejects(creating);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(events.length, before, "no event is emitted after dispose");
+    for (const s of store.listSessions()) {
+      assert.equal(store.readEvents(s.id).length, 0, "no event is logged after dispose");
+    }
+  } finally {
+    engine.dispose();
+    if (prevDelay === undefined) delete process.env.FAKE_FX_INIT_DELAY;
+    else process.env.FAKE_FX_INIT_DELAY = prevDelay;
   }
 });
 

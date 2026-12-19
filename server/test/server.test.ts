@@ -163,10 +163,16 @@ test("workspace files API lists folders, previews files, and blocks escapes", as
   fs.writeFileSync(path.join(folder, "README.md"), "# demo\n");
   fs.writeFileSync(path.join(folder, "src", "app.ts"), "export const value = 1;\n");
   fs.writeFileSync(path.join(folder, ".hidden"), "secret");
+  fs.mkdirSync(path.join(folder, ".hidden-dir"));
+  fs.writeFileSync(path.join(folder, ".hidden-dir", "secret-dir.txt"), "hidden dir");
   fs.writeFileSync(path.join(folder, "bin.dat"), Buffer.from([1, 0, 2, 3]));
+  fs.writeFileSync(path.join(folder, "bad-utf8.bin"), Buffer.from([0xff, 0xfe, 0xff]));
+  fs.writeFileSync(path.join(folder, "big.txt"), "a".repeat(600 * 1024));
   fs.writeFileSync(path.join(outside, "escape.txt"), "outside");
   fs.symlinkSync(path.join(outside, "escape.txt"), path.join(folder, "link.txt"));
   fs.symlinkSync(outside, path.join(folder, "outdir"));
+  fs.symlinkSync(path.join(folder, ".hidden"), path.join(folder, "hidden-link.txt"));
+  fs.symlinkSync(path.join(folder, ".hidden-dir"), path.join(folder, "hidden-dir-link"));
   const p = store.addProject(folder);
   const h = { host: "127.0.0.1:" + port };
   const get = (url: string) => request(port, "GET", url, { headers: h });
@@ -184,6 +190,8 @@ test("workspace files API lists folders, previews files, and blocks escapes", as
     assert.ok(!rootNames.includes(".hidden"));
     assert.ok(!rootNames.includes("link.txt"));
     assert.ok(!rootNames.includes("outdir"));
+    assert.ok(!rootNames.includes("hidden-link.txt"));
+    assert.ok(!rootNames.includes("hidden-dir-link"));
     assert.equal(rootBody.entries.find((e: any) => e.name === "README.md").kind, "file");
     assert.equal(rootBody.entries.find((e: any) => e.name === "README.md").size, 7);
 
@@ -206,8 +214,28 @@ test("workspace files API lists folders, previews files, and blocks escapes", as
     assert.equal(JSON.parse(binary.text).binary, true);
     assert.equal(JSON.parse(binary.text).content, null);
 
+    const badUtf8 = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("bad-utf8.bin"));
+    assert.equal(badUtf8.status, 200);
+    assert.equal(JSON.parse(badUtf8.text).binary, true);
+    assert.equal(JSON.parse(badUtf8.text).content, null);
+
+    const big = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("big.txt"));
+    assert.equal(big.status, 200);
+    assert.equal(JSON.parse(big.text).truncated, true);
+    assert.equal(JSON.parse(big.text).binary, false);
+    assert.equal(JSON.parse(big.text).content.length, 512 * 1024);
+
     const dirAsFile = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("src"));
     assert.equal(dirAsFile.status, 400);
+
+    for (const hidden of [".hidden", ".hidden-dir", ".hidden-dir/secret-dir.txt", "hidden-link.txt", "hidden-dir-link/secret-dir.txt"]) {
+      const res = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent(hidden));
+      assert.equal(res.status, 400, "hidden file " + hidden);
+    }
+    for (const hidden of [".hidden-dir", "hidden-dir-link"]) {
+      const res = await get("/api/projects/" + p.id + "/files?path=" + encodeURIComponent(hidden));
+      assert.equal(res.status, 400, "hidden dir " + hidden);
+    }
 
     for (const bad of ["../outside/escape.txt", "/etc/passwd", "outdir/escape.txt", "link.txt", "outdir"]) {
       const res = await get("/api/projects/" + p.id + "/files?path=" + encodeURIComponent(bad));

@@ -69,6 +69,8 @@ type Runtime = {
   allowAllWrites: boolean;
   idleTimer: NodeJS.Timeout | null;
   detaching: boolean;
+  busy: number;
+  closing: boolean;
 };
 
 export class Engine {
@@ -174,6 +176,7 @@ export class Engine {
   emit(sessionId: string | undefined, type: string, data: Record<string, unknown>): FleetEvent {
     // Snapshot the payload so later store mutations cannot rewrite an event already emitted or logged.
     const ev: FleetEvent = { seq: ++this.seq, at: Date.now(), sessionId, type, data: structuredClone(data) };
+    if (this.disposed) return ev;
     if (sessionId) this.store.appendEvent(ev);
     for (const fn of this.subs) {
       try {
@@ -188,6 +191,7 @@ export class Engine {
   /** Send an event to live subscribers without persisting it (used after a run or workspace is removed). */
   broadcast(type: string, data: Record<string, unknown>, sessionId?: string): FleetEvent {
     const ev: FleetEvent = { seq: ++this.seq, at: Date.now(), sessionId, type, data: structuredClone(data) };
+    if (this.disposed) return ev;
     for (const fn of this.subs) {
       try {
         fn(ev);
@@ -240,6 +244,8 @@ export class Engine {
         allowAllWrites: false,
         idleTimer: null,
         detaching: false,
+        busy: 0,
+        closing: false,
       };
       this.runtimes.set(rec.id, rt);
     }
@@ -256,26 +262,27 @@ export class Engine {
   /** Close an idle engine connection to free the fx child process; the next prompt resumes the session. */
   private scheduleIdle(rt: Runtime): void {
     this.clearIdle(rt);
-    if (this.disposed || this.idleMs <= 0) return;
-    if ((rt.turn && !rt.turn.done) || rt.permissions.size > 0) return;
-    if (!rt.conn || rt.conn.exited) return;
+    if (this.disposed || this.idleMs <= 0 || rt.closing) return;
+    if ((rt.turn && !rt.turn.done) || rt.permissions.size > 0 || rt.busy > 0) return;
+    const conn = rt.conn;
+    if (!conn || conn.exited) return;
     const timer = setTimeout(() => {
+      if (rt.idleTimer !== timer) return;
       rt.idleTimer = null;
-      this.evictIdle(rt.sessionId);
+      if (this.runtimes.get(rt.sessionId) !== rt || rt.conn !== conn || rt.closing) return;
+      this.evictIdle(rt, conn);
     }, this.idleMs);
     timer.unref?.();
     rt.idleTimer = timer;
   }
 
-  private evictIdle(sessionId: string): void {
-    const rt = this.runtimes.get(sessionId);
-    if (!rt || this.disposed) return;
-    if ((rt.turn && !rt.turn.done) || rt.permissions.size > 0) {
+  private evictIdle(rt: Runtime, conn: AcpConn): void {
+    if (this.disposed || rt.closing || this.runtimes.get(rt.sessionId) !== rt || rt.conn !== conn) return;
+    if ((rt.turn && !rt.turn.done) || rt.permissions.size > 0 || rt.busy > 0) {
       this.scheduleIdle(rt);
       return;
     }
-    const conn = rt.conn;
-    if (!conn || conn.exited) return;
+    if (conn.exited) return;
     rt.detaching = true;
     rt.conn = null;
     rt.tools = new Map();
@@ -306,6 +313,7 @@ export class Engine {
   }
 
   private spawnRuntime(rt: Runtime, resume: boolean): Promise<void> {
+    if (this.disposed) return Promise.reject(new Error("Engine is shutting down"));
     if (rt.connecting) return rt.connecting;
     if (rt.conn && !rt.conn.exited) return Promise.resolve();
     const p = this.connectRuntime(rt, resume).finally(() => {
@@ -341,8 +349,22 @@ export class Engine {
         // ignore
       }
     };
-    conn.onNotification = (method, params) => this.onNotification(rt, method, params);
-    conn.onRequest = (method, params, id) => this.onRequest(rt, method, params, id);
+    conn.onNotification = (method, params) => {
+      if (rt.detaching || rt.conn !== conn) return;
+      this.onNotification(rt, method, params);
+    };
+    conn.onRequest = (method, params, id) => {
+      if (rt.detaching || rt.conn !== conn) {
+        try {
+          if (method === "session/request_permission") conn.respond(id, { outcome: { outcome: "cancelled" } });
+          else conn.respondError(id, -32003, "Session connection is closing");
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      this.onRequest(rt, method, params, id);
+    };
     conn.onExit = (code, signal) => this.onConnExit(rt, conn, code, signal);
 
     const sysPrompt = this.systemPromptFor(project);
@@ -360,6 +382,7 @@ export class Engine {
         },
         30_000,
       );
+      if (this.disposed) throw new Error("Engine is shutting down");
       rt.capabilities = init?.agentCapabilities || {};
       if (Array.isArray(init?.authMethods)) rt.capabilities.authMethods = init.authMethods;
       let resumeLost = false;
@@ -376,6 +399,7 @@ export class Engine {
             },
             30_000,
           );
+          if (this.disposed) throw new Error("Engine is shutting down");
           this.applyConfig(rt, res, true);
         } catch (err) {
           const message = String((err as Error)?.message || err);
@@ -394,6 +418,7 @@ export class Engine {
           },
           30_000,
         );
+        if (this.disposed) throw new Error("Engine is shutting down");
         if (!res?.sessionId) throw new Error("fx did not return a session id");
         rt.fxSessionId = res.sessionId;
         this.store.updateSession(rec.id, { fxSessionId: res.sessionId });
@@ -415,7 +440,7 @@ export class Engine {
       rt.detaching = false;
       throw err;
     }
-    this.scheduleIdle(rt);
+    if (!this.disposed) this.scheduleIdle(rt);
   }
 
   /** Finish an in-flight turn after the connection is gone, with the receipt seen so far. */
@@ -473,11 +498,13 @@ export class Engine {
     try {
       await this.spawnRuntime(rt, false);
     } catch (err) {
+      if (this.disposed) throw err;
       this.runtimes.delete(rec.id);
       this.emit(rec.id, "session.error", { message: String((err as Error).message || err) });
       this.store.removeSession(rec.id);
       throw err;
     }
+    if (this.disposed) throw new Error("Engine is shutting down");
     const fresh = this.store.getSession(rec.id)!;
     this.emit(rec.id, "session.created", { session: fresh, configOptions: rt.configOptions, capabilities: sanitizeCaps(rt.capabilities) });
     return { session: fresh, configOptions: rt.configOptions };
@@ -596,10 +623,10 @@ export class Engine {
     if (!merged.status) merged.status = "pending";
 
     const rawInputChanged = u.rawInput !== undefined && JSON.stringify(u.rawInput) !== JSON.stringify(existing?.rawInput);
+    const kindChanged = u.kind !== undefined && existing?.kind !== u.kind;
     const project = this.store.getProject(this.store.getSession(rt.sessionId)?.projectId || "");
-    if (project && merged.rawInput !== undefined && (first || !hadRawInput || rawInputChanged)) {
-      const preview = previewForTool(project.path, merged);
-      if (preview) merged.diff = preview;
+    if (project && merged.rawInput !== undefined && (first || !hadRawInput || rawInputChanged || kindChanged)) {
+      merged.diff = previewForTool(project.path, merged);
     }
 
     const prevStatus = existing?.status;
@@ -929,36 +956,50 @@ export class Engine {
   async setConfig(sessionId: string, configId: string, value: string): Promise<ConfigOption[]> {
     const rt = await this.ensureRuntime(sessionId);
     if (!rt.conn) throw new Error("Session is not connected");
-    const res = await rt.conn.request(
-      "session/set_config_option",
-      {
-        sessionId: rt.fxSessionId,
-        configId,
-        value: String(value),
-      },
-      15_000,
-    );
-    const opt = rt.configOptions.find((o) => o.id === configId);
-    if (opt) opt.currentValue = String(value);
-    if (res && Array.isArray(res.configOptions)) rt.configOptions = res.configOptions;
-    this.applyConfig(rt, { configOptions: rt.configOptions }, true);
-    return rt.configOptions;
+    rt.busy += 1;
+    this.clearIdle(rt);
+    try {
+      const res = await rt.conn.request(
+        "session/set_config_option",
+        {
+          sessionId: rt.fxSessionId,
+          configId,
+          value: String(value),
+        },
+        15_000,
+      );
+      const opt = rt.configOptions.find((o) => o.id === configId);
+      if (opt) opt.currentValue = String(value);
+      if (res && Array.isArray(res.configOptions)) rt.configOptions = res.configOptions;
+      this.applyConfig(rt, { configOptions: rt.configOptions }, true);
+      return rt.configOptions;
+    } finally {
+      rt.busy = Math.max(0, rt.busy - 1);
+      this.scheduleIdle(rt);
+    }
   }
 
   async compact(sessionId: string): Promise<{ ok: boolean; usage?: unknown }> {
     const rt = await this.ensureRuntime(sessionId);
     if (!rt.conn) throw new Error("Session is not connected");
     if (rt.turn && !rt.turn.done) throw new Error("Cannot compact while a turn is running");
-    const res = await rt.conn.request(
-      "session/prompt",
-      {
-        sessionId: rt.fxSessionId,
-        prompt: [{ type: "text", text: "/compact" }],
-      },
-      120_000,
-    );
-    this.emit(sessionId, "notice", { text: "Context compacted.", tone: "info" });
-    return { ok: true, usage: res?.usage ?? null };
+    rt.busy += 1;
+    this.clearIdle(rt);
+    try {
+      const res = await rt.conn.request(
+        "session/prompt",
+        {
+          sessionId: rt.fxSessionId,
+          prompt: [{ type: "text", text: "/compact" }],
+        },
+        120_000,
+      );
+      this.emit(sessionId, "notice", { text: "Context compacted.", tone: "info" });
+      return { ok: true, usage: res?.usage ?? null };
+    } finally {
+      rt.busy = Math.max(0, rt.busy - 1);
+      this.scheduleIdle(rt);
+    }
   }
 
   async rename(sessionId: string, title: string): Promise<{ ok: boolean; title: string }> {
@@ -970,10 +1011,15 @@ export class Engine {
     this.emit(sessionId, "session.updated", { session: rec });
     const rt = this.runtimes.get(sessionId);
     if (rt?.conn && !rt.conn.exited && !rt.turn && !rt.connecting) {
+      rt.busy += 1;
+      this.clearIdle(rt);
       try {
         await rt.conn.request("session/prompt", { sessionId: rt.fxSessionId, prompt: [{ type: "text", text: "/rename " + clean }] }, 15_000);
       } catch {
         // local title stands even if the engine couldn't rename its stored session
+      } finally {
+        rt.busy = Math.max(0, rt.busy - 1);
+        this.scheduleIdle(rt);
       }
     }
     return { ok: true, title: clean };
@@ -999,6 +1045,7 @@ export class Engine {
   async closeRuntime(sessionId: string, opts: { destroy?: boolean } = {}): Promise<void> {
     const rt = this.runtimes.get(sessionId);
     if (!rt) return;
+    rt.closing = true;
     this.clearIdle(rt);
     if (rt.connecting) {
       const pendingConn = rt.conn;
@@ -1054,12 +1101,14 @@ export class Engine {
       this.finishBrokenTurn(rt, "connection_lost", "idle");
       rt.conn = null;
     }
+    this.clearIdle(rt);
     this.runtimes.delete(sessionId);
   }
 
   dispose(): void {
     this.disposed = true;
     for (const [, rt] of this.runtimes) {
+      rt.closing = true;
       this.clearIdle(rt);
       rt.detaching = true;
       for (const [, w] of rt.permissions) {

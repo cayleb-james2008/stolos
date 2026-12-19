@@ -19,6 +19,18 @@ test("line diff handles empty inputs", () => {
   assert.equal(lineDiff("x\n", "").deletions, 1);
 });
 
+test("a large fallback diff keeps a hunk marker when trimmed", () => {
+  const before = Array.from({ length: 3000 }, (_, i) => "old " + i).join("\n");
+  const after = Array.from({ length: 3000 }, (_, i) => "new " + i).join("\n");
+  const d = lineDiff(before, after);
+  assert.equal(d.truncated, true);
+  assert.equal(d.additions, 3000);
+  assert.equal(d.deletions, 3000);
+  assert.ok(d.lines.length <= 601);
+  assert.ok(d.lines.some((l) => l.t === "hunk"));
+  assert.ok(d.lines.some((l) => l.text === "new 2999"));
+});
+
 test("predictAfter applies old/new pairs and whole content", () => {
   assert.equal(predictAfter("hello world", { old_string: "world", new_string: "fleet" }), "hello fleet");
   assert.equal(predictAfter("a", { path: "x", content: "fresh" }), "fresh");

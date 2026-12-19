@@ -33,6 +33,16 @@ function isReject(o: PermissionOption): boolean {
   return String(o.kind).startsWith("reject") || /reject|deny|cancel/i.test(o.optionId + " " + o.name);
 }
 
+function hasOpenDialog(): boolean {
+  if (typeof document === "undefined") return false;
+  if (document.querySelector('[aria-modal="true"], [data-vaul-drawer]')) return true;
+  for (const el of Array.from(document.querySelectorAll("[role]"))) {
+    const role = el.getAttribute("role");
+    if ((role === "dialog" || role === "alertdialog") && el.getClientRects().length > 0) return true;
+  }
+  return false;
+}
+
 export function PermissionCard({ req, busy, onDecide }: Props) {
   const tool = req.tool;
   const options = req.options;
@@ -46,14 +56,16 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-      if (document.querySelector('[data-state="open"], [data-vaul-drawer]')) return;
+      if (hasOpenDialog()) return;
       const t = e.target as HTMLElement | null;
-      // Let a focused button, link or field handle its own key; only the global shortcuts when focus is elsewhere.
-      if (t && (t.isContentEditable || t.closest("input, textarea, select, button, a, summary, [role]"))) return;
-      if (e.key === "Enter" && primary) {
+      if (t && (t.isContentEditable || t.closest("input, textarea, select, [contenteditable]"))) return;
+      const interactive = Boolean(t && t.closest("button, a, summary, [role]"));
+      if (e.key === "Enter") {
+        if (interactive || !primary) return;
         e.preventDefault();
         onDecide(primary.optionId);
       } else if (e.key === "Escape" && reject) {
+        // Escape rejects even when a button has focus; only editable fields and open sheets keep the key.
         e.preventDefault();
         onDecide(reject.optionId);
       }
@@ -95,7 +107,7 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
         </pre>
       ) : null}
       {path ? <div className="break-all font-mono text-xs leading-5 text-ink-2">{path}</div> : null}
-      {tool?.diff ? <DiffView diff={tool.diff} maxLines={10} /> : null}
+      {tool?.diff ? <DiffView key={req.requestId} diff={tool.diff} maxLines={10} /> : null}
 
       <ConfirmationActions className="mt-1 flex flex-wrap items-center gap-2">
         <p className="mr-auto hidden text-xs leading-5 text-ink-3 sm:block">Enter allows once. Escape rejects. Files stay untouched on reject.</p>

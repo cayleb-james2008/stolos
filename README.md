@@ -49,10 +49,11 @@ accent and system fonts.
   confined to the workspace. Settings renders every config option the engine advertises
   (including reasoning effort), and typing `/` in the composer opens the engine's slash commands.
 - **Idle engines**: an idle fx child is closed after 15 minutes (override with
-  `FLEET_IDE_IDLE_MS`; 0 disables) and the next prompt resumes the same session, so open
-  windows do not hold one engine process per idle run. Detaching never calls fx `session/close`;
-  if fx no longer has a saved session (for example a run that never finished a turn), the next
-  prompt starts a fresh engine context and a run with earlier turns gets a warning notice.
+  `FLEET_IDE_IDLE_MS`; 0 disables) once no turn, permission or engine call is in flight, and the
+  next prompt resumes the same session, so open windows do not hold one engine process per idle
+  run. Detaching never calls fx `session/close`; if fx no longer has a saved session (for
+  example a run that never finished a turn), the next prompt starts a fresh engine context and a
+  run with earlier turns gets a warning notice.
 
 ## Quick start
 
@@ -124,8 +125,9 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 - The HTTP server binds to `127.0.0.1` only, requires a loopback `Host`/`Origin`, and requires
   `Content-Type: application/json` for mutations. No remote assets are served.
 - Workspace file previews resolve through the same confinement as agent file writes (symlinked
-  ancestors and symlink escapes are rejected); hidden entries are omitted, and files are capped at
-  a 512 KB text preview with binary detection.
+  ancestors and symlink escapes are rejected); hidden entries are never listed or previewed
+  (including through symlinks), and files are capped at a 512 KB text preview with binary
+  detection.
 - No secrets are stored here. `fx` keeps its own login; Fleet never reads credential files.
 
 ### Gate receipt format (v1)
@@ -150,7 +152,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (55 tests, includes Rattle core parity)
+npm test                    # node --test (61 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler

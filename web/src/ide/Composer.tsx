@@ -42,6 +42,7 @@ export function Composer({
   modelHint,
 }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [menuIndex, setMenuIndex] = useState(0);
   const [dismissedFor, setDismissedFor] = useState<string | null>(null);
 
@@ -75,6 +76,24 @@ export function Composer({
     setMenuIndex(0);
   }, [slashQuery, commands]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const el = wrapRef.current;
+      if (el && !el.contains(e.target as Node)) setDismissedFor(value);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [menuOpen, value]);
+
+  const comboboxAria: React.TextareaHTMLAttributes<HTMLTextAreaElement> = {
+    role: "combobox",
+    "aria-autocomplete": "list",
+    "aria-expanded": menuOpen,
+    "aria-controls": menuOpen ? "composer-command-list" : undefined,
+    "aria-activedescendant": menuOpen ? "composer-command-" + menuSelection : undefined,
+  };
+
   const choose = (cmd: ComposerCommand) => {
     setDismissedFor(value);
     onCommand(cmd.name);
@@ -82,7 +101,7 @@ export function Composer({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (menuOpen) {
+    if (menuOpen && !e.nativeEvent.isComposing) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setMenuIndex((menuSelection + 1) % matches.length);
@@ -93,7 +112,7 @@ export function Composer({
         setMenuIndex((menuSelection - 1 + matches.length) % matches.length);
         return;
       }
-      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+      if ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && !e.shiftKey)) {
         e.preventDefault();
         choose(matches[menuSelection]);
         return;
@@ -116,7 +135,7 @@ export function Composer({
   };
 
   return (
-    <div className="relative">
+    <div ref={wrapRef} className="relative">
       <PromptInput
         onSubmit={() => {
           if (!busy && !blocked && value.trim()) onSend();
@@ -134,6 +153,7 @@ export function Composer({
             rows={1}
             disabled={blocked}
             aria-label="Prompt"
+            {...comboboxAria}
             placeholder={blocked ? "Open a workspace first" : running ? "Steer the run while it works" : "Give Fleet a goal. It reads first, asks before editing, and leaves a proof."}
             className="rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
           />
@@ -167,6 +187,7 @@ export function Composer({
       </PromptInput>
       {menuOpen ? (
         <div
+          id="composer-command-list"
           role="listbox"
           aria-label="Commands"
           className="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-lg border border-hairline bg-surface p-1 shadow-lift"
@@ -174,6 +195,7 @@ export function Composer({
           {matches.map((c, i) => (
             <Button
               key={c.name}
+              id={"composer-command-" + i}
               variant="ghost"
               role="option"
               aria-selected={i === menuSelection}

@@ -288,6 +288,46 @@ export function NewRunDialog({
 
 /* ---------------- Settings ---------------- */
 
+function FreeValueOption({
+  label,
+  hint,
+  option,
+  onSetConfig,
+}: {
+  label: string;
+  hint: string;
+  option: ConfigOption;
+  onSetConfig: (configId: string, value: string) => Promise<void>;
+}) {
+  const [value, setValue] = useState(option.currentValue || "");
+  useEffect(() => {
+    setValue(option.currentValue || "");
+  }, [option.currentValue]);
+  return (
+    <div>
+      <h3 className="text-sm font-medium text-ink">{label}</h3>
+      <p className="mt-0.5 text-xs leading-5 text-ink-3">{hint}</p>
+      <div className="mt-2 flex items-center gap-2">
+        <Input
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          aria-label={label}
+          className="h-8 text-sm"
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void onSetConfig(option.id, value)}
+          disabled={!value.trim()}
+          className="bg-track/50 text-ink"
+        >
+          Apply
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function OptionRows({
   label,
   hint,
@@ -299,7 +339,10 @@ function OptionRows({
   option: ConfigOption | undefined;
   onSetConfig: (configId: string, value: string) => Promise<void>;
 }) {
-  if (!option || !option.options?.length) return null;
+  if (!option) return null;
+  if (!option.options?.length) {
+    return <FreeValueOption label={label} hint={hint} option={option} onSetConfig={onSetConfig} />;
+  }
   return (
     <div>
       <h3 className="text-sm font-medium text-ink">{label}</h3>

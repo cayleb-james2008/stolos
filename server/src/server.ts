@@ -77,6 +77,10 @@ function projectRelative(root: string, abs: string): string {
   return rel === "." ? "" : rel.split(path.sep).join("/");
 }
 
+function hasHiddenSegment(rel: string): boolean {
+  return rel.split("/").some((seg) => seg.length > 0 && seg.startsWith("."));
+}
+
 function listProjectFolder(root: string, abs: string) {
   const rel = projectRelative(root, abs);
   const entries: Array<{ name: string; path: string; kind: "dir" | "file"; size?: number }> = [];
@@ -85,6 +89,7 @@ function listProjectFolder(root: string, abs: string) {
     const entryRel = rel ? rel + "/" + e.name : e.name;
     const target = resolveWithin(root, entryRel);
     if (!target) continue;
+    if (hasHiddenSegment(projectRelative(root, target))) continue;
     let st: fs.Stats;
     try {
       st = fs.statSync(target);
@@ -115,18 +120,33 @@ function readProjectFile(root: string, abs: string) {
   const take = Math.min(size, MAX_FILE_PREVIEW);
   const buf = Buffer.alloc(take);
   const fd = fs.openSync(abs, "r");
+  let read = 0;
   try {
-    if (take > 0) fs.readSync(fd, buf, 0, take, 0);
+    while (read < take) {
+      const n = fs.readSync(fd, buf, read, take - read, read);
+      if (n <= 0) break;
+      read += n;
+    }
   } finally {
     fs.closeSync(fd);
   }
-  const binary = buf.includes(0);
+  const data = buf.subarray(0, read);
+  const truncated = size > read;
+  let binary = data.includes(0);
+  let content: string | null = null;
+  if (!binary) {
+    try {
+      content = new TextDecoder("utf-8", { fatal: true }).decode(data, { stream: truncated });
+    } catch {
+      binary = true;
+    }
+  }
   return {
     path: projectRelative(root, abs),
     size,
     binary,
-    truncated: size > MAX_FILE_PREVIEW,
-    content: binary ? null : buf.toString("utf8"),
+    truncated,
+    content: binary ? null : content,
   };
 }
 
@@ -334,6 +354,9 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         const requested = url.searchParams.get("path") || "";
         const abs = resolveWithin(project.path, requested);
         if (!abs) return sendJson(res, 400, { error: "Path must be inside the workspace" });
+        if (hasHiddenSegment(projectRelative(project.path, abs))) {
+          return sendJson(res, 400, { error: "Hidden paths are not previewed" });
+        }
         let st: fs.Stats;
         try {
           st = fs.statSync(abs);

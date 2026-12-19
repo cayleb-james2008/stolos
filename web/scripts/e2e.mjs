@@ -237,18 +237,29 @@ try {
   await filesDialog.waitFor({ state: "detached", timeout: 5000 });
   ok("workspace files sheet lists folders and previews a file");
 
+  await setPrompt("/insp");
+  const inspectList = page.getByRole("listbox", { name: "Commands" });
+  await inspectList.getByRole("option").filter({ hasText: "/inspect" }).first().waitFor();
+  await inspectList.getByRole("option").filter({ hasText: "/inspect" }).first().click();
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Prompt"]')?.value === "/inspect ");
+  await setPrompt("");
+  ok("engine-advertised slash commands merge into the composer menu");
+
   await setPrompt("/long-write");
   await prompt.press("Enter");
   const longCard = page.getByTestId("permission-card");
   await longCard.waitFor({ timeout: 8000 });
-  await longCard.getByText("+30", { exact: true }).waitFor();
-  await longCard.getByRole("button", { name: /Show all 30 lines/ }).click();
+  await longCard.getByText("long.txt").first().waitFor();
+  await longCard.getByText("+700", { exact: true }).waitFor();
+  await longCard.getByText("Large diff trimmed by the server; open the file to see everything.").waitFor();
+  await longCard.getByRole("button", { name: /Show preview \(601 lines\)/ }).click();
   await longCard.getByRole("button", { name: "Collapse diff" }).waitFor();
-  await longCard.getByText("line 30", { exact: true }).waitFor();
+  await longCard.getByText("Large diff trimmed by the server; open the file to see everything.").waitFor();
+  await longCard.getByText("line 700", { exact: true }).waitFor();
   await longCard.getByRole("button", { name: "Allow once" }).click();
   await page.getByTestId("verdict-stamp").filter({ hasText: "NEEDS CHECK" }).first().waitFor({ timeout: 8000 });
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="turn-proof"]').length === 2);
-  ok("a large edit expands to the full diff and ends NEEDS CHECK without a check");
+  ok("a large edit expands the trimmed preview and ends NEEDS CHECK without a check");
 
   await page.reload({ waitUntil: "networkidle" });
   await prompt.waitFor();
@@ -269,6 +280,17 @@ try {
   await page.locator("h1", { hasText: "Renamed by slash" }).waitFor({ timeout: 5000 });
   ok("slash /rename updates the run title");
 
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settingsDialog = page.getByRole("dialog");
+  await settingsDialog.getByText("Settings", { exact: true }).first().waitFor();
+  await settingsDialog.getByRole("tab", { name: "Model" }).click();
+  await settingsDialog.getByText("Reasoning Effort").waitFor();
+  await settingsDialog.getByRole("button", { name: "high", exact: true }).click();
+  await settingsDialog.getByRole("button", { name: "high", exact: true, pressed: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await settingsDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("Settings renders and applies engine config options such as reasoning effort");
+
   const page2 = await context.newPage();
   trackPage(page2, "page2");
   await page2.goto(base, { waitUntil: "networkidle" });
@@ -288,16 +310,43 @@ try {
   assert.equal(stateAfterRemove.sessions.length, 0, "removing the run drops it from state");
   ok("removing a run clears both open windows");
 
+  await page.getByRole("button", { name: "New run" }).click();
+  const secondStart = page.getByRole("dialog");
+  await secondStart.getByRole("button", { name: "Start run" }).click();
+  await secondStart.waitFor({ state: "detached", timeout: 5000 });
+  await prompt.waitFor();
+  const pendingState = await api("GET", "/api/state");
+  const sid2 = pendingState.sessions[0]?.id;
+  assert.ok(sid2, "a second run exists for the escape check");
+  await setPrompt("write hello and check it");
+  await prompt.press("Enter");
+  const escCard = page.getByTestId("permission-card");
+  await escCard.waitFor({ timeout: 8000 });
+  await page2.locator("[data-sonner-toast]").filter({ hasText: "Run needs approval" }).waitFor({ timeout: 5000 });
+  await escCard.getByRole("button", { name: "Allow once" }).focus();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("verdict-stamp").filter({ hasText: "NO CHANGES" }).first().waitFor({ timeout: 8000 });
+  const escEvents = (await api("GET", "/api/sessions/" + sid2)).events;
+  assert.equal(
+    escEvents.find((e) => e.type === "permission.resolved")?.data.optionId,
+    "reject_once",
+    "Escape on a focused permission button rejects",
+  );
+  ok("Escape rejects a permission even when a button has focus");
+
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();
   await wsDialog.getByRole("button", { name: "Remove workspace " + project.name }).click();
+  await wsDialog.getByText(/This removes the workspace and its 1 run/).waitFor();
   await wsDialog.getByRole("button", { name: "Remove workspace", exact: true }).click();
   await wsDialog.getByRole("button", { name: /Add a folder/ }).waitFor();
   await page.keyboard.press("Escape");
+  await page.getByRole("heading", { name: "Open a workspace" }).waitFor();
   const stateAfterWorkspace = await api("GET", "/api/state");
   assert.equal(stateAfterWorkspace.projects.length, 0, "removing the workspace drops it from state");
-  ok("removing a workspace leaves no projects or runs");
+  assert.equal(stateAfterWorkspace.sessions.length, 0, "removing the workspace cascades its runs");
+  ok("removing a workspace cascades its runs and leaves no projects");
 
   await page.waitForTimeout(150);
   assert.equal(browserErrors.length, 0, "browser errors: " + browserErrors.slice(0, 5).join(" | "));

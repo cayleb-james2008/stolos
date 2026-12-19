@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, FileText, Folder, Loader2, RefreshCw } from "lucide-react";
 import type { Slots } from "@/chrome/FocusSheet";
 import { Button } from "@/components/ui/button";
@@ -30,21 +30,27 @@ export function WorkspaceFiles({
   const [file, setFile] = useState<{ path: string; data: FileRead } | null>(null);
   const [fileLoading, setFileLoading] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const dirReqRef = useRef(0);
+  const fileReqRef = useRef(0);
 
   const loadDir = useCallback(
     async (rel: string) => {
+      const req = ++dirReqRef.current;
       setLoading(true);
       setError(null);
+      setFileError(null);
       try {
         const data = await api<FileList>(
           "/api/projects/" + encodeURIComponent(projectId) + "/files?path=" + encodeURIComponent(rel),
         );
+        if (req !== dirReqRef.current) return;
         setListing(data);
         setDir(data.path);
       } catch (e) {
+        if (req !== dirReqRef.current) return;
         setError(String((e as Error).message || e));
       } finally {
-        setLoading(false);
+        if (req === dirReqRef.current) setLoading(false);
       }
     },
     [projectId],
@@ -55,17 +61,20 @@ export function WorkspaceFiles({
   }, [loadDir]);
 
   const openFile = async (rel: string) => {
+    const req = ++fileReqRef.current;
     setFileLoading(true);
     setFileError(null);
     try {
       const data = await api<FileRead>(
         "/api/projects/" + encodeURIComponent(projectId) + "/file?path=" + encodeURIComponent(rel),
       );
+      if (req !== fileReqRef.current) return;
       setFile({ path: rel, data });
     } catch (e) {
+      if (req !== fileReqRef.current) return;
       setFileError(String((e as Error).message || e));
     } finally {
-      setFileLoading(false);
+      if (req === fileReqRef.current) setFileLoading(false);
     }
   };
 

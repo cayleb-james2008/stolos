@@ -101,6 +101,7 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
                 trigger={
                   <>
                     <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="sr-only">Browse workspace files: </span>
                     <span className="truncate font-mono">{project.name}</span>
                     <span className="text-icon" aria-hidden="true">/</span>
                     <span className="max-w-[220px] truncate font-mono">{maskHome(project.path, home)}</span>

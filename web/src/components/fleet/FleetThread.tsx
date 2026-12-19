@@ -82,7 +82,7 @@ function PartTool(props: { toolCallId?: string; toolName?: string }) {
         />
         {tool.diff ? (
           <div className="px-3 pb-2.5">
-            <DiffView diff={tool.diff} maxLines={12} />
+            <DiffView key={tool.toolCallId} diff={tool.diff} maxLines={12} />
           </div>
         ) : null}
         <ToolContent>

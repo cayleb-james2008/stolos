@@ -36,7 +36,9 @@ export function lineDiff(beforeText: string, afterText: string): { lines: DiffLi
       additions++;
     }
     if (lines.length > MAX_LINES) {
-      lines = lines.slice(0, MAX_LINES);
+      const head = lines.slice(0, MAX_LINES - 60);
+      const tail = lines.slice(-60);
+      lines = [...head, { t: "hunk", text: `… ${lines.length - MAX_LINES} lines omitted …` }, ...tail];
       truncated = true;
     }
     return { lines, additions, deletions, truncated };

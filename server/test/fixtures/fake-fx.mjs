@@ -42,7 +42,10 @@ function askPermission(toolCall, options) {
 
 async function runTurn(id, text) {
   if (text === "/compact") {
-    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0 } } });
+    const delay = Number(process.env.FAKE_FX_COMPACT_DELAY || 0);
+    const respond = () => out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0 } } });
+    if (delay > 0) setTimeout(respond, delay);
+    else respond();
     return;
   }
   if (text.startsWith("/rename")) {
@@ -52,7 +55,7 @@ async function runTurn(id, text) {
   if (text === "/long-write") {
     inTurn = true;
     const writeId = "call_long_write_" + ++toolSeq;
-    const content = Array.from({ length: 30 }, (_, i) => "line " + (i + 1)).join("\n") + "\n";
+    const content = Array.from({ length: 700 }, (_, i) => "line " + (i + 1)).join("\n") + "\n";
     const writeInput = { path: "long.txt", content };
     notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
     const decision = await askPermission(
@@ -146,8 +149,18 @@ async function runTurn(id, text) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0 } } });
     return;
   }
+  if (text === "/diff-flip") {
+    inTurn = true;
+    const flipId = "call_flip_" + ++toolSeq;
+    notify({ sessionUpdate: "tool_call", toolCallId: flipId, name: "write_file", title: "Writing", kind: "edit", status: "in_progress", rawInput: { path: "flip.txt", content: "hello\n" } });
+    notify({ sessionUpdate: "tool_call_update", toolCallId: flipId, status: "in_progress", rawInput: { odd: true } });
+    notify({ sessionUpdate: "tool_call_update", toolCallId: flipId, status: "completed" });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   inTurn = true;
-  notify({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "compact" }, { name: "rename" }] });
+  notify({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "compact" }, { name: "rename" }, { name: "inspect", description: "Inspect the workspace" }] });
   notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_m1", content: { type: "text", text: "I will write " } });
   notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_m1", content: { type: "text", text: "hello.txt." } });
 
@@ -266,6 +279,14 @@ rl.on("line", (line) => {
           { id: "provider", name: "Provider", type: "select", currentValue: "codex", options: [{ value: "codex", name: "Codex" }] },
           { id: "model", name: "Model", type: "select", currentValue: "gpt-6-luna", options: [{ value: "gpt-6-luna", name: "gpt-6-luna" }] },
           { id: "mode", name: "Session Mode", type: "select", currentValue: msg.params?.mode || "ask", options: [{ value: "ask", name: "Ask" }, { value: "auto", name: "Auto" }, { value: "full-access", name: "Full access" }] },
+          {
+            id: "effort",
+            name: "Reasoning Effort",
+            description: "Controls how much the model thinks before responding",
+            type: "select",
+            currentValue: "auto",
+            options: [{ value: "auto", name: "default" }, { value: "low", name: "low" }, { value: "medium", name: "medium" }, { value: "high", name: "high" }],
+          },
         ],
       },
     });

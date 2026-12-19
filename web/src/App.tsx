@@ -23,6 +23,16 @@ function errText(e: unknown): string {
   return String((e as Error)?.message || e || "unknown error");
 }
 
+function staleOpenError(): Error {
+  const err = new Error("stale open");
+  (err as { stale?: boolean }).stale = true;
+  return err;
+}
+
+function isStaleOpen(e: unknown): boolean {
+  return Boolean(e && typeof e === "object" && (e as { stale?: boolean }).stale);
+}
+
 function upsertSession(list: SessionRec[], s: SessionRec): SessionRec[] {
   const found = list.some((x) => x.id === s.id);
   const next = found ? list.map((x) => (x.id === s.id ? { ...x, ...s } : x)) : [s, ...list];
@@ -63,6 +73,7 @@ export default function App() {
   const activeSessionRef = useRef<string | null>(null);
   const bufferRef = useRef<FleetEvent[]>([]);
   const openSeqRef = useRef(0);
+  const openingRef = useRef<string | null>(null);
 
   const theme: "light" | "dark" = themeMode === "system" ? (systemDark ? "dark" : "light") : themeMode;
 
@@ -96,12 +107,21 @@ export default function App() {
 
   const openSessionInner = useCallback(async (id: string, opts?: { skipClose?: boolean }) => {
     const token = ++openSeqRef.current;
+    openingRef.current = id;
     const prev = activeSessionRef.current;
     if (!opts?.skipClose && prev && prev !== id && !transcriptRef.current.running) {
       void api("/api/sessions/" + encodeURIComponent(prev) + "/close", { body: {} }).catch(() => undefined);
     }
-    const res = await api<{ session: SessionRec; events: FleetEvent[] }>("/api/sessions/" + encodeURIComponent(id));
+    let res: { session: SessionRec; events: FleetEvent[] };
+    try {
+      res = await api<{ session: SessionRec; events: FleetEvent[] }>("/api/sessions/" + encodeURIComponent(id));
+    } catch (e) {
+      if (token === openSeqRef.current && openingRef.current === id) openingRef.current = null;
+      if (token !== openSeqRef.current) throw staleOpenError();
+      throw e;
+    }
     if (token !== openSeqRef.current) return;
+    openingRef.current = null;
     let t = emptyTranscript();
     let maxSeq = 0;
     for (const ev of res.events) {
@@ -136,7 +156,7 @@ export default function App() {
       try {
         await openSessionInner(id);
       } catch (e) {
-        toast("Could not open run: " + errText(e));
+        if (!isStaleOpen(e)) toast("Could not open run: " + errText(e));
       }
     },
     [openSessionInner],
@@ -157,7 +177,7 @@ export default function App() {
           setFallbackProjectId(s.projects[0].id);
         }
       } catch (e) {
-        if (!cancelled) setBootError(errText(e));
+        if (!cancelled && !isStaleOpen(e)) setBootError(errText(e));
       } finally {
         if (!cancelled) setBooting(false);
       }
@@ -174,7 +194,7 @@ export default function App() {
         try {
           const s = await api<AppState>("/api/state");
           setState(s);
-          const id = activeSessionRef.current;
+          const id = openingRef.current || activeSessionRef.current;
           if (id && s.sessions.some((x) => x.id === id)) await openSessionInner(id);
         } catch {
           // transient
@@ -201,6 +221,10 @@ export default function App() {
             setActiveSessionId(null);
             setTranscript(emptyTranscript());
           }
+          if (openingRef.current === id) {
+            openSeqRef.current += 1;
+            openingRef.current = null;
+          }
         }
       } else if (ev.type === "project.removed") {
         const id = String(ev.data?.id || "");
@@ -219,6 +243,10 @@ export default function App() {
           activeSessionRef.current = null;
           setActiveSessionId(null);
           setTranscript(emptyTranscript());
+        }
+        if (openingRef.current && removed.has(openingRef.current)) {
+          openSeqRef.current += 1;
+          openingRef.current = null;
         }
         setFallbackProjectId((prev) => (prev === id ? null : prev));
       } else if (ev.type === "session.updated" || ev.type === "session.created") {
@@ -276,6 +304,7 @@ export default function App() {
 
   const clearActiveSession = useCallback(() => {
     openSeqRef.current += 1;
+    openingRef.current = null;
     activeSessionRef.current = null;
     setActiveSessionId(null);
     setTranscript(emptyTranscript());
@@ -292,7 +321,7 @@ export default function App() {
         const name = stateRef.current?.projects.find((p) => p.id === projectId)?.name || "workspace";
         toast("New run started in " + name);
       } catch (e) {
-        toast("Could not start a run: " + errText(e));
+        if (!isStaleOpen(e)) toast("Could not start a run: " + errText(e));
       }
     },
     [openSessionInner],
@@ -323,7 +352,7 @@ export default function App() {
         try {
           await openSessionInner(latest.id);
         } catch (e) {
-          toast("Could not open run: " + errText(e));
+          if (!isStaleOpen(e)) toast("Could not open run: " + errText(e));
         }
       } else clearActiveSession();
     },
@@ -339,7 +368,7 @@ export default function App() {
         try {
           await openSessionInner(latest.id);
         } catch (e) {
-          toast("Could not open run: " + errText(e));
+          if (!isStaleOpen(e)) toast("Could not open run: " + errText(e));
         }
       } else await handleNewSession(p.id);
     },
@@ -377,11 +406,15 @@ export default function App() {
       await api("/api/sessions/" + encodeURIComponent(id) + "/remove", { body: {} });
       let openError: string | null = null;
       if (wasActive && next) {
+        // Let a late removal broadcast arrive without cancelling the replacement open.
+        activeSessionRef.current = null;
         try {
           await openSessionInner(next.id, { skipClose: true });
         } catch (e) {
-          openError = errText(e);
-          clearActiveSession();
+          if (!isStaleOpen(e)) {
+            openError = errText(e);
+            clearActiveSession();
+          }
         }
       } else if (wasActive) {
         clearActiveSession();

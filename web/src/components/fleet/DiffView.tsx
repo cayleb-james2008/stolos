@@ -33,7 +33,6 @@ export function DiffView({ diff, maxLines = 24 }: { diff: DiffPreview; maxLines?
       {hidden > 0 ? (
         <div className="flex items-center justify-between gap-2 border-t border-hairline px-2.5 py-1.5 text-xs text-ink-3">
           <span className="min-w-0">
-            {diff.truncated ? "Large diff trimmed. " : ""}
             {hidden} more {hidden === 1 ? "line" : "lines"}
           </span>
           <Button
@@ -42,7 +41,7 @@ export function DiffView({ diff, maxLines = 24 }: { diff: DiffPreview; maxLines?
             onClick={() => setExpanded(true)}
             className="h-6 shrink-0 px-2 text-xs text-ink-2"
           >
-            Show all {diff.lines.length} lines
+            {diff.truncated ? `Show preview (${diff.lines.length} lines)` : `Show all ${diff.lines.length} lines`}
           </Button>
         </div>
       ) : canCollapse ? (
@@ -51,7 +50,8 @@ export function DiffView({ diff, maxLines = 24 }: { diff: DiffPreview; maxLines?
             Collapse diff
           </Button>
         </div>
-      ) : diff.truncated ? (
+      ) : null}
+      {diff.truncated ? (
         <div className="border-t border-hairline px-2.5 py-1.5 text-xs text-ink-3">
           Large diff trimmed by the server; open the file to see everything.
         </div>
