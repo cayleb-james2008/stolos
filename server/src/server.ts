@@ -7,179 +7,12 @@ import { listSkills } from "./fleet.ts";
 import { APP_VERSION, type Engine } from "./engine.ts";
 import { normalizePromptImages } from "./tools.ts";
 import { searchWorkspace } from "./search.ts";
-import { missingBuildBody } from "./buildPage.ts";
 import { expandHome, isSecretWorkspacePath, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
-
-const MIME: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
-  ".map": "application/json",
-};
-
-function decodeParam(raw: string): string | null {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return null;
-  }
-}
-
-function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
-  const data = JSON.stringify(body);
-  res.writeHead(status, {
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
-    "x-content-type-options": "nosniff",
-  });
-  res.end(data);
-}
-
-async function readJson(req: http.IncomingMessage, maxBytes = 2 * 1024 * 1024): Promise<Record<string, any>> {
-  const type = String(req.headers["content-type"] || "").toLowerCase();
-  if (type.split(";", 1)[0].trim() !== "application/json") {
-    throw Object.assign(new Error("Expected application/json"), { status: 415 });
-  }
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    const buf = typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer);
-    size += buf.length;
-    if (size > maxBytes) throw Object.assign(new Error("Body too large"), { status: 413 });
-    chunks.push(buf);
-  }
-  if (size === 0) return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw Object.assign(new Error("Invalid JSON body"), { status: 400 });
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw Object.assign(new Error("Invalid JSON body"), { status: 400 });
-  }
-  return parsed as Record<string, any>;
-}
-
-const MAX_FILE_PREVIEW = 512 * 1024;
-const MAX_DIR_ENTRIES = 1000;
-
-function projectRelative(root: string, abs: string): string {
-  const rel = path.relative(root, abs);
-  return rel === "." ? "" : rel.split(path.sep).join("/");
-}
-
-function hasHiddenSegment(rel: string): boolean {
-  return rel.split("/").some((seg) => seg.length > 0 && seg.startsWith("."));
-}
-
-function requestedHasHiddenSegment(projectRoot: string, requested: string): boolean {
-  if (!requested) return false;
-  const raw = path.isAbsolute(requested) ? path.relative(projectRoot, requested) : requested;
-  return raw.split(/[\\/]/).some((seg) => seg.startsWith(".") && seg !== "." && seg !== "..");
-}
-
-function listProjectFolder(root: string, abs: string) {
-  const rel = projectRelative(root, abs);
-  const entries: Array<{ name: string; path: string; kind: "dir" | "file"; size?: number }> = [];
-  // Name-sort first, then stop after MAX+1 visible entries: resolving/stat-ing every entry in a
-  // huge folder (tens of thousands) would block the event loop for seconds before the cap applies.
-  const dirents = fs
-    .readdirSync(abs, { withFileTypes: true })
-    .filter((e) => !e.name.startsWith("."))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  for (const e of dirents) {
-    if (entries.length > MAX_DIR_ENTRIES) break;
-    const entryRel = rel ? rel + "/" + e.name : e.name;
-    const target = resolveWithin(root, entryRel);
-    if (!target) continue;
-    if (hasHiddenSegment(projectRelative(root, target))) continue;
-    if (isSecretWorkspacePath(root, target) || isSecretWorkspacePath(root, path.resolve(root, entryRel))) continue;
-    if (e.isDirectory()) {
-      entries.push({ name: e.name, path: entryRel, kind: "dir" });
-      continue;
-    }
-    if (e.isFile()) {
-      let size: number;
-      try {
-        size = fs.statSync(target).size;
-      } catch {
-        continue;
-      }
-      entries.push({ name: e.name, path: entryRel, kind: "file", size });
-      continue;
-    }
-    // Symlink or special file: stat the resolved target to classify it.
-    let st: fs.Stats;
-    try {
-      st = fs.statSync(target);
-    } catch {
-      continue;
-    }
-    if (st.isDirectory()) entries.push({ name: e.name, path: entryRel, kind: "dir" });
-    else if (st.isFile()) entries.push({ name: e.name, path: entryRel, kind: "file", size: st.size });
-  }
-  entries.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "dir" ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-  const parentRel = rel ? path.posix.dirname(rel) : "";
-  return {
-    path: rel,
-    name: rel ? path.basename(abs) : path.basename(root),
-    parent: rel ? (parentRel === "." ? "" : parentRel) : null,
-    entries: entries.slice(0, MAX_DIR_ENTRIES),
-    truncated: entries.length > MAX_DIR_ENTRIES,
-  };
-}
-
-function readProjectFile(root: string, abs: string) {
-  const st = fs.statSync(abs);
-  if (!st.isFile()) throw Object.assign(new Error("Not a file"), { status: 400 });
-  const size = st.size;
-  const take = Math.min(size, MAX_FILE_PREVIEW);
-  const buf = Buffer.alloc(take);
-  const fd = fs.openSync(abs, "r");
-  let read = 0;
-  try {
-    while (read < take) {
-      const n = fs.readSync(fd, buf, read, take - read, read);
-      if (n <= 0) break;
-      read += n;
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
-  const data = buf.subarray(0, read);
-  const truncated = size > read;
-  let binary = data.includes(0);
-  let content: string | null = null;
-  if (!binary) {
-    try {
-      content = new TextDecoder("utf-8", { fatal: true }).decode(data, { stream: truncated });
-    } catch {
-      binary = true;
-    }
-  }
-  return {
-    path: projectRelative(root, abs),
-    size,
-    binary,
-    truncated,
-    content: binary ? null : content,
-  };
-}
+import { decodeParam, readJson, sendJson } from "./http-io.ts";
+import { hasHiddenSegment, listProjectFolder, projectRelative, readProjectFile, requestedHasHiddenSegment } from "./project-files.ts";
+import { createRequestGuard, serveStatic } from "./static-serving.ts";
+import { openEventStream } from "./event-stream.ts";
 
 export type HttpOptions = {
   engine: Engine;
@@ -190,102 +23,7 @@ export type HttpOptions = {
 
 export function createHttpServer(opts: HttpOptions): http.Server {
   const { engine, store, staticDir, port } = opts;
-  const origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
-  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
-
-  function guard(req: http.IncomingMessage, res: http.ServerResponse): boolean {
-    const localPort = req.socket.localPort;
-    const allowedHosts = new Set([...hosts, `127.0.0.1:${localPort}`, `localhost:${localPort}`]);
-    const allowedOrigins = new Set([...origins, `http://127.0.0.1:${localPort}`, `http://localhost:${localPort}`]);
-    const host = String(req.headers.host || "");
-    if (!allowedHosts.has(host)) {
-      sendJson(res, 403, { error: "Forbidden host" });
-      return false;
-    }
-    const origin = req.headers.origin;
-    if (origin && !allowedOrigins.has(String(origin))) {
-      sendJson(res, 403, { error: "Forbidden origin" });
-      return false;
-    }
-    const site = req.headers["sec-fetch-site"];
-    if (site && site !== "same-origin" && site !== "none") {
-      sendJson(res, 403, { error: "Cross-site request blocked" });
-      return false;
-    }
-    return true;
-  }
-
-  function sendMissingBuild(res: http.ServerResponse): void {
-    const body = missingBuildBody();
-    res.writeHead(200, {
-      "content-type": "text/html; charset=utf-8",
-      "content-length": Buffer.byteLength(body),
-      "cache-control": "no-store",
-      "x-content-type-options": "nosniff",
-      "referrer-policy": "no-referrer",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
-    });
-    res.end(body);
-  }
-
-  function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void {
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      sendJson(res, 405, { error: "Method not allowed" });
-      return;
-    }
-    let rel = decodeParam(pathname);
-    if (rel === null) {
-      sendJson(res, 400, { error: "Bad request path" });
-      return;
-    }
-    if (rel === "/" || rel === "") rel = "/index.html";
-    const isRoot = rel === "/index.html";
-    let abs: string;
-    try {
-      const relPath = rel.replace(/^\/+/, "") || ".";
-      const resolved = resolveWithin(staticDir, relPath);
-      if (!resolved) {
-        sendJson(res, 403, { error: "Forbidden" });
-        return;
-      }
-      abs = resolved;
-      const st = fs.statSync(abs);
-      if (st.isDirectory()) {
-        const index = resolveWithin(staticDir, path.join(relPath, "index.html"));
-        if (!index) {
-          sendJson(res, 403, { error: "Forbidden" });
-          return;
-        }
-        abs = index;
-      }
-    } catch {
-      if (isRoot) sendMissingBuild(res);
-      else sendJson(res, 404, { error: "Not found" });
-      return;
-    }
-    let body: Buffer;
-    try {
-      body = fs.readFileSync(abs);
-    } catch {
-      if (isRoot) sendMissingBuild(res);
-      else sendJson(res, 404, { error: "Not found" });
-      return;
-    }
-    const ext = path.extname(abs).toLowerCase();
-    const mime = MIME[ext] || "application/octet-stream";
-    const base = path.basename(abs);
-    const cache = base === "index.html" ? "no-store" : /-[A-Za-z0-9_-]{6,}\./.test(base) ? "public, max-age=31536000, immutable" : "public, max-age=300";
-    res.writeHead(200, {
-      "content-type": mime,
-      "content-length": body.length,
-      "cache-control": cache,
-      "x-content-type-options": "nosniff",
-      "referrer-policy": "no-referrer",
-      "content-security-policy":
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
-    });
-    res.end(req.method === "HEAD" ? undefined : body);
-  }
+  const guard = createRequestGuard(port);
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -296,33 +34,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
 
       // ---- SSE stream ----
       if (pathname === "/api/events" && method === "GET") {
-        res.writeHead(200, {
-          "content-type": "text/event-stream; charset=utf-8",
-          "cache-control": "no-cache, no-transform",
-          connection: "keep-alive",
-          "x-accel-buffering": "no",
-        });
-        res.write("retry: 1500\n\n");
-        res.write("event: hello\ndata: " + JSON.stringify({ at: Date.now() }) + "\n\n");
-        const unsub = engine.subscribe((ev) => {
-          try {
-            res.write("event: fleet\ndata: " + JSON.stringify(ev) + "\n\n");
-          } catch {
-            // connection closing
-          }
-        });
-        const ping = setInterval(() => {
-          try {
-            res.write(": ping\n\n");
-          } catch {
-            // ignore
-          }
-        }, 15000);
-        ping.unref?.();
-        req.on("close", () => {
-          clearInterval(ping);
-          unsub();
-        });
+        openEventStream(engine, req, res);
         return;
       }
 
@@ -561,7 +273,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         return sendJson(res, 404, { error: "Unknown API route" });
       }
 
-      return serveStatic(req, res, pathname);
+      return serveStatic(req, res, pathname, staticDir);
     } catch (err: any) {
       const status = typeof err?.status === "number" ? err.status : 500;
       const message = String(err?.message || err || "error");
