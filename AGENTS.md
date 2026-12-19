@@ -5,7 +5,7 @@ Global owner rules live in `~/.agents/AGENTS.md`; this file only adds what is sp
 
 ## Commands
 
-- `npm test` — server unit tests (node:test, 153 tests, includes Rattle core parity when the proved core is built locally; skips honestly when it is not)
+- `npm test` — server unit tests (node:test, 155 tests, includes Rattle core parity when the proved core is built locally; skips honestly when it is not)
 - `npm run typecheck` — web and server TypeScript
 - `npm run build` — Vite build to `web/dist` (served live by the daemon)
 - `npm run e2e` — build + isolated daemon with fake fx + Chromium full user path
@@ -34,7 +34,7 @@ changes restart it only on request, since it is a live service.
 - Overlays use the flat `--scrim` token (`bg-scrim`), never `backdrop-blur` or hardcoded
   white/black overlay colours; `.tone-raised` is flat. Reopening the active run or reconnecting
   keeps its draft and attached images; a gate for a non-active run shows a finish toast with
-  **Open run**; the phone FocusSheet drawer dismisses on navigation.
+  **Open run**; the compact FocusSheet drawer (<768px) dismisses on navigation.
 - Motion values live in `web/src/motion.ts`; no bounce. Everything respects reduced motion.
 - Keep `web/JOB.md` questions visible in the first fold at 1440x900 and 390x844.
 

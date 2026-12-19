@@ -116,7 +116,7 @@ rest are judgement calls.
 - Overlays are flat and tokenised: use `bg-scrim` (`--scrim`), no `backdrop-blur` or literal
   white/black overlay fills; `.tone-raised` stays flat. Reopening/reconnecting the active run keeps
   its draft and attached images; a gate for a non-active run shows a finish toast with **Open
-  run**; the phone sessions FocusSheet dismisses on navigation.
+  run**; the compact sessions FocusSheet (<768px) dismisses on navigation.
 - Motion: durations and curves live in `src/motion.ts`; use the shared presets. All animation
   collapses under `prefers-reduced-motion` (`MotionConfig reducedMotion="user"` plus the CSS
   media query).

@@ -4,8 +4,8 @@
 
 - Background run finish notices: a proof (`gate`) for a run that is not on screen shows a
   toast with the verdict, summary and an **Open run** action. Active-run proofs do not toast.
-- Phone sessions sheet: choosing a run, project or menu action now closes the sessions
-  drawer.
+- Compact sessions sheet: on phones and narrow tablets, choosing a run, project or menu action
+  now closes the sessions drawer.
 
 ### Changed
 
