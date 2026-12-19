@@ -58,6 +58,7 @@ export default function App() {
   const [transcript, setTranscript] = useState<TranscriptState>(emptyTranscript);
   const [draft, setDraft] = useState("");
   const [draftImages, setDraftImages] = useState<PromptImage[]>([]);
+  const [disconnected, setDisconnected] = useState(false);
   const [busySend, setBusySend] = useState(false);
   const [busyPerm, setBusyPerm] = useState(false);
   const [themeMode, setThemeMode] = useState<ThemeMode>(readThemeMode);
@@ -75,6 +76,8 @@ export default function App() {
   const bufferRef = useRef<FleetEvent[]>([]);
   const openSeqRef = useRef(0);
   const openingRef = useRef<string | null>(null);
+  const draftRef = useRef("");
+  const draftsRef = useRef<Map<string, string>>(new Map());
 
   const theme: "light" | "dark" = themeMode === "system" ? (systemDark ? "dark" : "light") : themeMode;
 
@@ -84,6 +87,9 @@ export default function App() {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-world", "fleet");
@@ -110,6 +116,7 @@ export default function App() {
     const token = ++openSeqRef.current;
     openingRef.current = id;
     const prev = activeSessionRef.current;
+    if (prev && prev !== id) draftsRef.current.set(prev, draftRef.current);
     if (prev && prev !== id) {
       // Detach the run we left only when nothing is running or waiting on it, so another window's turn is safe.
       void api("/api/sessions/" + encodeURIComponent(prev) + "/close", { body: { onlyIfIdle: true } }).catch(() => undefined);
@@ -143,6 +150,9 @@ export default function App() {
     setFallbackProjectId(res.session.projectId);
     setTranscript(t);
     setDraftImages([]);
+    const restoredDraft = draftsRef.current.get(id) ?? "";
+    draftRef.current = restoredDraft;
+    setDraft(restoredDraft);
     setState((s) => (s ? { ...s, sessions: upsertSession(s.sessions, res.session) } : s));
     void api<{ configOptions?: TranscriptState["configOptions"] }>("/api/sessions/" + encodeURIComponent(id) + "/attach", { body: {} })
       .then((r) => {
@@ -195,7 +205,10 @@ export default function App() {
 
   useEffect(() => {
     const es = new EventSource("/api/events");
+    es.addEventListener("open", () => setDisconnected(false));
+    es.onerror = () => setDisconnected(true);
     es.addEventListener("hello", () => {
+      setDisconnected(false);
       void (async () => {
         try {
           const s = await api<AppState>("/api/state");
@@ -220,12 +233,15 @@ export default function App() {
       if (ev.type === "session.removed") {
         const id = String(ev.data?.id || ev.sessionId || "");
         if (id) {
+          draftsRef.current.delete(id);
           setState((prev) => (prev ? { ...prev, sessions: prev.sessions.filter((x) => x.id !== id) } : prev));
           if (activeSessionRef.current === id) {
             openSeqRef.current += 1;
             activeSessionRef.current = null;
             setActiveSessionId(null);
             setTranscript(emptyTranscript());
+            draftRef.current = "";
+            setDraft("");
           }
           if (openingRef.current === id) {
             openSeqRef.current += 1;
@@ -235,6 +251,7 @@ export default function App() {
       } else if (ev.type === "project.removed") {
         const id = String(ev.data?.id || "");
         const removed = new Set<string>(Array.isArray(ev.data?.sessionIds) ? (ev.data.sessionIds as unknown[]).map(String) : []);
+        for (const sid of removed) draftsRef.current.delete(sid);
         setState((prev) =>
           prev
             ? {
@@ -249,6 +266,8 @@ export default function App() {
           activeSessionRef.current = null;
           setActiveSessionId(null);
           setTranscript(emptyTranscript());
+          draftRef.current = "";
+          setDraft("");
         }
         if (openingRef.current && removed.has(openingRef.current)) {
           openSeqRef.current += 1;
@@ -322,10 +341,14 @@ export default function App() {
   const clearActiveSession = useCallback(() => {
     openSeqRef.current += 1;
     openingRef.current = null;
+    const prev = activeSessionRef.current;
+    if (prev) draftsRef.current.set(prev, draftRef.current);
     activeSessionRef.current = null;
     setActiveSessionId(null);
     setTranscript(emptyTranscript());
     setDraftImages([]);
+    draftRef.current = "";
+    setDraft("");
   }, []);
 
   const handleNewSession = useCallback(
@@ -546,6 +569,8 @@ export default function App() {
   const handleSend = useCallback(async () => {
     const ok = await sendText(draft, draftImages);
     if (ok) {
+      const sid = activeSessionRef.current;
+      if (sid) draftsRef.current.delete(sid);
       setDraft("");
       setDraftImages([]);
     }
@@ -785,6 +810,11 @@ export default function App() {
                 />
                 <div className="shrink-0 border-t border-hairline bg-canvas px-4 pb-4 pt-3 sm:px-6">
                   <div className="mx-auto w-full max-w-[820px]">
+                    {disconnected ? (
+                      <div role="alert" className="mb-2.5 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs text-ink">
+                        Connection to the Fleet daemon was lost — reconnecting automatically. Your run continues on the daemon; this screen will catch up when it reconnects.
+                      </div>
+                    ) : null}
                     {perm ? (
                       <div className="mb-2.5">
                         <PermissionCard req={perm} busy={busyPerm} home={resolveHome(state)} onDecide={(oid) => void handlePermission(oid)} />
@@ -800,7 +830,7 @@ export default function App() {
                       commands={composerCommands}
                       running={transcript.running}
                       busy={busySend}
-                      blocked={!activeSessionId}
+                      blocked={!activeSessionId || disconnected}
                       modelHint={modelLabel}
                       images={draftImages}
                       onAddImages={(imgs) => setDraftImages((cur) => [...cur, ...imgs].slice(0, 4))}
