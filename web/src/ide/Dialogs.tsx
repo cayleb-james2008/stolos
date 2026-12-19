@@ -455,6 +455,17 @@ export function SettingsDialog({
                 ))}
               </SegmentedControl>
             </div>
+            {cfg
+              .filter((o) => !["provider", "model", "mode"].includes(o.id))
+              .map((o) => (
+                <OptionRows
+                  key={o.id}
+                  label={o.name || o.id}
+                  hint={o.description || "Engine setting for this run."}
+                  option={o}
+                  onSetConfig={onSetConfig}
+                />
+              ))}
           </TabsPanel>
 
           <TabsPanel value="method" className="space-y-4 pt-3">

@@ -62,6 +62,7 @@ export default function App() {
   const transcriptRef = useRef<TranscriptState>(transcript);
   const activeSessionRef = useRef<string | null>(null);
   const bufferRef = useRef<FleetEvent[]>([]);
+  const openSeqRef = useRef(0);
 
   const theme: "light" | "dark" = themeMode === "system" ? (systemDark ? "dark" : "light") : themeMode;
 
@@ -94,11 +95,13 @@ export default function App() {
   }, []);
 
   const openSessionInner = useCallback(async (id: string, opts?: { skipClose?: boolean }) => {
+    const token = ++openSeqRef.current;
     const prev = activeSessionRef.current;
     if (!opts?.skipClose && prev && prev !== id && !transcriptRef.current.running) {
       void api("/api/sessions/" + encodeURIComponent(prev) + "/close", { body: {} }).catch(() => undefined);
     }
     const res = await api<{ session: SessionRec; events: FleetEvent[] }>("/api/sessions/" + encodeURIComponent(id));
+    if (token !== openSeqRef.current) return;
     let t = emptyTranscript();
     let maxSeq = 0;
     for (const ev of res.events) {
@@ -120,6 +123,7 @@ export default function App() {
     setState((s) => (s ? { ...s, sessions: upsertSession(s.sessions, res.session) } : s));
     void api<{ configOptions?: TranscriptState["configOptions"] }>("/api/sessions/" + encodeURIComponent(id) + "/attach", { body: {} })
       .then((r) => {
+        if (token !== openSeqRef.current) return;
         if (r?.configOptions?.length) {
           setTranscript((cur) => (cur.configOptions.length ? cur : { ...cur, configOptions: r.configOptions! }));
         }
@@ -234,6 +238,11 @@ export default function App() {
             : prev,
         );
       }
+      if (ev.type === "permission.request" && ev.sessionId && ev.sessionId !== activeSessionRef.current) {
+        const sess = stateRef.current?.sessions.find((s) => s.id === ev.sessionId);
+        const rid = String(ev.data?.requestId || "");
+        toast("Run needs approval" + (sess?.title ? ": " + sess.title : ""), rid ? { id: "perm:" + rid } : undefined);
+      }
       if (ev.sessionId && ev.sessionId === activeSessionRef.current) {
         setTranscript((t) => applyEvent(t, ev));
       }
@@ -264,6 +273,7 @@ export default function App() {
   const perm = activePermission(transcript);
 
   const clearActiveSession = useCallback(() => {
+    openSeqRef.current += 1;
     activeSessionRef.current = null;
     setActiveSessionId(null);
     setTranscript(emptyTranscript());
@@ -403,25 +413,70 @@ export default function App() {
     [clearActiveSession],
   );
 
-  const sendText = useCallback(async (text: string) => {
-    const clean = text.trim();
+  const handleCompact = useCallback(async (): Promise<boolean> => {
     const sid = activeSessionRef.current;
-    if (!clean || !sid) return false;
-    setBusySend(true);
+    if (!sid) return false;
+    toast("Compacting the run context");
     try {
-      if (transcriptRef.current.running) {
-        await api("/api/sessions/" + encodeURIComponent(sid) + "/steer", { body: { text: clean } });
-      } else {
-        await api("/api/sessions/" + encodeURIComponent(sid) + "/prompt", { body: { text: clean } });
-      }
+      await api("/api/sessions/" + encodeURIComponent(sid) + "/compact", { body: {} });
+      toast("Context compacted for the next turn");
       return true;
     } catch (e) {
-      toast("Send failed: " + errText(e));
+      toast("Compact failed: " + errText(e));
       return false;
-    } finally {
-      setBusySend(false);
     }
   }, []);
+
+  const sendText = useCallback(
+    async (text: string) => {
+      const clean = text.trim();
+      const sid = activeSessionRef.current;
+      if (!clean || !sid) return false;
+      if (!transcriptRef.current.running) {
+        const cmd = /^\/([A-Za-z0-9_-]+)(?:\s+([\s\S]*))?$/.exec(clean);
+        if (cmd) {
+          const name = cmd[1].toLowerCase();
+          const arg = (cmd[2] || "").trim();
+          if (name === "compact" && !arg) {
+            setBusySend(true);
+            try {
+              return await handleCompact();
+            } finally {
+              setBusySend(false);
+            }
+          }
+          if (name === "rename") {
+            if (!arg) {
+              setManageSessionId(sid);
+              return true;
+            }
+            try {
+              await handleRenameSession(sid, arg);
+              return true;
+            } catch (e) {
+              toast("Rename failed: " + errText(e));
+              return false;
+            }
+          }
+        }
+      }
+      setBusySend(true);
+      try {
+        if (transcriptRef.current.running) {
+          await api("/api/sessions/" + encodeURIComponent(sid) + "/steer", { body: { text: clean } });
+        } else {
+          await api("/api/sessions/" + encodeURIComponent(sid) + "/prompt", { body: { text: clean } });
+        }
+        return true;
+      } catch (e) {
+        toast("Send failed: " + errText(e));
+        return false;
+      } finally {
+        setBusySend(false);
+      }
+    },
+    [handleCompact, handleRenameSession],
+  );
 
   const handleSend = useCallback(async () => {
     const ok = await sendText(draft);
@@ -469,17 +524,21 @@ export default function App() {
     }
   }, []);
 
-  const handleCompact = useCallback(async () => {
-    const sid = activeSessionRef.current;
-    if (!sid) return;
-    toast("Compacting the run context");
-    try {
-      await api("/api/sessions/" + encodeURIComponent(sid) + "/compact", { body: {} });
-      toast("Context compacted for the next turn");
-    } catch (e) {
-      toast("Compact failed: " + errText(e));
-    }
-  }, []);
+  const handleComposerCommand = useCallback(
+    (name: string) => {
+      if (name === "compact") {
+        setDraft("");
+        void handleCompact();
+        return;
+      }
+      if (name === "rename") {
+        setDraft("/rename ");
+        return;
+      }
+      setDraft("/" + name + " ");
+    },
+    [handleCompact],
+  );
 
   const handleCloseRuntime = useCallback(async () => {
     const sid = activeSessionRef.current;
@@ -518,6 +577,18 @@ export default function App() {
     if (!m) return "";
     return (p ? p + " / " : "") + m;
   }, [transcript.configOptions, activeSession]);
+
+  const composerCommands = useMemo(() => {
+    const map = new Map<string, { name: string; description?: string }>();
+    map.set("compact", { name: "compact", description: "Compact the run context" });
+    map.set("rename", { name: "rename", description: "Rename this run" });
+    for (const c of transcript.commands) {
+      if (!c || typeof c.name !== "string" || !c.name.trim()) continue;
+      const prev = map.get(c.name);
+      map.set(c.name, { name: c.name, description: c.description || prev?.description });
+    }
+    return [...map.values()];
+  }, [transcript.commands]);
 
   const commands: PaletteCommand[] = useMemo(() => {
     const out: PaletteCommand[] = [];
@@ -657,6 +728,8 @@ export default function App() {
                       onSend={() => void handleSend()}
                       onStop={() => void handleStop()}
                       onOpenPalette={() => setPaletteOpen(true)}
+                      onCommand={handleComposerCommand}
+                      commands={composerCommands}
                       running={transcript.running}
                       busy={busySend}
                       blocked={!activeSessionId}

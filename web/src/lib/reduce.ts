@@ -13,7 +13,8 @@ export type MessageItem = { kind: "message"; id: string; role: AgentRole; text: 
 export type NoticeItem = { kind: "notice"; id: string; text: string; tone: "info" | "warn" | "error"; detail?: string; at: number };
 export type PlanItem = { kind: "plan"; id: string; entries: Array<{ content?: string; priority?: string; status?: string }>; at: number };
 export type ToolItem = { kind: "tool"; id: string };
-export type TranscriptItem = MessageItem | NoticeItem | PlanItem | ToolItem;
+export type ProofItem = { kind: "proof"; id: string; gate: GateResult; turnId: string | null; at: number };
+export type TranscriptItem = MessageItem | NoticeItem | PlanItem | ToolItem | ProofItem;
 
 export type PermissionReq = {
   requestId: string;
@@ -118,7 +119,14 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
     case "gate": {
       const g = d.result as GateResult;
       if (!g) return next;
-      return { ...next, gate: g };
+      const proof: ProofItem = {
+        kind: "proof",
+        id: "g:" + ev.seq,
+        gate: g,
+        turnId: typeof d.turnId === "string" ? d.turnId : null,
+        at: ev.at || g.at || 0,
+      };
+      return { ...withItem(next, proof), gate: g };
     }
     case "message.delta": {
       const role = String(d.role || "");

@@ -31,6 +31,13 @@ export function fmtNum(n: number | null | undefined): string {
   return n.toLocaleString("en-US");
 }
 
+export function fmtBytes(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "";
+  if (n < 1024) return Math.round(n) + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10 * 1024 ? 1 : 0) + " KB";
+  return (n / (1024 * 1024)).toFixed(1) + " MB";
+}
+
 export function maskHome(p: string, home?: string | null): string {
   if (!p) return "";
   const h = (home || "").replace(/\/+$/, "");

@@ -15,10 +15,11 @@ import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-e
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "@/components/ai-elements/tool";
 import { Markdown } from "@/lib/markdown";
 import { toolKindLabel, type MessageItem, type Transcript } from "@/lib/reduce";
-import type { ToolState } from "@/lib/types";
-import { toolOutputText } from "@/lib/tools";
+import type { GateResult, ToolState } from "@/lib/types";
+import { toolOutputText, toolSubtitle } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import { CrownMark } from "@/ide/Marks";
+import { TurnProof } from "./TurnProof";
 import { DiffView } from "./DiffView";
 
 type FleetCtxValue = { tools: Record<string, ToolState>; waiting: Set<string> };
@@ -76,6 +77,7 @@ function PartTool(props: { toolCallId?: string; toolName?: string }) {
           type={("tool-" + (tool.name || "tool")) as never}
           state={state as never}
           title={(tool.title || tool.name || "Tool") + (tool.kind ? " · " + toolKindLabel(tool.kind) : "")}
+          subtitle={toolSubtitle(tool) || tool.name || ""}
           icon={<Icon className="size-4" />}
         />
         {tool.diff ? (
@@ -135,6 +137,11 @@ function PartSteer() {
   );
 }
 
+function PartProof({ data }: { data?: { gate?: GateResult; id?: string } }) {
+  if (!data?.gate) return null;
+  return <TurnProof gate={data.gate} id={data.id || String(data.gate.at)} />;
+}
+
 function UserText({ text }: { text?: string }) {
   return (
     <div className="flex w-full justify-end">
@@ -156,6 +163,7 @@ const ASSISTANT_PARTS = {
     by_name: {
       notice: PartNotice as unknown as ComponentType<any>,
       plan: PartPlan as unknown as ComponentType<any>,
+      proof: PartProof as unknown as ComponentType<any>,
     },
   },
 };
@@ -239,6 +247,9 @@ function buildMessages(transcript: Transcript): ThreadMessageLike[] {
     } else if (it.kind === "plan") {
       const a = ensureAssistant(it.id, lastAt);
       a.parts.push({ type: "data-plan", data: { entries: it.entries } });
+    } else if (it.kind === "proof") {
+      const a = ensureAssistant(it.id, it.at);
+      a.parts.push({ type: "data-proof", data: { gate: it.gate, id: it.id } });
     }
   }
   return out;
