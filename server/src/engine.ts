@@ -76,6 +76,7 @@ type Runtime = {
   cancelTimer: NodeJS.Timeout | null;
   detaching: boolean;
   busy: number;
+  promptInFlight: boolean;
   closing: boolean;
   creating: boolean;
   snapshotKeys: Set<string>;
@@ -85,6 +86,7 @@ export class Engine {
   readonly store: Store;
   readonly fxPath: string;
   private runtimes = new Map<string, Runtime>();
+  private closingSessions = new Set<string>();
   private subs = new Set<(ev: FleetEvent) => void>();
   private seq = 0;
   private lastTick = 0;
@@ -264,6 +266,7 @@ export class Engine {
         cancelTimer: null,
         detaching: false,
         busy: 0,
+        promptInFlight: false,
         closing: false,
         creating: false,
         snapshotKeys: new Set(),
@@ -388,6 +391,9 @@ export class Engine {
 
   private spawnRuntime(rt: Runtime, resume: boolean): Promise<void> {
     if (this.disposed) return Promise.reject(new Error("Engine is shutting down"));
+    if (this.closingSessions.has(rt.sessionId)) {
+      return Promise.reject(Object.assign(new Error("Session is being removed"), { status: 409 }));
+    }
     if (rt.connecting) return rt.connecting;
     if (rt.conn && !rt.conn.exited) return Promise.resolve();
     const p = this.connectRuntime(rt, resume).finally(() => {
@@ -596,6 +602,7 @@ export class Engine {
   private async ensureRuntime(sessionId: string): Promise<Runtime> {
     const rec = this.store.getSession(sessionId);
     if (!rec) throw new Error("Unknown session " + sessionId);
+    if (this.closingSessions.has(sessionId)) throw Object.assign(new Error("Session is being removed"), { status: 409 });
     const rt = this.runtimeFor(rec);
     if (rt.connecting) await rt.connecting;
     if (rt.conn && !rt.conn.exited) return rt;
@@ -608,6 +615,7 @@ export class Engine {
   async attachSession(sessionId: string): Promise<{ ok: boolean; configOptions?: ConfigOption[] }> {
     const rec = this.store.getSession(sessionId);
     if (!rec) throw new Error("Unknown session");
+    if (this.closingSessions.has(sessionId)) throw Object.assign(new Error("Session is being removed"), { status: 409 });
     const rt = this.runtimeFor(rec);
     if (rt.connecting) await rt.connecting;
     if (rt.conn && !rt.conn.exited) {
@@ -1094,6 +1102,7 @@ export class Engine {
     if (!rt.fxSessionId) throw new Error("Session has no fx session");
     if (!rt.conn || rt.conn.exited) throw new Error("Session is not connected");
     if (rt.turn && !rt.turn.done) throw new Error("A turn is already running. Steer or cancel it.");
+    if (rt.promptInFlight) throw Object.assign(new Error("Another prompt is in flight (compact or rename); wait for it to finish"), { status: 409 });
 
     const startedAt = this.tick();
     const turn: TurnRuntime = { id: uid("turn"), startedAt, edits: [], checks: [], done: false, sessionId };
@@ -1117,10 +1126,17 @@ export class Engine {
     if (message) blocks.push({ type: "text", text: message });
     for (const img of images as PromptImage[]) blocks.push({ type: "image", data: img.data, mimeType: img.mimeType });
     const payload = { sessionId: rt.fxSessionId, prompt: blocks };
+    rt.promptInFlight = true;
     rt.conn!
       .request("session/prompt", payload)
-      .then((res) => this.finishTurn(rt, turn, res, null))
-      .catch((err) => this.finishTurn(rt, turn, null, err as Error));
+      .then((res) => {
+        rt.promptInFlight = false;
+        this.finishTurn(rt, turn, res, null);
+      })
+      .catch((err) => {
+        rt.promptInFlight = false;
+        this.finishTurn(rt, turn, null, err as Error);
+      });
     return { turnId: turn.id };
   }
 
@@ -1283,6 +1299,8 @@ export class Engine {
     const rt = await this.ensureRuntime(sessionId);
     if (!rt.conn) throw new Error("Session is not connected");
     if (rt.turn && !rt.turn.done) throw new Error("Cannot compact while a turn is running");
+    if (rt.promptInFlight) throw Object.assign(new Error("Another prompt is in flight; wait for it to finish"), { status: 409 });
+    rt.promptInFlight = true;
     rt.busy += 1;
     this.clearIdle(rt);
     try {
@@ -1298,6 +1316,7 @@ export class Engine {
       this.emit(sessionId, "notice", { text: "Context compacted.", tone: "info" });
       return { ok: true, usage: res?.usage ?? null };
     } finally {
+      rt.promptInFlight = false;
       rt.busy = Math.max(0, rt.busy - 1);
       this.scheduleIdle(rt);
     }
@@ -1312,7 +1331,8 @@ export class Engine {
     this.emit(sessionId, "session.info", { title: clean, updatedAt: rec.updatedAt });
     this.emit(sessionId, "session.updated", { session: rec });
     const rt = this.runtimes.get(sessionId);
-    if (rt?.conn && !rt.conn.exited && !rt.turn && !rt.connecting) {
+    if (rt?.conn && !rt.conn.exited && !rt.turn && !rt.connecting && !rt.promptInFlight) {
+      rt.promptInFlight = true;
       rt.busy += 1;
       this.clearIdle(rt);
       try {
@@ -1320,6 +1340,7 @@ export class Engine {
       } catch {
         // local title stands even if the engine couldn't rename its stored session
       } finally {
+        rt.promptInFlight = false;
         rt.busy = Math.max(0, rt.busy - 1);
         this.scheduleIdle(rt);
       }
@@ -1386,15 +1407,27 @@ export class Engine {
   }
 
   async closeRuntime(sessionId: string, opts: { destroy?: boolean; onlyIfIdle?: boolean } = {}): Promise<void> {
+    try {
+      await this.closeRuntimeInner(sessionId, opts);
+    } finally {
+      if (opts.destroy) this.closingSessions.delete(sessionId);
+    }
+  }
+
+  private async closeRuntimeInner(sessionId: string, opts: { destroy?: boolean; onlyIfIdle?: boolean } = {}): Promise<void> {
     const rec = this.store.getSession(sessionId);
     const rt = this.runtimes.get(sessionId);
     if (!rt) {
-      if (opts.destroy && rec) await this.closeOfflineSession(rec);
+      if (opts.destroy && rec) {
+        this.closingSessions.add(sessionId);
+        await this.closeOfflineSession(rec);
+      }
       return;
     }
     if (opts.onlyIfIdle && ((rt.turn && !rt.turn.done) || rt.permissions.size > 0 || rt.busy > 0 || rt.connecting || rt.creating)) {
       return;
     }
+    if (opts.destroy) this.closingSessions.add(sessionId);
     rt.closing = true;
     this.clearIdle(rt);
     this.clearCancel(rt);
@@ -1488,6 +1521,7 @@ export class Engine {
     }
     for (const id of pendingCreates) this.store.removeSession(id);
     this.runtimes.clear();
+    this.closingSessions.clear();
     this.store.saveNow();
   }
 }
