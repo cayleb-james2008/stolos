@@ -94,7 +94,9 @@ rest are judgement calls.
   in `src/components/`. No raw `<button>` in scanned screen files; use the COSS UI `Button`.
 - Colours and spacing come from Tailwind token utilities; no literal hex outside `tokens.css`.
   Surfaces are flat: `bg-canvas`, `bg-board`, `bg-surface`, `bg-track`; hairlines from
-  `border-hairline`. No `backdrop-blur`, glass fills, glow shadows or gradient button fills.
+  `border-hairline`. No `backdrop-blur`, glass fills or gradient button fills. Kairos allows
+  tokenised glow on data dots/rings/lines/proof stamps and a faint token grid backdrop (ADR 0010);
+  keep glows restrained, never behind text, and never replace text contrast with a gradient.
 - Minimum text size 12px. Body text uses `text-ink` / `text-ink-2`; `text-ink-3` is for
   secondary labels and must still meet 4.5:1 on its background (both themes).
 - Every control needs a visible `:focus-visible` outline (2px `--blue`, 2px offset) and hover and
@@ -153,3 +155,9 @@ rest are judgement calls.
   the server/UI say `mirror`.
 - `npm run core:build` still exists for the fast `--unproved` CLI build with the bundled
   compiler; anything built that way is "Rattle-built core" without the proof verdict.
+- Backend migration follows `docs/rattle-backend-plan.md` and ADR 0009. Rattle owns pure
+  decisions first (gate now; policy, receipt/recovery and Fleet coordinator kernels only after
+  their phase exits). Add a bounded interface, TS mirror parity table, fallback test and honest
+  source label for every new module; keep HTTP/SSE, ACP, process supervision and atomic
+  persistence in the TypeScript daemon until the plan's waits clear. No new unproved default and
+  no `.rt` binary call from the browser.

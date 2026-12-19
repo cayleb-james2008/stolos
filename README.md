@@ -12,8 +12,10 @@ machine.
 
 The left column holds projects, sessions and menu actions; the conversation runs in the center;
 the right rail shows context, proof, method and skills. Two flat themes follow the system by
-default: **Night Press** (graphite, dark) and **Day Press** (warm paper, light) with one ember
-accent and system fonts.
+default: **Night Press** (near-black Kairos blue with a faint grid, dark, neon mint/cyan and hot
+pink signals) and **Day Press** (cool paper, light) with small uppercase monospace labels,
+compact thin-border cards, glow dots, rings, sparklines and radar arcs. See ADR 0002 and its
+Kairos amendment in ADR 0010.
 
 ## Status (2026-12-19)
 
@@ -38,7 +40,9 @@ accent and system fonts.
   CLI core (`--unproved`) with the bundled compiler; `npm run core:prove` builds the proved
   binary through Bazel 9 from Rattle upstream source + bootstrapped compiler/AnTT (kept in
   `core/rattle-proved-build/`, git-ignored) and installs it, keeping the previous binary as
-  `core/build/fleet-gate.prev`.
+  `core/build/fleet-gate.prev`. The backend direction and staged migration are in
+  [`docs/rattle-backend-plan.md`](docs/rattle-backend-plan.md) and ADR 0009; today the gate is
+  the only Rattle-owned runtime decision.
 - **Restart safety**: on daemon start, any turn or permission left open in a session log is
   closed as `connection_lost`, stale permission cards are resolved, torn trailing log lines are
   terminated before appending, and event `seq` continues monotonically from the highest
@@ -183,7 +187,7 @@ daemon, tests and browser suite still run (the suite uses a fake `fx`).
 | `web/scripts/` | House gates: `render-check.mjs`, `role-coverage.mjs`, `product-rules.mjs`, and the full-stack browser suite `e2e.mjs`. |
 | `shell/fleet_ide_window.py` | Minimal GTK3 + WebKit2GTK 4.1 window opening the local page; timing with `FLEET_IDE_TRACE=1`. |
 | `bin/fleet-ide` | Launcher: ensures the daemon is up, then execs the native window. |
-| `core/rattle/src/main.rt` | Gate core in Rattle (Rust dialect): parses the receipt file and prints the verdict + summary. |
+| `core/rattle/src/main.rt` | Gate core in Rattle (Rust dialect): parses the receipt file and prints the verdict + summary. Source contract and trust limits: [`core/rattle/README.md`](core/rattle/README.md). |
 | `core/build/fleet-gate` | Bazel-proved gate binary used by the server (git-ignored, rebuilt with `npm run core:prove`; `fleet-gate.theorem` holds its verdict theorem artifact). |
 | `core/rattle-build/` | Bundled bootstrapped Rattle compiler, standard-library artifacts and licences (git-ignored). |
 | `scripts/build-rattle-core.sh` | Rebuilds the unproved CLI core from the bundled compiler and artifacts. |
@@ -226,7 +230,8 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 `FAILED` means the last check after the final edit failed. `NO_CHANGES` means no edits were
 recorded. The Rattle core (`core/rattle/src/main.rt`) and TypeScript mirror (`server/src/gate.ts`)
 must agree on the verdict; the server falls back to the mirror if the core is missing or returns
-an invalid verdict.
+an invalid verdict. The planned Rattle backend boundaries and migration phases are in
+[`docs/rattle-backend-plan.md`](docs/rattle-backend-plan.md) (ADR 0009).
 
 ## Verify
 
