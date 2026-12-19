@@ -1,0 +1,27 @@
+import { FocusSheet } from "@/chrome/FocusSheet";
+import type { GateResult } from "@/lib/types";
+import { VerdictStamp } from "@/ide/Marks";
+import { ProofDetail } from "@/ide/ProofDetail";
+
+/** A compact proof stamp inside the transcript; opens the full receipt sheet. */
+export function TurnProof({ gate, id }: { gate: GateResult; id: string }) {
+  const edits = gate.edits.length;
+  const checks = gate.checks.length;
+  return (
+    <FocusSheet
+      thing={"turn-proof-" + id}
+      radius={8}
+      triggerClassName="block w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-left outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+      trigger={
+        <div data-testid="turn-proof" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <VerdictStamp verdict={gate.verdict} />
+          <span className="min-w-0 flex-1 truncate text-xs leading-5 text-ink-2">{gate.summary}</span>
+          <span className="shrink-0 font-mono text-xs text-ink-3">
+            {edits} {edits === 1 ? "edit" : "edits"} / {checks} {checks === 1 ? "check" : "checks"}
+          </span>
+        </div>
+      }
+      body={(slots) => <ProofDetail slots={slots} gate={gate} quiet interrupted={false} title="Turn proof" />}
+    />
+  );
+}

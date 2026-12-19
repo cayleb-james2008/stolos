@@ -1,8 +1,12 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import type { DiffPreview } from "@/lib/types";
 
 export function DiffView({ diff, maxLines = 24 }: { diff: DiffPreview; maxLines?: number }) {
-  const shown = diff.lines.slice(0, maxLines);
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? diff.lines : diff.lines.slice(0, maxLines);
   const hidden = diff.lines.length - shown.length;
+  const canCollapse = expanded && diff.lines.length > maxLines;
   return (
     <div className="overflow-hidden rounded-xl border border-hairline bg-[var(--code-bg)]">
       <div className="flex items-center gap-2 border-b border-hairline bg-track/70 px-2.5 py-1.5 font-mono text-xs leading-5">
@@ -27,7 +31,30 @@ export function DiffView({ diff, maxLines = 24 }: { diff: DiffPreview; maxLines?
         ))}
       </div>
       {hidden > 0 ? (
-        <div className="border-t border-hairline px-2.5 py-1.5 text-xs text-ink-3">{hidden} more lines, trimmed in this view</div>
+        <div className="flex items-center justify-between gap-2 border-t border-hairline px-2.5 py-1.5 text-xs text-ink-3">
+          <span className="min-w-0">
+            {diff.truncated ? "Large diff trimmed. " : ""}
+            {hidden} more {hidden === 1 ? "line" : "lines"}
+          </span>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => setExpanded(true)}
+            className="h-6 shrink-0 px-2 text-xs text-ink-2"
+          >
+            Show all {diff.lines.length} lines
+          </Button>
+        </div>
+      ) : canCollapse ? (
+        <div className="flex justify-end border-t border-hairline px-2.5 py-1.5">
+          <Button variant="ghost" size="xs" onClick={() => setExpanded(false)} className="h-6 px-2 text-xs text-ink-2">
+            Collapse diff
+          </Button>
+        </div>
+      ) : diff.truncated ? (
+        <div className="border-t border-hairline px-2.5 py-1.5 text-xs text-ink-3">
+          Large diff trimmed by the server; open the file to see everything.
+        </div>
       ) : null}
     </div>
   );

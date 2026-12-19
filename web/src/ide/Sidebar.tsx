@@ -55,6 +55,7 @@ export function Sidebar({
   const project = state.projects.find((p) => p.id === (activeSession?.projectId || activeProjectId)) || null;
   const shown = project ? sessions.filter((s) => s.projectId === project.id) : sessions;
   const fxVersion = typeof state.fx.version === "string" ? state.fx.version.trim() : "";
+  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-board">
@@ -79,7 +80,10 @@ export function Sidebar({
             ) : (
               state.projects.map((p) => {
                 const active = p.id === project?.id;
-                const count = state.sessions.filter((s) => s.projectId === p.id).length;
+                const projectSessions = state.sessions.filter((s) => s.projectId === p.id);
+                const count = projectSessions.length;
+                const hasAttention = projectSessions.some((s) => s.status === "attention");
+                const hasRunning = projectSessions.some((s) => s.status === "running");
                 return (
                   <li key={p.id}>
                     <Button
@@ -93,6 +97,11 @@ export function Sidebar({
                     >
                       <Folder className="size-4 shrink-0 text-icon" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate text-left">{p.name}</span>
+                      {hasAttention ? (
+                        <span className="size-1.5 shrink-0 rounded-full bg-dot-amber" title="A run needs approval" aria-hidden="true" />
+                      ) : hasRunning ? (
+                        <span className="size-1.5 shrink-0 rounded-full bg-dot-online" title="A run is active" aria-hidden="true" />
+                      ) : null}
                       <span className="shrink-0 font-mono text-xs text-ink-3">{count}</span>
                     </Button>
                   </li>
@@ -165,7 +174,7 @@ export function Sidebar({
         <Button variant="ghost" onClick={onOpenPalette} className="h-8 w-full justify-start gap-2 px-2 text-sm font-normal text-ink-2">
           <Search className="size-4 text-icon" aria-hidden="true" />
           Command palette
-          <Kbd className="ml-auto">⌘K</Kbd>
+          <Kbd className="ml-auto">{mac ? "⌘K" : "Ctrl K"}</Kbd>
         </Button>
         <Button variant="ghost" onClick={onOpenRetro} className="h-8 w-full justify-start gap-2 px-2 text-sm font-normal text-ink-2">
           <Undo2 className="size-4 text-icon" aria-hidden="true" />

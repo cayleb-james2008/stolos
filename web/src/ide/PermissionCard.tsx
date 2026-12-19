@@ -40,15 +40,16 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
   const rejects = options.filter(isReject);
   const primary = allows.find((o) => o.kind === "allow_once") || allows[0] || null;
   const secondary = allows.filter((o) => o !== primary);
-  const reject = rejects[0] || null;
+  const reject = rejects.find((o) => o.kind === "reject_once") || rejects[0] || null;
+  const orderedRejects = reject ? [reject, ...rejects.filter((o) => o !== reject)] : [];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
       if (document.querySelector('[data-state="open"], [data-vaul-drawer]')) return;
       const t = e.target as HTMLElement | null;
-      const typing = Boolean(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable));
-      if (typing) return;
+      // Let a focused button, link or field handle its own key; only the global shortcuts when focus is elsewhere.
+      if (t && (t.isContentEditable || t.closest("input, textarea, select, button, a, summary, [role]"))) return;
       if (e.key === "Enter" && primary) {
         e.preventDefault();
         onDecide(primary.optionId);
@@ -71,6 +72,7 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
     <Confirmation
       approval={{ id: req.requestId }}
       state={"approval-requested" as never}
+      data-testid="permission-card"
       className="flex flex-col gap-2 rounded-xl border border-hairline bg-surface p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -103,7 +105,7 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
           </Button>
         ) : null}
         {primary ? (
-          <Button variant="default" onClick={() => onDecide(primary.optionId)} disabled={busy} >
+          <Button variant="default" onClick={() => onDecide(primary.optionId)} disabled={busy}>
             <Check className="size-4" aria-hidden="true" />
             {labelFor(primary)}
           </Button>
@@ -113,12 +115,12 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
             {labelFor(o)}
           </Button>
         ))}
-        {reject ? (
-          <Button variant="destructive-outline" onClick={() => onDecide(reject.optionId)} disabled={busy}>
-            <X className="size-4" aria-hidden="true" />
-            {labelFor(reject)}
+        {orderedRejects.map((o, i) => (
+          <Button key={o.optionId} variant="destructive-outline" onClick={() => onDecide(o.optionId)} disabled={busy}>
+            {i === 0 ? <X className="size-4" aria-hidden="true" /> : null}
+            {labelFor(o)}
           </Button>
-        ) : null}
+        ))}
       </ConfirmationActions>
     </Confirmation>
   );
