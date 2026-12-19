@@ -8,7 +8,7 @@ import { coreInfo, evaluateReceipt, formatReceipt } from "./gate.ts";
 import { listSkills, addLesson } from "./fleet.ts";
 import { buildSystemPrompt, METHOD_STEPS } from "./method.ts";
 import { isSecretWriteBlocked, oneLine, resolveWithin, uid } from "./util.ts";
-import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, isSecretWorkspacePath, normalizePromptImages, normalizedToolPath, permissionDecision, sanitizeCaps } from "./tools.ts";
+import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, isSecretWorkspacePath, normalizePromptImages, normalizedToolPath, permissionDecision, sanitizeCaps, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type {
   ConfigOption,
@@ -711,6 +711,9 @@ export class Engine {
     for (const k of ["name", "title", "kind", "status", "rawInput", "rawOutput", "content", "locations"] as const) {
       if (u[k] !== undefined) (merged as any)[k] = u[k];
     }
+    if (merged.rawInput !== undefined) merged.rawInput = capToolStrings(merged.rawInput, MAX_TOOL_TEXT, false);
+    if (merged.rawOutput !== undefined) merged.rawOutput = capToolStrings(merged.rawOutput, MAX_TOOL_TEXT, true);
+    if (merged.content !== undefined) merged.content = capToolStrings(merged.content, MAX_TOOL_TEXT, true) as ToolState["content"];
     if (u._meta && typeof u._meta === "object") merged.meta = { ...(merged.meta || {}), ...u._meta };
     if (!merged.status) merged.status = "pending";
 
@@ -887,16 +890,21 @@ export class Engine {
   ): void {
     if (isSecretWorkspacePath(project.path, abs)) throw new Error("secret file cannot be written by the agent");
     let beforeBytes: Buffer | null = null;
+    let existed = false;
     try {
-      beforeBytes = fs.readFileSync(abs);
+      existed = true;
+      // Only read the old bytes when they can be snapshotted (2 MB cap, as in recordSnapshot);
+      // reading a huge target whole just to compare would stall the daemon.
+      if (fs.statSync(abs).size <= 2 * 1024 * 1024) beforeBytes = fs.readFileSync(abs);
     } catch {
+      existed = false;
       beforeBytes = null;
     }
     // Same bytes: the write is a no-op and must not be recorded as an edit or touch the file.
     if (beforeBytes !== null && beforeBytes.equals(Buffer.from(content, "utf8"))) return;
     // Snapshot first so a partial/failed write still leaves a way back.
     if (rt.turn && !rt.turn.done) {
-      this.recordSnapshot(rt, project, abs, beforeBytes, beforeBytes !== null, snapshotKey || toolCallId || null, "edit");
+      this.recordSnapshot(rt, project, abs, beforeBytes, existed, snapshotKey || toolCallId || null, "edit");
     }
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, content, "utf8");
@@ -926,6 +934,9 @@ export class Engine {
             (base as any)[k] = incoming[k];
           }
         }
+        if (base.rawInput !== undefined) base.rawInput = capToolStrings(base.rawInput, MAX_TOOL_TEXT, false);
+        if (base.rawOutput !== undefined) base.rawOutput = capToolStrings(base.rawOutput, MAX_TOOL_TEXT, true);
+        if (base.content !== undefined) base.content = capToolStrings(base.content, MAX_TOOL_TEXT, true) as ToolState["content"];
         if (project && base.rawInput !== undefined && !base.diff) {
           const preview = previewForTool(project.path, base, (abs, beforeBytes, existed) => {
             if (isMutationTool(base)) {
@@ -978,6 +989,9 @@ export class Engine {
         return conn.respondError(rpcId, -32602, "secret file cannot be read by the agent");
       }
       try {
+        if (fs.statSync(abs).size > 2 * 1024 * 1024) {
+          return conn.respondError(rpcId, -32602, "file too large for agent read (max 2 MB)");
+        }
         let content = fs.readFileSync(abs, "utf8");
         if (typeof params?.line === "number" || typeof params?.limit === "number") {
           const lines = content.split("\n");
@@ -1096,6 +1110,7 @@ export class Engine {
     const message = String(text ?? "").trim();
     const images = normalizePromptImages(rawImages);
     if (!message && images.length === 0) throw new Error("Empty prompt");
+    if (message.length > 256 * 1024) throw Object.assign(new Error("Prompt text too large (max 256 KB)"), { status: 400 });
     const rt = await this.ensureRuntime(sessionId);
     const rec = this.store.getSession(sessionId);
     if (!rec) throw new Error("Unknown session");
