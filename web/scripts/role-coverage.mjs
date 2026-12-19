@@ -30,20 +30,19 @@ const MAX_NO_NEED = 3;
 
 // A file under src/components -> [library, part, is it the library's strength]. `null` library = a shadcn part Kibo pulled in.
 const FILES = {
-  "ui/animated-background": ["Motion Primitives", "Animated Background", true], "ui/sliding-number": ["Motion Primitives", "Sliding Number", true],
-  "ui/text-morph": ["Motion Primitives", "Text Morph", true], "ui/morphing-dialog": ["Motion Primitives", "Morphing Dialog", true], "ui/dock": ["Motion Primitives", "Dock", true],
-  "ui/in-view": ["Motion Primitives", "In View", true], "ui/animated-group": ["Motion Primitives", "Animated Group", true], "ui/spotlight": ["Motion Primitives", "Spotlight", true],
-  "ui/border-trail": ["Motion Primitives", "Border Trail", true], "ui/text-shimmer": ["Motion Primitives", "Text Shimmer", true], "ui/transition-panel": ["Motion Primitives", "Transition Panel", true],
-  "ui/scroll-progress": ["Motion Primitives", "Scroll Progress", true], "ui/magnetic": ["Motion Primitives", "Magnetic", true],
-  "ui/button": ["COSS UI", "Button", true], "ui/spinner": ["COSS UI", "Spinner", true], "ui/input-group": ["COSS UI", "Input Group", true], "ui/input": ["COSS UI", "Input", true],
-  "ui/textarea": ["COSS UI", "Textarea", true], "ui/kbd": ["COSS UI", "Kbd", true], "ui/tabs": ["COSS UI", "Tabs", true], "ui/segmented-control": ["COSS UI", "Segmented Control", true],
-  "ui/badge": ["COSS UI", "Badge", true], "ui/avatar": ["COSS UI", "Avatar", true], "ui/table": ["COSS UI", "Table", true], "ui/tooltip": ["COSS UI", "Tooltip", true],
-  "ui/texture-button": ["Cult UI", "Texture Button", false], "ui/dynamic-island": ["Cult UI", "Dynamic Island", true], "ui/expandable": ["Cult UI", "Expandable", true],
-  "kibo-ui/kanban": ["Kibo UI", "Kanban", true], "kibo-ui/gantt": ["Kibo UI", "Gantt", true], "kibo-ui/calendar": ["Kibo UI", "Calendar", true],
-  "kibo-ui/pill": ["Kibo UI", "Pill", true], "kibo-ui/avatar-stack": ["Kibo UI", "Avatar Stack", true],
-  "SparkChart/SparkChart": ["Tremor", "Spark chart", true], "ProgressCircle/ProgressCircle": ["Tremor", "Progress Circle", true], "Tracker/Tracker": ["Tremor", "Tracker", true],
-  "BarList/BarList": ["Tremor", "Bar List", true], "CategoryBar/CategoryBar": ["Tremor", "Category Bar", true], "Tooltip/Tooltip": ["Tremor", "Tremor Tooltip", true],
-  "ui/card": null, "ui/command": null, "ui/context-menu": null, "ui/dialog": null, "ui/popover": null, "ui/scroll-area": null,
+  "ui/morphing-dialog": ["Motion Primitives", "Morphing Dialog", true], "ui/text-shimmer": ["Motion Primitives", "Text Shimmer", true],
+  "ui/button": ["COSS UI", "Button", true], "ui/input": ["COSS UI", "Input", true], "ui/textarea": ["COSS UI", "Textarea", true],
+  "ui/kbd": ["COSS UI", "Kbd", true], "ui/tabs": ["COSS UI", "Tabs", true], "ui/segmented-control": ["COSS UI", "Segmented Control", true],
+  "ui/badge": ["COSS UI", "Badge", true], "ui/avatar": ["COSS UI", "Avatar", true], "ui/spinner": ["COSS UI", "Spinner", true],
+  "ui/expandable": ["Cult UI", "Expandable", true],
+  "kibo-ui/pill": ["Kibo UI", "Pill", true],
+  "ProgressCircle/ProgressCircle": ["Tremor", "Progress Circle", true],
+  "ui/command": null, "ui/dialog": null, "ui/alert": null, "ui/collapsible": null,
+  // Adapted agent-chat parts (documented in ROLE-COVERAGE.md) and Fleet's own components:
+  // registered so the walk counts them as known parts, not library strengths.
+  "ai-elements/task": null, "ai-elements/confirmation": null, "ai-elements/prompt-input": null,
+  "ai-elements/reasoning": null, "ai-elements/shimmer": null, "ai-elements/tool": null,
+  "fleet/DiffView": null, "fleet/FleetThread": null, "fleet/TurnProof": null,
 };
 // A package -> library, and which of its exports are parts (the rest, such as MotionConfig, are plumbing).
 const PKGS = {

@@ -91,6 +91,20 @@ export default function App() {
     draftRef.current = draft;
   }, [draft]);
 
+  // Proof sheets (transcript cards + header) offer a one-click follow-up prompt; the
+  // composer draft is the user's to review and send.
+  useEffect(() => {
+    const onAskVerify = (e: Event) => {
+      const text = (e as CustomEvent).detail;
+      if (typeof text !== "string" || !text) return;
+      draftRef.current = text;
+      setDraft(text);
+      toast("Verify prompt ready in the composer — press Enter to send.");
+    };
+    window.addEventListener("fleet:ask-verify", onAskVerify);
+    return () => window.removeEventListener("fleet:ask-verify", onAskVerify);
+  }, []);
+
   useEffect(() => {
     document.documentElement.setAttribute("data-world", "fleet");
     document.documentElement.setAttribute("data-theme", theme);
@@ -400,9 +414,13 @@ export default function App() {
         } catch (e) {
           if (!isStaleOpen(e)) toast("Could not open run: " + errText(e));
         }
-      } else clearActiveSession();
+      } else {
+        // Consistent with the recents row: selecting an empty project opens a fresh
+        // run there instead of dropping back to the folder picker.
+        await handleNewSession(p.id).catch(() => undefined);
+      }
     },
-    [openSessionInner, clearActiveSession],
+    [openSessionInner, handleNewSession],
   );
 
   const handleOpenProject = useCallback(
@@ -840,7 +858,7 @@ export default function App() {
                 </div>
               </section>
             </main>
-            <RightRail state={state} session={activeSession} transcript={transcript} />
+            <RightRail state={state} session={activeSession} transcript={transcript} onCompact={() => void handleCompact()} />
           </div>
         ) : (
           <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">

@@ -82,4 +82,5 @@ jobs:
             node -e 'fetch("http://127.0.0.1:4799/api/sessions/"+process.argv[1]).then(r=>r.json()).then(s=>{if(!s.events.some(e=>e.type==="turn.ended"))process.exit(1)})' "$SID" && break
             sleep 0.25
           done
+          node -e 'fetch("http://127.0.0.1:4799/api/sessions/"+process.argv[1]).then(r=>r.json()).then(s=>{if(!s.events.some(e=>e.type==="turn.ended")){console.error("seeded turn never ended");process.exit(1)}})' "$SID"
           cd web && FLEET_IDE_BASE=http://127.0.0.1:4799/ node scripts/render-check.mjs

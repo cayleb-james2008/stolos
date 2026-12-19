@@ -43,7 +43,7 @@ ensure_server() {
       --setenv=HOME="$HOME" --setenv=PATH="$PATH" --setenv=FLEET_IDE_PORT="$PORT" \
       "${NODE}" "${HERE}/server/src/main.ts" >/dev/null 2>&1 || true
   else
-    (nohup "${NODE}" "${HERE}/server/src/main.ts" >>"${LOG}" 2>&1 &)
+    (FLEET_IDE_PORT="${PORT}" nohup "${NODE}" "${HERE}/server/src/main.ts" >>"${LOG}" 2>&1 &)
   fi
   for _ in $(seq 1 60); do
     if curl -fsS --max-time 0.3 "${URL}api/health" >/dev/null 2>&1; then
