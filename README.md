@@ -1,5 +1,7 @@
 # Fleet IDE
 
+Location: ~/Desktop/Στόλος (Στόλος is the Greek word for fleet).
+
 Fleet is a local-first Agentic IDE: a three-column desktop workspace where an agent runs a real
 turn, asks for approval before touching files, and leaves a proof behind. It listens only on
 `127.0.0.1:4780`, uses the Fleet Method on every turn, and stores everything in one data folder on

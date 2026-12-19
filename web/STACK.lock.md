@@ -1,3 +1,5 @@
+> Pruned 2026-12-18: unused bench components were removed from `src/components/`; the active parts and their roles are listed in `ROLE-COVERAGE.md`.
+
 # STACK.lock
 
 Facts from commands run and files read on 2026-11-10 in this starter. Versions come from `package-lock.json` (checked against `node_modules/*/package.json`). Registry-copied files carry no version header, so for those the version is the registry state fetched that day; Tremor files carry their own header. Licences come from the package's `package.json` or from the library research notes in `skill/references/studies/lib-*.json` (copied from the fleet's stack study on 2026-11-10) (marked "notes"), where the repo licence file was read by that study, not re-read here.
