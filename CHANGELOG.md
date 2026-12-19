@@ -1,10 +1,46 @@
-# Changelog
-
-All notable changes to Fleet IDE (Stolos) are recorded here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
 ## [Unreleased]
+
+## [0.1.1] — 2026-12-19
+
+Hardening and onboarding release. The v0.1.0 tag still carries the original
+Apache-2.0 licence text; from v0.1.1 the project is MIT (see ADR 0006 amendment).
+
+### Added
+
+- fx readiness reporting (`fx.ready` in state/health) with setup guidance in the start
+  plate and sidebar when the engine binary is missing.
+- Typed workspace paths in the folder browser (`/…` or `~/…`) for folders outside the
+  home subtree.
+- Persistent disconnected banner (composer blocked) when the daemon connection drops,
+  clearing automatically on reconnect.
+- CI: full-history gitleaks secret scan and the render-check product gate against an
+  isolated seeded daemon; Dependabot groups npm minor/patch updates.
+
+### Changed
+
+- Removed 17 never-imported web dependencies (lockfile 572 lines smaller).
+- Agent payloads are bounded at ingest: 16 MB ACP line cap, 200 KB tool-text truncation
+  (tail kept for outputs so exit-status parsing is unaffected), 256 KB prompt cap,
+  2 MB agent fs-read cap.
+- Huge folder listings stop after the entry cap instead of resolving every entry first
+  (40,000-entry folder: ~1.4 s → ~0.09 s measured); session-log reads are cached by
+  file size+mtime.
+
+### Fixed
+
+- Launcher: a custom `FLEET_IDE_PORT` now reaches the window (it previously opened
+  4780), python3 resolves from PATH, Node >= 26 is checked, and `stop` no longer
+  claims success while the daemon still runs.
+- A daemon started before `npm run build` now serves build instructions at `/`
+  instead of a bare JSON 404.
+- Agent file writes (`fs/write_text_file`) refuse secret workspace files in every
+  mode, mirroring the existing read guard; snapshot restore refuses while a turn is
+  running and rejects corrupt payloads instead of truncating the target file.
+- State saves and session-log appends fail soft (logged) instead of killing the
+  daemon on transient filesystem errors.
+- Removing a run tombstones it during the close so a concurrent prompt cannot
+  resurrect it; compact/rename/prompt can no longer interleave on one engine session.
+- Composer drafts no longer leak across runs.
 
 ## [0.1.0] — 2026-12-19
 
@@ -40,5 +76,6 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.1.1
 [0.1.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.1.0

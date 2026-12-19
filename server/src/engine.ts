@@ -25,7 +25,7 @@ import { compactEvents, type Store } from "./store.ts";
 
 export { extractExitCode, extractPassed } from "./tools.ts";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.1.1";
 
 export function resolveFxPath(): string {
   const candidates = [
