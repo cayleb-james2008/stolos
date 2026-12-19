@@ -262,7 +262,42 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
-  if (text === "/fs-secret-write") {
+  if (text === "/fs-read-big") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/read_text_file", params: { sessionId, path: "big.bin", line: 1, limit: 1 } });
+    });
+    inTurn = false;
+    if (resp?.error) {
+      promptResolve?.({ stopReason: "error", usage: null });
+      return;
+    }
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/big-output") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/write_text_file", params: { sessionId, path: "big-out.txt", content: "edited\n" } });
+    });
+    if (resp?.error) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "error", usage: null });
+      return;
+    }
+    const shellId = "call_big_" + ++toolSeq;
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running check", kind: "execute", status: "in_progress", rawInput: { command: "node check.mjs", cwd: process.cwd() } });
+    const stdout = "x".repeat(300_000) + "\nall checks passed\n";
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_big", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }  if (text === "/fs-secret-write") {
     inTurn = true;
     const rpcId = 700 + ++toolSeq;
     const resp = await new Promise((resolve) => {
