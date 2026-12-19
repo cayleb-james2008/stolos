@@ -214,7 +214,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (107 tests, includes Rattle core parity)
+npm test                    # node --test (128 tests; Rattle parity runs when the proved core is built, skips honestly when it is not)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild the unproved CLI core with the bundled Rattle compiler

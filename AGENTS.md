@@ -5,7 +5,7 @@ Global owner rules live in `~/.agents/AGENTS.md`; this file only adds what is sp
 
 ## Commands
 
-- `npm test` — server unit tests (node:test, 107 tests, includes Rattle core parity)
+- `npm test` — server unit tests (node:test, 128 tests, includes Rattle core parity when the proved core is built locally; skips honestly when it is not)
 - `npm run typecheck` — web and server TypeScript
 - `npm run build` — Vite build to `web/dist` (served live by the daemon)
 - `npm run e2e` — build + isolated daemon with fake fx + Chromium full user path

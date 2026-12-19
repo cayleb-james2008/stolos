@@ -324,7 +324,7 @@ function stripPrefixes(tokens: string[]): string[] {
       t.shift();
       while (t.length) {
         if (typeof t[0] === "string" && t[0].startsWith("--split-string=")) {
-          const split = t.shift().slice("--split-string=".length);
+          const split = (t.shift() || "").slice("--split-string=".length);
           if (split) t.unshift(...tokenizeSegment(split));
           continue;
         }

@@ -379,12 +379,13 @@ test("second-hunt: legitimate verification still counts as a check", () => {
 
 test("isCheckTool reads argv/input/string commands and never trusts a title", () => {
   const del = ["r", "m"].join("");
-  assert.equal(isCheckTool({ kind: "execute", name: "shell", title: "delete test files", rawInput: {} }), false);
-  assert.equal(isCheckTool({ kind: "execute", name: "run_tests", rawInput: {} }), true);
-  assert.equal(isCheckTool({ kind: "execute", name: "shell", rawInput: { argv: [del, "-rf", "x"] } }), false);
-  assert.equal(isCheckTool({ kind: "execute", name: "shell", rawInput: { argv: ["npm", "test"] } }), true);
-  assert.equal(isCheckTool({ kind: "execute", name: "shell", rawInput: { input: "npm test" } }), true);
-  assert.equal(isCheckTool({ kind: "execute", name: "shell", rawInput: "npm test" }), true);
+  const tool = (extra: object) => ({ toolCallId: "t", kind: "execute" as const, status: "completed" as const, ...extra });
+  assert.equal(isCheckTool(tool({ name: "shell", title: "delete test files", rawInput: {} })), false);
+  assert.equal(isCheckTool(tool({ name: "run_tests", rawInput: {} })), true);
+  assert.equal(isCheckTool(tool({ name: "shell", rawInput: { argv: [del, "-rf", "x"] } })), false);
+  assert.equal(isCheckTool(tool({ name: "shell", rawInput: { argv: ["npm", "test"] } })), true);
+  assert.equal(isCheckTool(tool({ name: "shell", rawInput: { input: "npm test" } })), true);
+  assert.equal(isCheckTool(tool({ name: "shell", rawInput: "npm test" })), true);
 });
 
 test("secret workspace paths cover credential-shaped data files but not source files", () => {
