@@ -53,7 +53,7 @@ A product pass over the v0.1.1 screen and engine found four defects that undercu
   behavior at 768px and wider is unchanged.
 - **Flat overlay scrim token.** `tokens.css` defines `--scrim` for light and dark (and the
   prefers-color-scheme dark block) and maps `--color-scrim`; `morphing-dialog`, `dialog` and the
-  phone drawer overlay use `bg-scrim` with no blur, and `.tone-raised` is flat
+  compact drawer overlay (<768px) use `bg-scrim` with no blur, and `.tone-raised` is flat
   `background: var(--surface)`.
 
 ## Consequences

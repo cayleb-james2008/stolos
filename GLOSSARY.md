@@ -60,6 +60,6 @@
   `tokens.css`); no blur or hardcoded overlay colours.
 - **Finish notice** — the toast shown when a run that is not on screen emits its gate proof; it
   names the verdict and offers **Open run**. Active-run proofs do not toast.
-- **FocusSheet** — the house sheet shell (Morphing Dialog on desktop, Vaul drawer on phones) used
+- **FocusSheet** — the house sheet shell (Morphing Dialog at ≥768px, Vaul drawer below 768px) used
   for the proof, turn-proof, files and mobile sessions sheets; the other dialogs (settings,
   workspaces, new run, run manage, retro, command palette) use the COSS Dialog.
