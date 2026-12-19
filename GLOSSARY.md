@@ -17,6 +17,12 @@
   **Bazel-proved Rattle core** is the current binary built via Rattle's Bazel proof rules
   (`npm run core:prove`), whose MIR proof verdict produced `fleet-gate.theorem`; the
   self-hosted compiler, AnTT checker and explicitly unproved stdlib modules stay trusted.
+- **Rattle backend** — the target architecture in `docs/rattle-backend-plan.md` and ADR 0009:
+  Rattle owns pure verified kernels, while the TypeScript loopback daemon stays the HTTP/SSE,
+  ACP, process and persistence adapter. Today only the gate is written in Rattle.
+- **Fleet coordinator (planned)** — the `/fleet` planning kernel that turns a goal, owner
+  tastes, available skills/agents and budgets into a validated agent/skill/check plan. The
+  Rattle version is a future phase; actual subagent turns stay in the TypeScript/fx engine.
 - **Check** — an execute tool running a verification command (test, build, lint, typecheck,
   script or assertion). Read-only inspection (`cat`, `ls`, `grep`, `git status`, `git diff`),
   navigation and file-mutating commands are not checks; a shell command that writes files is
@@ -38,7 +44,14 @@
 - **Skills** — shared skills from `~/.agents/skills`, listed in the right rail and insertable into
   a prompt as `$name`.
 - **Delegate** — a subagent/tool step visible in the transcript and counted in the right rail.
-- **Night Press / Day Press** — the dark and light themes (graphite + ember; warm paper + ember).
+- **Night Press / Day Press** — the dark and light themes. ADR 0010 (Kairos) moved Night Press
+  to near-black blue with a faint grid and neon mint/cyan + hot pink signals, and Day Press to a
+  cool paper light theme with the same signal accents.
+- **Kairos** — the owner's visual direction: near-black grid canvas, tiny uppercase mono labels,
+  neon signals, glow dots, thin curved/dotted arcs, radar/constellation fields, compact cards,
+  pills, sparklines and rings, applied to the working IDE layout (ADR 0010).
+- **Signal colours** — `--signal-green`/`--signal-cyan` (healthy, live, proof) and `--signal-pink`
+  (alert, negative), mapped from `web/src/tokens.css` as Tailwind `signal-*` colours.
 - **Attachment** — a PNG/JPEG/WebP/GIF image (≤4 MB, up to 4) attached to a prompt through
   the composer paperclip or paste; sent as an ACP image block, shown in the user message and
   replayed from `user.message`.

@@ -1,0 +1,262 @@
+# Rattle backend plan
+
+Status: proposed and partially adopted (2026-12-19). Decision record:
+[ADR 0009](adr/0009-rattle-backend-and-fleet-engine.md). Current Rattle source contract:
+[`core/rattle/README.md`](../core/rattle/README.md).
+
+## 1. Goal
+
+Stolos is the IDE for the Fleet engine. The screen stays TypeScript + React. The long-term back
+end target is Rattle (`.rt`), with Fleet as a proactive, self-improving coordinator that turns a
+`/fleet` prompt into the best available agent and skill plan and carries it through proof gates.
+
+This plan is deliberately incremental. Moving unverified code into Rattle because Rattle is the
+target would weaken the product before it strengthens it. Each phase must be sound on its own,
+keep a TypeScript mirror and honest labels, and state plainly what still waits.
+
+## 2. What is in Rattle today
+
+Only the proof gate is written in Rattle.
+
+| Item | Current state |
+| --- | --- |
+| `core/rattle/src/main.rt` | 178 lines. Reads `argv[1]` receipt file, parses `edit`/`check` lines, prints verdict line 1 and summary line 2, exits 0 on a decision. |
+| `server/src/gate.ts` | Executable reference and TS mirror (`classifyTS`, `formatReceipt`, `parseReceipt`). `evaluateReceipt()` spawns `core/build/fleet-gate` with the receipt file, accepts a valid verdict, and labels it `source: "rattle"` with the core hash; otherwise falls back to the TS mirror with `source: "ts"`. |
+| `server/test/gate-core.test.ts` | Parity table (7 cases) against the built core; skips honestly when the binary is absent. `server/test/gate.test.ts` pins the TS reference. |
+| `scripts/build-rattle-core.sh` | Fast **unproved** build (`--unproved`) with the bundled compiler/artifacts in git-ignored `core/rattle-build/`. |
+| `scripts/build-rattle-core-proved.sh` | Bazel proof build in git-ignored `core/rattle-proved-build/`; verifies parity with the TS mirror before installing `core/build/fleet-gate` + `fleet-gate.theorem` (previous binary kept as `.prev`). |
+| `docs/adr/0001`, `0005`, `0006` and `README.md` | Record the gate's proof scope and trust limits. Rattle's MIR proof covers the gate program and theorem chain; the self-hosted compiler, AnTT checker implementation and unproved stdlib modules stay trusted. Parity is tested, not proved. |
+| CI | Does not have the Rattle toolchain or binary. It runs the TS mirror suites and skips core parity; CI never claims `rattle`. |
+
+What the front end uses today: the React screen calls the TypeScript loopback daemon over HTTP
+JSON plus the `/api/events` SSE stream (`server/src/server.ts`). Turn gates are evaluated inside
+`server/src/engine.ts` through `evaluateReceipt()`; the verdict and `source` label travel as
+`gate` events to the UI. No front-end code invokes Rattle directly.
+
+### Backend surface (inventory)
+
+| Module | Lines | Nature | Rattle fit today |
+| --- | ---: | --- | --- |
+| `core/rattle/src/main.rt` | 178 | Pure receipt classifier | **Already Rattle (proved)** |
+| `server/src/gate.ts` | 147 | Receipt format/parse/classify + binary bridge | Split: classifier already in Rattle; bridge stays TS |
+| `server/src/tools.ts` | 1176 | Pure policy/classification helpers (mutating/check-tool rules, exit codes, permission decisions, prompt image validation, capability sanitising) | Strong first migration candidate |
+| `server/src/util.ts` | 129 | Path confinement, secret-path guards, home expansion, hashing | Split: lexical guards are pure; `realpath`/fs stays TS |
+| `server/src/diff.ts` | 209 | Line diff, previews from files/tools | Diff algorithm pure; fs reading stays TS |
+| `server/src/tool-recovery.ts` | 25 | Pure open-tool failure helpers | Easy pure kernel later; low value alone |
+| `server/src/store.ts` | 535 | JSON persistence, event logs, compaction, snapshots | I/O-heavy; pure compaction helper could move later |
+| `server/src/engine.ts` | 1581 | Turn runtime, ACP connection, permissions, receipts, timers | Mostly orchestration/I/O; stays TS adapter for now |
+| `server/src/server.ts` | 574 | Loopback HTTP, SSE, static files, route guards | Networking/streaming; stays TS adapter |
+| `server/src/acp.ts` | 174 | JSON-RPC 2.0 ACP client over child stdio | Process/streaming; stays TS adapter |
+| `server/src/search.ts` | 116 | Bounded async workspace file scan | Filesystem walk; stays TS |
+| `server/src/fleet.ts` | 83 | Skill discovery, lessons via Python helper | Filesystem/process; stays TS adapter |
+| `server/src/method.ts` | 80 | Fleet Method kernel + vault prompt text | Prompt composition can stay TS; Fleet coordinator logic is a later Rattle target |
+| `server/src/types.ts`, `main.ts`, `buildPage.ts` | 202 | Shared types, entrypoint, missing-build page | Glue; stays TS |
+
+## 3. Target architecture
+
+```text
+React + TypeScript screen (web/)
+        │  loopback HTTP JSON + SSE (unchanged protocol)
+        ▼
+TypeScript daemon adapter (server/)
+  ├─ HTTP/SSE, validation, auth/loopback guards
+  ├─ ACP/fx child process, process supervision, timers
+  ├─ store, snapshots, file/secret OS checks
+  ├─ gate bridge ───────────────► fleet-gate       (Rattle, proved; today)
+  ├─ policy bridge (future) ────► fleet-policy     (Rattle phase 1)
+  ├─ receipt/recovery (future) ─► fleet-receipt    (Rattle phase 2)
+  └─ /fleet coordinator bridge ─► fleet-coordinator (Rattle phase 3, shadow → opt-in)
+```
+
+Design rules:
+
+1. **The daemon remains the only front-end boundary.** The React app keeps using `/api/*` and
+   `/api/events`; it never runs `.rt` binaries itself. Existing routes and event shapes stay
+   compatible. New fields such as `policySource` or `coordinatorSource` are additive and must
+   only say `rattle` when that binary actually ran and returned a valid result.
+2. **Rattle gets pure decisions first.** Contracts, classifiers, planners and reducers are good
+   fits. Process supervision, HTTP/SSE, filesystem confinement syscalls, atomic persistence and
+   secret handling with OS resolution stay TypeScript until Rattle has proven runtime support
+   for them and a practical verified build/release path.
+3. **Every Rattle module has a TypeScript mirror and parity gate.** The TS mirror remains the
+   executable reference during migration. The Rattle binary is used first only when present,
+   within a bounded timeout, and returning a valid response. Any error falls back and is
+   labelled `ts`/mirror.
+4. **Narrow versioned contracts.** Prefer stdin/stdout JSON Lines with a `protocol` version for
+   request/response modules, or a file path argument for large text. Inputs are bounded; no
+   secrets on argv; temporary files live in the daemon's data dir with user-only permissions and
+   are removed after use. Until a bounded JSON parser is written and proved in Rattle, modules
+   with simple values may use a canonical line protocol instead (as the gate does with receipt
+   lines).
+5. **No new unproved default.** `npm run core:build` stays an author-only unproved build. A new
+   module cannot be called `proved` unless it came through the Bazel theorem path, and the
+   docs/UI must keep the same trust wording as the gate.
+
+## 4. Module and interface boundaries
+
+| Module (target binary) | Owns | Interface (proposed) | TS adapter keeps |
+| --- | --- | --- | --- |
+| `fleet-gate` (`core/rattle/src/main.rt`) — **now** | Receipt verdict and summary | `argv[1]` receipt path → stdout line 1 verdict, line 2 summary; exit 0 | Receipt formatting, temp file lifecycle, core hash, fallback, gate events |
+| `fleet-policy` — phase 1 | Pure lexical rules: secret workspace path classification, hidden/blocked names, tool mutation/execute classification, check-command allow-list classification, permission option decision, prompt image bounds validation | Versioned JSON Lines over stdin/stdout: `{v:1, op:"secret_path"\|"check_tool"\|"permission"\|"image", input}` → `{v:1, ok, decision, reason?}`; or one request per process first, batched/worker if measured | Path expansion, `realpath`/symlink resolution, fs access, permission waiters, HTTP errors, source label and fallback |
+| `fleet-receipt` — phase 2 | Canonical receipt formatting/parsing plus pure turn-recovery helpers (`openToolsFromEvents`, `failOpenTool`, compaction merge rules) | File path for receipt text; JSON Lines for event batches | Receipt extension decisions from engine, store append, event emission, compaction fs writes |
+| `fleet-coordinator` — phase 3 | `/fleet` planning kernel: choose agents, assign skills, set budgets/quality gates, define merge and proof order, account for owner taste/profile and available capabilities | JSON request `{v:1, goal, constraints, tastes, skills[], agents[], limits}` → plan `{v:1, agents[], assignments[], skillRefs[], checks[], mergeOrder[], budget}` plus refusal on unsatisfiable constraints | Turning the plan into fx ACP turns/subagents, worktrees, concurrency, retries, permissions, telemetry, cancellation, proof collection |
+| Daemon/HTTP/SSE/store/ACP — **waits** | Transport, persistence, process and filesystem I/O | Existing REST/SSE stays | Everything until Rattle proves networking/async/process supervision and shipping path |
+
+### Contract invariants worth proving in Rattle
+
+Examples for the planned modules: no receipt verdict other than the four legal words; a check
+counts only after the latest edit; a denied/unknown permission option can never allow; hidden
+and secret relative paths are rejected regardless of case/separator variants; a coordinator plan
+never selects a skill outside the allow-list, never exceeds the budget cap, gives every
+workstream at least one check, and uses unique agent ids. These `requires`/`ensures` properties
+are why pure kernels belong in Rattle; they are not claims about the unverified TypeScript
+adapter around them.
+
+## 5. Fleet `/fleet` coordinator target
+
+Fleet is the product's proactive coordination method: a `/fleet` prompt should select and
+coordinate dynamic agents, pick the best skills for the field, respect the owner's tastes and
+combine Matt Pocock's software-factory ideas so the user gets more than asked with minimal work.
+
+Planned split:
+
+- **Rattle (`fleet-coordinator`)**: deterministic planning and policy kernel. Inputs: goal,
+  constraints, owner taste/profile summary, available skill manifest (names/descriptions/tags),
+  available agent capabilities, cost/time budget and required proof gates. Outputs: a typed plan
+  with agents/roles, skill assignments, workstreams, dependencies, proof checks and merge order.
+  Proved invariants as above. This can be tested without a model.
+- **TypeScript daemon**: reads the manifest (skills from `~/.agents/skills`, vault lessons/tastes,
+  configured agents), invokes the coordinator (rattle-first, TS mirror fallback), then executes
+  the plan through fx ACP: fresh sessions/subagents, worktrees, permission cards, steering,
+  cancellation, evidence collection and final receipt/proof. Unknown skills or unavailable agents
+  are reported truthfully; no silent fallback that pretends an agent ran.
+- **Front end**: keeps the same composer and transcript. `/fleet` is a composer command or prompt
+  prefix that enables coordinator mode; the plan, active agents and proof remain visible through
+  normal Fleet events.
+
+Why this waits: there is no dynamic-agent orchestration schema in the repo yet, and the actual
+spawning/parallelism lives in the engine and fx. Building the kernel before the manifest/plan
+contract exists would be speculation. Phase 3 starts in shadow mode: compute a plan for real
+prompts, compare it with the current single-agent/Method path, record metrics (cost, turns,
+checks, user edits), and only then let the owner opt in.
+
+## 6. Migration phases and exit criteria
+
+### Phase 0 — Adopt the boundary (this cycle)
+
+- Keep `fleet-gate` as the only Rattle runtime piece and the only proved Rattle artifact.
+- Publish this plan, ADR 0009 and `core/rattle/README.md`; link them from README/AGENTS/CODING_STANDARDS.
+- No new `.rt` binary and no backend behavior move this cycle. No TS backend code changes.
+- Exit: docs reviewed; existing `gate-core.test.ts` parity still passes where the binary exists
+  and skips honestly in CI; no source labels change.
+
+### Phase 1 — `fleet-policy` pure kernel
+
+1. Choose a small bounded slice of `server/src/tools.ts` + lexical `server/src/util.ts` rules
+   (secret-path classification, permission decision, check-tool classification).
+2. Define the JSON-lines or line protocol and a TS mirror with a shared parity table (start
+   with at least every existing unit-test table case plus malformed/bounds cases).
+3. Measure per-call overhead and decide process-per-call vs a supervised worker. Keep calls off
+   the per-token hot path.
+4. Roll out behind an opt-in environment flag; fall back on timeout, crash or invalid output.
+5. Exit: parity tests pass with the proved candidate binary; fallback/label tests pass; measured
+   overhead and memory are reported; no secret data reaches argv or broad temp files; docs/health
+   expose the binary hash and source label; a proved build instruction exists.
+
+### Phase 2 — `fleet-receipt` and recovery/compaction helpers
+
+- Move receipt formatting/parsing plus pure recovery/compaction rules after the protocol and
+  worker pattern from phase 1 are proven. Exit: identical event logs and receipt bytes for the
+  parity corpus; compaction keeps final state and `seq`; restart recovery parity.
+
+### Phase 3 — `fleet-coordinator` (Fleet `/fleet`)
+
+- Define the input/output schemas and TS mirror; add owner taste/profile and skill/agent manifest
+  input bounds; add versioned contract invariants.
+- Build the Rattle planner in shadow mode, compare against the current path on recorded prompts,
+  then opt in. Exit: proved candidate parity, shadow evaluation report, opt-in switch, rollback
+  with honest source label, cancellation and partial-failure tests through the daemon.
+
+### Phase 4 — Evaluate the daemon core (waits)
+
+HTTP/SSE, ACP child process, timers, async fs and atomic store stay TypeScript unless Rattle
+adds the required runtime support and a shipping path. Re-evaluate only when all of these hold:
+upstream has a maintained/audited state or the project owns a pinned fork; x86-64 Linux is an
+accepted distribution limit (or other targets exist); a reproducible prebuilt or cached build
+fits CI and release; a proof story exists for new stdlib/network/process code; and a fallback
+still exists for machines without the binary.
+
+## 7. Front end ↔ verified backend protocol
+
+- **Unchanged now**: React uses the loopback daemon's HTTP JSON + SSE. No CORS relaxation, no
+  remote assets, no direct binary execution from the browser.
+- **Future modules**: daemon exposes the same API shapes. Additive `*Source`/health fields report
+  `rattle` vs `ts`/mirror and binary hashes, mirroring the gate's existing `source` field. The UI
+  must keep showing mirror when fallback happened.
+- **Errors**: non-zero exit, timeout, malformed output, wrong protocol version or missing binary
+  all fail closed to the TS mirror (or reject the request if the mirror is also affected), never
+  silently to an allow decision. Policy failures default to deny/ask.
+- **Bounds**: requests are size-limited; no user secrets or arbitrary workspace contents are
+  passed unless the operation requires them; temp files are per-request, user-only and cleaned.
+
+## 8. Build, CI, release and portability cost
+
+Current constraints (checked 2026-12-19): Rattle is Apache-2.0, published 2026-12-17 as a single
+commit research preview; it is not maintained, not accepting contributions and not security
+audited. It targets x86-64 Linux only, has no package manager and no prebuilt binaries, and
+builds from source with Bazel (roughly 4-6 hours on 12 cores / 32 GiB RAM). The repo already
+bundles the bootstrapped compiler/stdlib (112 MB compiler plus libs, git-ignored) on this
+machine and installs a Bazel-proved 170 KB gate plus ~3 MB theorem artifact locally.
+
+Consequences:
+
+- **Local/author build**: `core:prove` needs Rattle upstream source + bootstrapped compiler/AnTT
+  + Bazel 9 and does a clean proof build each run (`core/rattle-proved-build/` is recreated).
+  Adding modules multiplies proof time if they are separate binaries; prefer grouping pure
+  kernels into one proven binary with subcommands when that is compatible with the gate's
+  existing contract.
+- **CI**: GitHub-hosted CI cannot spend 4-6 hours or assume x86-64-only/self-hosted proof
+  tooling. Keep CI on the TS mirror + parity fixtures; treat Rattle proof builds as manual or
+  release-only until a cached/self-hosted path is approved. Always test the fallback path in CI.
+- **Release**: binaries and theorem artifacts stay git-ignored. Shipping a Rattle backend to
+  other machines needs a release artifact policy (prebuilt binaries + SHA256 + theorem + Rattle
+  source commit + licence notices, or documented local build), plus an owner decision that
+  x86-64 Linux is the supported platform for those modules.
+- **Security**: Rattle is not security audited and its compiler/proof checker/stdlib trust base
+  is non-trivial. Keep Rattle on local, bounded, pure decisions with TS validation at the
+  boundary; do not put network listeners, credential handling or process supervision behind it
+  without an explicit security review.
+- **Upstream risk**: because Rattle is a research preview with no maintenance commitment, pin
+  the compiler/source and keep the TypeScript mirror working indefinitely. A backend that cannot
+  run without Rattle would make the whole IDE fragile.
+
+## 9. What is adopted now and what waits
+
+**Adopted now:** the Bazel-proved Rattle gate remains the only Rattle-owned runtime decision. Its
+source contract, proof limits, unproved build warning, parity test and honest `rattle`/`ts`
+labels are documented in `core/rattle/README.md` and ADR 0009. No other backend module moves in
+this cycle.
+
+**Waits, with reasons:**
+
+- `fleet-policy` waits for the pure-kernel protocol/worker design and parity corpus; moving
+  regex/path heuristics without that would risk confinement regressions.
+- `fleet-receipt`/recovery/compaction wait for phase 1's protocol and worker measurements.
+- `fleet-coordinator` waits for the fleet agent/skill manifest and plan schema; its execution
+  half depends on fx ACP orchestration, which belongs in the TS engine.
+- HTTP/SSE daemon, ACP client, store/snapshots/search and native window wait for Rattle to have
+  proven networking/async/process/filesystem capabilities for this workload, maintainership and
+  security footing, and a CI/release path; in the checked 2026-12-19 preview those are not
+  proven for this use and there is no release/CI path.
+
+## 10. Open owner decisions
+
+1. Accept x86-64 Linux-only support for future Rattle modules, or keep Rattle optional/local?
+2. Ship prebuilt Rattle binaries in releases (with hashes/theorem/source commit), or require a
+   local `core:prove` build?
+3. Is a single multi-command Rattle binary the preferred shape for policy/receipt/coordinator,
+   or separate small binaries?
+4. For `/fleet`, confirm the first executable scope: planning in shadow mode only, or opt-in
+   coordinator mode with actual parallel subagent turns?
+5. If Rattle upstream stays unmaintained, would the owner fund a pinned fork/vendored build for
+   backend growth, or keep Rattle as a bounded verified kernel?
