@@ -1,0 +1,54 @@
+import type {
+  ConfigOption,
+  GateResult,
+  PermissionOption,
+  PromptImage,
+  ToolState,
+} from "./types";
+
+export type AgentRole = "user" | "agent" | "thought" | "steer";
+
+export type MessageItem = {
+  kind: "message";
+  id: string;
+  role: AgentRole;
+  text: string;
+  at: number;
+  messageId: string;
+  images?: PromptImage[];
+};
+export type NoticeItem = { kind: "notice"; id: string; text: string; tone: "info" | "warn" | "error"; detail?: string; at: number };
+export type PlanItem = { kind: "plan"; id: string; entries: Array<{ content?: string; priority?: string; status?: string }>; at: number };
+export type ToolItem = { kind: "tool"; id: string };
+export type ProofItem = { kind: "proof"; id: string; gate: GateResult; turnId: string | null; at: number };
+export type TranscriptItem = MessageItem | NoticeItem | PlanItem | ToolItem | ProofItem;
+
+export type PermissionReq = {
+  requestId: string;
+  sessionId: string;
+  toolCallId: string | null;
+  tool: ToolState | null;
+  options: PermissionOption[];
+  at: number;
+};
+
+export type TurnUsage = { totalTokens?: number; inputTokens?: number; outputTokens?: number; cachedReadTokens?: number } | null;
+
+export type Transcript = {
+  items: TranscriptItem[];
+  tools: Record<string, ToolState>;
+  toolOrder: string[];
+  permissions: PermissionReq[];
+  gate: GateResult | null;
+  usage: { used: number | null; size: number | null };
+  lastTurnUsage: TurnUsage;
+  running: boolean;
+  turnId: string | null;
+  stopReason: string | null;
+  error: string | null;
+  configOptions: ConfigOption[];
+  commands: Array<{ name: string; description?: string }>;
+  title: string | null;
+  ignoredMessageIds: string[];
+  seq: number;
+};
