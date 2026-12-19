@@ -2,10 +2,11 @@ import { useEffect } from "react";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/kibo-ui/pill";
+import { Confirmation, ConfirmationActions, ConfirmationTitle } from "@/components/ai-elements/confirmation";
+import { DiffView } from "@/components/fleet/DiffView";
 import { toolCommandOf, toolPathOf } from "@/lib/tools";
 import type { PermissionOption } from "@/lib/types";
 import type { PermissionReq } from "@/lib/reduce";
-import { DiffView } from "./Transcript";
 
 type Props = {
   req: PermissionReq;
@@ -67,60 +68,58 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
   const isShell = kind === "execute";
 
   return (
-    <div className="mx-auto w-full max-w-[860px] px-4 pb-2 sm:px-8">
-      <div className="rounded-2xl border border-warning-foreground bg-surface p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill variant="warning" className="min-h-6 py-0.5 text-xs">
-            Needs you
-          </Pill>
-          <span className="text-sm text-ink-2">
-            Approval for <span className="font-mono text-ink">{tool?.name || "an action"}</span>
-          </span>
-          <span className="ml-auto font-mono text-xs text-ink-3">{kind}</span>
-        </div>
-
-        <h2 className="mt-2.5 text-ui font-medium text-ink">
-          {isEdit ? "Allow this edit?" : isShell ? "Allow this command?" : "Allow " + (tool?.title || "this action") + "?"}
-        </h2>
-
-        {cmd ? (
-          <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-hairline bg-board px-3 py-2 font-mono text-sm leading-5 text-ink">
-            {cmd}
-          </pre>
-        ) : null}
-        {path ? <div className="mt-1.5 break-all font-mono text-xs leading-5 text-ink-2">{path}</div> : null}
-        {tool?.diff ? (
-          <div className="mt-2">
-            <DiffView diff={tool.diff} />
-          </div>
-        ) : null}
-
-        <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          {options.length === 0 ? (
-            <Button variant="outline" onClick={() => onDecide(null)} disabled={busy}>
-              Dismiss
-            </Button>
-          ) : null}
-          {primary ? (
-            <Button variant="default" onClick={() => onDecide(primary.optionId)} disabled={busy}>
-              <Check className="size-4" aria-hidden="true" />
-              {labelFor(primary)}
-            </Button>
-          ) : null}
-          {secondary.map((o) => (
-            <Button key={o.optionId} variant="outline" onClick={() => onDecide(o.optionId)} disabled={busy} className="bg-surface">
-              {labelFor(o)}
-            </Button>
-          ))}
-          {reject ? (
-            <Button variant="destructive-outline" onClick={() => onDecide(reject.optionId)} disabled={busy} className="ml-auto">
-              <X className="size-4" aria-hidden="true" />
-              {labelFor(reject)}
-            </Button>
-          ) : null}
-        </div>
-        <p className="mt-2.5 text-xs leading-5 text-ink-3">Enter allows once. Escape rejects. A rejection stops this step and leaves the files untouched.</p>
+    <Confirmation
+      approval={{ id: req.requestId }}
+      state={"approval-requested" as never}
+      className="flex flex-col gap-2 rounded-xl border border-hairline bg-surface p-4"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Pill variant="warning" className="min-h-6 py-0.5 text-xs">
+          Needs you
+        </Pill>
+        <ConfirmationTitle className="text-sm text-ink-2">
+          Approval for <span className="font-mono text-ink">{tool?.name || "an action"}</span>
+        </ConfirmationTitle>
+        <span className="ml-auto font-mono text-xs text-ink-3">{kind}</span>
       </div>
-    </div>
+
+      <h2 className="text-ui font-semibold text-ink">
+        {isEdit ? "Allow this edit?" : isShell ? "Allow this command?" : "Allow " + (tool?.title || "this action") + "?"}
+      </h2>
+
+      {cmd ? (
+        <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-hairline bg-[var(--code-bg)] px-3 py-2 font-mono text-sm leading-5 text-ink">
+          {cmd}
+        </pre>
+      ) : null}
+      {path ? <div className="break-all font-mono text-xs leading-5 text-ink-2">{path}</div> : null}
+      {tool?.diff ? <DiffView diff={tool.diff} maxLines={10} /> : null}
+
+      <ConfirmationActions className="mt-1 flex flex-wrap items-center gap-2">
+        <p className="mr-auto hidden text-xs leading-5 text-ink-3 sm:block">Enter allows once. Escape rejects. Files stay untouched on reject.</p>
+        {options.length === 0 ? (
+          <Button variant="outline" onClick={() => onDecide(null)} disabled={busy}>
+            Dismiss
+          </Button>
+        ) : null}
+        {primary ? (
+          <Button variant="default" onClick={() => onDecide(primary.optionId)} disabled={busy} >
+            <Check className="size-4" aria-hidden="true" />
+            {labelFor(primary)}
+          </Button>
+        ) : null}
+        {secondary.map((o) => (
+          <Button key={o.optionId} variant="outline" onClick={() => onDecide(o.optionId)} disabled={busy} className="bg-surface text-ink">
+            {labelFor(o)}
+          </Button>
+        ))}
+        {reject ? (
+          <Button variant="destructive-outline" onClick={() => onDecide(reject.optionId)} disabled={busy}>
+            <X className="size-4" aria-hidden="true" />
+            {labelFor(reject)}
+          </Button>
+        ) : null}
+      </ConfirmationActions>
+    </Confirmation>
   );
 }

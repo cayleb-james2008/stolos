@@ -140,17 +140,8 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         const updated = next.items.some((it) => it.id === id) ? updateMessage(next, id, text) : null;
         if (updated) return updated;
         if (text.startsWith("skill discovery warning:")) {
-          return {
-            ...withItem(next, {
-              kind: "notice",
-              id: "n:" + (messageId || ev.seq),
-              text: "fx skipped unreadable skill links in ~/.agents/skills (broken symlinks). Everything else loaded.",
-              tone: "warn",
-              detail: text,
-              at: ev.at,
-            }),
-            ignoredMessageIds: messageId ? [...next.ignoredMessageIds, messageId] : next.ignoredMessageIds,
-          };
+          // Housekeeping noise from fx's skill scan (broken links in ~/.agents/skills): keep the channel clean.
+          return messageId ? { ...next, ignoredMessageIds: [...next.ignoredMessageIds, messageId] } : next;
         }
         return withItem(next, { kind: "message", id, role: "agent", text, at: ev.at, messageId });
       }

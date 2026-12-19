@@ -55,14 +55,14 @@ export function FolderBrowser({ onPick, pickLabel }: Props) {
           {data ? maskHome(data.path, data.home) : "Reading your folders"}
         </span>
         {data?.parent ? (
-          <Button variant="ghost" size="xs" onClick={() => void load(data.parent!)} disabled={loading}>
+          <Button variant="ghost" size="xs" onClick={() => void load(data.parent!)} disabled={loading} className="text-ink-2">
             <ArrowUp className="size-3.5" aria-hidden="true" />
             Up
           </Button>
         ) : null}
       </div>
 
-      <ul className="h-[232px] space-y-0.5 overflow-y-auto rounded-xl border border-hairline bg-surface p-1.5">
+      <ul className="h-[236px] space-y-0.5 overflow-y-auto rounded-lg border border-hairline bg-track/60 p-1.5">
         {error && !data ? (
           <li className="px-2 py-2 text-sm leading-5 text-destructive-foreground">{error}</li>
         ) : loading && !data ? (
@@ -79,7 +79,7 @@ export function FolderBrowser({ onPick, pickLabel }: Props) {
                 variant="ghost"
                 onClick={() => void load(d.path)}
                 disabled={loading}
-                className="h-8 w-full justify-start gap-2 px-2 text-sm font-normal text-ink-2"
+                className="h-8 w-full justify-start gap-2 rounded-md px-2 text-sm font-normal text-ink-2"
               >
                 <Folder className="size-4 shrink-0 text-icon" aria-hidden="true" />
                 <span className="truncate">{d.name}</span>
@@ -93,7 +93,7 @@ export function FolderBrowser({ onPick, pickLabel }: Props) {
 
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs leading-5 text-ink-3">Fleet only reads the folder you pick.</span>
-        <Button variant="default" onClick={() => void pick()} disabled={!data || loading || busy}>
+        <Button variant="default" onClick={() => void pick()} disabled={!data || loading || busy} className="gap-1.5 text-sm">
           {busy ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FolderOpen className="size-4" aria-hidden="true" />}
           {pickLabel}
         </Button>

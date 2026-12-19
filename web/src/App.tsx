@@ -3,15 +3,16 @@ import { Toaster, toast } from "sonner";
 import { api } from "@/lib/api";
 import type { AppState, FleetEvent, ProjectRec, SessionRec } from "@/lib/types";
 import { applyEvent, emptyTranscript, activePermission } from "@/lib/reduce";
-import type { Transcript } from "@/lib/reduce";
+import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { maskHome } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { TopBar } from "@/ide/TopBar";
-import { RunList } from "@/ide/RunList";
-import { ProofBand } from "@/ide/ProofBand";
-import { Transcript as TranscriptView } from "@/ide/Transcript";
+import { Sidebar } from "@/ide/Sidebar";
+import { ChatHeader } from "@/ide/ChatHeader";
+import { Transcript } from "@/ide/Transcript";
 import { Composer } from "@/ide/Composer";
 import { PermissionCard } from "@/ide/PermissionCard";
+import { RightRail } from "@/ide/RightRail";
 import { StartPlate } from "@/ide/StartPlate";
 import { NewRunDialog, PaletteDialog, RetroDialog, SettingsDialog, WorkspaceDialog, type PaletteCommand, type ThemeMode } from "@/ide/Dialogs";
 import { CrownMark } from "@/ide/Marks";
@@ -44,7 +45,7 @@ export default function App() {
   const [bootError, setBootError] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [fallbackProjectId, setFallbackProjectId] = useState<string | null>(null);
-  const [transcript, setTranscript] = useState<Transcript>(emptyTranscript);
+  const [transcript, setTranscript] = useState<TranscriptState>(emptyTranscript);
   const [draft, setDraft] = useState("");
   const [busySend, setBusySend] = useState(false);
   const [busyPerm, setBusyPerm] = useState(false);
@@ -57,11 +58,9 @@ export default function App() {
   const [retroOpen, setRetroOpen] = useState(false);
 
   const stateRef = useRef<AppState | null>(null);
-  const transcriptRef = useRef<Transcript>(transcript);
+  const transcriptRef = useRef<TranscriptState>(transcript);
   const activeSessionRef = useRef<string | null>(null);
   const bufferRef = useRef<FleetEvent[]>([]);
-  const stickRef = useRef(true);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   const theme: "light" | "dark" = themeMode === "system" ? (systemDark ? "dark" : "light") : themeMode;
 
@@ -114,12 +113,11 @@ export default function App() {
     t = { ...t, title: t.title || res.session.title };
     activeSessionRef.current = id;
     transcriptRef.current = t;
-    stickRef.current = true;
     setActiveSessionId(id);
     setFallbackProjectId(res.session.projectId);
     setTranscript(t);
     setState((s) => (s ? { ...s, sessions: upsertSession(s.sessions, res.session) } : s));
-    void api<{ configOptions?: Transcript["configOptions"] }>("/api/sessions/" + encodeURIComponent(id) + "/attach", { body: {} })
+    void api<{ configOptions?: TranscriptState["configOptions"] }>("/api/sessions/" + encodeURIComponent(id) + "/attach", { body: {} })
       .then((r) => {
         if (r?.configOptions?.length) {
           setTranscript((cur) => (cur.configOptions.length ? cur : { ...cur, configOptions: r.configOptions! }));
@@ -200,11 +198,6 @@ export default function App() {
   }, [openSessionInner]);
 
   useEffect(() => {
-    const el = scrollRef.current;
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
-  }, [transcript]);
-
-  useEffect(() => {
     document.title = transcript.title ? "Fleet — " + transcript.title : "Fleet — Agentic IDE";
   }, [transcript.title]);
 
@@ -239,7 +232,7 @@ export default function App() {
         setWorkspaceOpen(false);
         await openSessionInner(res.session.id);
         const name = stateRef.current?.projects.find((p) => p.id === projectId)?.name || "workspace";
-        toast("New run started in " + name + ".");
+        toast("New run started in " + name);
       } catch (e) {
         toast("Could not start a run: " + errText(e));
       }
@@ -257,7 +250,7 @@ export default function App() {
       const latest = res.state.sessions.filter((s) => s.projectId === res.project.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
       if (latest) await openSessionInner(latest.id);
       else await handleNewSession(res.project.id);
-      toast(res.project.name + " is open in Fleet.");
+      toast(res.project.name + " opened");
     },
     [openSessionInner, handleNewSession],
   );
@@ -296,7 +289,6 @@ export default function App() {
       } else {
         await api("/api/sessions/" + encodeURIComponent(sid) + "/prompt", { body: { text: clean } });
       }
-      stickRef.current = true;
       return true;
     } catch (e) {
       toast("Send failed: " + errText(e));
@@ -316,7 +308,7 @@ export default function App() {
     if (!sid) return;
     try {
       await api("/api/sessions/" + encodeURIComponent(sid) + "/cancel", { body: {} });
-      toast("Stopping the running turn.");
+      toast("Stopping the running turn");
     } catch (e) {
       toast("Stop failed: " + errText(e));
     }
@@ -339,11 +331,11 @@ export default function App() {
   const handleSetConfig = useCallback(async (configId: string, value: string) => {
     const sid = activeSessionRef.current;
     if (!sid) {
-      toast("Open a run before changing the model.");
+      toast("Open a run before changing the model");
       return;
     }
     try {
-      const res = await api<{ configOptions: Transcript["configOptions"] }>("/api/sessions/" + encodeURIComponent(sid) + "/config", {
+      const res = await api<{ configOptions: TranscriptState["configOptions"] }>("/api/sessions/" + encodeURIComponent(sid) + "/config", {
         body: { configId, value },
       });
       if (res?.configOptions) setTranscript((t) => ({ ...t, configOptions: res.configOptions }));
@@ -355,10 +347,10 @@ export default function App() {
   const handleCompact = useCallback(async () => {
     const sid = activeSessionRef.current;
     if (!sid) return;
-    toast("Compacting the run context.");
+    toast("Compacting the run context");
     try {
       await api("/api/sessions/" + encodeURIComponent(sid) + "/compact", { body: {} });
-      toast("Context compacted for the next turn.");
+      toast("Context compacted for the next turn");
     } catch (e) {
       toast("Compact failed: " + errText(e));
     }
@@ -369,7 +361,7 @@ export default function App() {
     if (!sid) return;
     try {
       await api("/api/sessions/" + encodeURIComponent(sid) + "/close", { body: {} });
-      toast("Engine disconnected. Your next prompt resumes the session.");
+      toast("Engine disconnected. The next prompt resumes the session.");
     } catch (e) {
       toast("Disconnect failed: " + errText(e));
     }
@@ -380,7 +372,7 @@ export default function App() {
     if (!sid) return { ok: false, output: "Open a run first." };
     try {
       const res = await api<{ ok: boolean; output: string }>("/api/sessions/" + encodeURIComponent(sid) + "/retro", { body: { note } });
-      if (res.ok) toast("Lesson recorded in the Fleet vault.");
+      if (res.ok) toast("Lesson recorded in the Fleet vault");
       return res;
     } catch (e) {
       return { ok: false, output: errText(e) };
@@ -391,8 +383,16 @@ export default function App() {
     setDraft((d) => (d.trim() ? "$" + name + " " + d : "$" + name + " "));
     setSettingsOpen(false);
     setPaletteOpen(false);
-    toast("Skill $" + name + " placed at the start of the prompt.");
+    toast("Skill $" + name + " placed at the start of the prompt");
   }, []);
+
+  const modelLabel = useMemo(() => {
+    const cfg = transcript.configOptions;
+    const m = cfg.find((o) => o.id === "model")?.currentValue || activeSession?.model || "";
+    const p = cfg.find((o) => o.id === "provider")?.currentValue || activeSession?.provider || "";
+    if (!m) return "";
+    return (p ? p + " / " : "") + m;
+  }, [transcript.configOptions, activeSession]);
 
   const commands: PaletteCommand[] = useMemo(() => {
     const out: PaletteCommand[] = [];
@@ -411,14 +411,14 @@ export default function App() {
       const p = s.projects.find((x) => x.id === run.projectId);
       out.push({
         id: "run:" + run.id,
-        group: "Runs",
+        group: "Sessions",
         label: run.title || "Untitled run",
-        hint: (p?.name || "workspace") + " · " + run.turns + (run.turns === 1 ? " turn" : " turns"),
+        hint: (p?.name || "workspace") + " / " + run.turns + (run.turns === 1 ? " turn" : " turns"),
         run: () => void openSessionInner(run.id),
       });
     }
     for (const p of s.projects) {
-      out.push({ id: "ws:" + p.id, group: "Workspaces", label: "Open " + p.name, hint: maskHome(p.path), run: () => void handleSelectProject(p) });
+      out.push({ id: "ws:" + p.id, group: "Projects", label: "Open " + p.name, hint: maskHome(p.path), run: () => void handleSelectProject(p) });
     }
     for (const opt of transcript.configOptions) {
       const group = opt.id === "model" ? "Model" : opt.id === "provider" ? "Provider" : opt.id === "mode" ? "Permission mode" : "Config";
@@ -448,7 +448,7 @@ export default function App() {
     return (
       <div className="flex h-full items-center justify-center bg-canvas" role="status" aria-label="Loading Fleet">
         <div className="flex items-center gap-2.5">
-          <CrownMark size={24} />
+          <CrownMark size={20} />
           <span className="text-sm text-ink-2">Opening Fleet</span>
         </div>
       </div>
@@ -458,11 +458,11 @@ export default function App() {
   if (bootError || !state) {
     return (
       <div className="flex h-full items-center justify-center bg-canvas p-6">
-        <div className="max-w-[460px] rounded-xl border border-hairline bg-surface p-5">
-          <h1 className="text-title font-medium text-ink">Fleet cannot reach its local daemon.</h1>
+        <div className="max-w-[440px] rounded-xl border border-hairline bg-surface p-5">
+          <h1 className="text-[18px] font-semibold text-ink">Fleet cannot reach its local daemon</h1>
           <p className="mt-2 text-sm leading-5 text-ink-2">{bootError || "No state came back from the server."}</p>
           <p className="mt-1.5 text-sm leading-5 text-ink-2">
-            Start it with <code className="rounded bg-board px-1 py-0.5 font-mono text-xs text-ink">fleet-ide serve</code>, then try again.
+            Start it with <code className="rounded bg-track px-1 py-0.5 font-mono text-xs text-ink">fleet-ide serve</code>, then try again.
           </p>
           <Button variant="default" className="mt-4" onClick={() => location.reload()}>
             Try again
@@ -472,65 +472,79 @@ export default function App() {
     );
   }
 
+  const sidebarProps = {
+    state,
+    activeSessionId,
+    activeProjectId,
+    onOpenSession: (id: string) => void openSessionInner(id),
+    onSelectProject: (p: ProjectRec) => void handleSelectProject(p),
+    onOpenWorkspaces: () => setWorkspaceOpen(true),
+    onNewRun: () => setNewRunOpen(true),
+    onOpenPalette: () => setPaletteOpen(true),
+    onOpenRetro: () => setRetroOpen(true),
+    onOpenSettings: () => setSettingsOpen(true),
+  };
+
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-canvas text-ink">
-      <TopBar
-        state={state}
-        activeSessionId={activeSessionId}
-        activeProjectId={activeProjectId}
-        onOpenPalette={() => setPaletteOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onOpenSession={(id) => void openSessionInner(id)}
-        onOpenWorkspaces={() => setWorkspaceOpen(true)}
-        onNewRun={() => setNewRunOpen(true)}
-      />
+    <div className="flex h-full overflow-hidden bg-canvas text-ink">
+      <aside className="hidden w-[256px] shrink-0 border-r border-hairline md:block" aria-label="Projects and sessions">
+        <Sidebar {...sidebarProps} />
+      </aside>
 
-      <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-[268px] shrink-0 border-r border-hairline bg-canvas md:block" aria-label="Workspaces and runs">
-          <RunList
-            state={state}
-            activeSessionId={activeSessionId}
-            activeProjectId={activeProjectId}
-            onOpenSession={(id) => void openSessionInner(id)}
-            onOpenWorkspaces={() => setWorkspaceOpen(true)}
-            onNewRun={() => setNewRunOpen(true)}
-          />
-        </aside>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <TopBar
+          state={state}
+          activeSessionId={activeSessionId}
+          activeProjectId={activeProjectId}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSession={(id) => void openSessionInner(id)}
+          onSelectProject={(p) => void handleSelectProject(p)}
+          onOpenWorkspaces={() => setWorkspaceOpen(true)}
+          onNewRun={() => setNewRunOpen(true)}
+          onOpenRetro={() => setRetroOpen(true)}
+        />
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-          {activeSession ? (
-            <>
-              <ProofBand state={state} session={activeSession} project={activeProject} transcript={transcript} />
-              <div
-                ref={scrollRef}
-                className="min-h-0 flex-1 overflow-y-auto"
-                onScroll={() => {
-                  const el = scrollRef.current;
-                  if (!el) return;
-                  stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-                }}
-              >
-                <TranscriptView transcript={transcript} onSuggestion={(text) => void sendText(text)} />
-              </div>
-              {perm ? (
-                <div className="shrink-0 pt-3">
-                  <PermissionCard req={perm} busy={busyPerm} onDecide={(oid) => void handlePermission(oid)} />
+        {activeSession ? (
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
+              <ChatHeader state={state} session={activeSession} project={activeProject} transcript={transcript} />
+              <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Agent chat">
+                <Transcript
+                  transcript={transcript}
+                  onSendText={sendText}
+                  onStop={handleStop}
+                  onSuggestion={(text) => void sendText(text)}
+                />
+                <div className="shrink-0 border-t border-hairline bg-canvas px-4 pb-4 pt-3 sm:px-6">
+                  <div className="mx-auto w-full max-w-[820px]">
+                    {perm ? (
+                      <div className="mb-2.5">
+                        <PermissionCard req={perm} busy={busyPerm} onDecide={(oid) => void handlePermission(oid)} />
+                      </div>
+                    ) : null}
+                    <Composer
+                      value={draft}
+                      onChange={setDraft}
+                      onSend={() => void handleSend()}
+                      onStop={() => void handleStop()}
+                      onOpenPalette={() => setPaletteOpen(true)}
+                      running={transcript.running}
+                      busy={busySend}
+                      blocked={!activeSessionId}
+                      modelHint={modelLabel}
+                    />
+                  </div>
                 </div>
-              ) : null}
-              <Composer
-                value={draft}
-                onChange={setDraft}
-                onSend={() => void handleSend()}
-                onStop={() => void handleStop()}
-                running={transcript.running}
-                busy={busySend}
-                blocked={!activeSessionId}
-              />
-            </>
-          ) : (
+              </section>
+            </main>
+            <RightRail state={state} session={activeSession} transcript={transcript} />
+          </div>
+        ) : (
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
             <StartPlate state={state} onPickFolder={handlePickFolder} onOpenProject={(p) => void handleOpenProject(p)} />
-          )}
-        </main>
+          </main>
+        )}
       </div>
 
       <PaletteDialog open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />

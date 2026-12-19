@@ -1,0 +1,26 @@
+# Glossary
+
+- **Fleet IDE** — this app: local daemon on `127.0.0.1:4780`, browser/GTK window, and the agent
+  runtime behind it.
+- **Workspace / project** — a folder on disk Fleet has been pointed at. Stored as a project record
+  with an id, path, name and added time.
+- **Run / session** — one agent conversation inside a workspace. Has a title, project, status,
+  turn count and update time. The sidebar lists sessions; the center shows the active one.
+- **Turn** — one prompt plus the agent work it causes, ending with a receipt.
+- **Engine** — the `fx acp` child process (Agent Client Protocol over stdio) that runs the model
+  and tools. Fleet can attach, detach and resume a session.
+- **Receipt** — the plain-text record of a turn: edits, checks, start/end times and stop reason in
+  `fleet-gate-receipt v1` format.
+- **Gate** — the classifier that reads a receipt and returns a verdict. **Mirror** means the
+  TypeScript implementation in `server/src/gate.ts`; **Rattle core** means the standalone binary
+  at `core/build/fleet-gate` when it exists and has been built with the Rattle toolchain.
+- **Verdicts** — `VERIFIED` (a check passed after the last edit), `NEEDS_CHECK` (edits after the
+  last passing check or no check), `FAILED` (last check failed), `NO_CHANGES` (no edits).
+- **Fleet Method** — the always-on system prompt kernel (12 rules) and seven steps shown in the
+  right rail: Orient, Sharpen, Design, Build, Prove, Review, Compound.
+- **Skills** — shared skills from `~/.agents/skills`, listed in the right rail and insertable into
+  a prompt as `$name`.
+- **Delegate** — a subagent/tool step visible in the transcript and counted in the right rail.
+- **Night Press / Day Press** — the dark and light themes (graphite + ember; warm paper + ember).
+- **FocusSheet** — the house sheet shell (Morphing Dialog on desktop, Vaul drawer on phones) used
+  for the proof card, top-bar sheets and dialogs.

@@ -1,0 +1,52 @@
+# Coding standards
+
+These are the local conventions the agent should follow. The gates enforce most of them; the
+rest are judgement calls.
+
+## TypeScript (server)
+
+- Run under Node 26 type stripping: no enums, namespaces, parameter properties or decorators; use
+  `import type` for type-only imports and keep relative import extensions (`.ts`).
+- Keep pure logic in testable functions (`classifyTS`, `parseReceipt`, `previewForTool`,
+  `resolveWithin`, etc.) and cover it in `server/test/*.test.ts`.
+- Validate every path that comes from the client with `resolveWithin` or `expandHome`; reject
+  traversal and non-loopback origins.
+- HTTP handlers: mutations require `content-type: application/json`, a loopback Host and an
+  allowed Origin. SSE events carry monotonically increasing `seq` per session.
+- Don't hold credentials or write them to logs. Engine errors are reported to the UI as text, not
+  stack traces with environment detail.
+
+## React + Tailwind (web)
+
+- Function components, React 19. Use the screen-layer helpers in `src/ide/` and house primitives
+  in `src/components/`. No raw `<button>` in scanned screen files; use the COSS UI `Button`.
+- Colours and spacing come from Tailwind token utilities; no literal hex outside `tokens.css`.
+  Surfaces are flat: `bg-canvas`, `bg-board`, `bg-surface`, `bg-track`; hairlines from
+  `border-hairline`. No `backdrop-blur`, glass fills, glow shadows or gradient button fills.
+- Minimum text size 12px. Body text uses `text-ink` / `text-ink-2`; `text-ink-3` is for
+  secondary labels and must still meet 4.5:1 on its background (both themes).
+- Every control needs a visible `:focus-visible` outline (2px `--blue`, 2px offset) and hover and
+  pressed states. Prefer native buttons and links; avoid Radix `asChild` on non-interactive
+  elements.
+- Sheets and dialogs use `FocusSheet` / the COSS dialog. No fixed bottom overlays in screen files
+  (the product rules check for it).
+- Motion: durations and curves live in `src/motion.ts`; use the shared presets. All animation
+  collapses under `prefers-reduced-motion` (`MotionConfig reducedMotion="user"` plus the CSS
+  media query).
+- When a house library gains or loses a rendered part, update `web/ROLE-COVERAGE.md`. Keep the
+  first-fold answers in `web/JOB.md` true at 1440x900 and 390x844.
+
+## Tests and checks
+
+- Add or update a `node:test` case for each changed pure server function.
+- Run: `npm test`, `npm run typecheck`, `npm run build`, reseed if needed, then `npm run roles`
+  and `npm run gate`. Fix the cause; do not relax a check, margin or contrast token to go green.
+- The render check requires a fresh browser profile per theme/width and expects `data-theme` to
+  match the emulated colour scheme; keep the system default ("System") in theme-init.
+
+## Rattle core
+
+- The TypeScript gate is the reference contract. A Rattle core must read the same receipt file
+  and print the verdict word on the first stdout line, followed by a one-line summary; exit 0.
+- `core/build/fleet-gate` is only produced from Rattle with proofs; do not commit a mock binary
+  under that path. When absent, the server and UI must say `mirror`.

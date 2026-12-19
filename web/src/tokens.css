@@ -460,24 +460,26 @@
   }
 }
 
-/* ---------- 2c. Fleet IDE material world (owner's boards: warm proof paper, letterpress ink, vermilion stamp) ----------
- * Appended for this product. Light is paper; dark is warm ink-wash. The single accent (--blue) is the vermilion
- * stamp ink: focus rings, active selection, links and live indicators only. Primary actions stay monochrome ink. */
+/* ---------- 2c. Fleet IDE worlds: Night Press (graphite + ember accent, dark) and Day Press (warm paper, light) ----------
+ * Appended for this product. Surfaces stay on one neutral ramp; the single accent (--blue) is ember orange for
+ * selection, focus rings, links and live indicators. Primary buttons use the monochrome ink pair. */
 :root[data-world="fleet"] {
-  --canvas: #f2eee4; --board: #e8e3d5; --surface: #fdfcf8; --hairline: #d8d1bf; --track: #e7e1d2; --raised: #ffffff;
-  --ink: #15140f; --ink-2: #545046; --ink-3: #666153; --icon: #7c7665; --disabled: #c2bcaa;
-  --blue: #b92d0c; --blue-fg: #fffaf2; --blue-hover: #9e2508; --blue-soft: rgba(185, 45, 12, 0.1);
-  --ink-button: #15140f; --ink-button-fg: #fdfcf8;
-  --dot-green: #2e6f4e; --dot-red: #a3261b; --dot-amber: #8a5a00; --dot-online: #2a6b4c; --unread: #a3261b; --dot-clay: #9c6b4a;
-  --destructive-foreground: #a3261b; --warning-foreground: #7d5200; --success-foreground: #2b684a; --info-foreground: #b92d0c;
-  --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(21, 20, 15, 0.22);
+  --canvas: #f4f3ef; --board: #ebeae6; --surface: #fcfcfa; --hairline: #dad9d4; --track: #e8e7e3; --raised: #ffffff;
+  --ink: #161615; --ink-2: #52524f; --ink-3: #666662; --icon: #73736f; --disabled: #bcbcb7;
+  --blue: #b23a0a; --blue-fg: #fff8f4; --blue-hover: #96300a; --blue-soft: rgba(178, 58, 10, 0.09);
+  --ink-button: #171716; --ink-button-fg: #fafaf8;
+  --dot-green: #1d7a55; --dot-red: #b3261e; --dot-amber: #8a5a00; --dot-online: #1d7a55; --unread: #b3261e; --dot-clay: #9c6b4a;
+  --destructive-foreground: #b3261e; --warning-foreground: #8a5a00; --success-foreground: #176b49; --info-foreground: #b23a0a;
+  --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(11, 11, 12, 0.18);
+  --bubble: #ebeae6; --code-bg: #eeede9; --code-border: #dad9d4;
 }
 :root[data-world="fleet"][data-theme="dark"] {
-  --canvas: #0f0e0b; --board: #16140f; --surface: #1c1a14; --hairline: #2c2820; --track: #23201a; --raised: #2a261e;
-  --ink: #f1ecdf; --ink-2: #b7af9d; --ink-3: #9a9382; --icon: #948c7a; --disabled: #4a463c;
-  --blue: #ff6a3d; --blue-fg: #1b0a04; --blue-hover: #ff7f57; --blue-soft: rgba(255, 106, 61, 0.16);
-  --ink-button: #f3f4f6; --ink-button-fg: #111318;
-  --dot-green: #62cf9c; --dot-red: #f28a7e; --dot-amber: #f2b44c; --dot-online: #62cf9c; --unread: #f28a7e; --dot-clay: #c99472;
-  --destructive-foreground: #f28a7e; --warning-foreground: #f2b44c; --success-foreground: #62cf9c; --info-foreground: #ff8a63;
-  --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --canvas: #0c0c0d; --board: #121213; --surface: #18181a; --hairline: #27272a; --track: #1d1d1f; --raised: #232326;
+  --ink: #ececee; --ink-2: #a7a7ad; --ink-3: #90909a; --icon: #8f8f97; --disabled: #4b4b52;
+  --blue: #ff8a5c; --blue-fg: #1b0b05; --blue-hover: #ffa480; --blue-soft: rgba(255, 138, 92, 0.14);
+  --ink-button: #ececee; --ink-button-fg: #111112;
+  --dot-green: #5ed49b; --dot-red: #f2746c; --dot-amber: #e5b25a; --dot-online: #5ed49b; --unread: #f2746c; --dot-clay: #c59a78;
+  --destructive-foreground: #f88980; --warning-foreground: #e8b866; --success-foreground: #5ed49b; --info-foreground: #ff9d78;
+  --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --bubble: #1c1c1f; --code-bg: #121214; --code-border: #27272a;
 }

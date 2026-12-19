@@ -24,7 +24,7 @@ Command.displayName = CommandPrimitive.displayName
 const CommandDialog = ({ children, ...props }: DialogProps) => {
   return (
     <Dialog {...props}>
-      <DialogContent className="max-w-[560px] gap-0 overflow-hidden rounded-[var(--radius-dialog)] border border-hairline bg-surface p-0 text-ink shadow-lift sm:rounded-[var(--radius-dialog)]">
+      <DialogContent className="max-w-[600px] gap-0 overflow-hidden rounded-xl border border-hairline bg-surface p-0 text-ink shadow-lift sm:rounded-xl">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <DialogDescription className="sr-only">Search runs, workspaces, models, permission modes, skills and actions.</DialogDescription>
         <Command className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-group]]:px-2 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5">

@@ -1,14 +1,15 @@
-import { Activity, CheckCircle2, Copy, PencilLine, XCircle } from "lucide-react";
+import { Activity, CheckCircle2, ChevronDown, Copy, FolderOpen, PencilLine, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { Expandable, ExpandableContent, ExpandableTrigger } from "@/components/ui/expandable";
 import { FocusSheet, type Slots } from "@/chrome/FocusSheet";
 import { Button } from "@/components/ui/button";
 import { TextShimmer } from "@/components/ui/text-shimmer";
 import { Pill } from "@/components/kibo-ui/pill";
-import { ProgressCircle } from "@/components/ProgressCircle/ProgressCircle";
+import { cn } from "@/lib/utils";
 import type { AppState, GateResult, ProjectRec, SessionRec } from "@/lib/types";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { activePermission } from "@/lib/reduce";
-import { basename, fmtClockSec, fmtNum } from "@/lib/format";
+import { fmtClockSec, maskHome } from "@/lib/format";
 import { toolCommandOf, toolPathOf } from "@/lib/tools";
 import { VerdictStamp } from "./Marks";
 
@@ -41,7 +42,7 @@ function ProofBody({
     <div className="p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <S.Title className="text-title font-medium leading-7 text-ink">Proof</S.Title>
+          <S.Title className="text-title font-semibold leading-7 text-ink">Proof</S.Title>
           <S.Sub className="mt-1 block truncate text-sm text-ink-2">{title}</S.Sub>
         </div>
         <S.Close />
@@ -50,7 +51,7 @@ function ProofBody({
       <S.Desc className="mt-4 block">
         {gate ? (
           <div className="flex items-start gap-3">
-            <VerdictStamp verdict={gate.verdict} size="lg" className="-rotate-2" />
+            <VerdictStamp verdict={gate.verdict} size="lg" />
             <p className="min-w-0 flex-1 pt-0.5 text-sm leading-5 text-ink-2">{gate.summary}</p>
           </div>
         ) : (
@@ -87,7 +88,7 @@ function ProofBody({
                     ) : (
                       <XCircle className="mt-0.5 size-4 shrink-0 text-destructive-foreground" aria-hidden="true" />
                     )}
-                    <code className="min-w-0 flex-1 break-all rounded-md bg-board px-1.5 py-0.5 font-mono text-xs leading-5 text-ink">
+                    <code className="min-w-0 flex-1 break-all rounded-md bg-track px-1.5 py-0.5 font-mono text-xs leading-5 text-ink">
                       {c.command}
                     </code>
                     <span className="shrink-0 pt-0.5 font-mono text-xs text-ink-2">
@@ -116,18 +117,32 @@ function ProofBody({
             )}
           </div>
 
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-medium text-ink">Receipt</h3>
-              <Button variant="outline" size="xs" onClick={onCopy}>
-                <Copy className="size-3.5" aria-hidden="true" />
-                Copy receipt
-              </Button>
-            </div>
-            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-hairline bg-board p-3 font-mono text-xs leading-5 text-ink-2">
-              {gate.receiptText}
-            </pre>
-            <p className="mt-2 text-xs leading-5 text-ink-3">
+          <div className="rounded-lg border border-hairline bg-track p-3">
+            <Expandable expandDirection="vertical" expandBehavior="push" className="w-full">
+              {({ isExpanded }) => (
+                <>
+                  <ExpandableTrigger className="flex w-full items-center justify-between gap-2 rounded-md px-1 py-1 text-left text-sm font-medium text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-surface hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue">
+                    <span>Raw receipt</span>
+                    <ChevronDown className={cn("size-4 shrink-0 text-icon transition-transform", isExpanded && "rotate-180")} aria-hidden="true" />
+                  </ExpandableTrigger>
+                  <ExpandableContent preset="fade">
+                    <div className="pt-2">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="text-xs text-ink-3">fleet-gate-receipt v1</span>
+                        <Button variant="outline" size="xs" onClick={onCopy} className="bg-surface text-ink">
+                          <Copy className="size-3.5" aria-hidden="true" />
+                          Copy receipt
+                        </Button>
+                      </div>
+                      <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md border border-hairline bg-[var(--code-bg)] p-3 font-mono text-xs leading-5 text-ink-2">
+                        {gate.receiptText}
+                      </pre>
+                    </div>
+                  </ExpandableContent>
+                </>
+              )}
+            </Expandable>
+            <p className="mt-2 px-1 text-xs leading-5 text-ink-3">
               {gate.source === "rattle"
                 ? "Decided by the Rattle-built gate core" + (gate.coreHash ? " (" + gate.coreHash.slice(0, 8) + ")." : ".")
                 : "Decided by the TypeScript mirror; the Rattle gate core is not built on this machine yet."}
@@ -139,7 +154,7 @@ function ProofBody({
   );
 }
 
-export function ProofBand({ state, session, project, transcript }: Props) {
+export function ChatHeader({ state, session, project, transcript }: Props) {
   const tools = transcript.toolOrder.map((id) => transcript.tools[id]).filter(Boolean);
   const lastTool = tools.length ? tools[tools.length - 1] : null;
   const perm = activePermission(transcript);
@@ -172,11 +187,11 @@ export function ProofBand({ state, session, project, transcript }: Props) {
   } else if (perm) {
     statusLabel = "Needs you";
     statusVariant = "warning";
-    statusText = "Approve the pending action to continue.";
+    statusText = "Approval is waiting.";
   } else if (running) {
     statusLabel = "Running";
     statusVariant = "info";
-    statusText = "Fleet is working on the request.";
+    statusText = "Fleet is working.";
   }
 
   const lastAgent = [...transcript.items].reverse().find((it) => it.kind === "message" && it.role === "agent") as
@@ -209,85 +224,79 @@ export function ProofBand({ state, session, project, transcript }: Props) {
   const title = transcript.title || session.title || "Untitled run";
 
   return (
-    <section className="mx-auto w-full max-w-[860px] shrink-0 border-b border-hairline bg-canvas px-4 sm:px-8" aria-label="Run proof">
-      <div className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_308px] sm:gap-5">
-        <div className="min-w-0 space-y-2.5">
+    <header className="shrink-0 border-b border-hairline bg-board px-4 pb-3.5 pt-3.5 sm:px-6" aria-label="Run proof">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-[320px]">
           <div data-answers="1" className="min-w-0">
-            <div className="text-xs text-ink-3">{project?.name || "Workspace"}</div>
-            <h1 className="truncate text-title font-medium leading-7 text-ink">{title}</h1>
+            <div className="flex items-center gap-2 text-xs text-ink-3">
+              <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate font-mono">{project?.name || "Workspace"}</span>
+              <span className="text-icon" aria-hidden="true">/</span>
+              <span className="max-w-[220px] truncate font-mono">{maskHome(project?.path || "")}</span>
+            </div>
+            <h1 className="mt-1 truncate text-[19px] font-semibold leading-7 tracking-[-0.01em] text-ink">{title}</h1>
           </div>
 
-          <div data-answers="2" className="flex flex-wrap items-center gap-2">
-            <Pill variant={statusVariant} className="min-h-6 py-0.5 text-xs">
-              {statusLabel}
-            </Pill>
-            <span className="text-sm text-ink-2">{statusText}</span>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div data-answers="2" className="flex items-center gap-2">
+              <Pill variant={statusVariant} className="min-h-6 py-0.5 text-xs">
+                {statusLabel}
+              </Pill>
+              <span className="text-sm text-ink-2">{statusText}</span>
+            </div>
+            <span className="hidden h-4 w-px bg-hairline sm:inline-block" aria-hidden="true" />
+            <div data-answers="3" className="flex min-w-0 items-center gap-1.5 text-sm text-ink-2">
+              <Activity className="size-4 shrink-0 text-icon" aria-hidden="true" />
+              {running ? (
+                <TextShimmer as="span" className="text-sm">
+                  {activity}
+                </TextShimmer>
+              ) : (
+                <span className="max-w-[48ch] truncate">{activity}</span>
+              )}
+            </div>
           </div>
 
-          <div data-answers="3" className="flex items-center gap-2 text-sm text-ink-2">
-            <Activity className="size-4 shrink-0 text-icon" aria-hidden="true" />
-            {running ? (
-              <TextShimmer as="span" className="text-sm">
-                {activity}
-              </TextShimmer>
-            ) : (
-              <span className="min-w-0 break-words">{activity}</span>
-            )}
-          </div>
-
-          <div data-answers="5" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-ink-3">
-            <span className="inline-flex items-center gap-1.5">
-              <ProgressCircle value={pct} max={100} radius={13} strokeWidth={3} showAnimation={false} aria-label="Context window used">
-                <span className="font-mono text-xs text-ink">{pct}%</span>
-              </ProgressCircle>
-              context
-            </span>
-            <span>{fmtNum(used)} of {fmtNum(size)} tokens</span>
-            <span>
-              <span className="font-mono text-ink-2">{model}</span> on {provider}
-            </span>
+          <div data-answers="5" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
+            <span className="font-mono text-ink-2">{model}</span>
+            <span>on {provider}</span>
             <span>{modeLabel} mode</span>
+            <span>{pct}% context</span>
             <span>{state.skills.length} skills</span>
           </div>
         </div>
 
-        <div className="min-w-0 sm:justify-self-end">
-          <FocusSheet
-            thing={"proof-" + session.id}
-            radius={14}
-            triggerClassName="block w-full rounded-xl border border-hairline bg-surface px-3.5 py-3 text-left outline-none transition-[background-color,border-color,transform] duration-(--dur-reveal) hover:border-ink-3 hover:bg-board active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
-            trigger={
-              <div data-answers="4" className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <VerdictStamp verdict={verdict} />
-                  <span className="text-xs text-ink-3">Open proof</span>
-                </div>
-                <p className="text-xs leading-5 text-ink-2">{summary}</p>
-                <div className="flex items-center gap-3 text-xs text-ink-3">
-                  <span>
-                    <span className="font-mono text-sm text-ink">{editCount}</span> edits
-                  </span>
-                  <span>
-                    <span className="font-mono text-sm text-ink">{checkCount}</span> checks
-                  </span>
-                  {gate ? <span className="ml-auto font-mono">{fmtClockSec(gate.at)}</span> : null}
-                </div>
+        <FocusSheet
+          thing={"proof-" + session.id}
+          radius={12}
+          triggerClassName="block w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-left outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:w-auto sm:max-w-[300px]"
+          trigger={
+            <div data-answers="4" className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-3">
+                <VerdictStamp verdict={verdict} />
+                <span className="text-xs text-ink-3">Proof</span>
               </div>
-            }
-            body={(slots) => (
-              <ProofBody
-                slots={slots}
-                gate={gate}
-                quiet={!running}
-                editCount={editCount}
-                checkCount={checkCount}
-                title={title}
-                onCopy={copyReceipt}
-              />
-            )}
-          />
-        </div>
+              <span className="line-clamp-1 text-xs leading-5 text-ink-2">{summary}</span>
+              <span className="text-xs leading-5 text-ink-3">
+                <span className="font-mono text-ink-2">{editCount}</span> edits
+                <span className="mx-1.5 text-icon" aria-hidden="true">/</span>
+                <span className="font-mono text-ink-2">{checkCount}</span> checks
+              </span>
+            </div>
+          }
+          body={(slots) => (
+            <ProofBody
+              slots={slots}
+              gate={gate}
+              quiet={!running}
+              editCount={editCount}
+              checkCount={checkCount}
+              title={title}
+              onCopy={copyReceipt}
+            />
+          )}
+        />
       </div>
-    </section>
+    </header>
   );
 }

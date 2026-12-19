@@ -15,7 +15,7 @@ import type { AppState, ConfigOption, ProjectRec, SessionRec } from "@/lib/types
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { FolderBrowser } from "./FolderBrowser";
 
-const SHELL = "max-w-[500px] gap-3 rounded-[var(--radius-dialog)] p-5 shadow-lift sm:rounded-[var(--radius-dialog)]";
+const SHELL = "max-w-[520px] gap-3 rounded-xl border border-hairline bg-surface p-5 text-ink shadow-lift sm:rounded-xl";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -80,7 +80,7 @@ export function WorkspaceDialog({
                       onClick={() => onSelectProject(p)}
                       className={cn(
                         "h-auto min-h-11 w-full justify-start gap-2 whitespace-normal px-2.5 py-2 text-left text-sm font-normal",
-                        active ? "bg-board text-ink hover:bg-board" : "text-ink-2",
+                        active ? "bg-track text-ink hover:bg-track" : "text-ink-2",
                       )}
                     >
                       <Folder className="size-4 shrink-0 text-icon" aria-hidden="true" />
@@ -94,7 +94,7 @@ export function WorkspaceDialog({
                 );
               })}
             </ul>
-            <Button variant="outline" onClick={() => setBrowsing(true)} className="w-full bg-surface text-ink">
+            <Button variant="outline" onClick={() => setBrowsing(true)} className="w-full bg-track/50 text-ink">
               <Plus className="size-4" aria-hidden="true" />
               Add a folder
             </Button>
@@ -155,7 +155,7 @@ export function NewRunDialog({
                     onClick={() => setSelected(p.id)}
                     className={cn(
                       "h-auto min-h-11 w-full justify-start gap-2 whitespace-normal px-2.5 py-2 text-left text-sm font-normal",
-                      chosen ? "bg-board text-ink hover:bg-board" : "text-ink-2",
+                      chosen ? "bg-track text-ink hover:bg-track" : "text-ink-2",
                     )}
                   >
                     <Folder className="size-4 shrink-0 text-icon" aria-hidden="true" />
@@ -172,11 +172,12 @@ export function NewRunDialog({
         )}
 
         <div className="flex items-center justify-end gap-2 pt-1">
-          <Button variant="outline" onClick={() => onOpenChange(false)} className="bg-surface">
+          <Button variant="outline" onClick={() => onOpenChange(false)} className="bg-track/50 text-ink">
             Cancel
           </Button>
           <Button
             variant="default"
+            
             disabled={!selected || busy}
             onClick={async () => {
               if (!selected) return;
@@ -224,7 +225,7 @@ function OptionRows({
               variant={current ? "default" : "outline"}
               aria-pressed={current}
               onClick={() => void onSetConfig(option.id, o.value)}
-              className={cn(current ? "" : "bg-surface text-ink")}
+              className={cn(current ? "" : "bg-track/50 text-ink")}
               title={o.description || o.value}
             >
               {current ? <Check className="size-3.5" aria-hidden="true" /> : null}
@@ -290,7 +291,7 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[560px] gap-3 rounded-[var(--radius-dialog)] p-5 shadow-lift sm:rounded-[var(--radius-dialog)]">
+      <DialogContent className="max-w-[580px] gap-3 rounded-xl border border-hairline bg-surface p-5 text-ink shadow-lift sm:rounded-xl">
         <DialogHeader className="text-left">
           <DialogTitle className="text-title font-medium">Settings</DialogTitle>
           <DialogDescription className="text-sm leading-5 text-ink-2">
@@ -328,7 +329,7 @@ export function SettingsDialog({
                 ))}
               </SegmentedControl>
             </div>
-            <div className="rounded-xl border border-hairline bg-board p-3 text-xs leading-5 text-ink-2">
+            <div className="rounded-lg border border-hairline bg-track p-3 text-xs leading-5 text-ink-2">
               This app is local-first. The daemon listens on 127.0.0.1:4780, decisions stay on this machine, and state lives in ~/.local/share/fleet-ide. The gate marks a run verified only when a real check passed after its last edit.
             </div>
           </TabsPanel>
@@ -379,11 +380,11 @@ export function SettingsDialog({
                 </li>
               ))}
             </ol>
-            <div className="rounded-xl border border-hairline bg-board p-3">
+            <div className="rounded-lg border border-hairline bg-track p-3">
               <p className="text-xs leading-5 text-ink-2">
                 These steps are written into every session prompt. When a correction repeats, record it so the next run starts smarter.
               </p>
-              <Button variant="outline" size="sm" onClick={onRetro} className="mt-2 bg-surface text-ink">
+              <Button variant="outline" size="sm" onClick={onRetro} className="mt-2 bg-track/50 text-ink">
                 <Undo2 className="size-3.5" aria-hidden="true" />
                 Record a lesson
               </Button>
@@ -483,14 +484,14 @@ export function RetroDialog({
           rows={3}
           placeholder="When a plan needs a new library, check its license before installing."
           aria-label="Lesson"
-          className="min-h-[84px] resize-none bg-board text-sm"
+          className="min-h-[84px] resize-none border-hairline bg-track/40 text-sm"
         />
         {error ? <p className="text-sm leading-5 text-destructive-foreground">{error}</p> : null}
         <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy} className="bg-surface">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy} className="bg-track/50 text-ink">
             Cancel
           </Button>
-          <Button variant="default" onClick={() => void submit()} disabled={busy || !note.trim()}>
+          <Button variant="default" onClick={() => void submit()} disabled={busy || !note.trim()} >
             <Undo2 className="size-4" aria-hidden="true" />
             Record lesson
           </Button>
@@ -551,7 +552,7 @@ export function PaletteDialog({
                   onOpenChange(false);
                   c.run();
                 }}
-                className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm text-ink-2 data-[selected=true]:bg-board data-[selected=true]:text-ink"
+                className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm text-ink-2 data-[selected=true]:bg-track data-[selected=true]:text-ink"
               >
                 <span className="min-w-0 flex-1 truncate text-sm text-ink">{c.label}</span>
                 {c.hint ? <span className="max-w-[48%] shrink-0 truncate font-mono text-xs text-ink-3">{c.hint}</span> : null}

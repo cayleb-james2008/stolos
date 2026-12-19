@@ -1,10 +1,9 @@
 import { Search, Settings2 } from "lucide-react";
 import { FocusSheet } from "@/chrome/FocusSheet";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
-import type { AppState } from "@/lib/types";
+import type { AppState, ProjectRec } from "@/lib/types";
 import { CrownMark } from "./Marks";
-import { RunList } from "./RunList";
+import { Sidebar } from "./Sidebar";
 
 type Props = {
   state: AppState;
@@ -13,58 +12,61 @@ type Props = {
   onOpenPalette: () => void;
   onOpenSettings: () => void;
   onOpenSession: (id: string) => void;
+  onSelectProject: (project: ProjectRec) => void;
   onOpenWorkspaces: () => void;
   onNewRun: () => void;
+  onOpenRetro: () => void;
 };
 
-export function TopBar({ state, activeSessionId, activeProjectId, onOpenPalette, onOpenSettings, onOpenSession, onOpenWorkspaces, onNewRun }: Props) {
+export function TopBar({
+  state,
+  activeSessionId,
+  activeProjectId,
+  onOpenPalette,
+  onOpenSettings,
+  onOpenSession,
+  onSelectProject,
+  onOpenWorkspaces,
+  onNewRun,
+  onOpenRetro,
+}: Props) {
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-surface px-3 sm:px-4">
-      <CrownMark size={20} />
-      <span className="text-ui font-medium leading-6 tracking-[-0.01em] text-ink">Fleet</span>
-      <span className="hidden text-xs leading-5 text-ink-3 lg:inline">Agentic workspace</span>
-
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-board px-3 md:hidden">
+      <CrownMark size={16} />
+      <span className="text-sm font-medium tracking-[-0.01em] text-ink">Fleet</span>
       <div className="ml-auto flex items-center gap-1.5">
-        <div className="md:hidden">
-          <FocusSheet
-            thing="runs-sheet"
-            radius={10}
-            triggerClassName="inline-flex h-8 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 text-xs font-medium text-ink outline-none transition-[background-color,transform] duration-(--dur-reveal) hover:bg-board active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-            trigger={<span>Runs</span>}
-            body={(slots) => (
-              <div className="flex h-full min-h-0 flex-col">
-                <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
-                  <slots.Title className="text-title font-medium text-ink">Runs</slots.Title>
-                  <slots.Close />
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
-                  <RunList
-                    compact
-                    state={state}
-                    activeSessionId={activeSessionId}
-                    activeProjectId={activeProjectId}
-                    onOpenSession={onOpenSession}
-                    onOpenWorkspaces={onOpenWorkspaces}
-                    onNewRun={onNewRun}
-                  />
-                </div>
+        <FocusSheet
+          thing="runs-sheet"
+          radius={12}
+          triggerClassName="inline-flex h-8 items-center rounded-md border border-hairline bg-surface px-2.5 text-xs font-medium text-ink outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+          trigger={<span>Sessions</span>}
+          body={(slots) => (
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
+                <slots.Title className="text-title font-semibold text-ink">Sessions</slots.Title>
+                <slots.Close />
               </div>
-            )}
-          />
-        </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onOpenPalette}
-          aria-label="Open the command palette"
-          className="gap-1.5 bg-surface text-ink-2"
-        >
-          <Search className="size-3.5" aria-hidden="true" />
-          <span className="hidden text-sm font-normal text-ink-2 sm:inline">Jump to</span>
-          <Kbd className="hidden sm:inline-flex">⌘K</Kbd>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <Sidebar
+                  compact
+                  state={state}
+                  activeSessionId={activeSessionId}
+                  activeProjectId={activeProjectId}
+                  onOpenSession={onOpenSession}
+                  onSelectProject={onSelectProject}
+                  onOpenWorkspaces={onOpenWorkspaces}
+                  onNewRun={onNewRun}
+                  onOpenPalette={onOpenPalette}
+                  onOpenRetro={onOpenRetro}
+                  onOpenSettings={onOpenSettings}
+                />
+              </div>
+            </div>
+          )}
+        />
+        <Button variant="ghost" size="icon-sm" onClick={onOpenPalette} aria-label="Open the command palette">
+          <Search className="size-4" aria-hidden="true" />
         </Button>
-
         <Button variant="ghost" size="icon-sm" onClick={onOpenSettings} aria-label="Settings">
           <Settings2 className="size-4" aria-hidden="true" />
         </Button>

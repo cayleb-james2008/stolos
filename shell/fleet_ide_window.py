@@ -10,6 +10,10 @@ import os
 import sys
 import time
 
+# Fewer GPU/compositing buffers: measured lower WebKit web-process RSS on this machine.
+os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
+os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+
 START = time.monotonic()
 TRACE = os.environ.get("FLEET_IDE_TRACE") == "1"
 
