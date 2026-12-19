@@ -1,3 +1,4 @@
+import path from "node:path";
 import fs from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { isSecretWorkspacePath, resolveWithin } from "./util.ts";
@@ -56,7 +57,7 @@ export async function searchWorkspace(
       const rel = relDir ? relDir + "/" + e.name : e.name;
       const abs = resolveWithin(rootReal, rel);
       if (!abs) continue;
-      if (isSecretWorkspacePath(rootReal, abs)) continue;
+      if (isSecretWorkspacePath(rootReal, abs) || isSecretWorkspacePath(rootReal, path.resolve(rootReal, rel))) continue;
       let st;
       try {
         st = await fs.stat(abs);

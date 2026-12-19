@@ -171,7 +171,7 @@ export function previewForTool(
   if (!rel) return null;
   const abs = resolveWithin(projectRoot, rel);
   if (!abs) return null;
-  if (isSecretWorkspacePath(projectRoot, abs)) return null;
+  if (isSecretWorkspacePath(projectRoot, abs) || isSecretWorkspacePath(projectRoot, path.resolve(projectRoot, rel))) return null;
   let before = "";
   let existed = false;
   try {

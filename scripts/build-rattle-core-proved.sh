@@ -38,6 +38,16 @@ if [ ! -x "$RATTLE_COMPILER" ] || [ ! -x "$ANTT_BIN" ]; then
   exit 1
 fi
 
+case "$BUILD_DIR" in
+  ""|"/"|"$HOME"|"$ROOT"|"$ROOT/"*..* )
+    echo "build-rattle-core-proved: refusing unsafe build dir: $BUILD_DIR" >&2
+    exit 1
+    ;;
+esac
+if [ "$BUILD_DIR" != "$ROOT/core/rattle-proved-build" ] && [ "${FLEET_IDE_RATTLE_PROVED_DIR:-}" = "" ]; then
+  echo "build-rattle-core-proved: unexpected build dir: $BUILD_DIR" >&2
+  exit 1
+fi
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/src" "$BUILD_DIR/antt-override"
 cp "$ROOT/core/rattle/src/main.rt" "$BUILD_DIR/src/main.rt"
@@ -105,3 +115,7 @@ chmod 644 "$ROOT/core/build/fleet-gate.theorem"
 echo "[rattle-proved] binary sha256: $(sha256sum "$OUT" | awk '{print $1}')"
 echo "[rattle-proved] theorem sha256: $(sha256sum "$THEOREM" | awk '{print $1}')"
 echo "[rattle-proved] installed $OUT (previous kept at $OUT.prev)"
+if command -v node >/dev/null 2>&1; then
+  echo "[rattle-proved] checking parity with the TypeScript mirror"
+  (cd "$ROOT" && node --test server/test/gate-core.test.ts)
+fi

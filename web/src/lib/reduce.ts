@@ -98,11 +98,20 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
   switch (ev.type) {
     case "user.message": {
       if (typeof d.text !== "string") return next;
+      const allowedImageTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
       const images: PromptImage[] = Array.isArray(d.images)
         ? d.images
-            .filter((img: unknown) => img && typeof img === "object" && typeof (img as { mimeType?: unknown }).mimeType === "string" && typeof (img as { data?: unknown }).data === "string")
+            .filter(
+              (img: unknown) =>
+                img &&
+                typeof img === "object" &&
+                typeof (img as { mimeType?: unknown }).mimeType === "string" &&
+                allowedImageTypes.has(((img as { mimeType: string }).mimeType || "").toLowerCase()) &&
+                typeof (img as { data?: unknown }).data === "string" &&
+                /^[A-Za-z0-9+/]+={0,2}$/.test((img as { data: string }).data),
+            )
             .map((img: { mimeType: string; data: string; name?: string }) => ({
-              mimeType: img.mimeType,
+              mimeType: img.mimeType.toLowerCase(),
               data: img.data,
               ...(typeof img.name === "string" && img.name ? { name: img.name } : {}),
             }))

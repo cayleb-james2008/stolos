@@ -18,6 +18,7 @@ function fixture() {
   fs.writeFileSync(path.join(root, ".hidden"), "needle hidden");
   fs.writeFileSync(path.join(root, ".env"), "NEEDLE=secret");
   fs.writeFileSync(path.join(root, "secret.pem"), "needle key");
+  fs.symlinkSync(path.join(root, "README.md"), path.join(root, "leaked.pem"));
   fs.writeFileSync(path.join(root, "node_modules", "pkg", "index.js"), "needle dep");
   fs.writeFileSync(path.join(root, "dist", "out.js"), "needle built");
   fs.writeFileSync(path.join(root, "binary.bin"), Buffer.from([0, 1, 2, 110, 101, 101, 100, 108, 101]));

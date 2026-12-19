@@ -536,7 +536,11 @@ export class Engine {
     g.edits = turn.edits;
     this.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
-    this.store.compactSessionLog(rt.sessionId);
+    try {
+      this.store.compactSessionLog(rt.sessionId);
+    } catch {
+      // compaction is maintenance; never break a finished turn
+    }
   }
 
   private onConnExit(rt: Runtime, conn: AcpConn, code: number | null, signal: NodeJS.Signals | null): void {
@@ -785,6 +789,7 @@ export class Engine {
   ): void {
     if (this.disposed || !rt.turn || rt.turn.done) return;
     if (isSecretWorkspacePath(project.path, abs)) return;
+    if (existed && Buffer.byteLength(before) > 2 * 1024 * 1024) return;
     const rel = path.relative(project.path, abs) || path.basename(abs);
     const key = rt.turn.id + ":" + (toolCallId || "") + ":" + rel;
     if (rt.snapshotKeys.has(key)) return;
@@ -820,16 +825,21 @@ export class Engine {
     }
     const abs = resolveWithin(project.path, snap.path);
     if (!abs) throw Object.assign(new Error("Snapshot path is outside the workspace"), { status: 400 });
-    if (isSecretWorkspacePath(project.path, abs)) throw Object.assign(new Error("secret file cannot be restored"), { status: 400 });
+    if (isSecretWorkspacePath(project.path, abs) || isSecretWorkspacePath(project.path, path.resolve(project.path, snap.path))) {
+      throw Object.assign(new Error("secret file cannot be restored"), { status: 400 });
+    }
+    try {
+      const st = fs.lstatSync(abs);
+      if (st.isDirectory()) throw Object.assign(new Error("Snapshot path is now a folder"), { status: 400 });
+    } catch (err) {
+      if ((err as { status?: number }).status) throw err;
+      // missing path is fine: restore will create it or leave it absent
+    }
     if (snap.existed) {
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       fs.writeFileSync(abs, snap.before ?? "", "utf8");
-    } else {
-      try {
-        if (fs.existsSync(abs)) fs.unlinkSync(abs);
-      } catch {
-        // already absent
-      }
+    } else if (fs.existsSync(abs)) {
+      fs.unlinkSync(abs);
     }
     this.emit(sessionId, "notice", { text: "Restored " + snap.path + " to its state before the edit.", tone: "info" });
     return { ok: true, path: snap.path };
@@ -844,12 +854,10 @@ export class Engine {
     }
     // Same bytes: the write is a no-op and must not be recorded as an edit or touch the file.
     if (before === content) return;
-    if (rt.turn && !rt.turn.done) {
-      this.recordSnapshot(rt, project, abs, before ?? "", before !== null, toolCallId || null, "edit");
-    }
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, content, "utf8");
     if (rt.turn && !rt.turn.done) {
+      this.recordSnapshot(rt, project, abs, before ?? "", before !== null, toolCallId || null, "edit");
       const rel = path.relative(project.path, abs) || path.basename(abs);
       const recorded = toolCallId && rt.turn.edits.some((e) => e.toolCallId === toolCallId && e.path === rel);
       if (!recorded) rt.turn.edits.push({ path: rel, at: this.tick(), kind: "edit", toolCallId: toolCallId || undefined });
@@ -876,7 +884,11 @@ export class Engine {
           }
         }
         if (project && base.rawInput !== undefined && !base.diff) {
-          const preview = previewForTool(project.path, base);
+          const preview = previewForTool(project.path, base, (abs, before, existed) => {
+            if (isMutationTool(base)) {
+              this.recordSnapshot(rt, project, abs, before, existed, toolCallId, base.kind || base.name);
+            }
+          });
           if (preview) base.diff = preview;
         }
         merged = base;
@@ -1100,7 +1112,11 @@ export class Engine {
     g.edits = turn.edits;
     this.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
-    this.store.compactSessionLog(rt.sessionId);
+    try {
+      this.store.compactSessionLog(rt.sessionId);
+    } catch {
+      // compaction is maintenance; never break a finished turn
+    }
     this.scheduleIdle(rt);
   }
 

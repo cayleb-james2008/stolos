@@ -328,12 +328,14 @@ test("snapshot API lists and restores snapshots with path confinement", async ()
   store.addSession({ id: "ses_snap", projectId: p.id, fxSessionId: null, title: "Snap", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
   store.saveSnapshot({ id: "snap_1", sessionId: "ses_snap", path: "a.txt", existed: true, before: "old\n", at: 10 });
   store.saveSnapshot({ id: "snap_escape", sessionId: "ses_snap", path: "../outside/escape.txt", existed: true, before: "owned", at: 11 });
+  fs.mkdirSync(path.join(folder, "sub"));
+  store.saveSnapshot({ id: "snap_dir", sessionId: "ses_snap", path: "sub", existed: false, before: null, at: 12 });
   const h = { host: "127.0.0.1:" + port, "content-type": "application/json" };
   try {
     const list = await request(port, "GET", "/api/sessions/ses_snap/snapshots", { headers: { host: h.host } });
     assert.equal(list.status, 200);
     const body = JSON.parse(list.text);
-    assert.equal(body.snapshots.length, 2);
+    assert.equal(body.snapshots.length, 3);
     assert.equal(body.snapshots[0].path, "a.txt");
     assert.equal(body.snapshots[0].before, undefined);
     assert.equal(body.snapshots[0].size, 4);
@@ -344,6 +346,9 @@ test("snapshot API lists and restores snapshots with path confinement", async ()
     const escaped = await request(port, "POST", "/api/sessions/ses_snap/snapshots/snap_escape/restore", { headers: h, body: "{}" });
     assert.equal(escaped.status, 400);
     assert.equal(fs.readFileSync(path.join(outside, "escape.txt"), "utf8"), "keep");
+    const dirRestore = await request(port, "POST", "/api/sessions/ses_snap/snapshots/snap_dir/restore", { headers: h, body: "{}" });
+    assert.equal(dirRestore.status, 400);
+    assert.equal(fs.statSync(path.join(folder, "sub")).isDirectory(), true);
     const missing = await request(port, "POST", "/api/sessions/ses_snap/snapshots/nope/restore", { headers: h, body: "{}" });
     assert.equal(missing.status, 404);
     const bad = await request(port, "POST", "/api/sessions/ses_snap/snapshots/..%2Fx/restore", { headers: h, body: "{}" });
