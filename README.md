@@ -74,13 +74,19 @@ accent and system fonts.
   requests refuse secret workspace files (dotenv files, key stores including `.git`, and
   credential files, including secret-named symlinks) in addition to paths outside the workspace.
 - **Attachments and search**: the composer accepts up to 4 PNG/JPEG/WebP/GIF images (4 MB
-  each) from the paperclip or paste; they are sent as ACP image blocks, shown in the user
+  each) from the paperclip, paste or drag-and-drop; they are sent as ACP image blocks, shown in the user
   message and replay after reload. The server validates mime type, base64 shape and size
   (session POST bodies allow 24 MB for images). The run header's **Search** trigger searches
   transcript messages, plans, notices, tool output and proofs; the Files sheet has workspace
   content search (case-insensitive, skips hidden/secret/binary/large files and common build
   folders including their symlinked targets, bounded to 80 matches / 1500 files / 20,000 entries
   / 5 per file; the truncation note appears only when matches or files were actually left out).
+- **Setup and connection honesty**: if fx is not found, state/health report fx.ready: false and the
+  start plate and sidebar say how to install and log in before any run is attempted. The folder browser
+  also accepts a typed absolute path (/… or ~/…) for workspaces outside the home subtree. Composer
+  drafts are kept per run (text typed for one run never appears in another run's composer), and losing
+  the daemon connection mid-session shows a persistent reconnecting banner with the composer blocked
+  until it reconnects.
 - **Undo snapshots**: before an edit tool (whose pre-edit preview is observed while the tool is
   still pending) or `fs/write_text_file` changes a file, the engine saves the previous raw bytes
   (base64 internally, so binary files restore byte-for-byte; files up to 2 MB only) under
@@ -131,7 +137,7 @@ daemon, tests and browser suite still run (the suite uses a fake `fx`).
 3. While Fleet works, the right rail shows context use, proof details, the seven method steps and
    available skills. Tool calls stream into the center transcript with diffs and raw payloads;
    open the workspace path to browse the folder, search its contents and preview files
-   read-only. Attach images with the paperclip or paste them into the composer; open **Search**
+   read-only. Attach images with the paperclip, paste or drag-and-drop into the composer; open **Search**
    in the header to find text anywhere in the run.
 4. Before writing or running a shell command, Fleet asks through a permission card. The card shows
    the path, command, working folder and diff; long diffs expand to the review preview (and say
@@ -162,6 +168,10 @@ daemon, tests and browser suite still run (the suite uses a fake `fx`).
 | `server/src/store.ts` | JSON store under `~/.local/share/fleet-ide/` for projects, sessions and event logs. |
 | `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API (including `POST /api/lessons`, confined workspace files/search routes, snapshots list/restore and image prompt validation), SSE stream, Host/Origin checks, JSON content-type guard on mutations and 400s for malformed paths. |
 | `server/src/search.ts` | Bounded workspace text search (hidden/secret/binary/large files and build folders skipped). |
+| `server/src/diff.ts` | Edit previews for approval/tool cards (same-bytes detection, trimmed-diff marking). |
+| `server/src/util.ts` | Path confinement (`resolveWithin`), secret-path guards shared by reads, writes, previews, search and snapshots. |
+| `server/src/buildPage.ts` | Plain-language instructions served at `/` when `web/dist` has not been built yet. |
+| `server/src/types.ts` / `server/src/main.ts` | Shared Fleet event/record types; daemon entrypoint. |
 | `web/` | React 19 + Vite + Tailwind 4 screen: `@assistant-ui/react` runtime, adapted AI Elements, per-turn proof cards, workspace files sheet, slash command menu, and house libraries (Motion Primitives, COSS UI, Cult UI, Kibo UI, Tremor, Vaul, Sonner, Motion). |
 | `web/scripts/` | House gates: `render-check.mjs`, `role-coverage.mjs`, `product-rules.mjs`, and the full-stack browser suite `e2e.mjs`. |
 | `shell/fleet_ide_window.py` | Minimal GTK3 + WebKit2GTK 4.1 window opening the local page; timing with `FLEET_IDE_TRACE=1`. |
@@ -214,11 +224,11 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (128 tests; Rattle parity runs when the proved core is built, skips honestly when it is not)
+npm test                    # node --test (149 tests; Rattle parity runs when the proved core is built, skips honestly when it is not)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
-npm run core:build          # rebuild the unproved CLI core with the bundled Rattle compiler
-npm run core:prove          # build + install the Bazel-proved Rattle core (needs Rattle source + Bazel 9)
+npm run core:build          # author machine only: needs the bundled compiler in core/rattle-build/ (not shipped); fresh clones use the TS mirror
+npm run core:prove          # author machine only: needs Rattle upstream source (RATTLE_SRC) + Bazel 9; fresh clones use the TS mirror
 npm run e2e                 # build + isolated daemon with fake fx + Chromium full user path
 npm run seed                # create a fresh demo run through the live API
 npm run roles               # house role coverage
