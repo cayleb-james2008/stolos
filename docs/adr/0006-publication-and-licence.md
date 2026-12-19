@@ -17,10 +17,11 @@ typecheck, build, roles and the fake-fx e2e suite — so publication was unblock
 
 - **Repository**: `cayleb-james2008/stolos`, public, default branch `main`. Releases are tagged
   from `main` with notes drawn from `CHANGELOG.md`.
-- **Licence**: Apache-2.0 for project code (`LICENSE`, `NOTICE`). Apache-2.0 is compatible with
-  the Apache-2.0 parts already vendored (Rattle, Tremor raw, AI Elements) and the MIT parts
-  (house libraries, shadcn-style registry components); per-component notices live in `NOTICE`,
-  `web/THIRD-PARTY-LICENSES/` and `web/STACK.lock.md`. Geist fonts stay under OFL 1.1.
+- **Licence**: MIT for project code (`LICENSE`, `NOTICE`; changed from Apache-2.0 by the
+  2026-12-19 amendment below). Third-party parts keep their own terms — Apache-2.0 (Rattle,
+  Tremor raw, AI Elements), MIT (house libraries, shadcn-style registry components), ISC
+  (Lucide), OFL 1.1 (Geist fonts); per-component notices live in `NOTICE`,
+  `web/THIRD-PARTY-LICENSES/` and `web/STACK.lock.md`.
 - **CI never claims the proved core**: `core/build/fleet-gate` is a git-ignored local artifact
   (built by `npm run core:prove`). CI runs tests/typecheck/build/roles plus the browser suite in
   mirror mode and says so in the log; `source: "rattle"` may only appear where the binary ran.
@@ -43,3 +44,10 @@ typecheck, build, roles and the fake-fx e2e suite — so publication was unblock
   changelog.
 - Re-licensing or flipping visibility later is a one-commit/docs change; nothing in the code
   depends on the licence choice.
+
+## Amendment — 2026-12-19
+
+The owner switched the project licence from Apache-2.0 to MIT ("Yesz and go with MIT") in the same
+message that approved restarting the live daemon. `LICENSE` now carries the MIT text with the
+project copyright line; `NOTICE`, README and `package.json` (`"license": "MIT"`) updated to
+match, and the v0.1.0 release notes corrected. Third-party component licences are unaffected.
