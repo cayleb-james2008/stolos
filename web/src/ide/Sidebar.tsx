@@ -20,6 +20,7 @@ type Props = {
   onOpenPalette: () => void;
   onOpenRetro: () => void;
   onOpenSettings: () => void;
+  disconnected?: boolean;
   compact?: boolean;
 };
 
@@ -48,6 +49,7 @@ export function Sidebar({
   onOpenPalette,
   onOpenRetro,
   onOpenSettings,
+  disconnected = false,
   compact = false,
 }: Props) {
   const sessions = [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -57,14 +59,15 @@ export function Sidebar({
   const fxVersion = typeof state.fx.version === "string" ? state.fx.version.trim() : "";
   const portLabel = (typeof window !== "undefined" && window.location.port) || "4780";
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
+  const linkTone = !disconnected && state.fx.ready !== false ? "bg-dot-online kairos-signal-dot" : state.fx.ready === false ? "bg-unread kairos-signal-dot-pink" : "bg-dot-amber kairos-signal-dot-amber";
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-board">
+    <div className="flex h-full min-h-0 flex-col bg-transparent">
       {!compact ? (
         <div className="flex h-13 shrink-0 items-center gap-2 border-b border-hairline px-4">
           <CrownMark size={16} />
           <span className="font-mono text-[13px] font-medium uppercase tracking-[0.18em] text-ink">Fleet</span>
-          <span className="ml-auto size-1.5 rounded-full bg-dot-online kairos-signal-dot" aria-hidden="true" />
+          <span className={"ml-auto size-1.5 rounded-full " + linkTone} aria-hidden="true" />
         </div>
       ) : null}
 
@@ -190,7 +193,7 @@ export function Sidebar({
 
       <div className="shrink-0 space-y-0.5 border-t border-hairline px-4 py-2.5 text-xs leading-5 text-ink-3">
         <p className="flex items-center gap-1.5 font-mono">
-          <span className="size-1.5 shrink-0 rounded-full bg-dot-online kairos-signal-dot" aria-hidden="true" />
+          <span className={"size-1.5 shrink-0 rounded-full " + linkTone} aria-hidden="true" />
           <span>{fxVersion ? "fx " + fxVersion : "fx"} / 127.0.0.1:{portLabel}</span>
         </p>
         {state.fx.ready === false ? (

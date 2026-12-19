@@ -121,3 +121,16 @@ export function KairosSignalField({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** Thin curved/dotted Kairos accent for compact cards (decorative, token-coloured). */
+export function KairosArcAccent({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 120 28" className={className} fill="none" preserveAspectRatio="none">
+      <path d="M3 22 C 27 3, 63 2, 117 17" stroke="var(--signal-cyan)" strokeWidth="1" strokeDasharray="2 5" opacity="0.7" className="kairos-arc" />
+      <path d="M3 18 C 30 9, 72 8, 117 24" stroke="var(--signal-pink)" strokeWidth="1" opacity="0.45" className="kairos-arc" />
+      <circle cx="33" cy="11" r="2" fill="var(--signal-cyan)" className="kairos-node" />
+      <circle cx="81" cy="10" r="2" fill="var(--signal-pink)" className="kairos-node" />
+      <circle cx="108" cy="19" r="1.6" fill="var(--signal-green)" className="kairos-node" />
+    </svg>
+  );
+}

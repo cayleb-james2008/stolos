@@ -820,6 +820,7 @@ export default function App() {
 
   const sidebarProps = {
     state,
+    disconnected,
     activeSessionId,
     activeProjectId,
     onOpenSession: (id: string) => void openSessionUi(id),
@@ -835,13 +836,14 @@ export default function App() {
   return (
     <div className="relative flex h-full overflow-hidden bg-canvas text-ink">
       <div className="kairos-grid pointer-events-none absolute inset-0" aria-hidden="true" />
-      <aside className="relative z-10 hidden w-[256px] shrink-0 border-r border-hairline bg-board md:block" aria-label="Projects and sessions">
+      <aside className="relative z-10 hidden w-[256px] shrink-0 border-r border-hairline md:block" aria-label="Projects and sessions">
         <Sidebar {...sidebarProps} />
       </aside>
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar
           state={state}
+          disconnected={disconnected}
           activeSessionId={activeSessionId}
           activeProjectId={activeProjectId}
           onOpenPalette={() => setPaletteOpen(true)}
@@ -856,7 +858,7 @@ export default function App() {
 
         {activeSession ? (
           <div className="flex min-h-0 flex-1 overflow-hidden">
-            <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
+            <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
               <ChatHeader state={state} session={activeSession} project={activeProject} transcript={transcript} />
               <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Agent chat">
                 <Transcript
@@ -865,7 +867,7 @@ export default function App() {
                   onStop={handleStop}
                   onSuggestion={(text) => void sendText(text)}
                 />
-                <div className="shrink-0 border-t border-hairline bg-canvas px-4 pb-4 pt-3 sm:px-6">
+                <div className="shrink-0 border-t border-hairline bg-transparent px-4 pb-4 pt-3 sm:px-6">
                   <div className="mx-auto w-full max-w-[820px]">
                     {disconnected ? (
                       <div role="alert" className="mb-2.5 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs text-ink">
@@ -900,7 +902,7 @@ export default function App() {
             <RightRail state={state} session={activeSession} transcript={transcript} onCompact={() => void handleCompact()} />
           </div>
         ) : (
-          <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
             <StartPlate state={state} onPickFolder={handlePickFolder} onOpenProject={(p) => void handleOpenProject(p)} />
           </main>
         )}

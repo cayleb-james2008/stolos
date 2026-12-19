@@ -14,11 +14,11 @@ type Props = {
 export function StartPlate({ state, onPickFolder, onOpenProject }: Props) {
   const home = resolveHome(state);
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
       <KairosSignalField className="pointer-events-none absolute right-[-40px] top-6 hidden w-[420px] opacity-80 lg:block" />
       <div className="relative mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-5 py-8 sm:px-6">
         <p className="kairos-label mb-2 flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-dot-online kairos-signal-dot" aria-hidden="true" />
+          <span className={"size-1.5 rounded-full " + (state.fx.ready === false ? "bg-unread kairos-signal-dot-pink" : "bg-dot-online kairos-signal-dot")} aria-hidden="true" />
           Stolos / Fleet engine
         </p>
         <div className="flex items-center gap-2.5">

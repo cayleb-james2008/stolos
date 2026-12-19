@@ -9,6 +9,7 @@ type Props = {
   state: AppState;
   activeSessionId: string | null;
   activeProjectId: string | null;
+  disconnected?: boolean;
   onOpenPalette: () => void;
   onOpenSettings: () => void;
   onOpenSession: (id: string) => void;
@@ -23,6 +24,7 @@ export function TopBar({
   state,
   activeSessionId,
   activeProjectId,
+  disconnected = false,
   onOpenPalette,
   onOpenSettings,
   onOpenSession,
@@ -32,11 +34,12 @@ export function TopBar({
   onNewRun,
   onOpenRetro,
 }: Props) {
+  const linkTone = !disconnected && state.fx.ready !== false ? "bg-dot-online kairos-signal-dot" : state.fx.ready === false ? "bg-unread kairos-signal-dot-pink" : "bg-dot-amber kairos-signal-dot-amber";
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-board px-3 md:hidden">
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-transparent px-3 md:hidden">
       <CrownMark size={16} />
       <span className="font-mono text-[13px] font-medium uppercase tracking-[0.18em] text-ink">Fleet</span>
-      <span className="size-1.5 rounded-full bg-dot-online kairos-signal-dot" aria-hidden="true" />
+      <span className={"size-1.5 rounded-full " + linkTone} aria-hidden="true" />
       <div className="ml-auto flex items-center gap-1.5">
         <FocusSheet
           thing="runs-sheet"
@@ -53,6 +56,7 @@ export function TopBar({
                 <Sidebar
                   compact
                   state={state}
+                  disconnected={disconnected}
                   activeSessionId={activeSessionId}
                   activeProjectId={activeProjectId}
                   onOpenSession={(id) => {
