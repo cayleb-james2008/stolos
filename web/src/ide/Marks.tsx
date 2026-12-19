@@ -13,7 +13,7 @@ const CROWN_ROWS = [
   "..dddddddddd..",
 ];
 
-/** Fleet's pixel crown: ink body with the ember gem. */
+/** Fleet's pixel crown: ink body with the signal gem. */
 export function CrownMark({ size = 22, className }: { size?: number; className?: string }) {
   return (
     <svg
@@ -64,7 +64,7 @@ export function VerdictStamp({
     <span
       data-testid="verdict-stamp"
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-md border-2 border-double font-mono font-medium uppercase leading-none tracking-[0.06em]",
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-surface/60 font-mono font-medium uppercase leading-none tracking-[0.08em]",
         size === "lg" ? "px-3 py-1.5 text-sm" : "px-2 py-1 text-xs",
         m.tone,
         className,

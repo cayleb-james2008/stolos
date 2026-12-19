@@ -284,7 +284,7 @@ export function Composer({
           if (!busy && !blocked && hasContent) onSend();
         }}
         status={running ? "streaming" : "ready"}
-        className={cn(blocked && "opacity-70", dragging && "ring-2 ring-ring")}
+        className={cn("kairos-card", blocked && "opacity-70", dragging && "ring-2 ring-ring")}
       >
         <PromptInputBody>
           <Sparkles className="mt-2 size-4 shrink-0 text-ink-3" aria-hidden="true" />

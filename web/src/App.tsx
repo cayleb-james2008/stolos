@@ -833,12 +833,13 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-full overflow-hidden bg-canvas text-ink">
-      <aside className="hidden w-[256px] shrink-0 border-r border-hairline md:block" aria-label="Projects and sessions">
+    <div className="relative flex h-full overflow-hidden bg-canvas text-ink">
+      <div className="kairos-grid pointer-events-none absolute inset-0" aria-hidden="true" />
+      <aside className="relative z-10 hidden w-[256px] shrink-0 border-r border-hairline bg-board md:block" aria-label="Projects and sessions">
         <Sidebar {...sidebarProps} />
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar
           state={state}
           activeSessionId={activeSessionId}
