@@ -55,6 +55,7 @@ export function Sidebar({
   const project = state.projects.find((p) => p.id === (activeSession?.projectId || activeProjectId)) || null;
   const shown = project ? sessions.filter((s) => s.projectId === project.id) : sessions;
   const fxVersion = typeof state.fx.version === "string" ? state.fx.version.trim() : "";
+  const portLabel = (typeof window !== "undefined" && window.location.port) || "4780";
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
 
   return (
@@ -187,7 +188,7 @@ export function Sidebar({
       </div>
 
       <div className="shrink-0 space-y-0.5 border-t border-hairline px-4 py-2.5 text-xs leading-5 text-ink-3">
-        <p className="font-mono">{fxVersion ? "fx " + fxVersion : "fx"} / 127.0.0.1:4780</p>
+        <p className="font-mono">{fxVersion ? "fx " + fxVersion : "fx"} / 127.0.0.1:{portLabel}</p>
         {state.fx.ready === false ? (
           <p className="text-destructive-foreground">fx not found — install fx and run fx login codex</p>
         ) : null}

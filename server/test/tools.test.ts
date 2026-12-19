@@ -246,6 +246,16 @@ test("isSecretWorkspacePath blocks dotenv files, key stores and credential files
     ".npmrc",
     ".git/config",
     "credentials",
+    "token.json",
+    "config/api_token.txt",
+    "mysecret.json",
+    "wallet.dat",
+    "seed.json",
+    "access-token.json",
+    "sub/token.txt",
+    "auth-token.json",
+    "private.json",
+    "key.json",
   ];
   for (const rel of blocked) {
     assert.equal(isSecretWorkspacePath(root, path.join(root, rel)), true, rel);
@@ -403,4 +413,20 @@ test("secret workspace paths cover credential-shaped data files but not source f
   for (const rel of ["src/auth.ts", "src/token.ts", "src/wallet.ts"]) {
     assert.equal(isSecretWorkspacePath(root, path.join(root, rel)), false, rel);
   }
+});
+
+test("second-hunt: masked-exit compounds never count as checks", () => {
+  for (const cmd of [
+    "npm test || true",
+    "npm test || echo fallback",
+    "! npm test",
+    "npm test | tail -5",
+    "npm test 2>&1 | tee check.log",
+    "bash -c 'npm test || true'",
+  ]) {
+    assert.equal(isCheckCommand(cmd), false, cmd);
+  }
+  // && chains and plain sequences keep their exit semantics.
+  assert.equal(isCheckCommand("cd web && npm test"), true);
+  assert.equal(isCheckCommand("npm test; echo done"), true);
 });
