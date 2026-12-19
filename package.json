@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Fleet — the Agentic IDE: a lightweight local-first agent workspace on the fx core, the always-on Fleet method, and a proof gate (TypeScript mirror today; Rattle core when built).",
+  "description": "Fleet IDE (Stolos): a lightweight local-first agent workspace on the fx core, the always-on Fleet method, and a Rattle-built proof gate with a TypeScript mirror fallback.",
   "scripts": {
     "start": "node server/src/main.ts",
     "test": "node --test server/test/*.test.ts",
@@ -12,6 +12,7 @@
     "gate": "cd web && FLEET_IDE_BASE=http://127.0.0.1:4780/ node scripts/render-check.mjs",
     "roles": "cd web && node scripts/role-coverage.mjs",
     "install-local": "bash scripts/install-local.sh",
-    "seed": "python3 scripts/seed-demo.py"
+    "seed": "python3 scripts/seed-demo.py",
+    "core:build": "bash scripts/build-rattle-core.sh"
   }
 }

@@ -1,28 +1,34 @@
-# Fleet IDE
+# Fleet IDE — Stolos
 
-Location: ~/Desktop/Στόλος (Στόλος is the Greek word for fleet).
+Location: `~/Desktop/Stolos` (Stolos is the Greek word for fleet, στόλος, transliterated).
 
 Fleet is a local-first Agentic IDE: a three-column desktop workspace where an agent runs a real
 turn, asks for approval before touching files, and leaves a proof behind. It listens only on
-`127.0.0.1:4780`, uses the Fleet Method on every turn, and stores everything in one data folder on
-this machine.
+`127.0.0.1:4780`, uses the Fleet Method on every turn, and stores its data in one folder on this
+machine.
 
-The screen is the classic IDE shape: work and sessions on the left, the conversation in the
-middle, and run telemetry (context, proof, method, skills) on the right. Two flat themes follow
-the system by default: **Night Press** (graphite, dark) and **Day Press** (warm paper, light), both
-using one ember accent and system fonts.
+The left column holds projects, sessions and menu actions; the conversation runs in the center;
+the right rail shows context, proof, method and skills. Two flat themes follow the system by
+default: **Night Press** (graphite, dark) and **Day Press** (warm paper, light) with one ember
+accent and system fonts.
 
 ## Status (2026-12-18)
 
-- **Running now**: the native window shell, the local daemon, the fx ACP agent engine, the Fleet
-  Method system prompt, permission cards, the three-column screen, and the proof gate.
-- **Proof gate**: the TypeScript mirror decides receipts today and is labelled `mirror` in the
-  screen. The header, right rail and chat proof card report which source decided the run.
-- **Rattle core**: the upstream bootstrap (`anthropics/rattle`, Apache-2.0) is compiling on this
-  machine in the background. It takes roughly 4–6 hours on 12 cores. `core/build/fleet-gate` does
-  not exist yet, so the server falls back to the mirror. When that binary is built, the server
-  calls it first and reports `source: "rattle"` with its core hash. Until then no gate in Fleet
-  claims to be Rattle-verified.
+- **Running now**: window shell, local daemon, fx ACP engine, Fleet Method kernel, permission
+  cards, the three-column screen, and the proof gate.
+- **Proof gate**: the **Rattle-built core** at `core/build/fleet-gate` decides receipts and is
+  labelled `rattle` with its core hash. The TypeScript mirror in `server/src/gate.ts` remains
+  the executable reference and fallback. A live seeded run ended `VERIFIED`, `source rattle`,
+  1 edit, 1 check.
+- **Rattle toolchain**: bootstrapped from `anthropics/rattle` (Apache-2.0) on this machine:
+  Stages 4 and 5 matched byte for byte, compiler sha256
+  `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`. The bootstrapped compiler
+  and standard-library artifacts are bundled in `core/rattle-build/` (git-ignored);
+  `core/rattle/src/main.rt` is the gate source, rebuilt with `npm run core:build`.
+  Per Rattle's README the linked compiler executable and an `--unproved` CLI build are not
+  covered by a theorem, so this is a Rattle-built core, not a claim of formal verification;
+  `server/test/gate-core.test.ts` checks it agrees with the TypeScript mirror on the verdict
+  table.
 
 ## Quick start
 
@@ -38,7 +44,7 @@ Open `http://127.0.0.1:4780/` in any browser for the same screen.
 
 Requirements on this machine: Node 26 (runs the TypeScript server directly with type stripping),
 Python 3 with PyGObject and WebKit2GTK 4.1 for the native window, and `fx` 0.0.21 at
-`~/.local/bin/fx`, logged in with `fx login codex` (the Codex subscription route; no API key lives
+`~/.local/bin/fx`, logged in with `fx login codex` (Codex subscription route; no API key lives
 in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 
 ## What a run does
@@ -52,8 +58,8 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 4. Before writing or running a shell command, Fleet asks through a permission card. Nothing is
    edited or executed until you choose an option.
 5. When a turn ends, the engine builds a receipt from the edits and checks it saw. The gate
-   classifies the last check after the final edit as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or
-   `NO_CHANGES`. The verdict stamp and raw receipt are visible in the chat proof card and the
+   classifies it as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. The verdict stamp,
+   source (`rattle` or `mirror`) and raw receipt are visible in the chat proof card and the
    right rail.
 6. Record a lesson (sidebar menu or command palette) to append a durable note for later runs.
 
@@ -63,26 +69,28 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 | --- | --- |
 | `server/src/acp.ts` | Small JSON-RPC 2.0 ACP client for an `fx acp` child process (newline-delimited JSON over stdio). |
 | `server/src/engine.ts` | Session runtime: spawns/attaches the engine, streams ACP events as Fleet events, handles prompts, steer/cancel, permissions, config, compact and receipts. |
-| `server/src/gate.ts` | Receipt formatter/parser, the TypeScript mirror classifier, and the bridge to `core/build/fleet-gate` when present. |
-| `server/src/method.ts` | The always-on Fleet Method kernel (12 rules) and the seven step labels shown in the UI, plus vault memory loading. |
-| `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills`, appends lessons to the vault, and invokes the vault's helper. |
+| `server/src/gate.ts` | Receipt formatter/parser, the TypeScript mirror classifier, and the bridge to `core/build/fleet-gate`. Resolves the core path with `import.meta.dirname`. |
+| `server/src/method.ts` | Always-on Fleet Method kernel (12 rules) and the seven step labels, plus vault memory. |
+| `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills`, appends lessons to the vault, invokes the vault helper. |
 | `server/src/store.ts` | JSON store under `~/.local/share/fleet-ide/` for projects, sessions and event logs. |
 | `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin checks and JSON content-type guard on mutations. |
-| `web/` | React 19 + Vite + Tailwind 4 screen. `@assistant-ui/react` external-store runtime, adapted AI Elements parts, and the house libraries (Motion Primitives, COSS UI, Cult UI, Kibo UI, Tremor, Vaul, Sonner, Motion). |
-| `web/scripts/` | House gates: `render-check.mjs` (product spine, first fold, spacing, contrast, focus, reduced motion, screenshots), `role-coverage.mjs`, `product-rules.mjs`. |
-| `shell/fleet_ide_window.py` | Minimal GTK3 + WebKit2GTK 4.1 window that opens the local page; tracks startup timing with `FLEET_IDE_TRACE=1`. |
+| `web/` | React 19 + Vite + Tailwind 4 screen: `@assistant-ui/react` runtime, adapted AI Elements, and house libraries (Motion Primitives, COSS UI, Cult UI, Kibo UI, Tremor, Vaul, Sonner, Motion). |
+| `web/scripts/` | House gates: `render-check.mjs`, `role-coverage.mjs`, `product-rules.mjs`. |
+| `shell/fleet_ide_window.py` | Minimal GTK3 + WebKit2GTK 4.1 window opening the local page; timing with `FLEET_IDE_TRACE=1`. |
 | `bin/fleet-ide` | Launcher: ensures the daemon is up, then execs the native window. |
-| `scripts/seed-demo.py` | Seeds a fresh workspace and a verified demo run through the live API (used by the gates and for review). |
+| `core/rattle/src/main.rt` | Gate core in Rattle (Rust dialect): parses the receipt file and prints the verdict + summary. |
+| `core/build/fleet-gate` | Built gate binary used by the server (git-ignored, rebuilt with `npm run core:build`). |
+| `core/rattle-build/` | Bundled bootstrapped Rattle compiler, standard-library artifacts and licences (git-ignored). |
+| `scripts/build-rattle-core.sh` | Rebuilds `core/build/fleet-gate` from the bundled compiler and artifacts. |
+| `scripts/seed-demo.py` | Seeds a workspace and a verified demo run through the live API. |
 | `scripts/install-local.sh` | Installs the launcher, desktop entry and icon for the current user. |
 
 ### Local data and privacy
 
 - State, session logs and receipts live under `~/.local/share/fleet-ide/`.
 - The HTTP server binds to `127.0.0.1` only, requires a loopback `Host`/`Origin`, and requires
-  `Content-Type: application/json` for mutations. It serves no remote assets; fonts are local or
-  system fonts.
-- No secrets are stored here. `fx` keeps its own login; Fleet never reads environment files or
-  credential stores.
+  `Content-Type: application/json` for mutations. No remote assets are served.
+- No secrets are stored here. `fx` keeps its own login; Fleet never reads credential files.
 
 ### Gate receipt format (v1)
 
@@ -97,37 +105,39 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 ```
 
 `VERIFIED` means at least one edit happened and a passing check ran after the last edit.
-`NEEDS_CHECK` means edits happened with no check after the last edit. `FAILED` means the last
-check after the final edit failed. `NO_CHANGES` means no edits were recorded. The TypeScript
-mirror in `server/src/gate.ts` is the executable reference; a Rattle core must produce the same
-verdict for the same receipt.
+`NEEDS_CHECK` means edits happened with no check after the last edit (or checks only before it).
+`FAILED` means the last check after the final edit failed. `NO_CHANGES` means no edits were
+recorded. The Rattle core (`core/rattle/src/main.rt`) and TypeScript mirror (`server/src/gate.ts`)
+must agree on the verdict; the server falls back to the mirror if the core is missing or returns
+an invalid verdict.
 
 ## Verify
 
 ```sh
-npm test                    # node --test on the server modules (22 tests)
+npm test                    # node --test (24 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
-npm run seed                # create the demo project/run through the live API
+npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler
+npm run seed                # create a fresh demo run through the live API
 npm run roles               # house role coverage
 npm run gate                # render-check against http://127.0.0.1:4780/
 ```
 
-`render-check` needs the daemon running with the seeded demo state; it writes screenshots to
-`web/.shots/`. The first-shot questions for this screen are in `web/JOB.md`, and
-`web/ROLE-COVERAGE.md` records how the house libraries are used.
+`npm run gate` needs the daemon running with the seeded demo state; it writes screenshots to
+`web/.shots/`. The first-shot questions for this screen are in `web/JOB.md`; library use is
+recorded in `web/ROLE-COVERAGE.md`.
 
 ## Ownership and licences
 
-Fleet IDE is Cayleb's private project. Third-party code is recorded here so the licence terms
-travel with it:
+Fleet IDE is Cayleb's private project. Third-party code:
 
-- **Rattle** (`anthropics/rattle`) — Apache-2.0. Bootstrap source is kept in
-  `~/Work/scratch/rattle-src`; not redistributed in this repo.
-- **fx** (`vercel-labs/fx` 0.0.21) — Apache-2.0. Installed at `~/.local/bin/fx`.
+- **Rattle** (`anthropics/rattle`) — Apache-2.0. The bootstrapped compiler, standard-library
+  artifacts and licence notices are bundled in `core/rattle-build/`; upstream bootstrap source is
+  in `~/Work/scratch/rattle-src`.
+- **fx** (`vercel-labs/fx` 0.0.21) — Apache-2.0, installed at `~/.local/bin/fx`.
 - **@assistant-ui/react** 0.15.42 — MIT; **AI Elements** (`vercel/ai-elements`) — Apache-2.0
-  (adapted parts, see `web/THIRD-PARTY-LICENSES/ai-elements-LICENSE.txt`).
+  (adapted parts, `web/THIRD-PARTY-LICENSES/`).
 - **Motion Primitives**, **COSS UI**, **Cult UI**, **Kibo UI**, **Vaul**, **Sonner**, **Motion** —
-  MIT; **Tremor** — Apache-2.0; **Lucide** — ISC. Full lock details are in `web/STACK.lock.md`.
-- **unslop** skill by Damir Sokolovsky (`heydamir/unslop`) — CC BY 4.0. Installed for the
-  owner's agents in `~/.agents/skills/unslop`; used to audit this screen.
+  MIT; **Tremor** — Apache-2.0; **Lucide** — ISC. Lock details are in `web/STACK.lock.md`.
+- **unslop** skill by Damir Sokolovsky (`heydamir/unslop`) — CC BY 4.0, installed at
+  `~/.agents/skills/unslop`; used to audit this screen.

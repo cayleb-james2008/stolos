@@ -46,7 +46,12 @@ rest are judgement calls.
 
 ## Rattle core
 
-- The TypeScript gate is the reference contract. A Rattle core must read the same receipt file
-  and print the verdict word on the first stdout line, followed by a one-line summary; exit 0.
-- `core/build/fleet-gate` is only produced from Rattle with proofs; do not commit a mock binary
-  under that path. When absent, the server and UI must say `mirror`.
+- The TypeScript gate is the reference contract. `core/rattle/src/main.rt` reads the receipt path
+  from argv[1], prints the verdict word on the first stdout line followed by a summary, and exits
+  0; `server/test/gate-core.test.ts` holds it to the same verdict table.
+- Build with `npm run core:build` (`scripts/build-rattle-core.sh`) using the bundled bootstrapped
+  compiler and standard-library artifacts in `core/rattle-build/`; output goes to the ignored
+  `core/build/fleet-gate`. Never commit a mock binary under that path. When absent, the server
+  and UI must say `mirror`.
+- Rattle's CLI build is run with `--unproved` (as its README specifies without Bazel proofs); call
+  the result "Rattle-built core", not a theorem-verified executable.

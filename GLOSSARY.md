@@ -13,7 +13,8 @@
   `fleet-gate-receipt v1` format.
 - **Gate** — the classifier that reads a receipt and returns a verdict. **Mirror** means the
   TypeScript implementation in `server/src/gate.ts`; **Rattle core** means the standalone binary
-  at `core/build/fleet-gate` when it exists and has been built with the Rattle toolchain.
+  at `core/build/fleet-gate`, built from `core/rattle/src/main.rt` by the bundled Rattle
+  compiler and used first when present.
 - **Verdicts** — `VERIFIED` (a check passed after the last edit), `NEEDS_CHECK` (edits after the
   last passing check or no check), `FAILED` (last check failed), `NO_CHANGES` (no edits).
 - **Fleet Method** — the always-on system prompt kernel (12 rules) and seven steps shown in the

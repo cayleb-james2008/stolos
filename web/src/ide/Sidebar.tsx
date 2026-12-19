@@ -119,6 +119,7 @@ export function Sidebar({
                     <li key={s.id} className="relative">
                       <Button
                         variant="ghost"
+                        aria-label={"Open session " + (s.title || "Untitled run")}
                         aria-current={active ? "true" : undefined}
                         onClick={() => onOpenSession(s.id)}
                         className={cn(

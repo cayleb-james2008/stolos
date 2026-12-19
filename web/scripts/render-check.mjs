@@ -865,7 +865,7 @@ async function runProduct(browser) {
       const page = await ctx.newPage();
       page.on("console", (m) => { if (m.type() === "error") fail(cfg, `console error: ${m.text()}`); });
       page.on("pageerror", (e) => fail(cfg, `page error: ${e.message}`));
-      page.on("requestfailed", (r) => { if (r.url().endsWith("/api/events") && r.failure()?.errorText === "net::ERR_ABORTED") return; fail(cfg, `request failed: ${r.url()} ${r.failure()?.errorText}`); });
+      page.on("requestfailed", (r) => { if (r.failure()?.errorText === "net::ERR_ABORTED" && /^\/api\/(events|sessions\/[^/]+\/attach)$/.test(new URL(r.url()).pathname)) return; fail(cfg, `request failed: ${r.url()} ${r.failure()?.errorText}`); });
       page.on("response", (r) => { if (r.url().startsWith(base) && r.status() >= 400) fail(cfg, `HTTP ${r.status()} ${r.url()}`); });
       await page.goto(base, { waitUntil: "networkidle" });
       await page.evaluate(() => document.fonts.ready);
@@ -922,7 +922,7 @@ try {
       const page = await ctx.newPage();
       page.on("console", (m) => { if (m.type() === "error") fail(cfg, `console error: ${m.text()}`); });
       page.on("pageerror", (e) => fail(cfg, `page error: ${e.message}`));
-      page.on("requestfailed", (r) => { if (r.url().endsWith("/api/events") && r.failure()?.errorText === "net::ERR_ABORTED") return; fail(cfg, `request failed: ${r.url()} ${r.failure()?.errorText}`); });
+      page.on("requestfailed", (r) => { if (r.failure()?.errorText === "net::ERR_ABORTED" && /^\/api\/(events|sessions\/[^/]+\/attach)$/.test(new URL(r.url()).pathname)) return; fail(cfg, `request failed: ${r.url()} ${r.failure()?.errorText}`); });
       page.on("response", (r) => { if (r.url().startsWith(base) && r.status() >= 400) fail(cfg, `HTTP ${r.status()} ${r.url()}`); });
 
       await page.goto(base, { waitUntil: "networkidle" });

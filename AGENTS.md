@@ -5,9 +5,10 @@ Global owner rules live in `~/.agents/AGENTS.md`; this file only adds what is sp
 
 ## Commands
 
-- `npm test` — server unit tests (node:test, 22 tests)
+- `npm test` — server unit tests (node:test, 24 tests, includes Rattle core parity)
 - `npm run typecheck` — web and server TypeScript
 - `npm run build` — Vite build to `web/dist` (served live by the daemon)
+- `npm run core:build` — rebuild `core/build/fleet-gate` from `core/rattle/src/main.rt` with the bundled Rattle compiler
 - `npm run seed` — reseed the demo workspace and verified run through the running API
 - `npm run roles` — role coverage (house-frontend gate)
 - `npm run gate` — render-check; requires the daemon on `:4780` with seeded state
@@ -46,9 +47,13 @@ changes restart it only on request, since it is a live service.
 ## Gate rules
 
 - `server/src/gate.ts` classifies receipts as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or
-  `NO_CHANGES`; `server/test/gate.test.ts` is the reference table.
+  `NO_CHANGES`; `server/test/gate.test.ts` is the reference table and `gate-core.test.ts` checks the
+  built Rattle core against it.
 - Only label a result `source: "rattle"` when `core/build/fleet-gate` actually ran and returned a
   valid verdict. If the binary is missing or errors, fall back to the TypeScript mirror and say so.
+- The core source is `core/rattle/src/main.rt`; rebuild with `npm run core:build` (bundled Rattle
+  compiler in `core/rattle-build/`, git-ignored). It is a Rattle-built core; do not claim a theorem
+  covers the CLI build.
 - A gate check must pass after the last edit for `VERIFIED`. Never edit the comparison to make a
   run pass; fix the work and rerun.
 

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
+import { coreInfo } from "../src/gate.ts";
 import type { FleetEvent } from "../src/types.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
@@ -57,7 +58,7 @@ test("a run with two approvals ends verified with a receipt", async () => {
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = gate.data.result as any;
     assert.equal(g.verdict, "VERIFIED");
-    assert.equal(g.source, "ts");
+    assert.equal(g.source, coreInfo().exists ? "rattle" : "ts");
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].path, "hello.txt");
     assert.equal(g.checks.length, 1);

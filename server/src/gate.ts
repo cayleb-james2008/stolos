@@ -92,7 +92,7 @@ export type CoreInfo = { path: string; exists: boolean; hash?: string };
 
 export function resolveCorePath(env: NodeJS.ProcessEnv = process.env): string {
   if (env.FLEET_IDE_RATTLE_CORE) return env.FLEET_IDE_RATTLE_CORE;
-  const here = path.dirname(new URL(import.meta.url).pathname);
+  const here = import.meta.dirname;
   return path.resolve(here, "../../core/build/fleet-gate");
 }
 
