@@ -173,7 +173,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (87 tests, includes Rattle core parity)
+npm test                    # node --test (89 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler

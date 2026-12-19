@@ -302,6 +302,43 @@ async function runTurn(id, text) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/late-in-progress") {
+    inTurn = true;
+    const writeId = "call_late_in_progress_" + ++toolSeq;
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending" });
+    fs.writeFileSync("late2.txt", "new2\n");
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "in_progress", rawInput: { path: "late2.txt", content: "new2\n" } });
+    notify({
+      sessionUpdate: "tool_call_update",
+      toolCallId: writeId,
+      status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "wrote late2.txt" } }],
+    });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/fs-path-only") {
+    inTurn = true;
+    const writeId = "call_fs_path_only_" + ++toolSeq;
+    const writeInput = { path: "note.txt" };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/write_text_file", params: { sessionId, path: "note.txt", content: "hello from fs\n" } });
+    });
+    if (resp?.error) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "error", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed" });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_path_only", content: { type: "text", text: "wrote note.txt" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/inspect-only") {
     inTurn = true;
     const writeId = "call_inspect_write_" + ++toolSeq;

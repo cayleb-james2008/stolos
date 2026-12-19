@@ -45,7 +45,7 @@ export function resolveFxPath(): string {
 }
 
 function newStatusIsSafe(status: string | undefined): boolean {
-  return status !== "completed" && status !== "failed";
+  return status === "pending";
 }
 
 type TurnRuntime = {
@@ -902,9 +902,20 @@ export class Engine {
       }
       let tool: ToolState;
       if (matchedTool) {
-        const rawInput = matchedTool.rawInput ?? { path: rel, content };
-        const diff = matchedTool.diff ?? previewForTool(project.path, { ...matchedTool, rawInput });
-        tool = { ...matchedTool, rawInput, ...(diff ? { diff } : {}) };
+        const baseInput =
+          matchedTool.rawInput && typeof matchedTool.rawInput === "object" && !Array.isArray(matchedTool.rawInput)
+            ? { ...(matchedTool.rawInput as Record<string, unknown>) }
+            : {};
+        if (typeof baseInput.path !== "string" && typeof baseInput.file_path !== "string") baseInput.path = rel;
+        const hasContent = ["content", "contents", "text", "old_string", "new_string", "oldText", "newText", "edits"].some(
+          (k) => baseInput[k] !== undefined,
+        );
+        if (!hasContent) baseInput.content = content;
+        const mergedForPreview: ToolState = { ...matchedTool, rawInput: baseInput };
+        const preview = matchedTool.diff ?? previewForTool(project.path, mergedForPreview);
+        tool = { ...mergedForPreview, ...(preview ? { diff: preview } : {}) };
+        rt.tools.set(tool.toolCallId, tool);
+        this.emit(rt.sessionId, "tool.update", { tool });
       } else {
         tool = {
           toolCallId: "fs_" + rpcId,

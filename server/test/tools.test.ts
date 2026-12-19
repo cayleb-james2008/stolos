@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { extractPassed, isCheckCommand, isCheckTool, isMutatingCommand, isSecretWorkspacePath, isMutationTool } from "../src/tools.ts";
+import { extractPassed, isCheckCommand, isCheckTool, isMutatingCommand, isSecretWorkspacePath, isMutationTool, reportedExitFromText } from "../src/tools.ts";
 
 test("isCheckCommand accepts verification commands, including ordinary wrappers", () => {
   for (const cmd of [
@@ -25,6 +25,14 @@ test("isCheckCommand accepts verification commands, including ordinary wrappers"
     "cargo test",
     "go test ./...",
     "make test",
+    "tsc",
+    "npx tsc",
+    "npm exec -- tsc --noEmit",
+    "poetry run pytest",
+    "uv run pytest",
+    "cargo +nightly test",
+    "bash <<< 'npm test'",
+    "env -S 'npm test'",
     "test -f hello.txt",
     "[ -f hello.txt ] && echo ok",
     "timeout 30 npm test",
@@ -106,6 +114,15 @@ test("isCheckCommand rejects inspection, navigation and mutation commands", () =
     "(rm -rf x)",
     "xargs rm",
     "bash <<'EOF'\necho x > out.txt\nEOF",
+    "bash <<< 'cat hello.txt'",
+    "bash <<'EOF' && true\necho x > out.txt\nEOF",
+    "tsc -v",
+    "npx tsc -v",
+    "env -S 'cat hello.txt'",
+    "poetry install",
+    "uv pip install requests",
+    "pipenv install",
+    "pnpm dlx create-vite",
     "unknowncli",
   ]) {
     assert.equal(isCheckCommand(cmd), false, cmd);
@@ -139,6 +156,20 @@ test("isMutatingCommand flags shell writes and leaves inspections alone", () => 
     "ruff format",
     "ruff check --fix",
     "cargo clippy --fix",
+    "bash <<< 'echo x > f'",
+    "bash <<'EOF' && true\necho x > out.txt\nEOF",
+    "poetry install",
+    "uv pip install requests",
+    "pipenv install",
+    "npm exec -- prettier --write .",
+    "npm exec -- rm -rf x",
+    "npm x eslint --fix .",
+    "yarn dlx prettier --write .",
+    "curl -OfsSL https://example.com/x",
+    "curl --output=foo https://example.com/x",
+    "npm test \"$(rm -rf x)\"",
+    "echo \`rm -rf x\`",
+    "eval 'rm -rf x'",
   ]) {
     assert.equal(isMutatingCommand(cmd), true, cmd);
   }
@@ -156,6 +187,8 @@ test("isMutatingCommand flags shell writes and leaves inspections alone", () => 
     "make test",
     "tar -tf a.tar",
     "xargs npm test",
+    "wget -qO- https://example.com",
+    "pnpm dlx create-vite",
   ]) {
     assert.equal(isMutatingCommand(cmd), false, cmd);
   }
@@ -185,6 +218,16 @@ test("extractPassed respects exit codes, status and terminal status lines", () =
   assert.equal(extractPassed(textTool("Process returned status 2"), null), false);
   assert.equal(extractPassed(textTool("PASS: process exited with code 1 as expected"), null), true);
   assert.equal(extractPassed(textTool("all tests passed"), null), true);
+  assert.equal(extractPassed({ toolCallId: "a", status: "failed", rawOutput: { exit_code: 0, stdout: "exit code 0" } }, 0), false);
+  assert.equal(
+    extractPassed(textTool("test output\nexit code 1\nmore output"), null),
+    true,
+    "a mid-output line that looks like an exit code is not a terminal status",
+  );
+  assert.equal(extractPassed(textTool("tests ok\nexit code 0"), null), true);
+  assert.equal(extractPassed(textTool("tests failed\nexit code 1"), null), false);
+  assert.deepEqual(reportedExitFromText("Command exited with non-zero status 1"), { code: 1, nonZero: true });
+  assert.deepEqual(reportedExitFromText("line1\nexit code 1\nline3"), { code: null, nonZero: false });
 });
 
 test("isSecretWorkspacePath blocks dotenv files, key stores and credential files", () => {

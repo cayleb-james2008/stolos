@@ -21,22 +21,25 @@ another window.
   shell commands with an allow-list of verification tools and script tasks; unknown commands,
   version/help flags, navigation, read-only inspection (`cat`, `ls`, `grep`, `rg`, `sed`,
   `git status/log/diff` except `git diff --check/--exit-code`) and file-mutating commands do not
-  count. Package flags that take values are parsed (`pnpm -C web install`), shell `-c` and
-  heredoc scripts are evaluated recursively, and `npx` resolves its target (`prettier --write`
-  is a mutation, `prettier --check` a check). A shell command that writes files — including a
-  failed command that partially wrote — is recorded as a `shell` edit so the turn cannot be
-  `NO_CHANGES`. A write that leaves an existing file byte-identical is not an edit
-  (`DiffPreview.changed`, exact `before !== after` or a new file); a preview computed only on the
-  completion update (late `rawInput`) is treated as changed so a real edit is never dropped.
-  A completed tool with no exit code fails only on an anchored terminal status line reporting a
-  non-zero exit or non-zero status (``exit code 2``, ``Process exited with status 1``), never on
-  prose inside stdout.
+  count. Package flags that take values are parsed (`pnpm -C web install`), `exec`/`x`/`dlx`
+  and `npx` resolve their target (`prettier --write` is a mutation, `prettier --check` a check),
+  `poetry`/`uv`/`pipenv` installs are mutations, `tsc` (bare too) verifies and `cargo +nightly`
+  skips the toolchain token; shell `-c`, here-strings `<<<`, heredoc bodies (attached to the
+  declaring segment) and command substitutions/backticks/`eval` are evaluated recursively. A
+  shell command that writes files — including a failed command that partially wrote — is recorded
+  as a `shell` edit so the turn cannot be `NO_CHANGES`. A write that leaves an existing file
+  byte-identical is not an edit (`DiffPreview.changed`, exact `before !== after` or a new file); a
+  preview is only trusted when computed while the tool was still `pending` (late `rawInput` on
+  `in_progress` or completion updates is treated as changed) so a real edit is never dropped.
+  A failed tool status always fails; a completed tool with no exit code fails only on the last
+  non-empty output line when it is an anchored terminal status (``exit code 2``,
+  ``Command exited with non-zero status 1``), never on mid-output prose.
 - **Run changes sheet.** `web/src/lib/changes.ts` groups completed tool diff previews with the
   edit paths from turn receipts; the header's Changes trigger opens `RunChanges` in a FocusSheet
   with each file's diffs (or a note when a shell write has no preview). A client
   `fs/write_text_file` reuses the engine's pending edit tool card for the same path when one
-  exists, otherwise it emits one synthetic tool card; either way one write is one card and one
-  diff.
+  exists, merging the fs content into a path-only card and computing/storing its diff; otherwise
+  it emits one synthetic tool card. Either way one write is one card and one diff.
 - **Review details.** Approval cards show the tool's working folder (`Runs in`, home masked in
   both text and title); plan entries render completed / in progress / pending states.
 - **Turn recovery.** `finishTurn` and `finishBrokenTurn` cancel and resolve any permission still
@@ -64,7 +67,8 @@ another window.
 - Existing receipts and Rattle parity are unchanged: the core still classifies the same receipt
   format; only what the engine chooses to record changed. The regression bar is
   `server/test/tools.test.ts` (check/mutation classification, exit text parsing, secret paths),
-  `server/test/changes.test.ts`, engine tests for inspection-only, no-op, late-`rawInput`,
-  failing-check, shell-write, failed shell-write, secret-read, secret-symlink, stale-permission,
-  cancel-grace and only-idle detach turns, and the full-stack e2e suite (plan status, changes
-  sheet, cwd line, background toast action).
+  `server/test/changes.test.ts`, engine tests for inspection-only, no-op, late-`rawInput` (both
+  completion and in-progress updates), failing-check, failed-status-with-zero-exit, shell-write,
+  failed shell-write, secret-read, secret-symlink, path-only fs write card merge,
+  stale-permission, cancel-grace and only-idle detach turns, and the full-stack e2e suite (plan
+  status, changes sheet, cwd line, background toast action).

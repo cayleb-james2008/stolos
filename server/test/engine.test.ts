@@ -1056,6 +1056,56 @@ test("a bare client fs write gets one synthetic tool card and one receipt edit",
   }
 });
 
+test("raw input arriving on an in_progress update still records the edit", async () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.projectDir, "late2.txt"), "new2\n");
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/late-in-progress");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.edits.length, 1);
+    assert.equal(g.edits[0].path, "late2.txt");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a path-only fx edit card picks up the fs write content and diff", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-path-only");
+    const p = await t.next((e) => e.type === "permission.request", "fs write permission");
+    const d = p.data as PermissionData;
+    assert.equal((d.tool?.rawInput as { path?: string; content?: string } | undefined)?.content, "hello from fs\n");
+    assert.equal(d.tool?.diff?.path, "note.txt");
+    assert.equal(d.tool?.diff?.additions, 1);
+    t.engine.resolvePermission(session.id, d.requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.edits.length, 1);
+    assert.equal(g.edits[0].path, "note.txt");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "note.txt"), "utf8"), "hello from fs\n");
+    const writeCards = new Set(
+      t.events
+        .filter((e) => e.type === "tool.call" || e.type === "tool.update")
+        .map((e) => e.data.tool as ToolState | undefined)
+        .filter((tool): tool is ToolState => Boolean(tool && tool.name === "write_file"))
+        .map((tool) => tool.toolCallId),
+    );
+    assert.equal(writeCards.size, 1, "one tool card for the path-only edit");
+    const completedWrite = t.events.find(
+      (e) => e.type === "tool.update" && (e.data.tool as ToolState | undefined)?.status === "completed" && (e.data.tool as ToolState | undefined)?.diff?.path === "note.txt",
+    );
+    assert.ok(completedWrite, "the completed tool card keeps its diff preview");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
 test("a session reattaches through session/resume after the engine restarts", async () => {
   const t = setup();
   let second: Engine | null = null;

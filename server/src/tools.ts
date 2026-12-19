@@ -86,7 +86,7 @@ const PACKAGE_MUTATIONS = new Set([
   "link", "unlink", "init", "version",
 ]);
 
-const PACKAGE_CHECKS = new Set(["test", "t", "run", "run-script", "exec", "x", "dlx", "audit", "pack", "dedupe"]);
+const PACKAGE_CHECKS = new Set(["test", "t", "run", "run-script", "audit", "pack", "dedupe"]);
 const PACKAGE_INSPECTION = new Set([
   "ls", "list", "why", "outdated", "view", "info", "show", "search", "help", "whoami", "login",
   "logout", "owner", "ping", "root", "bin", "prefix", "doctor", "fund", "explain", "config",
@@ -103,11 +103,11 @@ const SHELLS = new Set(["sh", "bash", "zsh", "dash", "fish"]);
 const INFO_FLAGS = new Set(["--version", "-V", "-version", "--help", "-help", "--usage"]);
 const TEST_RUNNER_EMPTY = new Set(["pytest", "py.test", "vitest", "jest", "mocha", "ava", "tap", "rspec", "rake", "tox", "nox", "playwright"]);
 const VERIFIERS = new Set([
-  "tsc", "rustc", "vitest", "jest", "mocha", "ava", "tap", "playwright", "cypress", "rspec", "rake",
+  "rustc", "vitest", "jest", "mocha", "ava", "tap", "playwright", "cypress", "rspec", "rake",
   "phpunit", "dotnet", "mvn", "mvnw", "gradle", "gradlew", "swift", "xcodebuild", "cmake", "ninja",
-  "bazel", "bazelisk", "shellcheck", "hadolint", "ruff", "mypy", "flake8", "clang", "gcc", "g++",
-  "clang++", "javac", "zig", "elm", "sbt", "tox", "nox", "pytest", "py.test", "uv", "poetry",
-  "pipenv", "golangci-lint", "staticcheck", "deno", "clang-format", "rustfmt", "dotnet", "phpcs",
+  "bazel", "bazelisk", "shellcheck", "hadolint", "mypy", "flake8", "clang", "gcc", "g++",
+  "clang++", "javac", "zig", "elm", "sbt", "tox", "nox", "pytest", "py.test",
+  "golangci-lint", "staticcheck", "clang-format", "rustfmt", "phpcs",
   "psalm", "phpstan", "biome", "eslint", "stylelint",
 ]);
 
@@ -116,7 +116,7 @@ const GIT_MUTATIONS = new Set([
   "cherry-pick", "revert", "rm", "mv", "pull", "submodule",
 ]);
 
-type Heredoc = { delim: string; stripTabs: boolean };
+type Heredoc = { delim: string; stripTabs: boolean; segmentIndex: number };
 type SegmentVerdict = "verify" | "other" | "mutation";
 
 function baseName(word: string): string {
@@ -193,7 +193,7 @@ function splitShell(command: string): {
           j++;
         }
       }
-      if (delim) heredocs.push({ delim, stripTabs });
+      if (delim) heredocs.push({ delim, stripTabs, segmentIndex: segments.length });
       cur += command.slice(i, j);
       i = j - 1;
       continue;
@@ -201,9 +201,10 @@ function splitShell(command: string): {
     if (ch === "\n" && heredocs.length) {
       segments.push(cur);
       cur = "";
-      const segIndex = segments.length - 1;
       const read = readHeredocBodies(command, i + 1, heredocs);
-      for (const body of read.bodies) heredocBodies.push({ segmentIndex: segIndex, body });
+      for (let k = 0; k < read.bodies.length; k++) {
+        heredocBodies.push({ segmentIndex: heredocs[k].segmentIndex, body: read.bodies[k] });
+      }
       i = read.pos - 1;
       heredocs = [];
       continue;
@@ -306,7 +307,13 @@ function stripPrefixes(tokens: string[]): string[] {
     if (firstBase === "env") {
       t.shift();
       while (t.length) {
-        if (t[0] === "-u" || t[0] === "--unset" || t[0] === "-S" || t[0] === "--split-string") {
+        if (t[0] === "-S" || t[0] === "--split-string") {
+          t.shift();
+          const split = t.shift();
+          if (split !== undefined) t.unshift(...tokenizeSegment(split));
+          continue;
+        }
+        if (t[0] === "-u" || t[0] === "--unset") {
           t.shift();
           t.shift();
           continue;
@@ -379,8 +386,41 @@ function firstPositional(args: string[], flagValues: Set<string>): string {
   return "";
 }
 
+function positionalIndex(tokens: string[], flagValues: Set<string>): number {
+  let i = 1;
+  while (i < tokens.length) {
+    const a = tokens[i];
+    if (!a.startsWith("-")) return i;
+    if (flagValues.has(a)) i += 2;
+    else i += 1;
+  }
+  return -1;
+}
+
+function targetAfter(tokens: string[], start: number): string[] {
+  let i = start;
+  while (i < tokens.length) {
+    const a = tokens[i];
+    if (a === "--") {
+      i++;
+      continue;
+    }
+    if (a === "-p" || a === "--package" || a === "--cache") {
+      i += 2;
+      continue;
+    }
+    if (a.startsWith("-")) {
+      i++;
+      continue;
+    }
+    return tokens.slice(i);
+  }
+  return [];
+}
+
 function packageSubcommand(tokens: string[]): string {
-  return firstPositional(tokens.slice(1), PACKAGE_FLAG_VALUES);
+  const idx = positionalIndex(tokens, PACKAGE_FLAG_VALUES);
+  return idx >= 0 ? tokens[idx] : "";
 }
 
 function gitVerdict(args: string[]): SegmentVerdict {
@@ -417,6 +457,36 @@ function knownVerifier(base: string, args: string[], depth: number): SegmentVerd
   if (asksForInfo(args)) return "other";
   const nonFlag = args.filter((a) => !a.startsWith("-"));
   switch (base) {
+    case "tsc": {
+      if (args.includes("--init")) return "mutation";
+      if (args.includes("--showConfig")) return "other";
+      if (args.some((a) => a === "--version" || a === "-v" || a === "-V" || a === "--help" || a === "-h" || a === "--all")) return "other";
+      return "verify";
+    }
+    case "poetry":
+    case "pipenv": {
+      const sub = firstPositional(args, new Set(["-C", "--directory", "--project"]));
+      if (!sub) return "other";
+      if (sub === "run" || sub === "check" || sub === "build") return "verify";
+      if (["install", "add", "remove", "update", "lock", "sync", "export", "uninstall", "publish", "clean"].includes(sub)) return "mutation";
+      return "other";
+    }
+    case "uv": {
+      const sub = firstPositional(args, new Set(["--directory", "--project", "--python", "-p", "--config-file", "--cache-dir"]));
+      if (!sub) return "other";
+      if (sub === "run" || sub === "build") return "verify";
+      if (sub === "pip") {
+        const rest = args.slice(args.indexOf("pip") + 1);
+        const act = firstPositional(rest, new Set(["-p", "--python", "--target", "-t", "--prefix", "--cache-dir"]));
+        return ["install", "sync", "compile", "uninstall"].includes(act) ? "mutation" : "other";
+      }
+      if (["sync", "add", "remove", "lock", "init", "venv", "tool", "python", "cache"].includes(sub)) {
+        const rest = args.slice(args.indexOf(sub) + 1);
+        const act = firstPositional(rest, new Set());
+        return ["install", "uninstall", "update", "prune", "clean", "erase", "remove"].includes(act) ? "mutation" : "other";
+      }
+      return "other";
+    }
     case "node":
     case "nodejs": {
       if (args.length === 0 || args.includes("-v") || args.includes("-p") || args.includes("--print")) return "other";
@@ -510,8 +580,9 @@ function knownVerifier(base: string, args: string[], depth: number): SegmentVerd
     }
     case "cargo":
     case "cargo-clippy": {
+      const cargs = args[0]?.startsWith("+") ? args.slice(1) : args;
       const sub = firstPositional(
-        args,
+        cargs,
         new Set(["--manifest-path", "-p", "--package", "--features", "-F", "--target", "--profile", "-j", "--jobs", "--color", "--config", "-Z", "--bin", "--example", "--test", "--bench", "--message-format"]),
       );
       if (!sub) return "other";
@@ -550,20 +621,7 @@ function knownVerifier(base: string, args: string[], depth: number): SegmentVerd
 }
 
 function npxTarget(tokens: string[]): string[] {
-  let i = 1;
-  while (i < tokens.length) {
-    const a = tokens[i];
-    if (a === "-p" || a === "--package" || a === "--cache") {
-      i += 2;
-      continue;
-    }
-    if (a.startsWith("-")) {
-      i++;
-      continue;
-    }
-    return tokens.slice(i);
-  }
-  return [];
+  return targetAfter(tokens, 1);
 }
 
 function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
@@ -579,15 +637,30 @@ function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
       if (depth > 6) return "other";
       return commandVerdict(t[cIdx + 1], depth + 1).verdict;
     }
+    const hereIdx = t.findIndex((a) => a === "<<<");
+    if (hereIdx >= 0 && t[hereIdx + 1] !== undefined) {
+      if (depth > 6) return "other";
+      return commandVerdict(t[hereIdx + 1], depth + 1).verdict;
+    }
     if (asksForInfo(args)) return "other";
     const scriptArgs = args.filter((a) => !a.startsWith("-") && !a.startsWith("<") && !a.startsWith(">") && !/^\d*[<>]/.test(a));
     return scriptArgs.length ? "verify" : "other";
   }
+  if (base === "eval") {
+    if (!args.length || depth > 6) return "other";
+    return commandVerdict(args.join(" "), depth + 1).verdict;
+  }
   if (base === "npm" || base === "pnpm" || base === "yarn" || base === "bun") {
-    const sub = packageSubcommand(t);
-    if (!sub) return "other";
+    const idx = positionalIndex(t, PACKAGE_FLAG_VALUES);
+    if (idx < 0) return "other";
+    const sub = t[idx];
     if (PACKAGE_MUTATIONS.has(sub)) return "mutation";
     if (PACKAGE_INSPECTION.has(sub)) return "other";
+    if (sub === "exec" || sub === "x" || sub === "dlx") {
+      if (depth > 6) return "other";
+      const rest = targetAfter(t, idx + 1);
+      return rest.length ? segmentVerdict(rest, depth + 1) : "other";
+    }
     if (PACKAGE_CHECKS.has(sub)) return "verify";
     // pnpm/yarn/bun allow a bare script name (pnpm lint, yarn build); npm needs run-script.
     return base === "npm" ? "other" : "verify";
@@ -621,15 +694,36 @@ function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
     return "other";
   }
   if (base === "curl") {
-    const hasOutput = args.some((a) => a === "-o" || a === "-O" || a === "--output" || a === "--remote-name" || a === "--output-dir" || (/^-[A-Za-z]+$/.test(a) && a.includes("o")));
+    const hasOutput = args.some(
+      (a) =>
+        a === "-o" ||
+        a === "-O" ||
+        a === "--output" ||
+        a === "--remote-name" ||
+        a === "--output-dir" ||
+        a.startsWith("--output=") ||
+        a.startsWith("--output-dir=") ||
+        (/^-[A-Za-z]+$/.test(a) && (a.includes("o") || a.includes("O"))),
+    );
     if (hasOutput) return "mutation";
     const fails = args.some((a) => a === "--fail" || a === "--fail-with-body" || (/^-[A-Za-z]+$/.test(a) && a.includes("f")));
     return fails ? "verify" : "other";
   }
   if (base === "wget") {
     if (args.includes("--spider")) return "verify";
-    const outIdx = args.findIndex((a) => a === "-O" || a === "--output-document");
-    if (outIdx >= 0 && args[outIdx + 1] === "-") return "other";
+    let hasOutputFlag = false;
+    let outputDash = false;
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (a === "-O" || a === "--output-document") {
+        hasOutputFlag = true;
+        if (args[i + 1] === "-") outputDash = true;
+      } else if (/^-[A-Za-z]*O/.test(a)) {
+        hasOutputFlag = true;
+        if (/O-/.test(a)) outputDash = true;
+      }
+    }
+    if (hasOutputFlag && outputDash) return "other";
     return "mutation";
   }
   if (base === "sed") {
@@ -646,12 +740,87 @@ function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
   return "other";
 }
 
+function extractEmbeddedCommands(command: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (ch === "\\" && i + 1 < command.length) {
+      i++;
+      continue;
+    }
+    if (ch === "'") {
+      i++;
+      while (i < command.length && command[i] !== "'") i++;
+      continue;
+    }
+    if (ch === "$" && command[i + 1] === "(") {
+      let depth = 1;
+      let j = i + 2;
+      let inner = "";
+      let quote: string | null = null;
+      while (j < command.length && depth > 0) {
+        const c = command[j];
+        if (quote) {
+          if (c === "\\" && quote === '"' && j + 1 < command.length) {
+            inner += c + command[++j];
+            j++;
+            continue;
+          }
+          if (c === quote) quote = null;
+          inner += c;
+          j++;
+          continue;
+        }
+        if (c === "'" || c === '"') {
+          quote = c;
+          inner += c;
+          j++;
+          continue;
+        }
+        if (c === "(") depth++;
+        else if (c === ")") {
+          depth--;
+          if (depth === 0) break;
+        }
+        inner += c;
+        j++;
+      }
+      if (inner.trim()) out.push(inner);
+      i = j;
+      continue;
+    }
+    if (ch === "`") {
+      let j = i + 1;
+      let inner = "";
+      while (j < command.length && command[j] !== "`") {
+        if (command[j] === "\\" && j + 1 < command.length) {
+          inner += command[j] + command[j + 1];
+          j += 2;
+          continue;
+        }
+        inner += command[j++];
+      }
+      if (inner.trim()) out.push(inner);
+      i = j;
+      continue;
+    }
+  }
+  return out;
+}
+
 function commandVerdict(command: string, depth = 0): { verdict: SegmentVerdict; sawVerify: boolean } {
   const text = String(command || "").trim();
   if (!text) return { verdict: "other", sawVerify: false };
-  const { segments, mutatingRedirect, heredocBodies } = splitShell(text);
-  if (mutatingRedirect) return { verdict: "mutation", sawVerify: false };
   let sawVerify = false;
+  if (depth <= 6) {
+    for (const inner of extractEmbeddedCommands(text)) {
+      const embedded = commandVerdict(inner, depth + 1);
+      if (embedded.verdict === "mutation") return { verdict: "mutation", sawVerify };
+      if (embedded.verdict === "verify") sawVerify = true;
+    }
+  }
+  const { segments, mutatingRedirect, heredocBodies } = splitShell(text);
+  if (mutatingRedirect) return { verdict: "mutation", sawVerify };
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i].trim();
     if (!seg) continue;
@@ -741,27 +910,28 @@ export function outputText(rawOutput: unknown, content: unknown[] | undefined): 
   return parts.join("\n");
 }
 
-/** Parse a terminal status line from tool output text (never prose in the middle of stdout). */
+/** Parse a terminal status line from the last non-empty line of tool output text (not prose in stdout). */
 export function reportedExitFromText(text: string): { code: number | null; nonZero: boolean } {
-  let code: number | null = null;
-  let nonZero = false;
-  for (const raw of String(text || "").split("\n")) {
-    const line = raw.trim();
-    if (!line) continue;
-    let m = /^(?:EXIT_CODE|exit_code)\s*=\s*(-?\d+)$/.exec(line);
-    if (!m) {
-      m = /^(?:(?:the\s+)?(?:command|process)\s+)?(?:exit(?:ed)?|finished|returned)(?:\s+with)?(?:\s+(?:exit|return))?(?:\s+(?:code|status))?\s*[:=]?\s*(-?\d+)$/i.exec(line);
-    }
-    if (m) {
-      const n = Number(m[1]);
-      if (Number.isFinite(n)) code = n;
-      continue;
-    }
-    if (/^(?:(?:the\s+)?(?:command|process)\s+)?(?:exit(?:ed)?|finished|returned)(?:\s+with)?\s+(?:a\s+)?non-?zero(?:\s+(?:status|code))?$/i.test(line)) {
-      nonZero = true;
-    }
+  const lines = String(text || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return { code: null, nonZero: false };
+  const line = lines[lines.length - 1];
+  let m = /^(?:EXIT_CODE|exit_code)\s*=\s*(-?\d+)$/.exec(line);
+  if (!m) {
+    m = /^(?:(?:the\s+)?(?:command|process)\s+)?(?:exit(?:ed)?|finished|returned)(?:\s+with)?(?:\s+(?:exit|return))?(?:\s+(?:code|status))?\s*[:=]?\s*(-?\d+)$/i.exec(line);
   }
-  return { code, nonZero };
+  if (m) {
+    const n = Number(m[1]);
+    return { code: Number.isFinite(n) ? n : null, nonZero: false };
+  }
+  m = /^(?:(?:the\s+)?(?:command|process)\s+)?(?:exit(?:ed)?|finished|returned)(?:\s+with)?\s+(?:a\s+)?non-?zero(?:\s+(?:exit|return))?(?:\s+(?:status|code))?\s*[:=]?\s*(-?\d+)?$/i.exec(line);
+  if (m) {
+    const n = m[1] !== undefined ? Number(m[1]) : null;
+    return { code: n !== null && Number.isFinite(n) ? n : null, nonZero: true };
+  }
+  return { code: null, nonZero: false };
 }
 
 export function extractExitCode(tool: ToolState): number | null {
@@ -777,6 +947,7 @@ export function extractExitCode(tool: ToolState): number | null {
 }
 
 export function extractPassed(tool: ToolState, exitCode: number | null): boolean {
+  if (tool.status !== "completed") return false;
   if (exitCode !== null) return exitCode === 0;
   const out = tool.rawOutput;
   if (out && typeof out === "object") {
@@ -785,10 +956,9 @@ export function extractPassed(tool: ToolState, exitCode: number | null): boolean
     if (typeof r.ok === "boolean") return r.ok;
     if (r.timed_out === true || r.timedOut === true) return false;
   }
-  if (tool.status !== "completed") return false;
-  // fx's ACP shell result may carry a terminal status line in its text; trust only an anchored result line.
+  // fx's ACP shell result may carry a terminal status line at the end of its text; trust only that line.
   const reported = reportedExitFromText(outputText(out, tool.content));
-  if (reported.code !== null) return reported.code === 0;
   if (reported.nonZero) return false;
+  if (reported.code !== null) return reported.code === 0;
   return true;
 }
