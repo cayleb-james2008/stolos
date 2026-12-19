@@ -163,7 +163,7 @@ export function predictAfter(before: string, rawInput: unknown): string | null {
 export function previewForTool(
   projectRoot: string,
   tool: Pick<ToolState, "name" | "kind" | "rawInput" | "rawOutput">,
-  onBefore?: (abs: string, before: string, existed: boolean) => void,
+  onBefore?: (abs: string, beforeBytes: Buffer | null, existed: boolean) => void,
 ): DiffPreview | null {
   const input = asRecord(tool.rawInput);
   if (!input) return null;
@@ -173,18 +173,21 @@ export function previewForTool(
   if (!abs) return null;
   if (isSecretWorkspacePath(projectRoot, abs) || isSecretWorkspacePath(projectRoot, path.resolve(projectRoot, rel))) return null;
   let before = "";
+  let beforeBytes: Buffer | null = null;
   let existed = false;
   try {
     const st = fs.statSync(abs);
     if (st.isFile()) {
       if (st.size > MAX_PREVIEW_BYTES) return null;
-      before = fs.readFileSync(abs, "utf8");
+      beforeBytes = fs.readFileSync(abs);
+      before = beforeBytes.toString("utf8");
       existed = true;
     }
   } catch {
     before = "";
+    beforeBytes = null;
   }
-  onBefore?.(abs, before, existed);
+  onBefore?.(abs, beforeBytes, existed);
   let after: string | null = predictAfter(before, input);
   if (after === null) {
     // delete tools: an absent after-content with a delete kind clears the file

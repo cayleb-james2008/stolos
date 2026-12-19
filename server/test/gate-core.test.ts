@@ -25,7 +25,7 @@ const cases: Array<[string, string, string]> = [
   ["multiple edits, max timestamp", receipt([edit(100), edit(130, "b.txt")], [check(120, true), check(140, true)]), "VERIFIED"],
 ];
 
-const expectedCore = path.resolve(import.meta.dirname, "../../core/build/fleet-gate");
+const expectedCore = process.env.FLEET_IDE_RATTLE_CORE || path.resolve(import.meta.dirname, "../../core/build/fleet-gate");
 
 test("core path resolves beside the project even when the folder name is not ASCII", () => {
   assert.equal(resolveCorePath(), expectedCore);

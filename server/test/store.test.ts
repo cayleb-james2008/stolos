@@ -149,21 +149,49 @@ test("compactSessionLog rewrites a long session log atomically and keeps every s
   assert.equal(store.compactSessionLog("ses_c", { force: true }), false, "already compact");
 });
 
+test("compactSessionLog leaves image-heavy logs alone until enough merge candidates exist", () => {
+  const dir = tempDir("fleet-store-");
+  const store = new Store(dir);
+  const id = "ses_img";
+  store.addSession({ id, projectId: "p", fxSessionId: null, title: "Img", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
+  store.appendEvent({ seq: 1, at: 1, sessionId: id, type: "user.message", data: { text: "", images: [{ mimeType: "image/png", data: "A".repeat(300_000) }] } });
+  for (let i = 2; i <= 8; i++) store.appendEvent({ seq: i, at: i, sessionId: id, type: "message.delta", data: { role: "agent", messageId: "m", text: "x" } });
+  assert.equal(store.compactSessionLog(id, { minBytes: 1000 }), false, "few merge candidates stay untouched");
+  assert.equal(store.readEvents(id).length, 8);
+  assert.equal(store.compactSessionLog(id, { force: true }), true);
+  assert.equal(store.readEvents(id).length, 2);
+});
+
+test("appendEvent detects a same-size external rewrite via mtime", () => {
+  const dir = tempDir("fleet-store-");
+  const store = new Store(dir);
+  store.appendEvent({ seq: 1, at: 1, sessionId: "s", type: "a", data: {} });
+  const file = store.sessionLogPath("s");
+  const size = fs.statSync(file).size;
+  const line2 = JSON.stringify({ seq: 2, at: 2, sessionId: "s", type: "b", data: {} });
+  assert.ok(line2.length <= size);
+  fs.writeFileSync(file, line2 + " ".repeat(size - line2.length));
+  const st = fs.statSync(file);
+  fs.utimesSync(file, st.atime, new Date(st.mtimeMs + 2000));
+  store.appendEvent({ seq: 3, at: 3, sessionId: "s", type: "c", data: {} });
+  assert.deepEqual(store.readEvents("s").map((e) => e.seq), [2, 3]);
+});
+
 test("snapshots save, list, restore lookup and are removed with their session", () => {
   const dir = tempDir("fleet-store-");
   const store = new Store(dir);
   const p = store.addProject(tempDir("fleet-proj-"));
   store.addSession({ id: "ses_s", projectId: p.id, fxSessionId: null, title: "S", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
-  store.saveSnapshot({ id: "snap_1", sessionId: "ses_s", path: "a.txt", existed: true, before: "old\n", at: 10, kind: "edit" });
-  store.saveSnapshot({ id: "snap_2", sessionId: "ses_s", path: "b.txt", existed: false, before: null, at: 20 });
+  store.saveSnapshot({ id: "snap_1", sessionId: "ses_s", path: "a.txt", existed: true, beforeBase64: Buffer.from("old\n").toString("base64"), size: 4, at: 10, kind: "edit" });
+  store.saveSnapshot({ id: "snap_2", sessionId: "ses_s", path: "b.txt", existed: false, beforeBase64: null, size: 0, at: 20 });
   const list = store.listSnapshots("ses_s");
   assert.equal(list.length, 2);
   assert.equal(list[0].path, "a.txt");
-  assert.equal((list[0] as unknown as { before?: unknown }).before, undefined);
+  assert.equal((list[0] as unknown as { beforeBase64?: unknown }).beforeBase64, undefined);
   assert.equal(list[0].size, 4);
-  assert.equal(store.getSnapshot("ses_s", "snap_1")?.before, "old\n");
+  assert.equal(store.getSnapshot("ses_s", "snap_1")?.beforeBase64, Buffer.from("old\n").toString("base64"));
   assert.equal(store.getSnapshot("ses_s", "../snap_1"), null);
-  assert.throws(() => store.saveSnapshot({ id: "../x", sessionId: "ses_s", path: "x", existed: false, before: null, at: 1 }), /Invalid snapshot id/);
+  assert.throws(() => store.saveSnapshot({ id: "../x", sessionId: "ses_s", path: "x", existed: false, beforeBase64: null, size: 0, at: 1 }), /Invalid snapshot id/);
   assert.equal(store.removeSession("ses_s"), true);
   assert.equal(fs.existsSync(store.snapshotsDir("ses_s")), false);
 });

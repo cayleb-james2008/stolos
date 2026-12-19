@@ -238,6 +238,49 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/snapshot-binary") {
+    inTurn = true;
+    const writeId = "call_snap_bin_" + ++toolSeq;
+    const writeInput = { path: "bin.dat", content: "replacement" };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    const decision = await askPermission(
+      { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    fs.writeFileSync("bin.dat", Buffer.from([0x31, 0x32, 0x0a]));
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote bin.dat" } }] });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_snap_bin", content: { type: "text", text: "wrote binary" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/fs-auto-twice") {
+    inTurn = true;
+    for (const content of ["one\n", "two\n"]) {
+      const rpcId = 700 + ++toolSeq;
+      const resp = await new Promise((resolve) => {
+        pendingClientRequest = { rpcId, resolve };
+        out({ jsonrpc: "2.0", id: rpcId, method: "fs/write_text_file", params: { sessionId, path: "auto-two.txt", content } });
+      });
+      if (resp?.error) {
+        inTurn = false;
+        promptResolve?.({ stopReason: "error", usage: null });
+        return;
+      }
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_auto_twice", content: { type: "text", text: "auto wrote twice" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/snapshot-write") {
     inTurn = true;
     const writeId = "call_snapshot_" + ++toolSeq;

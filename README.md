@@ -77,16 +77,21 @@ accent and system fonts.
   (session POST bodies allow 24 MB for images). The run header's **Search** trigger searches
   transcript messages, plans, notices, tool output and proofs; the Files sheet has workspace
   content search (case-insensitive, skips hidden/secret/binary/large files and common build
-  folders, capped at 80 matches / 1500 files).
-- **Undo snapshots**: before an edit tool or `fs/write_text_file` changes a file (up to 2 MB),
-  the engine saves the previous bytes under `~/.local/share/fleet-ide/snapshots/<session>/`.
-  The Changes sheet lists snapshots for each file with a confirmation step and restores them
-  through `/api/sessions/:id/snapshots` (path-confined, secret paths refused; shell writes are
-  not individually restorable). Removing a run removes its snapshots.
-- **Long-run logs**: event log appends cache the expected tail size so healthy writes skip the
-  torn-line read, replay coalesces consecutive streamed deltas and repeated tool updates, and
-  a session log over 256 KB is compacted atomically when a turn ends while preserving `seq`
-  and final transcript state.
+  folders including their symlinked targets, bounded to 80 matches / 1500 files / 20,000 entries
+  / 5 per file; the truncation note appears only when matches or files were actually left out).
+- **Undo snapshots**: before an edit tool (whose pre-edit preview is observed while the tool is
+  still pending) or `fs/write_text_file` changes a file, the engine saves the previous raw bytes
+  (base64 internally, so binary files restore byte-for-byte; files up to 2 MB only) under
+  `~/.local/share/fleet-ide/snapshots/<session>/`. The Changes sheet lists snapshots for each
+  file with a confirmation step and restores them through `/api/sessions/:id/snapshots`
+  (confined, refuses secret paths, directories and paths that are or contain symlinks; restoring
+  a file that did not exist deletes it; shell writes are not individually restorable). Removing
+  a run removes its snapshots.
+- **Long-run logs**: event log appends cache the expected size+mtime so healthy writes skip the
+  torn-line read (a same-size external rewrite still triggers it), replay coalesces consecutive
+  streamed deltas and repeated tool updates, and a session log over 256 KB with at least 200
+  mergeable events is compacted atomically when a turn ends, preserving `seq` and final
+  transcript state without rewriting image-heavy logs for a few deltas.
 - **Idle engines**: an idle fx child is closed after 15 minutes (override with
   `FLEET_IDE_IDLE_MS`; 0 disables) once no turn, permission or engine call is in flight, and the
   next prompt resumes the same session, so open windows do not hold one engine process per idle
@@ -171,9 +176,9 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 - The HTTP server binds to `127.0.0.1` only, requires a loopback `Host`/`Origin`, and requires
   `Content-Type: application/json` for mutations. No remote assets are served.
 - Workspace file previews resolve through the same confinement as agent file writes (symlinked
-  ancestors and symlink escapes are rejected); hidden entries are never listed or previewed
-  (requested hidden path segments and resolved hidden targets are both rejected, including
-  through symlinks), and files are capped at a 512 KB text preview with binary detection.
+  ancestors and symlink escapes are rejected); hidden entries and secret files are never listed
+  or previewed (requested or resolved hidden/secret paths are rejected, including through
+  symlinks), and files are capped at a 512 KB text preview with binary detection.
 - The engine's client `fs/read_text_file` route stays inside the workspace and refuses secret
   files (dotenv names, key folders, key/credential extensions and credential filenames). Fleet
   advertises only the ACP client capabilities it implements (file read/write).
@@ -203,7 +208,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (100 tests, includes Rattle core parity)
+npm test                    # node --test (107 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild the unproved CLI core with the bundled Rattle compiler

@@ -142,6 +142,7 @@ export default function App() {
     setActiveSessionId(id);
     setFallbackProjectId(res.session.projectId);
     setTranscript(t);
+    setDraftImages([]);
     setState((s) => (s ? { ...s, sessions: upsertSession(s.sessions, res.session) } : s));
     void api<{ configOptions?: TranscriptState["configOptions"] }>("/api/sessions/" + encodeURIComponent(id) + "/attach", { body: {} })
       .then((r) => {
@@ -324,6 +325,7 @@ export default function App() {
     activeSessionRef.current = null;
     setActiveSessionId(null);
     setTranscript(emptyTranscript());
+    setDraftImages([]);
   }, []);
 
   const handleNewSession = useCallback(

@@ -1148,7 +1148,8 @@ test("edit snapshots are saved before writes and can be restored", async () => {
     assert.ok(snap, "a snapshot was saved");
     assert.equal(snap.existed, true);
     assert.equal(snap.size, 4);
-    assert.equal(t.store.getSnapshot(session.id, snap.id)?.before, "old\n");
+    assert.equal(t.store.getSnapshot(session.id, snap.id)?.beforeBase64, Buffer.from("old\n").toString("base64"));
+    assert.equal(snap.size, 4);
     const restored = await t.engine.restoreSnapshot(session.id, snap.id);
     assert.equal(restored.ok, true);
     assert.equal(fs.readFileSync(path.join(t.projectDir, "snap.txt"), "utf8"), "old\n");
@@ -1170,6 +1171,120 @@ test("edit snapshots are saved before writes and can be restored", async () => {
     assert.ok(fsSnap, "fs write has a snapshot: " + t.store.listSnapshots(session.id).length + " vs " + beforeFsSnapshots);
     await t.engine.restoreSnapshot(session.id, fsSnap.id);
     assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "original\n");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("snapshots preserve binary bytes, restore created files, and refuse symlink/secret targets", async () => {
+  const t = setup();
+  const original = Buffer.from([0xff, 0x00, 0xfe, 0x41, 0x80, 0x42]);
+  fs.writeFileSync(path.join(t.projectDir, "bin.dat"), original);
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/snapshot-binary");
+    const p = await t.next((e) => e.type === "permission.request", "write permission");
+    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NEEDS_CHECK");
+    assert.deepEqual(fs.readFileSync(path.join(t.projectDir, "bin.dat")), Buffer.from([0x31, 0x32, 0x0a]));
+    const snap = t.store.listSnapshots(session.id).find((s) => s.path === "bin.dat");
+    assert.ok(snap);
+    assert.equal(t.store.getSnapshot(session.id, snap.id)?.beforeBase64, original.toString("base64"));
+    await t.engine.restoreSnapshot(session.id, snap.id);
+    assert.deepEqual(fs.readFileSync(path.join(t.projectDir, "bin.dat")), original);
+
+    const created = path.join(t.projectDir, "created-later.txt");
+    fs.writeFileSync(created, "later\n");
+    t.store.saveSnapshot({ id: "snap_created_test", sessionId: session.id, path: "created-later.txt", existed: false, beforeBase64: null, size: 0, at: 999 });
+    await t.engine.restoreSnapshot(session.id, "snap_created_test");
+    assert.equal(fs.existsSync(created), false, "restoring a created file removes it");
+
+    const sibling = path.join(t.projectDir, "other.txt");
+    fs.writeFileSync(sibling, "keep\n");
+    fs.writeFileSync(path.join(t.projectDir, "linked.txt"), "old\n");
+    t.store.saveSnapshot({
+      id: "snap_link_test",
+      sessionId: session.id,
+      path: "linked.txt",
+      existed: true,
+      beforeBase64: Buffer.from("old\n").toString("base64"),
+      size: 4,
+      at: 1000,
+    });
+    fs.unlinkSync(path.join(t.projectDir, "linked.txt"));
+    fs.symlinkSync(sibling, path.join(t.projectDir, "linked.txt"));
+    await assert.rejects(t.engine.restoreSnapshot(session.id, "snap_link_test"), (err: any) => err.status === 400 && /symlink/i.test(err.message));
+    assert.equal(fs.readFileSync(sibling, "utf8"), "keep\n");
+    assert.equal(fs.lstatSync(path.join(t.projectDir, "linked.txt")).isSymbolicLink(), true);
+
+    fs.writeFileSync(path.join(t.projectDir, ".npmrc"), "x\n");
+    t.store.saveSnapshot({
+      id: "snap_secret_test",
+      sessionId: session.id,
+      path: ".npmrc",
+      existed: true,
+      beforeBase64: Buffer.from("x\n").toString("base64"),
+      size: 2,
+      at: 1001,
+    });
+    await assert.rejects(t.engine.restoreSnapshot(session.id, "snap_secret_test"), (err: any) => err.status === 400 && /secret/i.test(err.message));
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("repeated auto-mode writes to one file keep a snapshot for each write", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.setConfig(session.id, "mode", "auto");
+    await t.engine.prompt(session.id, "/fs-auto-twice");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NEEDS_CHECK");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "auto-two.txt"), "utf8"), "two\n");
+    const snaps = t.store.listSnapshots(session.id).filter((s) => s.path === "auto-two.txt");
+    assert.equal(snaps.length, 2);
+    assert.equal(snaps.filter((s) => s.existed).length, 1);
+    assert.equal(snaps.find((s) => s.existed)?.size, 4);
+    const kept = snaps.find((s) => s.existed)!;
+    await t.engine.restoreSnapshot(session.id, kept.id);
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "auto-two.txt"), "utf8"), "one\n");
+    const created = snaps.find((s) => !s.existed)!;
+    await t.engine.restoreSnapshot(session.id, created.id);
+    assert.equal(fs.existsSync(path.join(t.projectDir, "auto-two.txt")), false);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("files over 2 MB are not snapshotted", async () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.projectDir, "via-fs.txt"), Buffer.alloc(2 * 1024 * 1024 + 1, 0x61));
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-write");
+    const w = await t.next((e) => e.type === "permission.request", "fs write permission");
+    t.engine.resolvePermission(session.id, (w.data as PermissionData).requestId, "allow_once");
+    const s = await t.next((e) => e.type === "permission.request" && e.seq > w.seq, "shell permission");
+    t.engine.resolvePermission(session.id, (s.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
+    assert.equal(t.store.listSnapshots(session.id).some((snap) => snap.path === "via-fs.txt"), false);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("events emitted after a session is removed are dropped without recreating its log", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    assert.equal(t.store.removeSession(session.id), true);
+    const before = t.events.length;
+    t.engine.emit(session.id, "notice", { text: "late async notice" });
+    assert.equal(t.events.length, before);
+    assert.equal(fs.existsSync(t.store.sessionLogPath(session.id)), false);
   } finally {
     t.engine.dispose();
   }

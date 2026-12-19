@@ -45,10 +45,14 @@
 - **Run search** — the header's Search sheet over the current run's messages, plans, notices,
   tool output and proofs.
 - **Files search** — the Files sheet's workspace content search (`GET /api/projects/:id/search`):
-  bounded, skipping hidden/secret/binary/large files and common build folders.
-- **Snapshot / Restore** — the previous bytes saved before an edit tool or client fs write
-  (`~/.local/share/fleet-ide/snapshots/<session>/`), listed in Changes and restorable with a
-  confirmation; shell writes are not snapshotted.
+  bounded (80 matches / 1500 files / 20,000 entries), skipping hidden/secret/binary/large files
+  and common build folders including their symlinked targets; truncated only when something was
+  left out.
+- **Snapshot / Restore** — the previous raw bytes (base64, ≤2 MB) saved before an edit tool
+  preview observed while pending or a client fs write (`~/.local/share/fleet-ide/snapshots/<session>/`),
+  listed in Changes and restorable with a confirmation. Restore refuses secret paths, folders
+  and paths with symlink components; restoring a created file deletes it; shell writes are not
+  snapshotted.
 - **Log compaction** — merging consecutive streamed deltas and repeated tool updates in a
   session log over 256 KB when a turn ends, and compacting replay, while keeping seq and final
   transcript state.

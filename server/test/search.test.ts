@@ -12,7 +12,10 @@ function fixture() {
   fs.mkdirSync(path.join(root, "src"), { recursive: true });
   fs.mkdirSync(path.join(root, "node_modules", "pkg"), { recursive: true });
   fs.mkdirSync(path.join(root, "dist"), { recursive: true });
+  fs.mkdirSync(path.join(root, ".hid"), { recursive: true });
   fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(root, ".hid", "secret.txt"), "needle in hidden dir\n");
+  fs.symlinkSync(path.join(root, ".hid", "secret.txt"), path.join(root, "visible-hidden.txt"));
   fs.writeFileSync(path.join(root, "README.md"), "hello NEEDLE world\nsecond line\n");
   fs.writeFileSync(path.join(root, "src", "a.ts"), "const needle = 1;\nneedle again\n");
   fs.writeFileSync(path.join(root, ".hidden"), "needle hidden");
@@ -38,6 +41,25 @@ test("searchWorkspace finds matches with line numbers and skips hidden, secret, 
   );
   assert.equal(res.results.find((r) => r.path === "README.md")?.text, "hello NEEDLE world");
   assert.ok(res.scanned >= 2);
+});
+
+test("searchWorkspace reports truncation only when something was actually left out", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-search-cap-"));
+  const root = path.join(base, "project");
+  fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root, "a.txt"), "needle\n");
+  const exact = await searchWorkspace(root, "needle", { maxResults: 1 });
+  assert.equal(exact.results.length, 1);
+  assert.equal(exact.truncated, false);
+  fs.writeFileSync(path.join(root, "a.txt"), "needle\nneedle\n");
+  const perFile = await searchWorkspace(root, "needle", { maxMatchesPerFile: 1 });
+  assert.equal(perFile.results.length, 1);
+  assert.equal(perFile.truncated, true);
+  for (let i = 0; i < 8; i++) fs.writeFileSync(path.join(root, "empty" + i + ".txt"), "");
+  const files = await searchWorkspace(root, "needle", { maxFiles: 3 });
+  assert.equal(files.truncated, true);
+  const entries = await searchWorkspace(root, "needle", { maxEntries: 4 });
+  assert.equal(entries.truncated, true);
 });
 
 test("searchWorkspace honors result, per-file and scanned limits", async () => {

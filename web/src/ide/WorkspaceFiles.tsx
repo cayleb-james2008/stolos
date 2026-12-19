@@ -336,7 +336,7 @@ export function WorkspaceFiles({
               Reading file
             </p>
           ) : null}
-          {error ? (
+          {error && (listing || query.trim()) ? (
             <p role="alert" className="mt-2 text-xs leading-5 text-destructive-foreground">
               {error}
             </p>

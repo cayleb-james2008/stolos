@@ -9,7 +9,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 RATTLE_SRC="${RATTLE_SRC:-$HOME/Work/scratch/rattle-src/rattle}"
-BUILD_DIR="${FLEET_IDE_RATTLE_PROVED_DIR:-$ROOT/core/rattle-proved-build}"
+BUILD_DIR="$ROOT/core/rattle-proved-build"
 OUT="$ROOT/core/build/fleet-gate"
 
 find_bazel() {
@@ -38,14 +38,17 @@ if [ ! -x "$RATTLE_COMPILER" ] || [ ! -x "$ANTT_BIN" ]; then
   exit 1
 fi
 
+BUILD_DIR="$(realpath -m "$BUILD_DIR")"
+ROOT_REAL="$(realpath -m "$ROOT")"
 case "$BUILD_DIR" in
-  ""|"/"|"$HOME"|"$ROOT"|"$ROOT/"*..* )
-    echo "build-rattle-core-proved: refusing unsafe build dir: $BUILD_DIR" >&2
+  "$ROOT_REAL/core/rattle-proved-build") ;;
+  *)
+    echo "build-rattle-core-proved: unexpected build dir: $BUILD_DIR" >&2
     exit 1
     ;;
 esac
-if [ "$BUILD_DIR" != "$ROOT/core/rattle-proved-build" ] && [ "${FLEET_IDE_RATTLE_PROVED_DIR:-}" = "" ]; then
-  echo "build-rattle-core-proved: unexpected build dir: $BUILD_DIR" >&2
+if [ -L "$BUILD_DIR" ]; then
+  echo "build-rattle-core-proved: build dir is a symlink: $BUILD_DIR" >&2
   exit 1
 fi
 rm -rf "$BUILD_DIR"
@@ -103,6 +106,11 @@ if [ ! -s "$THEOREM" ]; then
   echo "build-rattle-core-proved: theorem artifact missing or empty ($THEOREM)" >&2
   exit 1
 fi
+# Verify the candidate against the TypeScript mirror BEFORE installing anything.
+if command -v node >/dev/null 2>&1; then
+  echo "[rattle-proved] checking candidate parity with the TypeScript mirror"
+  (cd "$ROOT" && FLEET_IDE_RATTLE_CORE="$TARGET" node --test server/test/gate-core.test.ts)
+fi
 mkdir -p "$ROOT/core/build"
 if [ -f "$OUT" ] && ! cmp -s "$OUT" "$TARGET"; then
   cp -f "$OUT" "$OUT.prev"
@@ -115,7 +123,3 @@ chmod 644 "$ROOT/core/build/fleet-gate.theorem"
 echo "[rattle-proved] binary sha256: $(sha256sum "$OUT" | awk '{print $1}')"
 echo "[rattle-proved] theorem sha256: $(sha256sum "$THEOREM" | awk '{print $1}')"
 echo "[rattle-proved] installed $OUT (previous kept at $OUT.prev)"
-if command -v node >/dev/null 2>&1; then
-  echo "[rattle-proved] checking parity with the TypeScript mirror"
-  (cd "$ROOT" && node --test server/test/gate-core.test.ts)
-fi

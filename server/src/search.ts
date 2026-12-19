@@ -10,15 +10,16 @@ const SKIP_DIRS = new Set([
   "node_modules", "dist", "build", ".next", "coverage", "target", ".venv", "venv", "out", "vendor",
 ]);
 
-/** Case-insensitive text search inside the workspace (hidden/secret/binary/large files are skipped). */
+/** Case-insensitive text search inside the workspace (hidden/secret/binary/large targets and build dirs are skipped). */
 export async function searchWorkspace(
   root: string,
   query: string,
-  opts: { maxResults?: number; maxFiles?: number; maxFileBytes?: number; maxMatchesPerFile?: number } = {},
+  opts: { maxResults?: number; maxFiles?: number; maxEntries?: number; maxFileBytes?: number; maxMatchesPerFile?: number } = {},
 ): Promise<SearchResult> {
   const needle = String(query || "").trim().toLowerCase();
   const maxResults = opts.maxResults ?? 80;
   const maxFiles = opts.maxFiles ?? 1500;
+  const maxEntries = opts.maxEntries ?? 20_000;
   const maxFileBytes = opts.maxFileBytes ?? 512 * 1024;
   const maxPerFile = opts.maxMatchesPerFile ?? 5;
   const results: SearchMatch[] = [];
@@ -26,13 +27,18 @@ export async function searchWorkspace(
   const rootReal = await fs.realpath(root).catch(() => null);
   if (!rootReal) return { query: needle, results, scanned: 0, truncated: false };
   let scanned = 0;
+  let filesSeen = 0;
+  let entriesSeen = 0;
   let truncated = false;
 
+  const skippedTarget = (resolved: string): boolean => {
+    const rel = path.relative(rootReal, resolved);
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return true;
+    return rel.split(path.sep).some((seg) => seg.startsWith(".") || SKIP_DIRS.has(seg));
+  };
+
   const visit = async (relDir: string): Promise<void> => {
-    if (results.length >= maxResults || scanned >= maxFiles) {
-      truncated = true;
-      return;
-    }
+    if (truncated) return;
     const absDir = resolveWithin(rootReal, relDir);
     if (!absDir) return;
     let entries: Dirent[];
@@ -43,7 +49,9 @@ export async function searchWorkspace(
     }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const e of entries) {
-      if (results.length >= maxResults || scanned >= maxFiles) {
+      if (truncated) return;
+      entriesSeen++;
+      if (entriesSeen > maxEntries) {
         truncated = true;
         return;
       }
@@ -55,9 +63,15 @@ export async function searchWorkspace(
       }
       if (!e.isFile() && !e.isSymbolicLink()) continue;
       const rel = relDir ? relDir + "/" + e.name : e.name;
+      const lexicalAbs = path.resolve(rootReal, rel);
       const abs = resolveWithin(rootReal, rel);
       if (!abs) continue;
-      if (isSecretWorkspacePath(rootReal, abs) || isSecretWorkspacePath(rootReal, path.resolve(rootReal, rel))) continue;
+      filesSeen++;
+      if (filesSeen > maxFiles) {
+        truncated = true;
+        return;
+      }
+      if (isSecretWorkspacePath(rootReal, abs) || isSecretWorkspacePath(rootReal, lexicalAbs) || skippedTarget(abs)) continue;
       let st;
       try {
         st = await fs.stat(abs);
@@ -79,18 +93,21 @@ export async function searchWorkspace(
       } catch {
         continue;
       }
-      const lowerLines = text.split(/\r?\n/);
-      let matched = 0;
-      for (let i = 0; i < lowerLines.length; i++) {
-        const line = lowerLines[i];
+      const lines = text.split(/\r?\n/);
+      let local = 0;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
         if (!line.toLowerCase().includes(needle)) continue;
+        if (local >= maxPerFile) {
+          truncated = true;
+          break;
+        }
+        if (results.length >= maxResults) {
+          truncated = true;
+          return;
+        }
         results.push({ path: rel, line: i + 1, text: line.trim().slice(0, 240) });
-        matched++;
-        if (matched >= maxPerFile || results.length >= maxResults) break;
-      }
-      if (results.length >= maxResults) {
-        truncated = true;
-        return;
+        local++;
       }
     }
   };

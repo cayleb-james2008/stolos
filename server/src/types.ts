@@ -125,14 +125,16 @@ export type SnapshotRec = {
   sessionId: string;
   path: string;
   existed: boolean;
-  before: string | null;
+  /** Previous file bytes, base64 (null when the file did not exist). */
+  beforeBase64: string | null;
+  size: number;
   at: number;
   turnId?: string;
   toolCallId?: string;
   kind?: string;
 };
 
-export type SnapshotMeta = Omit<SnapshotRec, "before"> & { size: number };
+export type SnapshotMeta = Omit<SnapshotRec, "beforeBase64">;
 
 export type SkillInfo = { name: string; description: string; path: string };
 

@@ -193,6 +193,8 @@ export class Engine {
     // Snapshot the payload so later store mutations cannot rewrite an event already emitted or logged.
     const ev: FleetEvent = { seq: ++this.seq, at: Date.now(), sessionId, type, data: structuredClone(data) };
     if (this.disposed) return ev;
+    // Late async callbacks must not recreate a log or emit events for a removed run.
+    if (sessionId && !this.store.getSession(sessionId)) return ev;
     if (sessionId) this.store.appendEvent(ev);
     for (const fn of this.subs) {
       try {
@@ -711,9 +713,9 @@ export class Engine {
       // Only trust a "same bytes" preview when it is computed before the tool finishes; a preview
       // computed on the completion update may read the post-edit file as the before state.
       const observedBefore = newStatusIsSafe(merged.status);
-      merged.diff = previewForTool(project.path, merged, (abs, before, existed) => {
+      merged.diff = previewForTool(project.path, merged, (abs, beforeBytes, existed) => {
         if (observedBefore && isMutationTool(merged)) {
-          this.recordSnapshot(rt, project, abs, before, existed, id, merged.kind || merged.name);
+          this.recordSnapshot(rt, project, abs, beforeBytes, existed, id, merged.kind || merged.name);
         }
       });
       if (merged.diff && !observedBefore) merged.diff = { ...merged.diff, changed: true };
@@ -782,16 +784,16 @@ export class Engine {
     rt: Runtime,
     project: { path: string },
     abs: string,
-    before: string,
+    beforeBytes: Buffer | null,
     existed: boolean,
-    toolCallId: string | null,
+    snapshotKey: string | null,
     kind: string | undefined,
   ): void {
     if (this.disposed || !rt.turn || rt.turn.done) return;
     if (isSecretWorkspacePath(project.path, abs)) return;
-    if (existed && Buffer.byteLength(before) > 2 * 1024 * 1024) return;
+    if (existed && (!beforeBytes || beforeBytes.length > 2 * 1024 * 1024)) return;
     const rel = path.relative(project.path, abs) || path.basename(abs);
-    const key = rt.turn.id + ":" + (toolCallId || "") + ":" + rel;
+    const key = rt.turn.id + ":" + (snapshotKey || "") + ":" + rel;
     if (rt.snapshotKeys.has(key)) return;
     rt.snapshotKeys.add(key);
     try {
@@ -800,10 +802,11 @@ export class Engine {
         sessionId: rt.sessionId,
         path: rel,
         existed,
-        before: existed ? before : null,
+        beforeBase64: existed && beforeBytes ? beforeBytes.toString("base64") : null,
+        size: existed && beforeBytes ? beforeBytes.length : 0,
         at: this.tick(),
         turnId: rt.turn.id,
-        ...(toolCallId ? { toolCallId } : {}),
+        ...(snapshotKey ? { toolCallId: snapshotKey } : {}),
         ...(kind ? { kind } : {}),
       });
     } catch {
@@ -818,26 +821,35 @@ export class Engine {
     if (!snap) throw Object.assign(new Error("Unknown snapshot"), { status: 404 });
     const project = this.store.getProject(rec.projectId);
     if (!project) throw Object.assign(new Error("Unknown project"), { status: 404 });
+    let realRoot: string;
     try {
       if (!fs.statSync(project.path).isDirectory()) throw new Error("not a directory");
+      realRoot = fs.realpathSync(project.path);
     } catch {
       throw Object.assign(new Error("Workspace folder no longer exists: " + project.path), { status: 400 });
     }
-    const abs = resolveWithin(project.path, snap.path);
-    if (!abs) throw Object.assign(new Error("Snapshot path is outside the workspace"), { status: 400 });
-    if (isSecretWorkspacePath(project.path, abs) || isSecretWorkspacePath(project.path, path.resolve(project.path, snap.path))) {
-      throw Object.assign(new Error("secret file cannot be restored"), { status: 400 });
+    const abs = path.resolve(realRoot, snap.path);
+    if (abs === realRoot || !abs.startsWith(realRoot + path.sep)) {
+      throw Object.assign(new Error("Snapshot path is outside the workspace"), { status: 400 });
     }
-    try {
-      const st = fs.lstatSync(abs);
-      if (st.isDirectory()) throw Object.assign(new Error("Snapshot path is now a folder"), { status: 400 });
-    } catch (err) {
-      if ((err as { status?: number }).status) throw err;
-      // missing path is fine: restore will create it or leave it absent
+    if (isSecretWorkspacePath(realRoot, abs)) throw Object.assign(new Error("secret file cannot be restored"), { status: 400 });
+    // Refuse if any existing component along the path is a symlink (a real file replaced by a link
+    // to a sibling must not overwrite/unlink that sibling).
+    let cur = realRoot;
+    for (const seg of path.relative(realRoot, abs).split(path.sep).filter(Boolean)) {
+      cur = path.join(cur, seg);
+      try {
+        const st = fs.lstatSync(cur);
+        if (st.isSymbolicLink()) throw Object.assign(new Error("Snapshot path now contains a symlink"), { status: 400 });
+        if (st.isDirectory() && cur === abs) throw Object.assign(new Error("Snapshot path is now a folder"), { status: 400 });
+      } catch (err) {
+        if ((err as { status?: number }).status) throw err;
+        break; // remaining components do not exist yet
+      }
     }
     if (snap.existed) {
       fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, snap.before ?? "", "utf8");
+      fs.writeFileSync(abs, Buffer.from(snap.beforeBase64 ?? "", "base64"));
     } else if (fs.existsSync(abs)) {
       fs.unlinkSync(abs);
     }
@@ -845,19 +857,29 @@ export class Engine {
     return { ok: true, path: snap.path };
   }
 
-  private performFsWrite(rt: Runtime, project: { path: string }, abs: string, content: string, toolCallId?: string | null): void {
-    let before: string | null = null;
+  private performFsWrite(
+    rt: Runtime,
+    project: { path: string },
+    abs: string,
+    content: string,
+    toolCallId?: string | null,
+    snapshotKey?: string | null,
+  ): void {
+    let beforeBytes: Buffer | null = null;
     try {
-      before = fs.readFileSync(abs, "utf8");
+      beforeBytes = fs.readFileSync(abs);
     } catch {
-      before = null;
+      beforeBytes = null;
     }
     // Same bytes: the write is a no-op and must not be recorded as an edit or touch the file.
-    if (before === content) return;
+    if (beforeBytes !== null && beforeBytes.equals(Buffer.from(content, "utf8"))) return;
+    // Snapshot first so a partial/failed write still leaves a way back.
+    if (rt.turn && !rt.turn.done) {
+      this.recordSnapshot(rt, project, abs, beforeBytes, beforeBytes !== null, snapshotKey || toolCallId || null, "edit");
+    }
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, content, "utf8");
     if (rt.turn && !rt.turn.done) {
-      this.recordSnapshot(rt, project, abs, before ?? "", before !== null, toolCallId || null, "edit");
       const rel = path.relative(project.path, abs) || path.basename(abs);
       const recorded = toolCallId && rt.turn.edits.some((e) => e.toolCallId === toolCallId && e.path === rel);
       if (!recorded) rt.turn.edits.push({ path: rel, at: this.tick(), kind: "edit", toolCallId: toolCallId || undefined });
@@ -884,9 +906,9 @@ export class Engine {
           }
         }
         if (project && base.rawInput !== undefined && !base.diff) {
-          const preview = previewForTool(project.path, base, (abs, before, existed) => {
+          const preview = previewForTool(project.path, base, (abs, beforeBytes, existed) => {
             if (isMutationTool(base)) {
-              this.recordSnapshot(rt, project, abs, before, existed, toolCallId, base.kind || base.name);
+              this.recordSnapshot(rt, project, abs, beforeBytes, existed, toolCallId, base.kind || base.name);
             }
           });
           if (preview) base.diff = preview;
@@ -962,7 +984,7 @@ export class Engine {
         const approvedToolId = rt.approvedWritePaths.get(abs) || null;
         rt.approvedWritePaths.delete(abs);
         try {
-          this.performFsWrite(rt, project, abs, content, approvedToolId);
+          this.performFsWrite(rt, project, abs, content, approvedToolId, approvedToolId || "fs_rpc_" + rpcId);
           conn.respond(rpcId, {});
         } catch (err) {
           conn.respondError(rpcId, -32002, "write failed: " + String((err as Error).message || err));
@@ -1177,7 +1199,7 @@ export class Engine {
           if (!project || !rt.turn || rt.turn.done) throw new Error("No active turn for file write");
           const freshAbs = resolveWithin(project.path, w.fsWrite.path);
           if (!freshAbs) throw new Error("path outside workspace");
-          this.performFsWrite(rt, project, freshAbs, w.fsWrite.content, w.toolCallId);
+          this.performFsWrite(rt, project, freshAbs, w.fsWrite.content, w.toolCallId, w.toolCallId || "fs_perm_" + w.rpcId);
           rt.conn.respond(w.rpcId, {});
           if (decision.always) rt.allowAllWrites = true;
           this.finishFsWriteTool(rt, w, "completed", "Wrote " + w.fsWrite.rel);

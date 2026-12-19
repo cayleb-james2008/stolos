@@ -96,7 +96,8 @@ export class Store {
   readonly statePath: string;
   state: State = structuredClone(EMPTY);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
-  private logSizes = new Map<string, number>();
+  private logStates = new Map<string, { size: number; mtimeMs: number }>();
+  private mergeCandidates = new Map<string, number>();
 
   constructor(dir?: string) {
     this.dir = dir || process.env.FLEET_IDE_DATA || path.join(os.homedir(), ".local", "share", "fleet-ide");
@@ -226,7 +227,8 @@ export class Store {
           // the log may not exist
         }
       }
-      this.logSizes.delete(id);
+      this.logStates.delete(id);
+      this.mergeCandidates.delete(id);
       if (SAFE_ID.test(id)) {
         try {
           fs.rmSync(path.join(this.dir, "snapshots", id), { recursive: true, force: true });
@@ -256,9 +258,12 @@ export class Store {
     const line = JSON.stringify(ev) + "\n";
     let size = 0;
     let needTailCheck = true;
+    let before: fs.Stats | null = null;
     try {
-      size = fs.statSync(file).size;
-      if (this.logSizes.get(ev.sessionId) === size) needTailCheck = false;
+      before = fs.statSync(file);
+      size = before.size;
+      const known = this.logStates.get(ev.sessionId);
+      if (known && known.size === before.size && known.mtimeMs === before.mtimeMs) needTailCheck = false;
     } catch {
       size = 0;
       needTailCheck = false;
@@ -272,24 +277,36 @@ export class Store {
       } finally {
         fs.closeSync(fd);
       }
-      // A crash (or another writer) can leave a torn last line without a newline; terminate it first.
+      // A crash (or another writer, even same-size rewrite) can leave a torn last line; terminate it first.
       if (last[0] !== 10) prefix = "\n";
     }
     fs.appendFileSync(file, prefix + line);
-    this.logSizes.set(ev.sessionId, size + Buffer.byteLength(prefix + line));
+    try {
+      const after = fs.statSync(file);
+      this.logStates.set(ev.sessionId, { size: after.size, mtimeMs: after.mtimeMs });
+    } catch {
+      this.logStates.set(ev.sessionId, { size: size + Buffer.byteLength(prefix + line), mtimeMs: before?.mtimeMs ?? 0 });
+    }
+    if (ev.type === "message.delta" || ev.type === "tool.update") {
+      this.mergeCandidates.set(ev.sessionId, (this.mergeCandidates.get(ev.sessionId) || 0) + 1);
+    }
   }
 
   /** Rewrite a session log with consecutive deltas/tool updates merged; returns true if it shrank. */
-  compactSessionLog(sessionId: string, opts: { force?: boolean; minBytes?: number } = {}): boolean {
+  compactSessionLog(sessionId: string, opts: { force?: boolean; minBytes?: number; minMergeEvents?: number } = {}): boolean {
     const file = this.sessionLogPath(sessionId);
     let text: string;
     try {
       const st = fs.statSync(file);
-      if (!opts.force && st.size < (opts.minBytes ?? 256 * 1024)) return false;
+      if (!opts.force) {
+        if (st.size < (opts.minBytes ?? 256 * 1024)) return false;
+        if ((this.mergeCandidates.get(sessionId) || 0) < (opts.minMergeEvents ?? 200)) return false;
+      }
       text = fs.readFileSync(file, "utf8");
     } catch {
       return false;
     }
+    this.mergeCandidates.set(sessionId, 0);
     const events: FleetEvent[] = [];
     for (const line of text.split("\n")) {
       if (!line.trim()) continue;
@@ -306,7 +323,12 @@ export class Store {
     const tmp = file + ".compact.tmp";
     fs.writeFileSync(tmp, body);
     fs.renameSync(tmp, file);
-    this.logSizes.set(sessionId, Buffer.byteLength(body));
+    try {
+      const st = fs.statSync(file);
+      this.logStates.set(sessionId, { size: st.size, mtimeMs: st.mtimeMs });
+    } catch {
+      this.logStates.set(sessionId, { size: Buffer.byteLength(body), mtimeMs: 0 });
+    }
     return true;
   }
 
@@ -328,6 +350,31 @@ export class Store {
     return rec;
   }
 
+  private normalizeSnapshot(raw: unknown, sessionId: string, snapshotId: string): SnapshotRec | null {
+    if (!raw || typeof raw !== "object") return null;
+    const rec = raw as Partial<SnapshotRec> & { before?: string | null; id?: string; sessionId?: string; path?: string };
+    if (rec.id !== snapshotId || rec.sessionId !== sessionId || typeof rec.path !== "string") return null;
+    let beforeBase64: string | null = typeof rec.beforeBase64 === "string" ? rec.beforeBase64 : null;
+    if (beforeBase64 === null && typeof rec.before === "string") {
+      beforeBase64 = Buffer.from(rec.before, "utf8").toString("base64");
+    } else if (rec.beforeBase64 === null) {
+      beforeBase64 = null;
+    }
+    const normalized: SnapshotRec = {
+      id: snapshotId,
+      sessionId,
+      path: rec.path,
+      existed: Boolean(rec.existed),
+      beforeBase64,
+      size: typeof rec.size === "number" ? rec.size : beforeBase64 ? Buffer.byteLength(beforeBase64, "base64") : 0,
+      at: typeof rec.at === "number" ? rec.at : 0,
+      ...(typeof rec.turnId === "string" ? { turnId: rec.turnId } : {}),
+      ...(typeof rec.toolCallId === "string" ? { toolCallId: rec.toolCallId } : {}),
+      ...(typeof rec.kind === "string" ? { kind: rec.kind } : {}),
+    };
+    return normalized;
+  }
+
   listSnapshots(sessionId: string): SnapshotMeta[] {
     if (!SAFE_ID.test(sessionId)) return [];
     let names: string[] = [];
@@ -340,10 +387,11 @@ export class Store {
     for (const name of names) {
       if (!name.endsWith(".json")) continue;
       try {
-        const rec = JSON.parse(fs.readFileSync(path.join(this.snapshotsDir(sessionId), name), "utf8")) as SnapshotRec;
-        if (!rec || typeof rec.id !== "string" || typeof rec.path !== "string") continue;
-        const { before, ...meta } = rec;
-        out.push({ ...meta, size: Buffer.byteLength(String(before ?? "")) });
+        const raw = JSON.parse(fs.readFileSync(path.join(this.snapshotsDir(sessionId), name), "utf8"));
+        const rec = this.normalizeSnapshot(raw, sessionId, name.slice(0, -5));
+        if (!rec) continue;
+        const { beforeBase64: _omit, ...meta } = rec;
+        out.push(meta);
       } catch {
         // ignore corrupt snapshot
       }
@@ -354,8 +402,8 @@ export class Store {
   getSnapshot(sessionId: string, snapshotId: string): SnapshotRec | null {
     if (!SAFE_ID.test(sessionId) || !SAFE_ID.test(snapshotId)) return null;
     try {
-      const rec = JSON.parse(fs.readFileSync(this.snapshotPath(sessionId, snapshotId), "utf8")) as SnapshotRec;
-      return rec && rec.sessionId === sessionId && rec.id === snapshotId ? rec : null;
+      const raw = JSON.parse(fs.readFileSync(this.snapshotPath(sessionId, snapshotId), "utf8"));
+      return this.normalizeSnapshot(raw, sessionId, snapshotId);
     } catch {
       return null;
     }

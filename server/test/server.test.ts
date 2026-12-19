@@ -175,6 +175,9 @@ test("workspace files API lists folders, previews files, and blocks escapes", as
   fs.symlinkSync(path.join(folder, ".hidden-dir"), path.join(folder, "hidden-dir-link"));
   fs.symlinkSync(path.join(folder, "README.md"), path.join(folder, ".link.txt"));
   fs.symlinkSync(path.join(folder, "src"), path.join(folder, ".dirlink"));
+  fs.writeFileSync(path.join(folder, "credentials.json"), "{\"token\":\"x\"}");
+  fs.writeFileSync(path.join(folder, "id_rsa"), "private key");
+  fs.symlinkSync(path.join(folder, "README.md"), path.join(folder, "visible" + ".pem"));
   const p = store.addProject(folder);
   const h = { host: "127.0.0.1:" + port };
   const get = (url: string) => request(port, "GET", url, { headers: h });
@@ -194,6 +197,9 @@ test("workspace files API lists folders, previews files, and blocks escapes", as
     assert.ok(!rootNames.includes("outdir"));
     assert.ok(!rootNames.includes("hidden-link.txt"));
     assert.ok(!rootNames.includes("hidden-dir-link"));
+    assert.ok(!rootNames.includes("credentials.json"), "credential file is not listed");
+    assert.ok(!rootNames.includes("id_rsa"), "key file is not listed");
+    assert.ok(!rootNames.includes("visible.pem"), "secret-named symlink is not listed");
     assert.equal(rootBody.entries.find((e: any) => e.name === "README.md").kind, "file");
     assert.equal(rootBody.entries.find((e: any) => e.name === "README.md").size, 7);
 
@@ -230,6 +236,10 @@ test("workspace files API lists folders, previews files, and blocks escapes", as
     const dirAsFile = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("src"));
     assert.equal(dirAsFile.status, 400);
 
+    for (const secret of ["credentials.json", "id_rsa", "visible.pem"]) {
+      const res = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent(secret));
+      assert.equal(res.status, 400, "secret file " + secret);
+    }
     for (const hidden of [
       ".hidden",
       ".hidden-dir",
@@ -326,10 +336,10 @@ test("snapshot API lists and restores snapshots with path confinement", async ()
   fs.writeFileSync(path.join(folder, "a.txt"), "new\n");
   const p = store.addProject(folder);
   store.addSession({ id: "ses_snap", projectId: p.id, fxSessionId: null, title: "Snap", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
-  store.saveSnapshot({ id: "snap_1", sessionId: "ses_snap", path: "a.txt", existed: true, before: "old\n", at: 10 });
-  store.saveSnapshot({ id: "snap_escape", sessionId: "ses_snap", path: "../outside/escape.txt", existed: true, before: "owned", at: 11 });
+  store.saveSnapshot({ id: "snap_1", sessionId: "ses_snap", path: "a.txt", existed: true, beforeBase64: Buffer.from("old\n").toString("base64"), size: 4, at: 10 });
+  store.saveSnapshot({ id: "snap_escape", sessionId: "ses_snap", path: "../outside/escape.txt", existed: true, beforeBase64: Buffer.from("owned").toString("base64"), size: 5, at: 11 });
   fs.mkdirSync(path.join(folder, "sub"));
-  store.saveSnapshot({ id: "snap_dir", sessionId: "ses_snap", path: "sub", existed: false, before: null, at: 12 });
+  store.saveSnapshot({ id: "snap_dir", sessionId: "ses_snap", path: "sub", existed: false, beforeBase64: null, size: 0, at: 12 });
   const h = { host: "127.0.0.1:" + port, "content-type": "application/json" };
   try {
     const list = await request(port, "GET", "/api/sessions/ses_snap/snapshots", { headers: { host: h.host } });

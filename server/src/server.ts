@@ -7,7 +7,7 @@ import { listSkills } from "./fleet.ts";
 import { APP_VERSION, type Engine } from "./engine.ts";
 import { normalizePromptImages } from "./tools.ts";
 import { searchWorkspace } from "./search.ts";
-import { expandHome, resolveWithin } from "./util.ts";
+import { expandHome, isSecretWorkspacePath, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
 
 const MIME: Record<string, string> = {
@@ -98,6 +98,7 @@ function listProjectFolder(root: string, abs: string) {
     const target = resolveWithin(root, entryRel);
     if (!target) continue;
     if (hasHiddenSegment(projectRelative(root, target))) continue;
+    if (isSecretWorkspacePath(root, target) || isSecretWorkspacePath(root, path.resolve(root, entryRel))) continue;
     let st: fs.Stats;
     try {
       st = fs.statSync(target);
@@ -367,6 +368,9 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         if (!abs) return sendJson(res, 400, { error: "Path must be inside the workspace" });
         if (hasHiddenSegment(projectRelative(project.path, abs))) {
           return sendJson(res, 400, { error: "Hidden paths are not previewed" });
+        }
+        if (isSecretWorkspacePath(project.path, abs) || isSecretWorkspacePath(project.path, path.resolve(project.path, requested))) {
+          return sendJson(res, 400, { error: "Secret files are not previewed" });
         }
         let st: fs.Stats;
         try {
