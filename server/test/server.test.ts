@@ -433,3 +433,31 @@ test("lookalike json content types and hidden folder listings are rejected", asy
   }
 });
 
+
+test("a missing web build serves build instructions at the root instead of a JSON 404", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-nobuild-"));
+  const web = path.join(dir, "web");
+  fs.mkdirSync(web);
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const engine = new Engine({ store, fxPath: path.join(dir, "missing-fx") });
+  const server = createHttpServer({ engine, store, staticDir: web, port: 1 });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as { port: number }).port;
+  try {
+    const root = await request(port, "GET", "/", { headers: { host: "127.0.0.1:" + port } });
+    assert.equal(root.status, 200);
+    assert.match(root.headers["content-type"] || "", /text\/html/);
+    assert.match(root.text, /npm run build/);
+
+    const asset = await request(port, "GET", "/assets/app-abc123.js", { headers: { host: "127.0.0.1:" + port } });
+    assert.equal(asset.status, 404);
+
+    const api = await request(port, "GET", "/api/nope", { headers: { host: "127.0.0.1:" + port } });
+    assert.equal(api.status, 404);
+  } finally {
+    engine.dispose();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
