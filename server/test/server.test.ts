@@ -153,6 +153,80 @@ test("global lesson recording validates input and calls the Fleet helper", async
   }
 });
 
+test("workspace files API lists folders, previews files, and blocks escapes", async () => {
+  const { engine, store, server, port } = await boot();
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-files-"));
+  const folder = path.join(base, "project");
+  const outside = path.join(base, "outside");
+  fs.mkdirSync(path.join(folder, "src"), { recursive: true });
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(folder, "README.md"), "# demo\n");
+  fs.writeFileSync(path.join(folder, "src", "app.ts"), "export const value = 1;\n");
+  fs.writeFileSync(path.join(folder, ".hidden"), "secret");
+  fs.writeFileSync(path.join(folder, "bin.dat"), Buffer.from([1, 0, 2, 3]));
+  fs.writeFileSync(path.join(outside, "escape.txt"), "outside");
+  fs.symlinkSync(path.join(outside, "escape.txt"), path.join(folder, "link.txt"));
+  fs.symlinkSync(outside, path.join(folder, "outdir"));
+  const p = store.addProject(folder);
+  const h = { host: "127.0.0.1:" + port };
+  const get = (url: string) => request(port, "GET", url, { headers: h });
+  try {
+    const root = await get("/api/projects/" + p.id + "/files");
+    assert.equal(root.status, 200);
+    const rootBody = JSON.parse(root.text);
+    assert.equal(rootBody.path, "");
+    assert.equal(rootBody.parent, null);
+    const rootNames = rootBody.entries.map((e: any) => e.name);
+    assert.equal(rootBody.entries[0].name, "src");
+    assert.equal(rootBody.entries[0].kind, "dir");
+    assert.ok(rootNames.includes("README.md"));
+    assert.ok(rootNames.includes("bin.dat"));
+    assert.ok(!rootNames.includes(".hidden"));
+    assert.ok(!rootNames.includes("link.txt"));
+    assert.ok(!rootNames.includes("outdir"));
+    assert.equal(rootBody.entries.find((e: any) => e.name === "README.md").kind, "file");
+    assert.equal(rootBody.entries.find((e: any) => e.name === "README.md").size, 7);
+
+    const sub = await get("/api/projects/" + p.id + "/files?path=" + encodeURIComponent("src"));
+    assert.equal(sub.status, 200);
+    assert.equal(JSON.parse(sub.text).parent, "");
+    assert.ok(JSON.parse(sub.text).entries.some((e: any) => e.path === "src/app.ts"));
+
+    const file = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("README.md"));
+    assert.equal(file.status, 200);
+    assert.equal(JSON.parse(file.text).content, "# demo\n");
+    assert.equal(JSON.parse(file.text).binary, false);
+
+    const nested = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("src/app.ts"));
+    assert.equal(nested.status, 200);
+    assert.match(JSON.parse(nested.text).content, /value = 1/);
+
+    const binary = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("bin.dat"));
+    assert.equal(binary.status, 200);
+    assert.equal(JSON.parse(binary.text).binary, true);
+    assert.equal(JSON.parse(binary.text).content, null);
+
+    const dirAsFile = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("src"));
+    assert.equal(dirAsFile.status, 400);
+
+    for (const bad of ["../outside/escape.txt", "/etc/passwd", "outdir/escape.txt", "link.txt", "outdir"]) {
+      const res = await get("/api/projects/" + p.id + "/files?path=" + encodeURIComponent(bad));
+      assert.equal(res.status, 400, "files " + bad);
+      const rf = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent(bad));
+      assert.equal(rf.status, 400, "file " + bad);
+    }
+
+    const missing = await get("/api/projects/prj_nope/files");
+    assert.equal(missing.status, 404);
+    const missingFile = await get("/api/projects/" + p.id + "/file?path=" + encodeURIComponent("nope.txt"));
+    assert.equal(missingFile.status, 404);
+  } finally {
+    engine.dispose();
+    server.close();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test("static files are served with confinement and unknown APIs 404", async () => {
   const { engine, server, port } = await boot();
   try {

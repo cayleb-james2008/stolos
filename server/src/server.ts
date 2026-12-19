@@ -69,6 +69,67 @@ async function readJson(req: http.IncomingMessage): Promise<Record<string, any>>
   return parsed as Record<string, any>;
 }
 
+const MAX_FILE_PREVIEW = 512 * 1024;
+const MAX_DIR_ENTRIES = 1000;
+
+function projectRelative(root: string, abs: string): string {
+  const rel = path.relative(root, abs);
+  return rel === "." ? "" : rel.split(path.sep).join("/");
+}
+
+function listProjectFolder(root: string, abs: string) {
+  const rel = projectRelative(root, abs);
+  const entries: Array<{ name: string; path: string; kind: "dir" | "file"; size?: number }> = [];
+  for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
+    if (e.name.startsWith(".")) continue;
+    const entryRel = rel ? rel + "/" + e.name : e.name;
+    const target = resolveWithin(root, entryRel);
+    if (!target) continue;
+    let st: fs.Stats;
+    try {
+      st = fs.statSync(target);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) entries.push({ name: e.name, path: entryRel, kind: "dir" });
+    else if (st.isFile()) entries.push({ name: e.name, path: entryRel, kind: "file", size: st.size });
+  }
+  entries.sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === "dir" ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+  const parentRel = rel ? path.posix.dirname(rel) : "";
+  return {
+    path: rel,
+    name: rel ? path.basename(abs) : path.basename(root),
+    parent: rel ? (parentRel === "." ? "" : parentRel) : null,
+    entries: entries.slice(0, MAX_DIR_ENTRIES),
+    truncated: entries.length > MAX_DIR_ENTRIES,
+  };
+}
+
+function readProjectFile(root: string, abs: string) {
+  const st = fs.statSync(abs);
+  if (!st.isFile()) throw Object.assign(new Error("Not a file"), { status: 400 });
+  const size = st.size;
+  const take = Math.min(size, MAX_FILE_PREVIEW);
+  const buf = Buffer.alloc(take);
+  const fd = fs.openSync(abs, "r");
+  try {
+    if (take > 0) fs.readSync(fd, buf, 0, take, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  const binary = buf.includes(0);
+  return {
+    path: projectRelative(root, abs),
+    size,
+    binary,
+    truncated: size > MAX_FILE_PREVIEW,
+    content: binary ? null : buf.toString("utf8"),
+  };
+}
+
 export type HttpOptions = {
   engine: Engine;
   store: Store;
@@ -265,6 +326,36 @@ export function createHttpServer(opts: HttpOptions): http.Server {
       }
 
       const parts = pathname.split("/").filter(Boolean); // ["api", ...]
+      if (parts[0] === "api" && parts[1] === "projects" && parts[2] && (parts[3] === "files" || parts[3] === "file") && parts.length === 4 && method === "GET") {
+        const id = decodeParam(parts[2]);
+        if (id === null) return sendJson(res, 400, { error: "Bad project id" });
+        const project = store.getProject(id);
+        if (!project) return sendJson(res, 404, { error: "Unknown project" });
+        const requested = url.searchParams.get("path") || "";
+        const abs = resolveWithin(project.path, requested);
+        if (!abs) return sendJson(res, 400, { error: "Path must be inside the workspace" });
+        let st: fs.Stats;
+        try {
+          st = fs.statSync(abs);
+        } catch {
+          return sendJson(res, 404, { error: "Path not found" });
+        }
+        if (parts[3] === "files") {
+          if (!st.isDirectory()) return sendJson(res, 400, { error: "Not a directory" });
+          try {
+            return sendJson(res, 200, listProjectFolder(project.path, abs));
+          } catch {
+            return sendJson(res, 403, { error: "Cannot read folder" });
+          }
+        }
+        try {
+          return sendJson(res, 200, readProjectFile(project.path, abs));
+        } catch (err: any) {
+          if (typeof err?.status === "number") throw err;
+          return sendJson(res, 403, { error: "Cannot read file" });
+        }
+      }
+
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {
         await readJson(req);
         const id = decodeParam(parts[2]);

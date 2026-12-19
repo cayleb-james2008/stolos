@@ -1,10 +1,18 @@
 #!/usr/bin/env node
 // Minimal fake of `fx acp` for engine tests. Speaks newline-delimited JSON-RPC on stdio.
+import fs from "node:fs";
 import readline from "node:readline";
 
 if (process.argv.includes("--version")) {
   process.stdout.write("0.0.21-fake\n");
   process.exit(0);
+}
+if (process.env.FAKE_FX_PIDFILE) {
+  try {
+    fs.appendFileSync(process.env.FAKE_FX_PIDFILE, process.pid + "\n");
+  } catch {
+    // ignore
+  }
 }
 
 let sessionId = "fake_fx_session_1";

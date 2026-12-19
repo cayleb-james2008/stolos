@@ -67,6 +67,8 @@ type Runtime = {
   notices: string[];
   approvedWritePaths: Map<string, string | null>;
   allowAllWrites: boolean;
+  idleTimer: NodeJS.Timeout | null;
+  detaching: boolean;
 };
 
 export class Engine {
@@ -76,12 +78,21 @@ export class Engine {
   private subs = new Set<(ev: FleetEvent) => void>();
   private seq = 0;
   private lastTick = 0;
+  private disposed = false;
+  readonly idleMs: number;
   fxVersion: string | null;
 
-  constructor(opts: { store: Store; fxPath?: string }) {
+  constructor(opts: { store: Store; fxPath?: string; idleMs?: number }) {
     this.store = opts.store;
     this.fxPath = opts.fxPath || resolveFxPath();
     this.fxVersion = process.env.FLEET_IDE_FX_VERSION || null;
+    const envIdle = Number(process.env.FLEET_IDE_IDLE_MS);
+    this.idleMs =
+      opts.idleMs !== undefined
+        ? Math.max(0, opts.idleMs)
+        : process.env.FLEET_IDE_IDLE_MS !== undefined && Number.isFinite(envIdle) && envIdle >= 0
+          ? envIdle
+          : 15 * 60_000;
     this.seq = this.store.maxEventSeq();
     this.recoverInterrupted();
     this.probeFxVersion();
@@ -227,10 +238,61 @@ export class Engine {
         notices: [],
         approvedWritePaths: new Map(),
         allowAllWrites: false,
+        idleTimer: null,
+        detaching: false,
       };
       this.runtimes.set(rec.id, rt);
     }
     return rt;
+  }
+
+  private clearIdle(rt: Runtime): void {
+    if (rt.idleTimer) {
+      clearTimeout(rt.idleTimer);
+      rt.idleTimer = null;
+    }
+  }
+
+  /** Close an idle engine connection to free the fx child process; the next prompt resumes the session. */
+  private scheduleIdle(rt: Runtime): void {
+    this.clearIdle(rt);
+    if (this.disposed || this.idleMs <= 0) return;
+    if ((rt.turn && !rt.turn.done) || rt.permissions.size > 0) return;
+    if (!rt.conn || rt.conn.exited) return;
+    const timer = setTimeout(() => {
+      rt.idleTimer = null;
+      void this.evictIdle(rt.sessionId);
+    }, this.idleMs);
+    timer.unref?.();
+    rt.idleTimer = timer;
+  }
+
+  private async evictIdle(sessionId: string): Promise<void> {
+    const rt = this.runtimes.get(sessionId);
+    if (!rt || this.disposed) return;
+    if ((rt.turn && !rt.turn.done) || rt.permissions.size > 0) {
+      this.scheduleIdle(rt);
+      return;
+    }
+    const conn = rt.conn;
+    if (!conn || conn.exited) return;
+    rt.detaching = true;
+    rt.conn = null;
+    rt.tools = new Map();
+    try {
+      await Promise.race([
+        conn.request("session/close", { sessionId: rt.fxSessionId }, 1500).catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 500)),
+      ]);
+    } catch {
+      // ignore close failures
+    }
+    try {
+      conn.close();
+    } catch {
+      // ignore
+    }
+    rt.detaching = false;
   }
 
   private applyConfig(rt: Runtime, res: any, emit: boolean): void {
@@ -279,6 +341,7 @@ export class Engine {
     const args = ["acp", "--permission-mode", rec.mode || "ask", "--log-file", logFile];
     const conn = new AcpConn({ command: this.fxPath, args, cwd: project.path });
     rt.conn = conn;
+    rt.detaching = false;
     conn.onLog = (line) => {
       try {
         fs.appendFileSync(logFile, line);
@@ -341,13 +404,15 @@ export class Engine {
         // ignore
       }
       if (rt.conn === conn) rt.conn = null;
+      rt.detaching = false;
       throw err;
     }
+    this.scheduleIdle(rt);
   }
 
   /** Finish an in-flight turn after the connection is gone, with the receipt seen so far. */
   private finishBrokenTurn(rt: Runtime, stopReason: string, status: SessionRec["status"]): void {
-    if (!rt.turn || rt.turn.done) return;
+    if (this.disposed || !rt.turn || rt.turn.done) return;
     if (!this.store.getSession(rt.sessionId)) {
       rt.turn.done = true;
       rt.turn = null;
@@ -363,7 +428,7 @@ export class Engine {
     const g = evaluateReceipt(receipt, { dir: path.join(this.store.dir, "gate-tmp") });
     g.checks = turn.checks;
     g.edits = turn.edits;
-    this.emit(rt.sessionId, "gate", { result: g });
+    this.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
   }
 
@@ -427,12 +492,17 @@ export class Engine {
     if (!rec) throw new Error("Unknown session");
     const rt = this.runtimeFor(rec);
     if (rt.connecting) await rt.connecting;
-    if (rt.conn && !rt.conn.exited) return { ok: true, configOptions: rt.configOptions };
+    if (rt.conn && !rt.conn.exited) {
+      this.scheduleIdle(rt);
+      return { ok: true, configOptions: rt.configOptions };
+    }
     await this.spawnRuntime(rt, Boolean(rt.fxSessionId));
+    this.scheduleIdle(rt);
     return { ok: true, configOptions: rt.configOptions };
   }
 
   private onNotification(rt: Runtime, method: string, params: any): void {
+    if (rt.detaching) return;
     if (method !== "session/update") return;
     const u = params?.update;
     if (!u || typeof u !== "object") return;
@@ -517,8 +587,9 @@ export class Engine {
     if (u._meta && typeof u._meta === "object") merged.meta = { ...(merged.meta || {}), ...u._meta };
     if (!merged.status) merged.status = "pending";
 
+    const rawInputChanged = u.rawInput !== undefined && JSON.stringify(u.rawInput) !== JSON.stringify(existing?.rawInput);
     const project = this.store.getProject(this.store.getSession(rt.sessionId)?.projectId || "");
-    if (project && (first || u.rawInput !== undefined || u.kind !== undefined) && !hadRawInput) {
+    if (project && merged.rawInput !== undefined && (first || !hadRawInput || rawInputChanged)) {
       const preview = previewForTool(project.path, merged);
       if (preview) merged.diff = preview;
     }
@@ -712,6 +783,7 @@ export class Engine {
     const startedAt = this.tick();
     const turn: TurnRuntime = { id: uid("turn"), startedAt, edits: [], checks: [], done: false, sessionId };
     rt.turn = turn;
+    this.clearIdle(rt);
     rt.approvedWritePaths.clear();
     const patch: Partial<SessionRec> = {
       status: "running",
@@ -733,7 +805,7 @@ export class Engine {
   }
 
   private finishTurn(rt: Runtime, turn: TurnRuntime, result: any, err: Error | null): void {
-    if (turn.done) return;
+    if (this.disposed || turn.done) return;
     turn.done = true;
     const endedAt = this.tick();
     const stopReason = String(result?.stopReason || (err ? "error" : "unknown"));
@@ -754,8 +826,9 @@ export class Engine {
     const g: GateResult = evaluateReceipt(receipt, { dir: path.join(this.store.dir, "gate-tmp") });
     g.checks = turn.checks;
     g.edits = turn.edits;
-    this.emit(rt.sessionId, "gate", { result: g });
+    this.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
+    this.scheduleIdle(rt);
   }
 
   async steer(sessionId: string, text: string): Promise<{ ok: boolean }> {
@@ -918,6 +991,7 @@ export class Engine {
   async closeRuntime(sessionId: string): Promise<void> {
     const rt = this.runtimes.get(sessionId);
     if (!rt) return;
+    this.clearIdle(rt);
     if (rt.connecting) {
       const pendingConn = rt.conn;
       rt.conn = null;
@@ -974,7 +1048,10 @@ export class Engine {
   }
 
   dispose(): void {
+    this.disposed = true;
     for (const [, rt] of this.runtimes) {
+      this.clearIdle(rt);
+      rt.detaching = true;
       for (const [, w] of rt.permissions) {
         try {
           if (w.fsWrite) rt.conn?.respondError(w.rpcId, -32003, "Write cancelled");
@@ -983,8 +1060,10 @@ export class Engine {
           // ignore
         }
       }
+      const conn = rt.conn;
+      rt.conn = null;
       try {
-        rt.conn?.close();
+        conn?.close();
       } catch {
         // ignore
       }

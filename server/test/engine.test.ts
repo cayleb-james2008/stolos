@@ -69,6 +69,7 @@ test("a run with two approvals ends verified with a receipt", async () => {
 
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
+    assert.equal(gate.data.turnId, turn.turnId);
     assert.equal(g.verdict, "VERIFIED");
     assert.equal(g.source, coreInfo().exists ? "rattle" : "ts");
     assert.equal(g.edits.length, 1);
@@ -450,6 +451,95 @@ test("a workspace folder removed from disk fails with a clear message", async ()
   try {
     await assert.rejects(t.engine.createSession(t.project.id), /Workspace folder no longer exists/);
     assert.equal(t.store.listSessions().length, 0);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("an idle runtime is evicted and the next prompt resumes it without losing the session", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
+  const projectDir = path.join(dir, "project");
+  fs.mkdirSync(projectDir);
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const pidfile = path.join(dir, "pids.txt");
+  const prevPid = process.env.FAKE_FX_PIDFILE;
+  process.env.FAKE_FX_PIDFILE = pidfile;
+  const engine = new Engine({ store, fxPath: FAKE_FX, idleMs: 120 });
+  const waitForPids = async (n: number) => {
+    for (let i = 0; i < 80; i++) {
+      try {
+        const lines = fs.readFileSync(pidfile, "utf8").trim().split("\n").filter(Boolean);
+        if (lines.length >= n) return lines.map(Number);
+      } catch {
+        // not written yet
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error("timed out waiting for " + n + " fx pid(s)");
+  };
+  try {
+    const project = store.addProject(projectDir);
+    const { session } = await engine.createSession(project.id);
+    const firstPids = await waitForPids(1);
+    for (let i = 0; i < 60; i++) {
+      try {
+        process.kill(firstPids[0], 0);
+      } catch {
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.throws(() => process.kill(firstPids[0], 0), /ESRCH/, "idle fx child should exit");
+
+    const events: FleetEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+    const waiting: Array<(e: FleetEvent) => void> = [];
+    const next = (pred: (e: FleetEvent) => boolean, label: string) =>
+      new Promise<FleetEvent>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("timed out waiting for " + label)), 8000);
+        const check = (e: FleetEvent) => {
+          if (!pred(e)) return;
+          clearTimeout(timer);
+          const i = waiting.indexOf(check);
+          if (i >= 0) waiting.splice(i, 1);
+          resolve(e);
+        };
+        waiting.push(check);
+        const found = events.find(pred);
+        if (found) check(found);
+      });
+    engine.subscribe((e) => {
+      for (const fn of [...waiting]) fn(e);
+    });
+    await engine.prompt(session.id, "write hello");
+    const p1 = await next((e) => e.type === "permission.request", "first permission");
+    engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    const p2 = await next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "second permission");
+    engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    const gate = await next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
+    assert.ok((await waitForPids(2)).length >= 2, "a fresh fx child should resume the session");
+    assert.equal(store.getSession(session.id)?.status, "idle");
+    assert.ok(!events.some((e) => e.type === "notice" && String(e.data.text || "").includes("disconnected")));
+  } finally {
+    engine.dispose();
+    if (prevPid === undefined) delete process.env.FAKE_FX_PIDFILE;
+    else process.env.FAKE_FX_PIDFILE = prevPid;
+  }
+});
+
+test("disposing the engine during a running turn writes no events after shutdown", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "write hello");
+    await t.next((e) => e.type === "permission.request", "permission");
+    const before = t.store.readEvents(session.id).length;
+    t.engine.dispose();
+    await new Promise((r) => setTimeout(r, 200));
+    const after = t.store.readEvents(session.id);
+    assert.equal(after.length, before);
   } finally {
     t.engine.dispose();
   }
