@@ -1,5 +1,28 @@
 ## [Unreleased]
 
+### Added
+
+- Background run finish notices: a proof (`gate`) for a run that is not on screen shows a
+  toast with the verdict, summary and an **Open run** action. Active-run proofs do not toast.
+- Compact sessions sheet: on phones and narrow tablets, choosing a run, project or menu action
+  now closes the sessions drawer.
+
+### Changed
+
+- Flat overlays: added a `--scrim` token and removed `backdrop-blur-xs` and hardcoded
+  `bg-white/40` / `bg-black/40` / `bg-black/80` overlay colours; `.tone-raised` is now a
+  flat surface.
+
+### Fixed
+
+- Unfinished agent tool steps (`pending` / `in_progress`) become failed with a clear reason
+  when a turn ends, when the connection exits or closes, when a cancel grace detaches the
+  engine, and when a daemon restart closes an interrupted turn. Replay no longer shows a
+  forever-"Running" card beside an idle or interrupted header; receipts and gate verdicts
+  are unchanged.
+- Reopening the active run or reconnecting the daemon connection no longer wipes the
+  composer draft or attached images for that run.
+
 ## [0.1.1] — 2026-12-19
 
 Hardening and onboarding release. The v0.1.0 tag still carries the original

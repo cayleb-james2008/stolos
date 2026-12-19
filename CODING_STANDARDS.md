@@ -52,6 +52,10 @@ rest are judgement calls.
   `dispose()` must write no events after shutdown (guarded in `emit`/`broadcast` and the await
   paths). Gate events carry `turnId` alongside the result so the transcript can keep one proof
   per turn.
+- Unfinished tool steps become honest failures on every turn-stop path (`finishTurn`,
+  `finishBrokenTurn`, engine exit/close, cancel grace) and on restart recovery
+  (`server/src/tool-recovery.ts`); keep receipts and gate verdicts unchanged and never double-fail
+  the synthetic fs write card already failed by pending-permission resolution.
 - The client `fs/read_text_file` handler stays inside the workspace and refuses secret files
   with `isSecretWorkspacePath` (dotenv names, key directories, key/credential extensions and
   credential filenames). Advertise only ACP client capabilities that are implemented (fs read and
@@ -109,6 +113,10 @@ rest are judgement calls.
 - Plan updates render each entry's status (completed / in progress / pending), not as a flat list.
 - The workspace files sheet is read-only; the engine slash commands in the composer merge built-in
   `/compact` and `/rename` (which call their session routes) with `transcript.commands`.
+- Overlays are flat and tokenised: use `bg-scrim` (`--scrim`), no `backdrop-blur` or literal
+  white/black overlay fills; `.tone-raised` stays flat. Reopening/reconnecting the active run keeps
+  its draft and attached images; a gate for a non-active run shows a finish toast with **Open
+  run**; the compact sessions FocusSheet (<768px) dismisses on navigation.
 - Motion: durations and curves live in `src/motion.ts`; use the shared presets. All animation
   collapses under `prefers-reduced-motion` (`MotionConfig reducedMotion="user"` plus the CSS
   media query).
