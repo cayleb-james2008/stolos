@@ -177,12 +177,17 @@ export class Engine {
       if (activeTurn) {
         this.emit(session.id, "turn.ended", { turnId: activeTurn, stopReason: "connection_lost", usage: null, recovered: true });
       }
-      const updated = this.store.updateSession(session.id, {
-        status: "idle",
-        updatedAt: Date.now(),
-        ...(activeTurn ? { lastStopReason: "connection_lost" } : {}),
-      });
-      if (updated) this.emit(session.id, "session.updated", { session: updated });
+      // Failing a stale abandoned tool card does not make an idle session fresh: keep its
+      // updatedAt so a daemon restart does not reorder the sidebar.
+      const turnOrStatusChanged = !!activeTurn || openPermissions.size > 0 || session.status === "running" || session.status === "attention";
+      if (turnOrStatusChanged) {
+        const updated = this.store.updateSession(session.id, {
+          status: "idle",
+          updatedAt: Date.now(),
+          ...(activeTurn ? { lastStopReason: "connection_lost" } : {}),
+        });
+        if (updated) this.emit(session.id, "session.updated", { session: updated });
+      }
     }
   }
 
