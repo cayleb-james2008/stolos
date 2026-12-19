@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUp, Folder, FolderOpen, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { maskHome } from "@/lib/format";
 
@@ -16,6 +17,7 @@ export function FolderBrowser({ onPick, pickLabel }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [typed, setTyped] = useState("");
 
   const load = useCallback(async (target: string) => {
     setLoading(true);
@@ -33,6 +35,24 @@ export function FolderBrowser({ onPick, pickLabel }: Props) {
   useEffect(() => {
     void load("~");
   }, [load]);
+
+  const pickTyped = async () => {
+    const target = typed.trim();
+    if (!target) return;
+    if (!target.startsWith("/") && !target.startsWith("~")) {
+      setError("Type an absolute path starting with / or ~");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await onPick(target);
+    } catch (e) {
+      setError(String((e as Error).message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const pick = async () => {
     if (!data) return;
@@ -90,6 +110,25 @@ export function FolderBrowser({ onPick, pickLabel }: Props) {
       </ul>
 
       {error && data ? <p className="px-1 text-xs leading-5 text-destructive-foreground">{error}</p> : null}
+
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void pickTyped();
+        }}
+      >
+        <Input
+          aria-label="Folder path"
+          placeholder="~/Projects/my-app or /mnt/data/project"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          className="font-mono text-xs"
+        />
+        <Button type="submit" variant="outline" size="sm" disabled={busy || !typed.trim()}>
+          Open path
+        </Button>
+      </form>
 
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs leading-5 text-ink-3">Fleet only reads the folder you pick.</span>

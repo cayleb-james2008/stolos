@@ -101,7 +101,7 @@ export type AppState = {
   method: { steps: MethodStep[] };
   skills: SkillInfo[];
   core: CoreInfo;
-  fx: { path: string; version?: string | null };
+  fx: { path: string; version?: string | null; ready?: boolean };
   dataDir: string;
   home?: string;
 };
