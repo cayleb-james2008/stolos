@@ -148,7 +148,7 @@ export function ProofDetail({
             </Expandable>
             <p className="mt-2 px-1 text-xs leading-5 text-ink-3">
               {gate.source === "rattle"
-                ? "Decided by the Rattle-built gate core" + (gate.coreHash ? " (" + gate.coreHash.slice(0, 8) + ")." : ".")
+                ? "Decided by the Bazel-proved Rattle gate core" + (gate.coreHash ? " (" + gate.coreHash.slice(0, 8) + ")." : ".")
                 : "Decided by the TypeScript mirror; the Rattle gate core is not built on this machine yet."}
             </p>
           </div>

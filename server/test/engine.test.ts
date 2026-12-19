@@ -1106,6 +1106,75 @@ test("a path-only fx edit card picks up the fs write content and diff", async ()
   }
 });
 
+test("a prompt image is sent as an ACP image block, replays on user.message and rejects bad images", async () => {
+  const t = setup();
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/image-check", [{ mimeType: "image/png", data: png, name: "dot.png" }]);
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+    const user = t.events.find((e) => e.type === "user.message");
+    assert.equal((user?.data.images as Array<{ mimeType: string }>)[0]?.mimeType, "image/png");
+    assert.equal((user?.data.images as Array<{ name?: string }>)[0]?.name, "dot.png");
+    const text = t.events
+      .filter((e) => e.type === "message.delta")
+      .map((e) => String(e.data.text || ""))
+      .join("");
+    assert.match(text, /saw 1 image\(s\): image\/png/);
+    await assert.rejects(t.engine.prompt(session.id, "/image-check", [{ mimeType: "text/plain", data: png }]), /Unsupported image type/);
+    await assert.rejects(t.engine.prompt(session.id, "   "), /Empty prompt/);
+    const again = await t.engine.prompt(session.id, "", [{ mimeType: "image/png", data: png }]);
+    assert.ok(again.turnId, "an image-only prompt is accepted");
+    await t.next((e) => e.type === "gate" && e.data.turnId === again.turnId, "image-only gate");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("edit snapshots are saved before writes and can be restored", async () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.projectDir, "snap.txt"), "old\n");
+  fs.writeFileSync(path.join(t.projectDir, "via-fs.txt"), "original\n");
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/snapshot-write");
+    const p = await t.next((e) => e.type === "permission.request", "write permission");
+    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    await t.next((e) => e.type === "gate", "gate");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "snap.txt"), "utf8"), "new\n");
+    const snaps = t.store.listSnapshots(session.id);
+    const snap = snaps.find((s) => s.path === "snap.txt");
+    assert.ok(snap, "a snapshot was saved");
+    assert.equal(snap.existed, true);
+    assert.equal(snap.size, 4);
+    assert.equal(t.store.getSnapshot(session.id, snap.id)?.before, "old\n");
+    const restored = await t.engine.restoreSnapshot(session.id, snap.id);
+    assert.equal(restored.ok, true);
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "snap.txt"), "utf8"), "old\n");
+    assert.ok(t.events.some((e) => e.type === "notice" && /Restored snap\.txt/.test(String(e.data.text || ""))));
+    await assert.rejects(t.engine.restoreSnapshot(session.id, "snap_missing"), /Unknown snapshot/);
+
+    const beforeFsSnapshots = t.store.listSnapshots(session.id).length;
+    const fsTurn = await t.engine.prompt(session.id, "/fs-write");
+    const w = await t.next(
+      (e) => e.type === "permission.request" && Boolean((e.data.tool as ToolState | undefined)?.rawInput) && ((e.data.tool as ToolState).rawInput as { path?: string }).path === "via-fs.txt",
+      "fs write permission",
+    );
+    t.engine.resolvePermission(session.id, (w.data as PermissionData).requestId, "allow_once");
+    const s = await t.next((e) => e.type === "permission.request" && e.seq > w.seq, "shell permission");
+    t.engine.resolvePermission(session.id, (s.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate" && e.data.turnId === fsTurn.turnId, "fs gate");
+    assert.equal((gate.data as GateData).result.edits[0].path, "via-fs.txt");
+    const fsSnap = t.store.listSnapshots(session.id).find((x) => x.path === "via-fs.txt");
+    assert.ok(fsSnap, "fs write has a snapshot: " + t.store.listSnapshots(session.id).length + " vs " + beforeFsSnapshots);
+    await t.engine.restoreSnapshot(session.id, fsSnap.id);
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "original\n");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
 test("a session reattaches through session/resume after the engine restarts", async () => {
   const t = setup();
   let second: Engine | null = null;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Cpu, Sparkles, Square } from "lucide-react";
+import { Cpu, Paperclip, Sparkles, Square, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   PromptInput,
@@ -11,8 +12,40 @@ import {
   PromptInputButton,
 } from "@/components/ai-elements/prompt-input";
 import { cn } from "@/lib/utils";
+import type { PromptImage } from "@/lib/types";
 
 export type ComposerCommand = { name: string; description?: string };
+
+const MAX_IMAGES = 4;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
+function readImageFile(file: File): Promise<PromptImage> {
+  return new Promise((resolve, reject) => {
+    if (!IMAGE_TYPES.has(file.type)) {
+      reject(new Error("Unsupported image type. Use PNG, JPEG, WebP or GIF."));
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      reject(new Error("Each image must be 4 MB or smaller."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read that image."));
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      const comma = result.indexOf(",");
+      if (comma < 0) {
+        reject(new Error("Could not read that image."));
+        return;
+      }
+      const image: PromptImage = { mimeType: file.type, data: result.slice(comma + 1) };
+      if (file.name) image.name = file.name.slice(0, 120);
+      resolve(image);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 type Props = {
   value: string;
@@ -26,6 +59,9 @@ type Props = {
   busy: boolean;
   blocked: boolean;
   modelHint?: string;
+  images?: PromptImage[];
+  onAddImages?: (images: PromptImage[]) => void;
+  onRemoveImage?: (index: number) => void;
 };
 
 export function Composer({
@@ -40,9 +76,13 @@ export function Composer({
   busy,
   blocked,
   modelHint,
+  images = [],
+  onAddImages,
+  onRemoveImage,
 }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [menuIndex, setMenuIndex] = useState(0);
   const [dismissedFor, setDismissedFor] = useState<string | null>(null);
 
@@ -100,6 +140,38 @@ export function Composer({
     requestAnimationFrame(() => ref.current?.focus());
   };
 
+  const addFiles = async (files: File[]) => {
+    if (running || blocked || !onAddImages || !files.length) return;
+    const room = MAX_IMAGES - images.length;
+    if (room <= 0) {
+      toast("At most " + MAX_IMAGES + " images per prompt");
+      return;
+    }
+    if (files.length > room) toast("Only the first " + room + " images were added");
+    const picked: PromptImage[] = [];
+    for (const file of files.slice(0, room)) {
+      try {
+        picked.push(await readImageFile(file));
+      } catch (e) {
+        toast(String((e as Error).message || e));
+      }
+    }
+    if (picked.length) onAddImages(picked);
+  };
+
+  const hasContent = Boolean(value.trim()) || images.length > 0;
+
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(e.clipboardData?.items || [])
+      .filter((item) => item.type.startsWith("image/"))
+      .map((item) => item.getAsFile())
+      .filter((f): f is File => Boolean(f));
+    if (files.length) {
+      e.preventDefault();
+      void addFiles(files);
+    }
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (menuOpen && !e.nativeEvent.isComposing) {
       if (e.key === "ArrowDown") {
@@ -130,15 +202,51 @@ export function Composer({
     }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      if (!busy && !blocked && value.trim()) onSend();
+      if (!busy && !blocked && hasContent) onSend();
     }
   };
 
   return (
     <div ref={wrapRef} className="relative">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        className="hidden"
+        aria-label="Attach images"
+        onChange={(e) => {
+          const files = Array.from(e.target.files || []);
+          e.target.value = "";
+          void addFiles(files);
+        }}
+      />
+      {images.length ? (
+        <div className="mb-2 flex flex-wrap gap-2" aria-label="Attached images">
+          {images.map((img, i) => (
+            <div key={i} className="relative overflow-hidden rounded-lg border border-hairline bg-surface">
+              <img
+                src={"data:" + img.mimeType + ";base64," + img.data}
+                alt={img.name || "Attached image " + (i + 1)}
+                className="h-16 w-16 object-cover"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                aria-label={"Remove attached image " + (i + 1)}
+                onClick={() => onRemoveImage?.(i)}
+                className="absolute right-0.5 top-0.5 bg-surface text-ink"
+              >
+                <X className="size-3" aria-hidden="true" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <PromptInput
         onSubmit={() => {
-          if (!busy && !blocked && value.trim()) onSend();
+          if (!busy && !blocked && hasContent) onSend();
         }}
         status={running ? "streaming" : "ready"}
         className={cn(blocked && "opacity-70")}
@@ -150,16 +258,37 @@ export function Composer({
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
             rows={1}
             disabled={blocked}
             aria-label="Prompt"
             {...comboboxAria}
-            placeholder={blocked ? "Open a workspace first" : running ? "Steer the run while it works" : "Give Fleet a goal. It reads first, asks before editing, and leaves a proof."}
+            placeholder={
+              blocked
+                ? "Open a workspace first"
+                : running
+                  ? "Steer the run while it works"
+                  : images.length
+                    ? "Describe these images, or send them as they are"
+                    : "Give Fleet a goal. It reads first, asks before editing, and leaves a proof."
+            }
             className="rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
           />
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools>
+            <PromptInputButton
+              type="button"
+              onClick={() => {
+                toast("Choose an image to attach");
+                fileRef.current?.click();
+              }}
+              disabled={running || blocked || busy}
+              aria-label="Attach image"
+              title="Attach image"
+            >
+              <Paperclip className="size-3.5" aria-hidden="true" />
+            </PromptInputButton>
             {modelHint ? (
               <PromptInputButton type="button" onClick={onOpenPalette} aria-label="Change model or permission mode">
                 <Cpu className="size-3.5" aria-hidden="true" />
@@ -176,7 +305,7 @@ export function Composer({
               </Button>
             ) : null}
             <PromptInputSubmit
-              disabled={busy || blocked || !value.trim()}
+              disabled={busy || blocked || !hasContent}
               status={running ? "streaming" : "ready"}
               className="h-8 rounded-xl px-3.5 text-sm font-medium"
             >

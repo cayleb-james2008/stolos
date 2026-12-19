@@ -45,7 +45,18 @@ function askPermission(toolCall, options) {
   });
 }
 
-async function runTurn(id, text) {
+async function runTurn(id, text, images = []) {
+  if (text === "/image-check" || (!text && images.length)) {
+    inTurn = true;
+    notify({
+      sessionUpdate: "agent_message_chunk",
+      messageId: "fake_img",
+      content: { type: "text", text: "saw " + images.length + " image(s): " + images.map((img) => img.mimeType).join(",") },
+    });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/compact") {
     const delay = Number(process.env.FAKE_FX_COMPACT_DELAY || 0);
     const respond = () => out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0 } } });
@@ -223,6 +234,35 @@ async function runTurn(id, text) {
         ],
       },
     });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/snapshot-write") {
+    inTurn = true;
+    const writeId = "call_snapshot_" + ++toolSeq;
+    const writeInput = { path: "snap.txt", content: "new\n" };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    const decision = await askPermission(
+      { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    fs.writeFileSync("snap.txt", "new\n");
+    notify({
+      sessionUpdate: "tool_call_update",
+      toolCallId: writeId,
+      status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "wrote snap.txt" } }],
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_snapshot", content: { type: "text", text: "wrote snap.txt" } });
     inTurn = false;
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
@@ -595,9 +635,11 @@ rl.on("line", (line) => {
       out({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
       return;
     }
-    const text = (msg.params?.prompt || []).map((b) => b.text || "").join("");
+    const blocks = msg.params?.prompt || [];
+    const text = blocks.map((b) => b.text || "").join("");
+    const images = blocks.filter((b) => b && b.type === "image").map((b) => ({ mimeType: b.mimeType, data: b.data }));
     promptResolve = (res) => out({ jsonrpc: "2.0", id: msg.id, result: res });
-    void runTurn(msg.id, text);
+    void runTurn(msg.id, text, images);
     return;
   }
   if (msg.method === "session/close") {

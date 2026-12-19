@@ -285,3 +285,98 @@ test("static files are served with confinement and unknown APIs 404", async () =
     server.close();
   }
 });
+test("project search API finds workspace text and validates the query", async () => {
+  const { engine, store, server, port } = await boot();
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-search-api-"));
+  fs.mkdirSync(path.join(folder, "src"));
+  fs.writeFileSync(path.join(folder, "src", "app.ts"), "const needle = 42;\n");
+  fs.writeFileSync(path.join(folder, "README.md"), "Nothing here\n");
+  store.addProject(folder);
+  const p = store.listProjects()[0];
+  const h = { host: "127.0.0.1:" + port };
+  try {
+    const res = await request(port, "GET", "/api/projects/" + p.id + "/search?q=needle", { headers: h });
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.text);
+    assert.equal(body.results.length, 1);
+    assert.equal(body.results[0].path, "src/app.ts");
+    assert.equal(body.results[0].line, 1);
+    const empty = await request(port, "GET", "/api/projects/" + p.id + "/search?q=", { headers: h });
+    assert.equal(empty.status, 200);
+    assert.deepEqual(JSON.parse(empty.text).results, []);
+    const long = await request(port, "GET", "/api/projects/" + p.id + "/search?q=" + "a".repeat(201), { headers: h });
+    assert.equal(long.status, 400);
+    const missing = await request(port, "GET", "/api/projects/prj_nope/search?q=x", { headers: h });
+    assert.equal(missing.status, 404);
+  } finally {
+    engine.dispose();
+    server.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("snapshot API lists and restores snapshots with path confinement", async () => {
+  const { engine, store, server, port } = await boot();
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-snap-api-"));
+  const folder = path.join(base, "project");
+  const outside = path.join(base, "outside");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, "escape.txt"), "keep");
+  fs.writeFileSync(path.join(folder, "a.txt"), "new\n");
+  const p = store.addProject(folder);
+  store.addSession({ id: "ses_snap", projectId: p.id, fxSessionId: null, title: "Snap", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
+  store.saveSnapshot({ id: "snap_1", sessionId: "ses_snap", path: "a.txt", existed: true, before: "old\n", at: 10 });
+  store.saveSnapshot({ id: "snap_escape", sessionId: "ses_snap", path: "../outside/escape.txt", existed: true, before: "owned", at: 11 });
+  const h = { host: "127.0.0.1:" + port, "content-type": "application/json" };
+  try {
+    const list = await request(port, "GET", "/api/sessions/ses_snap/snapshots", { headers: { host: h.host } });
+    assert.equal(list.status, 200);
+    const body = JSON.parse(list.text);
+    assert.equal(body.snapshots.length, 2);
+    assert.equal(body.snapshots[0].path, "a.txt");
+    assert.equal(body.snapshots[0].before, undefined);
+    assert.equal(body.snapshots[0].size, 4);
+    const restored = await request(port, "POST", "/api/sessions/ses_snap/snapshots/snap_1/restore", { headers: h, body: "{}" });
+    assert.equal(restored.status, 200);
+    assert.equal(fs.readFileSync(path.join(folder, "a.txt"), "utf8"), "old\n");
+    assert.equal(fs.readFileSync(path.join(outside, "escape.txt"), "utf8"), "keep");
+    const escaped = await request(port, "POST", "/api/sessions/ses_snap/snapshots/snap_escape/restore", { headers: h, body: "{}" });
+    assert.equal(escaped.status, 400);
+    assert.equal(fs.readFileSync(path.join(outside, "escape.txt"), "utf8"), "keep");
+    const missing = await request(port, "POST", "/api/sessions/ses_snap/snapshots/nope/restore", { headers: h, body: "{}" });
+    assert.equal(missing.status, 404);
+    const bad = await request(port, "POST", "/api/sessions/ses_snap/snapshots/..%2Fx/restore", { headers: h, body: "{}" });
+    assert.ok(bad.status === 404 || bad.status === 400);
+  } finally {
+    engine.dispose();
+    server.close();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("prompt image validation rejects bad payloads with 400", async () => {
+  const { engine, store, server, port } = await boot();
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-img-api-"));
+  const p = store.addProject(folder);
+  store.addSession({ id: "ses_img", projectId: p.id, fxSessionId: null, title: "Img", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
+  const headers = { host: "127.0.0.1:" + port, "content-type": "application/json" };
+  try {
+    const badType = await request(port, "POST", "/api/sessions/ses_img/prompt", { headers, body: JSON.stringify({ text: "hi", images: [{ mimeType: "text/plain", data: "abc" }] }) });
+    assert.equal(badType.status, 400);
+    const badData = await request(port, "POST", "/api/sessions/ses_img/prompt", { headers, body: JSON.stringify({ text: "hi", images: [{ mimeType: "image/png", data: "!!!" }] }) });
+    assert.equal(badData.status, 400);
+    const noText = await request(port, "POST", "/api/sessions/ses_img/prompt", { headers, body: JSON.stringify({ text: "  ", images: [] }) });
+    assert.equal(noText.status, 400);
+    const tooMany = await request(port, "POST", "/api/sessions/ses_img/prompt", {
+      headers,
+      body: JSON.stringify({ text: "hi", images: Array.from({ length: 5 }, () => ({ mimeType: "image/png", data: "aGVsbG8=" })) }),
+    });
+    assert.equal(tooMany.status, 400);
+  } finally {
+    engine.dispose();
+    server.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+

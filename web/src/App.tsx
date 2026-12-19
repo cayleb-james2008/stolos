@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { api } from "@/lib/api";
-import type { AppState, FleetEvent, ProjectRec, SessionRec } from "@/lib/types";
+import type { AppState, FleetEvent, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 import { applyEvent, emptyTranscript, activePermission } from "@/lib/reduce";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { maskHome, resolveHome } from "@/lib/format";
@@ -57,6 +57,7 @@ export default function App() {
   const [fallbackProjectId, setFallbackProjectId] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<TranscriptState>(emptyTranscript);
   const [draft, setDraft] = useState("");
+  const [draftImages, setDraftImages] = useState<PromptImage[]>([]);
   const [busySend, setBusySend] = useState(false);
   const [busyPerm, setBusyPerm] = useState(false);
   const [themeMode, setThemeMode] = useState<ThemeMode>(readThemeMode);
@@ -483,11 +484,16 @@ export default function App() {
   }, []);
 
   const sendText = useCallback(
-    async (text: string) => {
+    async (text: string, images: PromptImage[] = []) => {
       const clean = text.trim();
       const sid = activeSessionRef.current;
-      if (!clean || !sid) return false;
-      if (!transcriptRef.current.running) {
+      if ((!clean && !images.length) || !sid) return false;
+      const runningNow = transcriptRef.current.running;
+      if (runningNow && images.length) {
+        toast("Images can only be sent with a new prompt, not a steer.");
+        return false;
+      }
+      if (!runningNow && !images.length) {
         const cmd = /^\/([A-Za-z0-9_-]+)(?:\s+([\s\S]*))?$/.exec(clean);
         if (cmd) {
           const name = cmd[1].toLowerCase();
@@ -517,10 +523,12 @@ export default function App() {
       }
       setBusySend(true);
       try {
-        if (transcriptRef.current.running) {
+        if (runningNow) {
           await api("/api/sessions/" + encodeURIComponent(sid) + "/steer", { body: { text: clean } });
         } else {
-          await api("/api/sessions/" + encodeURIComponent(sid) + "/prompt", { body: { text: clean } });
+          await api("/api/sessions/" + encodeURIComponent(sid) + "/prompt", {
+            body: { text: clean, ...(images.length ? { images } : {}) },
+          });
         }
         return true;
       } catch (e) {
@@ -534,9 +542,12 @@ export default function App() {
   );
 
   const handleSend = useCallback(async () => {
-    const ok = await sendText(draft);
-    if (ok) setDraft("");
-  }, [draft, sendText]);
+    const ok = await sendText(draft, draftImages);
+    if (ok) {
+      setDraft("");
+      setDraftImages([]);
+    }
+  }, [draft, draftImages, sendText]);
 
   const handleStop = useCallback(async () => {
     const sid = activeSessionRef.current;
@@ -789,6 +800,9 @@ export default function App() {
                       busy={busySend}
                       blocked={!activeSessionId}
                       modelHint={modelLabel}
+                      images={draftImages}
+                      onAddImages={(imgs) => setDraftImages((cur) => [...cur, ...imgs].slice(0, 4))}
+                      onRemoveImage={(index) => setDraftImages((cur) => cur.filter((_, i) => i !== index))}
                     />
                   </div>
                 </div>

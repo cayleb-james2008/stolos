@@ -72,6 +72,32 @@ export function resolveWithin(root: string, candidate: string): string | null {
   }
 }
 
+const SECRET_DIRS = new Set([
+  ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".talos-wallet", ".bifrost", ".mahoraga-backup",
+  ".hermes", ".password-store", ".git",
+]);
+const SECRET_FILES = new Set([
+  "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".netrc", "credentials", "credentials.json", ".npmrc",
+  ".pypirc", ".git-credentials", ".htpasswd",
+]);
+const SECRET_EXT = /\.(pem|key|p12|pfx|jks|keystore)$/i;
+
+// owner(2026-12-14): "Never read, copy, print or delete .env* files, credential files, keys, tokens, credential
+// or wallet stores or private databases." Shared by the client fs API, previews, search and snapshots.
+export function isSecretWorkspacePath(projectRoot: string, absPath: string): boolean {
+  const rel = path.relative(projectRoot, absPath);
+  const parts = rel.split(path.sep).filter(Boolean);
+  for (const seg of parts) {
+    const lower = seg.toLowerCase();
+    if (lower === ".env" || lower.startsWith(".env")) return true;
+    if (SECRET_DIRS.has(lower)) return true;
+  }
+  const base = (parts[parts.length - 1] || "").toLowerCase();
+  if (SECRET_FILES.has(base)) return true;
+  if (SECRET_EXT.test(base)) return true;
+  return false;
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }

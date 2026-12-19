@@ -1,6 +1,6 @@
 import path from "node:path";
 import { toolCommand } from "./diff.ts";
-import type { PermissionOption, ToolState } from "./types.ts";
+import type { PermissionOption, PromptImage, ToolState } from "./types.ts";
 import { resolveWithin } from "./util.ts";
 
 export type PermissionDecision = { allowed: boolean; always: boolean };
@@ -864,31 +864,36 @@ export function isCheckTool(tool: ToolState): boolean {
   return isCheckCommand(command);
 }
 
-const SECRET_DIRS = new Set([
-  ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".talos-wallet", ".bifrost", ".mahoraga-backup",
-  ".hermes", ".password-store", ".git",
-]);
-const SECRET_FILES = new Set([
-  "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".netrc", "credentials", "credentials.json", ".npmrc",
-  ".pypirc", ".git-credentials", ".htpasswd",
-]);
-const SECRET_EXT = /\.(pem|key|p12|pfx|jks|keystore)$/i;
+export { isSecretWorkspacePath } from "./util.ts";
 
-// owner(2026-12-14): "Never read, copy, print or delete .env* files, credential files, keys, tokens, credential
-// or wallet stores or private databases." The client fs API stays inside the workspace; this keeps the agent from
-// reading secret files the preview route already hides.
-export function isSecretWorkspacePath(projectRoot: string, absPath: string): boolean {
-  const rel = path.relative(projectRoot, absPath);
-  const parts = rel.split(path.sep).filter(Boolean);
-  for (const seg of parts) {
-    const lower = seg.toLowerCase();
-    if (lower === ".env" || lower.startsWith(".env")) return true;
-    if (SECRET_DIRS.has(lower)) return true;
+export const MAX_PROMPT_IMAGES = 4;
+export const MAX_PROMPT_IMAGE_BYTES = 4 * 1024 * 1024;
+const PROMPT_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
+/** Validate and normalise prompt image attachments (base64 data, allowed mime types, bounded size). */
+export function normalizePromptImages(raw: unknown): PromptImage[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw new Error("images must be an array");
+  if (raw.length > MAX_PROMPT_IMAGES) throw new Error("At most " + MAX_PROMPT_IMAGES + " images per prompt");
+  const out: PromptImage[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Each image must be an object");
+    const rec = item as Record<string, unknown>;
+    const mimeType = String(rec.mimeType ?? rec.mime ?? "").toLowerCase();
+    if (!PROMPT_IMAGE_TYPES.has(mimeType)) throw new Error("Unsupported image type: " + (mimeType || "unknown"));
+    const data = String(rec.data ?? "").replace(/\s+/g, "");
+    if (!data) throw new Error("Image is missing data");
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length % 4 !== 0) throw new Error("Image data must be base64");
+    const bytes = Buffer.byteLength(data, "base64");
+    if (bytes <= 0) throw new Error("Image data is empty");
+    if (bytes > MAX_PROMPT_IMAGE_BYTES) throw new Error("Image is larger than " + Math.round(MAX_PROMPT_IMAGE_BYTES / (1024 * 1024)) + " MB");
+    if (bytes > 0) {
+      const image: PromptImage = { mimeType, data };
+      if (typeof rec.name === "string" && rec.name.trim()) image.name = rec.name.trim().slice(0, 120);
+      out.push(image);
+    }
   }
-  const base = (parts[parts.length - 1] || "").toLowerCase();
-  if (SECRET_FILES.has(base)) return true;
-  if (SECRET_EXT.test(base)) return true;
-  return false;
+  return out;
 }
 
 export function outputText(rawOutput: unknown, content: unknown[] | undefined): string {

@@ -150,6 +150,24 @@ function PartPlan({ data }: { data?: { entries?: Array<{ content?: string; statu
   );
 }
 
+function PartUserImages({ data }: { data?: { images?: Array<{ mimeType: string; data: string; name?: string }> } }) {
+  const images = data?.images || [];
+  if (!images.length) return null;
+  return (
+    <div className="flex w-full flex-wrap justify-end gap-1.5">
+      {images.map((img, i) => (
+        <img
+          key={i}
+          src={"data:" + img.mimeType + ";base64," + img.data}
+          alt={img.name || "Attached image " + (i + 1)}
+          loading="lazy"
+          className="max-h-40 max-w-[240px] rounded-lg border border-hairline bg-surface object-cover"
+        />
+      ))}
+    </div>
+  );
+}
+
 function PartSteer() {
   return (
     <div className="flex w-full justify-end">
@@ -173,7 +191,12 @@ function UserText({ text }: { text?: string }) {
 
 const USER_PARTS = {
   Text: UserText as unknown as ComponentType<any>,
-  data: { by_name: { steer: PartSteer as unknown as ComponentType<any> } },
+  data: {
+    by_name: {
+      steer: PartSteer as unknown as ComponentType<any>,
+      "user-images": PartUserImages as unknown as ComponentType<any>,
+    },
+  },
 };
 
 const ASSISTANT_PARTS = {
@@ -239,7 +262,8 @@ function buildMessages(transcript: Transcript): ThreadMessageLike[] {
         assistant = null;
         const parts: any[] = [];
         if (item.role === "steer") parts.push({ type: "data-steer", data: {} });
-        parts.push({ type: "text", text: item.text });
+        if (item.images?.length) parts.push({ type: "data-user-images", data: { images: item.images } });
+        if (item.text) parts.push({ type: "text", text: item.text });
         out.push({ role: "user", id: item.id, content: parts as never, createdAt: new Date(item.at) });
       } else if (item.role === "agent") {
         const a = ensureAssistant(item.id, item.at);

@@ -1,4 +1,4 @@
-import { Activity, FileDiff, FolderOpen } from "lucide-react";
+import { Activity, FileDiff, FolderOpen, Search } from "lucide-react";
 import { FocusSheet } from "@/chrome/FocusSheet";
 import { Pill } from "@/components/kibo-ui/pill";
 import { TextShimmer } from "@/components/ui/text-shimmer";
@@ -10,6 +10,7 @@ import type { AppState, ProjectRec, SessionRec } from "@/lib/types";
 import { VerdictStamp } from "./Marks";
 import { ProofDetail } from "./ProofDetail";
 import { RunChanges } from "./RunChanges";
+import { RunSearch } from "./RunSearch";
 import { WorkspaceFiles } from "./WorkspaceFiles";
 import { changesSummary, collectRunChanges } from "@/lib/changes";
 
@@ -166,7 +167,21 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
                     {changesSummary(changes)}
                   </span>
                 }
-                body={(slots) => <RunChanges slots={slots} transcript={transcript} title={title} />}
+                body={(slots) => <RunChanges slots={slots} transcript={transcript} title={title} sessionId={session.id} />}
+              />
+            ) : null}
+            {transcript.items.length > 0 ? (
+              <FocusSheet
+                thing={"search-" + session.id}
+                radius={8}
+                triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+                trigger={
+                  <span data-testid="run-search-trigger" className="inline-flex items-center gap-1">
+                    <Search className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
+                    Search
+                  </span>
+                }
+                body={(slots) => <RunSearch slots={slots} transcript={transcript} title={title} />}
               />
             ) : null}
           </div>

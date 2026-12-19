@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { resolveWithin } from "./util.ts";
+import { isSecretWorkspacePath, resolveWithin } from "./util.ts";
 import type { DiffLine, DiffPreview, ToolState } from "./types.ts";
 
 const MAX_CELLS = 400_000;
@@ -160,13 +160,18 @@ export function predictAfter(before: string, rawInput: unknown): string | null {
   return null;
 }
 
-export function previewForTool(projectRoot: string, tool: Pick<ToolState, "name" | "kind" | "rawInput" | "rawOutput">): DiffPreview | null {
+export function previewForTool(
+  projectRoot: string,
+  tool: Pick<ToolState, "name" | "kind" | "rawInput" | "rawOutput">,
+  onBefore?: (abs: string, before: string, existed: boolean) => void,
+): DiffPreview | null {
   const input = asRecord(tool.rawInput);
   if (!input) return null;
   const rel = toolPaths(input);
   if (!rel) return null;
   const abs = resolveWithin(projectRoot, rel);
   if (!abs) return null;
+  if (isSecretWorkspacePath(projectRoot, abs)) return null;
   let before = "";
   let existed = false;
   try {
@@ -179,6 +184,7 @@ export function previewForTool(projectRoot: string, tool: Pick<ToolState, "name"
   } catch {
     before = "";
   }
+  onBefore?.(abs, before, existed);
   let after: string | null = predictAfter(before, input);
   if (after === null) {
     // delete tools: an absent after-content with a delete kind clears the file

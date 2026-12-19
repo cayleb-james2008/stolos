@@ -1,20 +1,63 @@
+import { useCallback, useEffect, useState } from "react";
 import { FileDiff } from "lucide-react";
+import { toast } from "sonner";
 import type { Slots } from "@/chrome/FocusSheet";
+import { Button } from "@/components/ui/button";
 import { DiffView } from "@/components/fleet/DiffView";
-import type { Transcript as TranscriptState } from "@/lib/reduce";
+import { api } from "@/lib/api";
 import { collectRunChanges } from "@/lib/changes";
+import { fmtBytes, fmtClockSec } from "@/lib/format";
+import type { Transcript as TranscriptState } from "@/lib/reduce";
+import type { SnapshotMeta } from "@/lib/types";
 
 export function RunChanges({
   slots,
   transcript,
   title,
+  sessionId,
 }: {
   slots: Slots;
   transcript: TranscriptState;
   title: string;
+  sessionId: string;
 }) {
   const S = slots;
   const groups = collectRunChanges(transcript);
+  const [snapshots, setSnapshots] = useState<SnapshotMeta[]>([]);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const loadSnapshots = useCallback(async () => {
+    try {
+      const res = await api<{ snapshots: SnapshotMeta[] }>("/api/sessions/" + encodeURIComponent(sessionId) + "/snapshots");
+      setSnapshots(Array.isArray(res.snapshots) ? res.snapshots : []);
+    } catch {
+      setSnapshots([]);
+    }
+  }, [sessionId]);
+
+  useEffect(() => {
+    void loadSnapshots();
+  }, [loadSnapshots]);
+
+  const restore = async (snap: SnapshotMeta) => {
+    setBusyId(snap.id);
+    try {
+      await api("/api/sessions/" + encodeURIComponent(sessionId) + "/snapshots/" + encodeURIComponent(snap.id) + "/restore", {
+        body: {},
+      });
+      toast("Restored " + snap.path);
+      setConfirmId(null);
+      await loadSnapshots();
+    } catch (e) {
+      toast("Restore failed: " + String((e as Error).message || e));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const snapshotsFor = (path: string) => snapshots.filter((s) => s.path === path);
+
   return (
     <div className="max-h-[min(80dvh,760px)] overflow-y-auto p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3">
@@ -25,7 +68,7 @@ export function RunChanges({
         <S.Close />
       </div>
       <S.Desc className="mt-2 block text-xs leading-5 text-ink-3">
-        Every file this run changed, with the diff preview Fleet showed when the edit was approved.
+        Every file this run changed, with the diff preview Fleet showed when the edit was approved. File edits made through the edit tools or the file API can be restored to their state before the edit.
       </S.Desc>
 
       {groups.length === 0 ? (
@@ -34,36 +77,83 @@ export function RunChanges({
         </p>
       ) : (
         <div className="mt-4 space-y-4">
-          {groups.map((g) => (
-            <section
-              key={g.path || "shell"}
-              aria-label={"Changes to " + (g.path || "shell commands")}
-              className="rounded-lg border border-hairline bg-track/40 p-3"
-            >
-              <div className="flex items-center gap-2">
-                <FileDiff className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-ink-2" title={g.path || "Shell command"}>
-                  {g.path || "Shell command"}
-                </span>
-                <span className="shrink-0 font-mono text-xs text-ink-3">
-                  {g.edits} {g.edits === 1 ? "edit" : "edits"}
-                </span>
-              </div>
-              {g.diffs.length ? (
-                <div className="mt-2 space-y-2">
-                  {g.diffs.map((d) => (
-                    <DiffView key={d.id} diff={d.diff} maxLines={24} />
-                  ))}
+          {groups.map((g) => {
+            const groupSnaps = g.path ? snapshotsFor(g.path) : [];
+            return (
+              <section
+                key={g.path || "shell"}
+                aria-label={"Changes to " + (g.path || "shell commands")}
+                className="rounded-lg border border-hairline bg-track/40 p-3"
+              >
+                <div className="flex items-center gap-2">
+                  <FileDiff className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-ink-2" title={g.path || "Shell command"}>
+                    {g.path || "Shell command"}
+                  </span>
+                  <span className="shrink-0 font-mono text-xs text-ink-3">
+                    {g.edits} {g.edits === 1 ? "edit" : "edits"}
+                  </span>
                 </div>
-              ) : (
-                <p className="mt-1.5 text-xs leading-5 text-ink-3">
-                  {g.path
-                    ? "No diff preview was captured for this edit."
-                    : "A shell command changed files; no diff preview was recorded."}
-                </p>
-              )}
-            </section>
-          ))}
+                {g.diffs.length ? (
+                  <div className="mt-2 space-y-2">
+                    {g.diffs.map((d) => (
+                      <DiffView key={d.id} diff={d.diff} maxLines={24} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-1.5 text-xs leading-5 text-ink-3">
+                    {g.path
+                      ? "No diff preview was captured for this edit."
+                      : "A shell command changed files; no diff preview was recorded and it cannot be restored from here."}
+                  </p>
+                )}
+                {groupSnaps.length ? (
+                  <div className="mt-2 space-y-1.5 border-t border-hairline pt-2">
+                    {groupSnaps.map((snap) => (
+                      <div key={snap.id} className="flex flex-wrap items-center gap-2 text-xs leading-5 text-ink-3">
+                        <span className="min-w-0 flex-1">
+                          {snap.existed ? "Snapshot before edit" : "Before this file existed"} · {fmtClockSec(snap.at)} · {fmtBytes(snap.size)}
+                        </span>
+                        {confirmId === snap.id ? (
+                          <>
+                            <span className="text-ink-2">Restore this file? Later edits are overwritten.</span>
+                            <Button
+                              variant="destructive-outline"
+                              size="xs"
+                              loading={busyId === snap.id}
+                              disabled={busyId !== null}
+                              onClick={() => void restore(snap)}
+                            >
+                              Restore
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              disabled={busyId !== null}
+                              onClick={() => setConfirmId(null)}
+                              className="bg-surface text-ink"
+                            >
+                              Cancel
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            disabled={busyId !== null}
+                            onClick={() => setConfirmId(snap.id)}
+                            className="bg-surface text-ink"
+                          >
+                            Restore…
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

@@ -64,6 +64,20 @@ export type GateResult = {
 
 export type FleetEvent = { seq: number; at: number; sessionId?: string; type: string; data: any };
 
+export type PromptImage = { mimeType: string; data: string; name?: string };
+
+export type SnapshotMeta = {
+  id: string;
+  sessionId: string;
+  path: string;
+  existed: boolean;
+  at: number;
+  turnId?: string;
+  toolCallId?: string;
+  kind?: string;
+  size: number;
+};
+
 export type ConfigOption = {
   id: string;
   name: string;

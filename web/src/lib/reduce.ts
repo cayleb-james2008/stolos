@@ -4,12 +4,21 @@ import type {
   FleetEvent,
   GateResult,
   PermissionOption,
+  PromptImage,
   ToolState,
 } from "./types";
 
 export type AgentRole = "user" | "agent" | "thought" | "steer";
 
-export type MessageItem = { kind: "message"; id: string; role: AgentRole; text: string; at: number; messageId: string };
+export type MessageItem = {
+  kind: "message";
+  id: string;
+  role: AgentRole;
+  text: string;
+  at: number;
+  messageId: string;
+  images?: PromptImage[];
+};
 export type NoticeItem = { kind: "notice"; id: string; text: string; tone: "info" | "warn" | "error"; detail?: string; at: number };
 export type PlanItem = { kind: "plan"; id: string; entries: Array<{ content?: string; priority?: string; status?: string }>; at: number };
 export type ToolItem = { kind: "tool"; id: string };
@@ -89,7 +98,24 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
   switch (ev.type) {
     case "user.message": {
       if (typeof d.text !== "string") return next;
-      return withItem(next, { kind: "message", id: "u:" + ev.seq, role: "user", text: d.text, at: ev.at, messageId: "" });
+      const images: PromptImage[] = Array.isArray(d.images)
+        ? d.images
+            .filter((img: unknown) => img && typeof img === "object" && typeof (img as { mimeType?: unknown }).mimeType === "string" && typeof (img as { data?: unknown }).data === "string")
+            .map((img: { mimeType: string; data: string; name?: string }) => ({
+              mimeType: img.mimeType,
+              data: img.data,
+              ...(typeof img.name === "string" && img.name ? { name: img.name } : {}),
+            }))
+        : [];
+      return withItem(next, {
+        kind: "message",
+        id: "u:" + ev.seq,
+        role: "user",
+        text: d.text,
+        at: ev.at,
+        messageId: "",
+        ...(images.length ? { images } : {}),
+      });
     }
     case "turn.steered": {
       if (typeof d.text !== "string") return next;

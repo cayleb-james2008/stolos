@@ -223,9 +223,23 @@ try {
   await changesDialog.getByText("Changes", { exact: true }).first().waitFor();
   await changesDialog.getByText("hello.txt").first().waitFor();
   await changesDialog.getByText("+1", { exact: true }).first().waitFor();
+  await changesDialog.getByText("Before this file existed").waitFor();
+  await changesDialog.getByRole("button", { name: "Restore…" }).first().click();
+  await changesDialog.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.locator("[data-sonner-toast]").filter({ hasText: "Restored hello.txt" }).waitFor({ timeout: 5000 });
   await page.keyboard.press("Escape");
   await changesDialog.waitFor({ state: "detached", timeout: 5000 });
-  ok("the changes sheet lists changed files with their diff");
+  await page.getByText("Restored hello.txt to its state before the edit.").waitFor();
+  ok("the changes sheet lists changed files, diffs and restores a file snapshot");
+
+  await page.getByTestId("run-search-trigger").click();
+  const searchDialog = page.getByRole("dialog");
+  await searchDialog.getByText("Search run").first().waitFor();
+  await searchDialog.getByLabel("Search this run").fill("node check");
+  await searchDialog.getByText("node check.mjs").first().waitFor();
+  await page.keyboard.press("Escape");
+  await searchDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("run search finds tool and proof text");
 
   await page.reload({ waitUntil: "networkidle" });
   await prompt.waitFor();
@@ -247,9 +261,13 @@ try {
   await filesDialog.getByRole("button", { name: /notes\.txt/ }).waitFor();
   await filesDialog.getByRole("button", { name: "Up", exact: true }).click();
   await filesDialog.getByRole("button", { name: /README\.md/ }).waitFor();
+  await filesDialog.getByLabel("Search workspace files").fill("notes from disk");
+  await filesDialog.getByText("src/notes.txt:1").waitFor({ timeout: 5000 });
+  await filesDialog.getByRole("button", { name: /src\/notes\.txt:1/ }).click();
+  await filesDialog.getByText("notes from disk").last().waitFor();
   await page.keyboard.press("Escape");
   await filesDialog.waitFor({ state: "detached", timeout: 5000 });
-  ok("workspace files sheet lists folders and previews a file");
+  ok("workspace files sheet lists folders, previews a file and searches contents");
 
   await setPrompt("/insp");
   const inspectList = page.getByRole("listbox", { name: "Commands" });
@@ -369,6 +387,19 @@ try {
     "Escape on a focused permission button rejects",
   );
   ok("Escape rejects a permission even when a button has focus");
+
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  await page.locator('input[type="file"]').setInputFiles({ name: "pixel.png", mimeType: "image/png", buffer: pixel });
+  await page.getByRole("img", { name: "pixel.png" }).waitFor({ timeout: 5000 });
+  await setPrompt("/image-check");
+  await prompt.press("Enter");
+  await page.getByRole("img", { name: "pixel.png" }).last().waitFor({ timeout: 8000 });
+  await page.getByText("saw 1 image(s): image/png").waitFor({ timeout: 8000 });
+  await page.reload({ waitUntil: "networkidle" });
+  await prompt.waitFor();
+  await page.getByRole("img", { name: "pixel.png" }).last().waitFor({ timeout: 8000 });
+  await page.getByText("saw 1 image(s): image/png").waitFor({ timeout: 8000 });
+  ok("an attached image is sent, rendered and replayed after reload");
 
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");

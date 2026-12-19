@@ -12,23 +12,31 @@ the right rail shows context, proof, method and skills. Two flat themes follow t
 default: **Night Press** (graphite, dark) and **Day Press** (warm paper, light) with one ember
 accent and system fonts.
 
-## Status (2026-12-18)
+## Status (2026-12-19)
 
 - **Running now**: window shell, local daemon, fx ACP engine, Fleet Method kernel, permission
   cards, the three-column screen, and the proof gate.
-- **Proof gate**: the **Rattle-built core** at `core/build/fleet-gate` decides receipts and is
-  labelled `rattle` with its core hash. The TypeScript mirror in `server/src/gate.ts` remains
-  the executable reference and fallback. A live seeded run ended `VERIFIED`, `source rattle`,
-  1 edit, 1 check.
+- **Proof gate**: the **Bazel-proved Rattle core** at `core/build/fleet-gate` decides receipts
+  and is labelled `rattle` with its core hash. Built by `npm run core:prove` through Rattle's
+  Bazel proof rules (`rattle_binary`, `@rattle//library/std`): binary sha256
+  `5d251fdcd188703d9c82c76a32195aa662452ae25b52b5182a5b383f33be13ab`, verdict theorem artifact
+  sha256 `87cc3773008dcdb9e2d064418f49c69c22f4c75df87bb296e1b1cd09c07dbfec` (kept beside it as
+  `core/build/fleet-gate.theorem`, git-ignored). Rattle's MIR proof verdict checked the gate
+  program and the logic/stdlib/backend theorem chain; per Rattle's README the self-hosted
+  compiler, the AnTT proof-checker implementation and the stdlib's explicitly declared unproved
+  modules remain trusted, and functional equivalence with the TypeScript mirror in
+  `server/src/gate.ts` (the executable reference and fallback) is checked by
+  `server/test/gate-core.test.ts`, not formally proved. A live seeded run ended `VERIFIED`,
+  `source rattle`, 1 edit, 1 check.
 - **Rattle toolchain**: bootstrapped from `anthropics/rattle` (Apache-2.0) on this machine:
   Stages 4 and 5 matched byte for byte, compiler sha256
   `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`. The bootstrapped compiler
   and standard-library artifacts are bundled in `core/rattle-build/` (git-ignored);
-  `core/rattle/src/main.rt` is the gate source, rebuilt with `npm run core:build`.
-  Per Rattle's README the linked compiler executable and an `--unproved` CLI build are not
-  covered by a theorem, so this is a Rattle-built core, not a claim of formal verification;
-  `server/test/gate-core.test.ts` checks it agrees with the TypeScript mirror on the verdict
-  table.
+  `core/rattle/src/main.rt` is the gate source. `npm run core:build` rebuilds the unproved
+  CLI core (`--unproved`) with the bundled compiler; `npm run core:prove` builds the proved
+  binary through Bazel 9 from Rattle upstream source + bootstrapped compiler/AnTT (kept in
+  `core/rattle-proved-build/`, git-ignored) and installs it, keeping the previous binary as
+  `core/build/fleet-gate.prev`.
 - **Restart safety**: on daemon start, any turn or permission left open in a session log is
   closed as `connection_lost`, stale permission cards are resolved, torn trailing log lines are
   terminated before appending, and event `seq` continues monotonically from the highest
@@ -63,6 +71,22 @@ accent and system fonts.
   it is idle, so a turn running in another window keeps going. Agent `fs/read_text_file`
   requests refuse secret workspace files (dotenv files, key stores including `.git`, and
   credential files, including secret-named symlinks) in addition to paths outside the workspace.
+- **Attachments and search**: the composer accepts up to 4 PNG/JPEG/WebP/GIF images (4 MB
+  each) from the paperclip or paste; they are sent as ACP image blocks, shown in the user
+  message and replay after reload. The server validates mime type, base64 shape and size
+  (session POST bodies allow 24 MB for images). The run header's **Search** trigger searches
+  transcript messages, plans, notices, tool output and proofs; the Files sheet has workspace
+  content search (case-insensitive, skips hidden/secret/binary/large files and common build
+  folders, capped at 80 matches / 1500 files).
+- **Undo snapshots**: before an edit tool or `fs/write_text_file` changes a file (up to 2 MB),
+  the engine saves the previous bytes under `~/.local/share/fleet-ide/snapshots/<session>/`.
+  The Changes sheet lists snapshots for each file with a confirmation step and restores them
+  through `/api/sessions/:id/snapshots` (path-confined, secret paths refused; shell writes are
+  not individually restorable). Removing a run removes its snapshots.
+- **Long-run logs**: event log appends cache the expected tail size so healthy writes skip the
+  torn-line read, replay coalesces consecutive streamed deltas and repeated tool updates, and
+  a session log over 256 KB is compacted atomically when a turn ends while preserving `seq`
+  and final transcript state.
 - **Idle engines**: an idle fx child is closed after 15 minutes (override with
   `FLEET_IDE_IDLE_MS`; 0 disables) once no turn, permission or engine call is in flight, and the
   next prompt resumes the same session, so open windows do not hold one engine process per idle
@@ -95,7 +119,9 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
    sends the Fleet Method kernel as system prompt, followed by the vault's decisions and lessons.
 3. While Fleet works, the right rail shows context use, proof details, the seven method steps and
    available skills. Tool calls stream into the center transcript with diffs and raw payloads;
-   open the workspace path to browse the folder and preview files read-only.
+   open the workspace path to browse the folder, search its contents and preview files
+   read-only. Attach images with the paperclip or paste them into the composer; open **Search**
+   in the header to find text anywhere in the run.
 4. Before writing or running a shell command, Fleet asks through a permission card. The card shows
    the path, command, working folder and diff; long diffs expand to the review preview (and say
    when the server trimmed them). Nothing is edited or executed until you choose an option.
@@ -123,15 +149,17 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 | `server/src/method.ts` | Always-on Fleet Method kernel (12 rules) and the seven step labels, plus vault memory. |
 | `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills`, appends lessons to the vault, invokes the vault helper. |
 | `server/src/store.ts` | JSON store under `~/.local/share/fleet-ide/` for projects, sessions and event logs. |
-| `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API (including `POST /api/lessons` and confined workspace files preview routes), SSE stream, Host/Origin checks, JSON content-type guard on mutations and 400s for malformed paths. |
+| `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API (including `POST /api/lessons`, confined workspace files/search routes, snapshots list/restore and image prompt validation), SSE stream, Host/Origin checks, JSON content-type guard on mutations and 400s for malformed paths. |
+| `server/src/search.ts` | Bounded workspace text search (hidden/secret/binary/large files and build folders skipped). |
 | `web/` | React 19 + Vite + Tailwind 4 screen: `@assistant-ui/react` runtime, adapted AI Elements, per-turn proof cards, workspace files sheet, slash command menu, and house libraries (Motion Primitives, COSS UI, Cult UI, Kibo UI, Tremor, Vaul, Sonner, Motion). |
 | `web/scripts/` | House gates: `render-check.mjs`, `role-coverage.mjs`, `product-rules.mjs`, and the full-stack browser suite `e2e.mjs`. |
 | `shell/fleet_ide_window.py` | Minimal GTK3 + WebKit2GTK 4.1 window opening the local page; timing with `FLEET_IDE_TRACE=1`. |
 | `bin/fleet-ide` | Launcher: ensures the daemon is up, then execs the native window. |
 | `core/rattle/src/main.rt` | Gate core in Rattle (Rust dialect): parses the receipt file and prints the verdict + summary. |
-| `core/build/fleet-gate` | Built gate binary used by the server (git-ignored, rebuilt with `npm run core:build`). |
+| `core/build/fleet-gate` | Bazel-proved gate binary used by the server (git-ignored, rebuilt with `npm run core:prove`; `fleet-gate.theorem` holds its verdict theorem artifact). |
 | `core/rattle-build/` | Bundled bootstrapped Rattle compiler, standard-library artifacts and licences (git-ignored). |
-| `scripts/build-rattle-core.sh` | Rebuilds `core/build/fleet-gate` from the bundled compiler and artifacts. |
+| `scripts/build-rattle-core.sh` | Rebuilds the unproved CLI core from the bundled compiler and artifacts. |
+| `scripts/build-rattle-core-proved.sh` | Bazel proof build of `core/build/fleet-gate` from Rattle upstream source + bootstrapped compiler/AnTT. |
 | `scripts/seed-demo.py` | Seeds a workspace and a verified demo run through the live API. |
 | `scripts/install-local.sh` | Installs the launcher, desktop entry and icon for the current user. |
 
@@ -149,6 +177,8 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 - The engine's client `fs/read_text_file` route stays inside the workspace and refuses secret
   files (dotenv names, key folders, key/credential extensions and credential filenames). Fleet
   advertises only the ACP client capabilities it implements (file read/write).
+- Prompt images live in the session event log and snapshots under the same data folder; both
+  are local-only. Workspace search and edit previews/snapshots skip secret files.
 - No secrets are stored here. `fx` keeps its own login; Fleet never reads credential files.
 
 ### Gate receipt format (v1)
@@ -173,10 +203,11 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (89 tests, includes Rattle core parity)
+npm test                    # node --test (100 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
-npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler
+npm run core:build          # rebuild the unproved CLI core with the bundled Rattle compiler
+npm run core:prove          # build + install the Bazel-proved Rattle core (needs Rattle source + Bazel 9)
 npm run e2e                 # build + isolated daemon with fake fx + Chromium full user path
 npm run seed                # create a fresh demo run through the live API
 npm run roles               # house role coverage

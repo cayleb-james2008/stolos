@@ -114,6 +114,26 @@ export type FleetEvent = {
   data: Record<string, unknown>;
 };
 
+export type PromptImage = {
+  mimeType: string;
+  data: string;
+  name?: string;
+};
+
+export type SnapshotRec = {
+  id: string;
+  sessionId: string;
+  path: string;
+  existed: boolean;
+  before: string | null;
+  at: number;
+  turnId?: string;
+  toolCallId?: string;
+  kind?: string;
+};
+
+export type SnapshotMeta = Omit<SnapshotRec, "before"> & { size: number };
+
 export type SkillInfo = { name: string; description: string; path: string };
 
 export type ConfigOption = {

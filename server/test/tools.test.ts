@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { extractPassed, isCheckCommand, isCheckTool, isMutatingCommand, isSecretWorkspacePath, isMutationTool, reportedExitFromText } from "../src/tools.ts";
+import { extractPassed, isCheckCommand, isCheckTool, isMutatingCommand, isSecretWorkspacePath, isMutationTool, normalizePromptImages, reportedExitFromText } from "../src/tools.ts";
 
 test("isCheckCommand accepts verification commands, including ordinary wrappers", () => {
   for (const cmd of [
@@ -253,6 +253,19 @@ test("isSecretWorkspacePath blocks dotenv files, key stores and credential files
   for (const rel of [".gitignore", "src/index.ts", "README.md", "docs/key-notes.md"]) {
     assert.equal(isSecretWorkspacePath(root, path.join(root, rel)), false, rel);
   }
+});
+
+test("normalizePromptImages accepts bounded base64 images and rejects bad input", () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const ok = normalizePromptImages([{ mimeType: "IMAGE/PNG", data: png, name: "dot.png" }]);
+  assert.deepEqual(ok, [{ mimeType: "image/png", data: png, name: "dot.png" }]);
+  assert.deepEqual(normalizePromptImages(undefined), []);
+  assert.throws(() => normalizePromptImages("x"), /array/);
+  assert.throws(() => normalizePromptImages([{ mimeType: "text/plain", data: png }]), /Unsupported image type/);
+  assert.throws(() => normalizePromptImages([{ mimeType: "image/png", data: "not base64!" }]), /base64/);
+  assert.throws(() => normalizePromptImages(Array.from({ length: 5 }, () => ({ mimeType: "image/png", data: png }))), /At most 4/);
+  const big = Buffer.alloc(4 * 1024 * 1024 + 1).toString("base64");
+  assert.throws(() => normalizePromptImages([{ mimeType: "image/png", data: big }]), /larger than 4 MB/);
 });
 
 test("isMutationTool still classifies edit tools", () => {

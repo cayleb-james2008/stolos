@@ -13,8 +13,10 @@
   `fleet-gate-receipt v1` format.
 - **Gate** — the classifier that reads a receipt and returns a verdict. **Mirror** means the
   TypeScript implementation in `server/src/gate.ts`; **Rattle core** means the standalone binary
-  at `core/build/fleet-gate`, built from `core/rattle/src/main.rt` by the bundled Rattle
-  compiler and used first when present.
+  at `core/build/fleet-gate`, built from `core/rattle/src/main.rt` and used first when present.
+  **Bazel-proved Rattle core** is the current binary built via Rattle's Bazel proof rules
+  (`npm run core:prove`), whose MIR proof verdict produced `fleet-gate.theorem`; the
+  self-hosted compiler, AnTT checker and explicitly unproved stdlib modules stay trusted.
 - **Check** — an execute tool running a verification command (test, build, lint, typecheck,
   script or assertion). Read-only inspection (`cat`, `ls`, `grep`, `git status`, `git diff`),
   navigation and file-mutating commands are not checks; a shell command that writes files is
@@ -37,6 +39,19 @@
   a prompt as `$name`.
 - **Delegate** — a subagent/tool step visible in the transcript and counted in the right rail.
 - **Night Press / Day Press** — the dark and light themes (graphite + ember; warm paper + ember).
+- **Attachment** — a PNG/JPEG/WebP/GIF image (≤4 MB, up to 4) attached to a prompt through
+  the composer paperclip or paste; sent as an ACP image block, shown in the user message and
+  replayed from `user.message`.
+- **Run search** — the header's Search sheet over the current run's messages, plans, notices,
+  tool output and proofs.
+- **Files search** — the Files sheet's workspace content search (`GET /api/projects/:id/search`):
+  bounded, skipping hidden/secret/binary/large files and common build folders.
+- **Snapshot / Restore** — the previous bytes saved before an edit tool or client fs write
+  (`~/.local/share/fleet-ide/snapshots/<session>/`), listed in Changes and restorable with a
+  confirmation; shell writes are not snapshotted.
+- **Log compaction** — merging consecutive streamed deltas and repeated tool updates in a
+  session log over 256 KB when a turn ends, and compacting replay, while keeping seq and final
+  transcript state.
 - **FocusSheet** — the house sheet shell (Morphing Dialog on desktop, Vaul drawer on phones) used
   for the proof, turn-proof, files and mobile sessions sheets; the other dialogs (settings,
   workspaces, new run, run manage, retro, command palette) use the COSS Dialog.

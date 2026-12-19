@@ -5,6 +5,8 @@ import path from "node:path";
 import { coreInfo } from "./gate.ts";
 import { listSkills } from "./fleet.ts";
 import { APP_VERSION, type Engine } from "./engine.ts";
+import { normalizePromptImages } from "./tools.ts";
+import { searchWorkspace } from "./search.ts";
 import { expandHome, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
 
@@ -43,7 +45,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
   res.end(data);
 }
 
-async function readJson(req: http.IncomingMessage): Promise<Record<string, any>> {
+async function readJson(req: http.IncomingMessage, maxBytes = 2 * 1024 * 1024): Promise<Record<string, any>> {
   const type = String(req.headers["content-type"] || "").toLowerCase();
   if (!type.startsWith("application/json")) {
     throw Object.assign(new Error("Expected application/json"), { status: 415 });
@@ -53,7 +55,7 @@ async function readJson(req: http.IncomingMessage): Promise<Record<string, any>>
   for await (const chunk of req) {
     const buf = typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer);
     size += buf.length;
-    if (size > 2 * 1024 * 1024) throw Object.assign(new Error("Body too large"), { status: 413 });
+    if (size > maxBytes) throw Object.assign(new Error("Body too large"), { status: 413 });
     chunks.push(buf);
   }
   if (size === 0) return {};
@@ -388,6 +390,17 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         }
       }
 
+      if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "search" && parts.length === 4 && method === "GET") {
+        const id = decodeParam(parts[2]);
+        if (id === null) return sendJson(res, 400, { error: "Bad project id" });
+        const project = store.getProject(id);
+        if (!project) return sendJson(res, 404, { error: "Unknown project" });
+        const q = url.searchParams.get("q") || "";
+        if (q.length > 200) return sendJson(res, 400, { error: "Search query is too long" });
+        const found = await searchWorkspace(project.path, q);
+        return sendJson(res, 200, found);
+      }
+
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {
         await readJson(req);
         const id = decodeParam(parts[2]);
@@ -404,6 +417,24 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         return sendJson(res, ok ? 200 : 404, { ok });
       }
 
+      if (parts[0] === "api" && parts[1] === "sessions" && parts[2] && parts[3] === "snapshots") {
+        const id = decodeParam(parts[2]);
+        if (id === null) return sendJson(res, 400, { error: "Bad session id" });
+        const session = store.getSession(id);
+        if (!session) return sendJson(res, 404, { error: "Unknown session" });
+        if (parts.length === 4 && method === "GET") {
+          return sendJson(res, 200, { snapshots: store.listSnapshots(id) });
+        }
+        if (parts.length === 6 && parts[5] === "restore" && method === "POST") {
+          await readJson(req);
+          const snapId = decodeParam(parts[4]);
+          if (snapId === null) return sendJson(res, 400, { error: "Bad snapshot id" });
+          const out = await engine.restoreSnapshot(id, snapId);
+          return sendJson(res, 200, out);
+        }
+        return sendJson(res, 404, { error: "Unknown snapshot route" });
+      }
+
       if (parts[0] === "api" && parts[1] === "sessions" && parts[2]) {
         const id = decodeParam(parts[2]);
         if (id === null) return sendJson(res, 400, { error: "Bad session id" });
@@ -414,11 +445,18 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         }
         const action = parts[3];
         if (parts.length === 4 && method === "POST") {
-          const body = await readJson(req);
+          const body = await readJson(req, 24 * 1024 * 1024);
           switch (action) {
             case "prompt": {
-              if (typeof body.text !== "string") return sendJson(res, 400, { error: "Missing text" });
-              const r = await engine.prompt(id, body.text);
+              let images;
+              try {
+                images = normalizePromptImages(body.images);
+              } catch (err) {
+                return sendJson(res, 400, { error: String((err as Error).message || err) });
+              }
+              const text = typeof body.text === "string" ? body.text : "";
+              if (!text.trim() && images.length === 0) return sendJson(res, 400, { error: "Missing text" });
+              const r = await engine.prompt(id, text, images);
               return sendJson(res, 200, r);
             }
             case "steer": {

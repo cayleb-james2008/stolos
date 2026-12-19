@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUp, FileText, Folder, Loader2, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowUp, FileText, Folder, Loader2, RefreshCw, Search, X } from "lucide-react";
 import type { Slots } from "@/chrome/FocusSheet";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { fmtBytes, maskHome } from "@/lib/format";
 
 type Entry = { name: string; path: string; kind: "dir" | "file"; size?: number };
 type FileList = { path: string; name: string; parent: string | null; entries: Entry[]; truncated: boolean };
 type FileRead = { path: string; size: number; binary: boolean; truncated: boolean; content: string | null };
+type SearchMatch = { path: string; line: number; text: string };
+type SearchResult = { query: string; results: SearchMatch[]; scanned: number; truncated: boolean };
 
 export function WorkspaceFiles({
   slots,
@@ -30,8 +33,13 @@ export function WorkspaceFiles({
   const [file, setFile] = useState<{ path: string; data: FileRead } | null>(null);
   const [fileLoading, setFileLoading] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState<SearchResult | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const dirReqRef = useRef(0);
   const fileReqRef = useRef(0);
+  const searchReqRef = useRef(0);
 
   const loadDir = useCallback(
     async (rel: string) => {
@@ -62,6 +70,7 @@ export function WorkspaceFiles({
   useEffect(() => {
     dirReqRef.current += 1;
     fileReqRef.current += 1;
+    searchReqRef.current += 1;
     setLoading(false);
     setError(null);
     setListing(null);
@@ -69,8 +78,41 @@ export function WorkspaceFiles({
     setFile(null);
     setFileLoading(false);
     setFileError(null);
+    setQuery("");
+    setSearch(null);
+    setSearching(false);
+    setSearchError(null);
     void loadDir("");
   }, [loadDir, projectId]);
+
+  useEffect(() => {
+    const q = query.trim();
+    const req = ++searchReqRef.current;
+    if (q.length < 2) {
+      setSearch(null);
+      setSearching(false);
+      setSearchError(null);
+      return;
+    }
+    setSearch(null);
+    setSearching(true);
+    setSearchError(null);
+    const timer = window.setTimeout(() => {
+      void api<SearchResult>("/api/projects/" + encodeURIComponent(projectId) + "/search?q=" + encodeURIComponent(q))
+        .then((data) => {
+          if (req !== searchReqRef.current) return;
+          setSearch(data);
+        })
+        .catch((e) => {
+          if (req !== searchReqRef.current) return;
+          setSearchError(String((e as Error).message || e));
+        })
+        .finally(() => {
+          if (req === searchReqRef.current) setSearching(false);
+        });
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [query, projectId]);
 
   const openFile = async (rel: string) => {
     const req = ++fileReqRef.current;
@@ -139,37 +181,112 @@ export function WorkspaceFiles({
         </div>
       ) : (
         <div className="mt-4">
-          <div className="flex items-center gap-2">
-            {listing && listing.parent !== null ? (
+          <div className="flex items-center gap-2 rounded-lg border border-hairline bg-track/40 px-2.5">
+            <Search className="size-4 shrink-0 text-icon" aria-hidden="true" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search file contents"
+              aria-label="Search workspace files"
+              className="h-9 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+            />
+            {query ? (
               <Button
                 variant="ghost"
-                size="xs"
-                onClick={() => void loadDir(listing.parent || "")}
-                disabled={loading}
-                className="text-ink-2"
+                size="icon-xs"
+                aria-label="Clear search"
+                onClick={() => setQuery("")}
+                className="text-ink-3"
               >
-                <ArrowUp className="size-3.5" aria-hidden="true" />
-                Up
+                <X className="size-3.5" aria-hidden="true" />
               </Button>
             ) : null}
-            <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink-2" title={"/" + dir}>
-              /{dir}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => void loadDir(dir)}
-              disabled={loading}
-              aria-label="Refresh folder"
-              title="Refresh folder"
-              className="text-ink-3"
-            >
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-            </Button>
           </div>
 
+          {query.trim() ? (
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="min-w-0 flex-1 truncate text-xs leading-5 text-ink-3">
+                {query.trim().length < 2
+                  ? "Type at least 2 characters to search file contents."
+                  : search
+                    ? search.results.length + (search.results.length === 1 ? " match" : " matches") + " in " + search.scanned + " files"
+                    : "Searching file contents"}
+              </span>
+              {search?.truncated ? <span className="shrink-0 text-xs text-ink-3">Narrow the search for more</span> : null}
+            </div>
+          ) : (
+            <div className="mt-2 flex items-center gap-2">
+              {listing && listing.parent !== null ? (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => void loadDir(listing.parent || "")}
+                  disabled={loading}
+                  className="text-ink-2"
+                >
+                  <ArrowUp className="size-3.5" aria-hidden="true" />
+                  Up
+                </Button>
+              ) : null}
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink-2" title={"/" + dir}>
+                /{dir}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => void loadDir(dir)}
+                disabled={loading}
+                aria-label="Refresh folder"
+                title="Refresh folder"
+                className="text-ink-3"
+              >
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+
           <div className="mt-2 h-[280px] overflow-y-auto rounded-lg border border-hairline bg-track/40 p-1">
-            {loading && !listing ? (
+            {query.trim() ? (
+              query.trim().length < 2 ? (
+                <p className="px-2 py-2 text-sm leading-5 text-ink-2">
+                  Hidden files, key files and common build folders are skipped.
+                </p>
+              ) : searching && !search ? (
+                <div className="flex items-center gap-2 px-2 py-2 text-sm leading-5 text-ink-2">
+                  <Loader2 className="size-4 animate-spin text-icon motion-reduce:animate-none" aria-hidden="true" />
+                  Searching files
+                </div>
+              ) : searchError && !search ? (
+                <p role="alert" className="px-2 py-2 text-sm leading-5 text-destructive-foreground">
+                  {searchError}
+                </p>
+              ) : search && search.results.length === 0 ? (
+                <p className="px-2 py-2 text-sm leading-5 text-ink-2">
+                  No files contain “{query.trim()}”.
+                </p>
+              ) : (
+                <ul className="space-y-0.5">
+                  {(search?.results || []).map((m, i) => (
+                    <li key={m.path + ":" + m.line + ":" + i}>
+                      <Button
+                        variant="ghost"
+                        onClick={() => void openFile(m.path)}
+                        disabled={fileLoading}
+                        className="h-auto min-h-8 w-full justify-start gap-2 whitespace-normal rounded-md px-2 py-1.5 text-left text-sm font-normal text-ink-2"
+                      >
+                        <Search className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-mono text-xs leading-5 text-ink-2">
+                            {m.path}:{m.line}
+                          </span>
+                          <span className="block truncate text-xs leading-5 text-ink-3">{m.text || "(blank line)"}</span>
+                        </span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : loading && !listing ? (
               <div className="flex items-center gap-2 px-2 py-2 text-sm leading-5 text-ink-2">
                 <Loader2 className="size-4 animate-spin text-icon motion-reduce:animate-none" aria-hidden="true" />
                 Reading files

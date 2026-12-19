@@ -8,19 +8,20 @@ import { coreInfo, evaluateReceipt, formatReceipt } from "./gate.ts";
 import { listSkills, addLesson } from "./fleet.ts";
 import { buildSystemPrompt, METHOD_STEPS } from "./method.ts";
 import { oneLine, resolveWithin, uid } from "./util.ts";
-import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, isSecretWorkspacePath, normalizedToolPath, permissionDecision, sanitizeCaps } from "./tools.ts";
+import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, isSecretWorkspacePath, normalizePromptImages, normalizedToolPath, permissionDecision, sanitizeCaps } from "./tools.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type {
   ConfigOption,
   FleetEvent,
   GateResult,
   PermissionOption,
+  PromptImage,
   ReceiptCheck,
   ReceiptEdit,
   SessionRec,
   ToolState,
 } from "./types.ts";
-import type { Store } from "./store.ts";
+import { compactEvents, type Store } from "./store.ts";
 
 export { extractExitCode, extractPassed } from "./tools.ts";
 
@@ -77,6 +78,7 @@ type Runtime = {
   busy: number;
   closing: boolean;
   creating: boolean;
+  snapshotKeys: Set<string>;
 };
 
 export class Engine {
@@ -217,7 +219,7 @@ export class Engine {
   }
 
   eventsFor(sessionId: string): FleetEvent[] {
-    return this.store.readEvents(sessionId);
+    return compactEvents(this.store.readEvents(sessionId));
   }
 
   private systemPromptFor(project: { name: string; path: string }): Array<{ type: "text"; text: string }> {
@@ -262,6 +264,7 @@ export class Engine {
         busy: 0,
         closing: false,
         creating: false,
+        snapshotKeys: new Set(),
       };
       this.runtimes.set(rec.id, rt);
     }
@@ -533,6 +536,7 @@ export class Engine {
     g.edits = turn.edits;
     this.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
+    this.store.compactSessionLog(rt.sessionId);
   }
 
   private onConnExit(rt: Runtime, conn: AcpConn, code: number | null, signal: NodeJS.Signals | null): void {
@@ -703,7 +707,11 @@ export class Engine {
       // Only trust a "same bytes" preview when it is computed before the tool finishes; a preview
       // computed on the completion update may read the post-edit file as the before state.
       const observedBefore = newStatusIsSafe(merged.status);
-      merged.diff = previewForTool(project.path, merged);
+      merged.diff = previewForTool(project.path, merged, (abs, before, existed) => {
+        if (observedBefore && isMutationTool(merged)) {
+          this.recordSnapshot(rt, project, abs, before, existed, id, merged.kind || merged.name);
+        }
+      });
       if (merged.diff && !observedBefore) merged.diff = { ...merged.diff, changed: true };
     }
 
@@ -766,6 +774,67 @@ export class Engine {
     this.emit(rt.sessionId, "tool.update", { tool: updated });
   }
 
+  private recordSnapshot(
+    rt: Runtime,
+    project: { path: string },
+    abs: string,
+    before: string,
+    existed: boolean,
+    toolCallId: string | null,
+    kind: string | undefined,
+  ): void {
+    if (this.disposed || !rt.turn || rt.turn.done) return;
+    if (isSecretWorkspacePath(project.path, abs)) return;
+    const rel = path.relative(project.path, abs) || path.basename(abs);
+    const key = rt.turn.id + ":" + (toolCallId || "") + ":" + rel;
+    if (rt.snapshotKeys.has(key)) return;
+    rt.snapshotKeys.add(key);
+    try {
+      this.store.saveSnapshot({
+        id: uid("snap"),
+        sessionId: rt.sessionId,
+        path: rel,
+        existed,
+        before: existed ? before : null,
+        at: this.tick(),
+        turnId: rt.turn.id,
+        ...(toolCallId ? { toolCallId } : {}),
+        ...(kind ? { kind } : {}),
+      });
+    } catch {
+      // snapshot failures must not break a write
+    }
+  }
+
+  async restoreSnapshot(sessionId: string, snapshotId: string): Promise<{ ok: boolean; path: string }> {
+    const rec = this.store.getSession(sessionId);
+    if (!rec) throw Object.assign(new Error("Unknown session"), { status: 404 });
+    const snap = this.store.getSnapshot(sessionId, snapshotId);
+    if (!snap) throw Object.assign(new Error("Unknown snapshot"), { status: 404 });
+    const project = this.store.getProject(rec.projectId);
+    if (!project) throw Object.assign(new Error("Unknown project"), { status: 404 });
+    try {
+      if (!fs.statSync(project.path).isDirectory()) throw new Error("not a directory");
+    } catch {
+      throw Object.assign(new Error("Workspace folder no longer exists: " + project.path), { status: 400 });
+    }
+    const abs = resolveWithin(project.path, snap.path);
+    if (!abs) throw Object.assign(new Error("Snapshot path is outside the workspace"), { status: 400 });
+    if (isSecretWorkspacePath(project.path, abs)) throw Object.assign(new Error("secret file cannot be restored"), { status: 400 });
+    if (snap.existed) {
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, snap.before ?? "", "utf8");
+    } else {
+      try {
+        if (fs.existsSync(abs)) fs.unlinkSync(abs);
+      } catch {
+        // already absent
+      }
+    }
+    this.emit(sessionId, "notice", { text: "Restored " + snap.path + " to its state before the edit.", tone: "info" });
+    return { ok: true, path: snap.path };
+  }
+
   private performFsWrite(rt: Runtime, project: { path: string }, abs: string, content: string, toolCallId?: string | null): void {
     let before: string | null = null;
     try {
@@ -775,6 +844,9 @@ export class Engine {
     }
     // Same bytes: the write is a no-op and must not be recorded as an edit or touch the file.
     if (before === content) return;
+    if (rt.turn && !rt.turn.done) {
+      this.recordSnapshot(rt, project, abs, before ?? "", before !== null, toolCallId || null, "edit");
+    }
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, content, "utf8");
     if (rt.turn && !rt.turn.done) {
@@ -962,9 +1034,10 @@ export class Engine {
     conn.respondError(rpcId, -32601, "Method not implemented by Fleet IDE: " + method);
   }
 
-  async prompt(sessionId: string, text: string): Promise<{ turnId: string }> {
-    const message = text.trim();
-    if (!message) throw new Error("Empty prompt");
+  async prompt(sessionId: string, text: string, rawImages: unknown = []): Promise<{ turnId: string }> {
+    const message = String(text ?? "").trim();
+    const images = normalizePromptImages(rawImages);
+    if (!message && images.length === 0) throw new Error("Empty prompt");
     const rt = await this.ensureRuntime(sessionId);
     const rec = this.store.getSession(sessionId);
     if (!rec) throw new Error("Unknown session");
@@ -978,18 +1051,22 @@ export class Engine {
     this.clearIdle(rt);
     this.clearCancel(rt);
     rt.approvedWritePaths.clear();
+    rt.snapshotKeys.clear();
     const patch: Partial<SessionRec> = {
       status: "running",
       updatedAt: Date.now(),
       turns: (rec.turns || 0) + 1,
     };
-    if (!rec.titleLocked && (!rec.title || rec.title === "Untitled run")) patch.title = oneLine(message, 60);
+    if (!rec.titleLocked && (!rec.title || rec.title === "Untitled run")) patch.title = oneLine(message || "Image prompt", 60);
     const updated = this.store.updateSession(sessionId, patch)!;
     this.emit(sessionId, "session.updated", { session: updated });
-    this.emit(sessionId, "user.message", { text: message, turnId: turn.id });
+    this.emit(sessionId, "user.message", { text: message, turnId: turn.id, ...(images.length ? { images } : {}) });
     this.emit(sessionId, "turn.started", { turnId: turn.id, at: startedAt });
 
-    const payload = { sessionId: rt.fxSessionId, prompt: [{ type: "text", text: message }] };
+    const blocks: Array<Record<string, unknown>> = [];
+    if (message) blocks.push({ type: "text", text: message });
+    for (const img of images as PromptImage[]) blocks.push({ type: "image", data: img.data, mimeType: img.mimeType });
+    const payload = { sessionId: rt.fxSessionId, prompt: blocks };
     rt.conn!
       .request("session/prompt", payload)
       .then((res) => this.finishTurn(rt, turn, res, null))
@@ -1023,6 +1100,7 @@ export class Engine {
     g.edits = turn.edits;
     this.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) this.emit(rt.sessionId, "session.updated", { session: rec });
+    this.store.compactSessionLog(rt.sessionId);
     this.scheduleIdle(rt);
   }
 

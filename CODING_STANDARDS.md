@@ -55,7 +55,22 @@ rest are judgement calls.
 - The client `fs/read_text_file` handler stays inside the workspace and refuses secret files
   with `isSecretWorkspacePath` (dotenv names, key directories, key/credential extensions and
   credential filenames). Advertise only ACP client capabilities that are implemented (fs read and
-  write; no terminal/auth).
+  write; no terminal/auth). Previews, search and edit snapshots apply the same secret-file guard.
+- Prompt images: validate through `normalizePromptImages` (PNG/JPEG/WebP/GIF, base64, ≤4 MB
+  each, ≤4 per prompt; session POST routes accept up to 24 MB JSON); send ACP image blocks
+  `{type:"image", data, mimeType}` alongside the text block; emit them on `user.message` so
+  replay keeps them. Image-only prompts are allowed; steers stay text-only.
+- Edit snapshots: before a tool edit or `fs/write_text_file` changes a file, save the previous
+  bytes via `Store.saveSnapshot` (never for secret paths or >2 MB files); restore through
+  `Engine.restoreSnapshot` with `resolveWithin` + secret check, and emit a notice. Session
+  removal deletes its snapshots folder. Snapshot ids must match `/^[A-Za-z0-9_-]+$/`.
+- Workspace search (`server/src/search.ts`) is bounded (80 matches / 1500 files / 512 KB per
+  file / 5 per file), skips hidden entries, secret paths, binary files and common build folders,
+  and never follows a symlink outside the workspace.
+- Event logs: `Store.appendEvent` caches the expected tail size and only re-reads the last byte
+  when the file size changed; `Store.compactSessionLog` (called at turn end over 256 KB) merges
+  consecutive streamed deltas and repeated tool updates atomically, preserving seq and final
+  state. Replay via `Engine.eventsFor` returns the compacted sequence.
 - Don't hold credentials or write them to logs. Engine errors are reported to the UI as text, not
   stack traces with environment detail.
 
@@ -106,9 +121,13 @@ rest are judgement calls.
 - The TypeScript gate is the reference contract. `core/rattle/src/main.rt` reads the receipt path
   from argv[1], prints the verdict word on the first stdout line followed by a summary, and exits
   0; `server/test/gate-core.test.ts` holds it to the same verdict table.
-- Build with `npm run core:build` (`scripts/build-rattle-core.sh`) using the bundled bootstrapped
-  compiler and standard-library artifacts in `core/rattle-build/`; output goes to the ignored
-  `core/build/fleet-gate`. Never commit a mock binary under that path. When absent, the server
-  and UI must say `mirror`.
-- Rattle's CLI build is run with `--unproved` (as its README specifies without Bazel proofs); call
-  the result "Rattle-built core", not a theorem-verified executable.
+- The installed core comes from `npm run core:prove` (`scripts/build-rattle-core-proved.sh`):
+  Rattle's Bazel proof rules (`rattle_binary`, deps `@rattle//library/std`) check the MIR
+  verdict and logic/stdlib/backend theorem chain, writing `core/build/fleet-gate` (ignored) and
+  `core/build/fleet-gate.theorem`. Keep the previous binary as `fleet-gate.prev`; never commit
+  a binary or a mock under `core/build/`. Label it "Bazel-proved Rattle verdict", not a theorem
+  about the CLI executable: Rattle's README leaves the self-hosted compiler, the AnTT checker
+  implementation and explicitly unproved stdlib modules trusted, and parity with the TS mirror
+  is tested, not proved. When the binary is absent the server/UI say `mirror`.
+- `npm run core:build` still exists for the fast `--unproved` CLI build with the bundled
+  compiler; anything built that way is "Rattle-built core" without the proof verdict.

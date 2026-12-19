@@ -2,9 +2,64 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expandHome, sha256, uid } from "./util.ts";
-import type { FleetEvent, ProjectRec, SessionRec, State } from "./types.ts";
+import type { FleetEvent, ProjectRec, SessionRec, SnapshotMeta, SnapshotRec, State } from "./types.ts";
 
 const EMPTY: State = { version: 1, projects: [], sessions: [] };
+const SAFE_ID = /^[A-Za-z0-9_-]+$/;
+
+/** Merge consecutive streamed deltas and repeated tool updates without changing the final transcript state. */
+export function compactEvents(events: FleetEvent[]): FleetEvent[] {
+  const out: FleetEvent[] = [];
+  let turnId = "";
+  let pendingDelta: FleetEvent | null = null;
+  let pendingDeltaKey = "";
+  let pendingTool: FleetEvent | null = null;
+  let pendingToolId = "";
+  const flushDelta = () => {
+    if (pendingDelta) out.push(pendingDelta);
+    pendingDelta = null;
+    pendingDeltaKey = "";
+  };
+  const flushTool = () => {
+    if (pendingTool) out.push(pendingTool);
+    pendingTool = null;
+    pendingToolId = "";
+  };
+  for (const ev of events) {
+    if (ev.type === "message.delta") {
+      flushTool();
+      const d = ev.data || {};
+      const key = turnId + "|" + String(d.role || "") + "|" + String(d.messageId || "");
+      if (pendingDelta && pendingDeltaKey === key) {
+        pendingDelta = { ...ev, data: { ...ev.data, text: String(pendingDelta.data.text ?? "") + String(d.text ?? "") } };
+      } else {
+        flushDelta();
+        pendingDelta = { ...ev, data: { ...ev.data } };
+        pendingDeltaKey = key;
+      }
+      continue;
+    }
+    flushDelta();
+    if (ev.type === "tool.update") {
+      const id = String((ev.data as { tool?: { toolCallId?: string } } | undefined)?.tool?.toolCallId || "");
+      if (id && pendingTool && pendingToolId === id) {
+        pendingTool = ev;
+      } else {
+        flushTool();
+        pendingTool = ev;
+        pendingToolId = id;
+      }
+      continue;
+    }
+    flushTool();
+    if (ev.type === "turn.started") turnId = String(ev.data?.turnId || "turn");
+    else if (ev.type === "turn.ended") turnId = "";
+    out.push(ev);
+  }
+  flushDelta();
+  flushTool();
+  return out;
+}
 
 function nameFor(folder: string): string {
   const base = path.basename(folder);
@@ -41,6 +96,7 @@ export class Store {
   readonly statePath: string;
   state: State = structuredClone(EMPTY);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private logSizes = new Map<string, number>();
 
   constructor(dir?: string) {
     this.dir = dir || process.env.FLEET_IDE_DATA || path.join(os.homedir(), ".local", "share", "fleet-ide");
@@ -170,6 +226,14 @@ export class Store {
           // the log may not exist
         }
       }
+      this.logSizes.delete(id);
+      if (SAFE_ID.test(id)) {
+        try {
+          fs.rmSync(path.join(this.dir, "snapshots", id), { recursive: true, force: true });
+        } catch {
+          // snapshots folder may not exist
+        }
+      }
       this.scheduleSave();
       return true;
     }
@@ -190,26 +254,111 @@ export class Store {
     const file = this.sessionLogPath(ev.sessionId);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const line = JSON.stringify(ev) + "\n";
+    let size = 0;
+    let needTailCheck = true;
+    try {
+      size = fs.statSync(file).size;
+      if (this.logSizes.get(ev.sessionId) === size) needTailCheck = false;
+    } catch {
+      size = 0;
+      needTailCheck = false;
+    }
+    let prefix = "";
+    if (needTailCheck && size > 0) {
+      const fd = fs.openSync(file, "r");
+      const last = Buffer.alloc(1);
+      try {
+        fs.readSync(fd, last, 0, 1, size - 1);
+      } finally {
+        fs.closeSync(fd);
+      }
+      // A crash (or another writer) can leave a torn last line without a newline; terminate it first.
+      if (last[0] !== 10) prefix = "\n";
+    }
+    fs.appendFileSync(file, prefix + line);
+    this.logSizes.set(ev.sessionId, size + Buffer.byteLength(prefix + line));
+  }
+
+  /** Rewrite a session log with consecutive deltas/tool updates merged; returns true if it shrank. */
+  compactSessionLog(sessionId: string, opts: { force?: boolean; minBytes?: number } = {}): boolean {
+    const file = this.sessionLogPath(sessionId);
+    let text: string;
     try {
       const st = fs.statSync(file);
-      if (st.size > 0) {
-        const fd = fs.openSync(file, "r");
-        const last = Buffer.alloc(1);
-        try {
-          fs.readSync(fd, last, 0, 1, st.size - 1);
-        } finally {
-          fs.closeSync(fd);
-        }
-        // A crash can leave a torn last line without a newline; terminate it before appending.
-        if (last[0] !== 10) {
-          fs.appendFileSync(file, "\n" + line);
-          return;
-        }
-      }
+      if (!opts.force && st.size < (opts.minBytes ?? 256 * 1024)) return false;
+      text = fs.readFileSync(file, "utf8");
     } catch {
-      // new log file
+      return false;
     }
-    fs.appendFileSync(file, line);
+    const events: FleetEvent[] = [];
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const ev = JSON.parse(line) as FleetEvent;
+        if (ev && typeof ev === "object" && typeof ev.seq === "number") events.push(ev);
+      } catch {
+        // torn or corrupt line: drop it during compaction
+      }
+    }
+    const compacted = compactEvents(events);
+    if (compacted.length >= events.length) return false;
+    const body = compacted.map((e) => JSON.stringify(e)).join("\n") + "\n";
+    const tmp = file + ".compact.tmp";
+    fs.writeFileSync(tmp, body);
+    fs.renameSync(tmp, file);
+    this.logSizes.set(sessionId, Buffer.byteLength(body));
+    return true;
+  }
+
+  // ---- edit snapshots (for undo/restore) ----
+  snapshotsDir(sessionId: string): string {
+    return path.join(this.dir, "snapshots", sessionId);
+  }
+
+  snapshotPath(sessionId: string, snapshotId: string): string {
+    return path.join(this.snapshotsDir(sessionId), snapshotId + ".json");
+  }
+
+  saveSnapshot(rec: SnapshotRec): SnapshotRec {
+    if (!SAFE_ID.test(rec.sessionId) || !SAFE_ID.test(rec.id)) throw new Error("Invalid snapshot id");
+    fs.mkdirSync(this.snapshotsDir(rec.sessionId), { recursive: true });
+    const tmp = this.snapshotPath(rec.sessionId, rec.id) + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(rec));
+    fs.renameSync(tmp, this.snapshotPath(rec.sessionId, rec.id));
+    return rec;
+  }
+
+  listSnapshots(sessionId: string): SnapshotMeta[] {
+    if (!SAFE_ID.test(sessionId)) return [];
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(this.snapshotsDir(sessionId));
+    } catch {
+      return [];
+    }
+    const out: SnapshotMeta[] = [];
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue;
+      try {
+        const rec = JSON.parse(fs.readFileSync(path.join(this.snapshotsDir(sessionId), name), "utf8")) as SnapshotRec;
+        if (!rec || typeof rec.id !== "string" || typeof rec.path !== "string") continue;
+        const { before, ...meta } = rec;
+        out.push({ ...meta, size: Buffer.byteLength(String(before ?? "")) });
+      } catch {
+        // ignore corrupt snapshot
+      }
+    }
+    return out.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  }
+
+  getSnapshot(sessionId: string, snapshotId: string): SnapshotRec | null {
+    if (!SAFE_ID.test(sessionId) || !SAFE_ID.test(snapshotId)) return null;
+    try {
+      const rec = JSON.parse(fs.readFileSync(this.snapshotPath(sessionId, snapshotId), "utf8")) as SnapshotRec;
+      return rec && rec.sessionId === sessionId && rec.id === snapshotId ? rec : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Read a session log. By default returns every event so prompts and turns are never dropped on reload. */

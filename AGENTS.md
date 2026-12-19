@@ -5,11 +5,12 @@ Global owner rules live in `~/.agents/AGENTS.md`; this file only adds what is sp
 
 ## Commands
 
-- `npm test` — server unit tests (node:test, 89 tests, includes Rattle core parity)
+- `npm test` — server unit tests (node:test, 100 tests, includes Rattle core parity)
 - `npm run typecheck` — web and server TypeScript
 - `npm run build` — Vite build to `web/dist` (served live by the daemon)
 - `npm run e2e` — build + isolated daemon with fake fx + Chromium full user path
-- `npm run core:build` — rebuild `core/build/fleet-gate` from `core/rattle/src/main.rt` with the bundled Rattle compiler
+- `npm run core:build` — rebuild the unproved CLI `core/build/fleet-gate` from `core/rattle/src/main.rt` with the bundled Rattle compiler
+- `npm run core:prove` — build + install the Bazel-proved Rattle core (needs Rattle upstream source + bootstrapped compiler/AnTT + Bazel 9)
 - `npm run seed` — reseed the demo workspace and verified run through the running API
 - `npm run roles` — role coverage (house-frontend gate)
 - `npm run gate` — render-check; requires the daemon on `:4780` with seeded state
@@ -52,9 +53,13 @@ changes restart it only on request, since it is a live service.
   built Rattle core against it.
 - Only label a result `source: "rattle"` when `core/build/fleet-gate` actually ran and returned a
   valid verdict. If the binary is missing or errors, fall back to the TypeScript mirror and say so.
-- The core source is `core/rattle/src/main.rt`; rebuild with `npm run core:build` (bundled Rattle
-  compiler in `core/rattle-build/`, git-ignored). It is a Rattle-built core; do not claim a theorem
-  covers the CLI build.
+- The core source is `core/rattle/src/main.rt`. `npm run core:prove` builds the Bazel-proved
+  Rattle verdict (theorem artifact `core/build/fleet-gate.theorem`, previous binary kept as
+  `fleet-gate.prev`; needs Rattle upstream source + bootstrapped compiler/AnTT + Bazel 9).
+  `npm run core:build` rebuilds the unproved CLI core from the bundled compiler in
+  `core/rattle-build/` (git-ignored). Do not claim a theorem covers the CLI executable:
+  Rattle's self-hosted compiler, AnTT checker implementation and explicitly unproved stdlib
+  modules are trusted, and mirror parity is tested.
 - A gate check must pass after the last edit for `VERIFIED`. Never edit the comparison to make a
   run pass; fix the work and rerun.
 
