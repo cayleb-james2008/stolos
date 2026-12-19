@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import type { AppState, GateResult, ProjectRec, SessionRec } from "@/lib/types";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { activePermission } from "@/lib/reduce";
-import { fmtClockSec, maskHome } from "@/lib/format";
+import { fmtClockSec, maskHome, resolveHome } from "@/lib/format";
 import { toolCommandOf, toolPathOf } from "@/lib/tools";
 import { VerdictStamp } from "./Marks";
 
@@ -67,10 +67,10 @@ function ProofBody({
         <div className="mt-5 space-y-5">
           <div className="flex items-center gap-4 text-xs text-ink-3">
             <span>
-              <span className="font-mono text-sm text-ink">{editCount}</span> edits
+              <span className="font-mono text-sm text-ink">{editCount}</span> {editCount === 1 ? "edit" : "edits"}
             </span>
             <span>
-              <span className="font-mono text-sm text-ink">{checkCount}</span> checks
+              <span className="font-mono text-sm text-ink">{checkCount}</span> {checkCount === 1 ? "check" : "checks"}
             </span>
             <span className="ml-auto font-mono">{fmtClockSec(gate.at)}</span>
           </div>
@@ -155,6 +155,7 @@ function ProofBody({
 }
 
 export function ChatHeader({ state, session, project, transcript }: Props) {
+  const home = resolveHome(state);
   const tools = transcript.toolOrder.map((id) => transcript.tools[id]).filter(Boolean);
   const lastTool = tools.length ? tools[tools.length - 1] : null;
   const perm = activePermission(transcript);
@@ -232,7 +233,7 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
               <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate font-mono">{project?.name || "Workspace"}</span>
               <span className="text-icon" aria-hidden="true">/</span>
-              <span className="max-w-[220px] truncate font-mono">{maskHome(project?.path || "")}</span>
+              <span className="max-w-[220px] truncate font-mono">{maskHome(project?.path || "", home)}</span>
             </div>
             <h1 className="mt-1 truncate text-[19px] font-semibold leading-7 tracking-[-0.01em] text-ink">{title}</h1>
           </div>
@@ -278,9 +279,9 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
               </div>
               <span className="line-clamp-1 text-xs leading-5 text-ink-2">{summary}</span>
               <span className="text-xs leading-5 text-ink-3">
-                <span className="font-mono text-ink-2">{editCount}</span> edits
+                <span className="font-mono text-ink-2">{editCount}</span> {editCount === 1 ? "edit" : "edits"}
                 <span className="mx-1.5 text-icon" aria-hidden="true">/</span>
-                <span className="font-mono text-ink-2">{checkCount}</span> checks
+                <span className="font-mono text-ink-2">{checkCount}</span> {checkCount === 1 ? "check" : "checks"}
               </span>
             </div>
           }

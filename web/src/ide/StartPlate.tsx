@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import type { AppState, ProjectRec } from "@/lib/types";
-import { maskHome } from "@/lib/format";
+import { maskHome, resolveHome } from "@/lib/format";
 import { CrownMark } from "./Marks";
 import { FolderBrowser } from "./FolderBrowser";
 
@@ -11,6 +11,7 @@ type Props = {
 };
 
 export function StartPlate({ state, onPickFolder, onOpenProject }: Props) {
+  const home = resolveHome(state);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-5 py-8 sm:px-6">
@@ -39,7 +40,7 @@ export function StartPlate({ state, onPickFolder, onOpenProject }: Props) {
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-ink">{p.name}</span>
-                      <span className="block truncate font-mono text-xs text-ink-3">{maskHome(p.path)}</span>
+                      <span className="block truncate font-mono text-xs text-ink-3">{maskHome(p.path, home)}</span>
                     </span>
                     <span className="shrink-0 text-xs text-ink-3">
                       {state.sessions.filter((s) => s.projectId === p.id).length} runs

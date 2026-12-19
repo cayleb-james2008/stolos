@@ -31,10 +31,21 @@ export function fmtNum(n: number | null | undefined): string {
   return n.toLocaleString("en-US");
 }
 
-export function maskHome(p: string, home = "/home/cayleb"): string {
+export function maskHome(p: string, home?: string | null): string {
   if (!p) return "";
-  if (home && p.startsWith(home)) return "~" + p.slice(home.length);
+  const h = (home || "").replace(/\/+$/, "");
+  if (h && (p === h || p.startsWith(h + "/"))) return "~" + p.slice(h.length);
   return p;
+}
+
+/** Absolute home directory for path masking: server state.home, or the prefix of a ~/.local/share data dir. */
+export function resolveHome(state: { home?: string | null; dataDir?: string | null }): string | undefined {
+  if (state.home) return state.home;
+  const dir = state.dataDir || "";
+  const marker = "/.local/share/";
+  const at = dir.indexOf(marker);
+  if (dir.startsWith("/") && at > 0) return dir.slice(0, at);
+  return undefined;
 }
 
 export function basename(p: string): string {

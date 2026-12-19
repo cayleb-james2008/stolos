@@ -12,6 +12,7 @@ type Props = {
   onOpenPalette: () => void;
   onOpenSettings: () => void;
   onOpenSession: (id: string) => void;
+  onManageSession: (id: string) => void;
   onSelectProject: (project: ProjectRec) => void;
   onOpenWorkspaces: () => void;
   onNewRun: () => void;
@@ -25,6 +26,7 @@ export function TopBar({
   onOpenPalette,
   onOpenSettings,
   onOpenSession,
+  onManageSession,
   onSelectProject,
   onOpenWorkspaces,
   onNewRun,
@@ -53,6 +55,7 @@ export function TopBar({
                   activeSessionId={activeSessionId}
                   activeProjectId={activeProjectId}
                   onOpenSession={onOpenSession}
+                  onManageSession={onManageSession}
                   onSelectProject={onSelectProject}
                   onOpenWorkspaces={onOpenWorkspaces}
                   onNewRun={onNewRun}

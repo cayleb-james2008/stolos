@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import type { AppState, FleetEvent, ProjectRec, SessionRec } from "@/lib/types";
 import { applyEvent, emptyTranscript, activePermission } from "@/lib/reduce";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
-import { maskHome } from "@/lib/format";
+import { maskHome, resolveHome } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { TopBar } from "@/ide/TopBar";
 import { Sidebar } from "@/ide/Sidebar";
@@ -14,7 +14,7 @@ import { Composer } from "@/ide/Composer";
 import { PermissionCard } from "@/ide/PermissionCard";
 import { RightRail } from "@/ide/RightRail";
 import { StartPlate } from "@/ide/StartPlate";
-import { NewRunDialog, PaletteDialog, RetroDialog, SettingsDialog, WorkspaceDialog, type PaletteCommand, type ThemeMode } from "@/ide/Dialogs";
+import { NewRunDialog, PaletteDialog, RetroDialog, RunManageDialog, SettingsDialog, WorkspaceDialog, type PaletteCommand, type ThemeMode } from "@/ide/Dialogs";
 import { CrownMark } from "@/ide/Marks";
 
 const THEME_KEY = "fleet-ide-theme";
@@ -56,6 +56,7 @@ export default function App() {
   const [newRunOpen, setNewRunOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [retroOpen, setRetroOpen] = useState(false);
+  const [manageSessionId, setManageSessionId] = useState<string | null>(null);
 
   const stateRef = useRef<AppState | null>(null);
   const transcriptRef = useRef<TranscriptState>(transcript);
@@ -92,9 +93,9 @@ export default function App() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const openSessionInner = useCallback(async (id: string) => {
+  const openSessionInner = useCallback(async (id: string, opts?: { skipClose?: boolean }) => {
     const prev = activeSessionRef.current;
-    if (prev && prev !== id && !transcriptRef.current.running) {
+    if (!opts?.skipClose && prev && prev !== id && !transcriptRef.current.running) {
       void api("/api/sessions/" + encodeURIComponent(prev) + "/close", { body: {} }).catch(() => undefined);
     }
     const res = await api<{ session: SessionRec; events: FleetEvent[] }>("/api/sessions/" + encodeURIComponent(id));
@@ -177,7 +178,11 @@ export default function App() {
 
       if (ev.type === "session.updated" || ev.type === "session.created") {
         const s = ev.data?.session as SessionRec | undefined;
-        if (s) setState((prev) => (prev ? { ...prev, sessions: upsertSession(prev.sessions, s) } : prev));
+        if (s) {
+          setState((prev) =>
+            prev && prev.projects.some((p) => p.id === s.projectId) ? { ...prev, sessions: upsertSession(prev.sessions, s) } : prev,
+          );
+        }
       } else if (ev.type === "session.info") {
         setState((prev) =>
           prev
@@ -215,6 +220,8 @@ export default function App() {
   const activeSession = state ? state.sessions.find((s) => s.id === activeSessionId) || null : null;
   const activeProjectId = activeSession?.projectId || fallbackProjectId;
   const activeProject = state && activeProjectId ? state.projects.find((p) => p.id === activeProjectId) || null : null;
+  const manageSession = state && manageSessionId ? state.sessions.find((s) => s.id === manageSessionId) || null : null;
+  const manageProject = state && manageSession ? state.projects.find((p) => p.id === manageSession.projectId) || null : null;
   const perm = activePermission(transcript);
 
   const clearActiveSession = useCallback(() => {
@@ -276,6 +283,75 @@ export default function App() {
       else await handleNewSession(p.id);
     },
     [openSessionInner, handleNewSession],
+  );
+
+  const handleRenameSession = useCallback(async (id: string, title: string) => {
+    const res = await api<{ ok: boolean; title: string }>("/api/sessions/" + encodeURIComponent(id) + "/rename", { body: { title } });
+    if (res && res.ok === false) throw new Error("The server did not rename the run.");
+    const nextTitle = (res?.title || title).trim() || title.trim();
+    setState((prev) => {
+      if (!prev) return prev;
+      const cur = prev.sessions.find((x) => x.id === id);
+      if (!cur) return prev;
+      return { ...prev, sessions: upsertSession(prev.sessions, { ...cur, title: nextTitle, updatedAt: Date.now() }) };
+    });
+    if (activeSessionRef.current === id) {
+      setTranscript((t) => ({ ...t, title: nextTitle }));
+    }
+    toast("Run renamed");
+  }, []);
+
+  const handleRemoveSession = useCallback(
+    async (id: string) => {
+      const prev = stateRef.current;
+      const target = prev?.sessions.find((s) => s.id === id) || null;
+      const wasActive = activeSessionRef.current === id;
+      const projectId = target?.projectId || fallbackProjectId;
+      const next =
+        wasActive && projectId
+          ? (prev?.sessions || [])
+              .filter((s) => s.id !== id && s.projectId === projectId)
+              .sort((a, b) => b.updatedAt - a.updatedAt)[0] || null
+          : null;
+      await api("/api/sessions/" + encodeURIComponent(id) + "/remove", { body: {} });
+      let openError: string | null = null;
+      if (wasActive && next) {
+        try {
+          await openSessionInner(next.id, { skipClose: true });
+        } catch (e) {
+          openError = errText(e);
+          clearActiveSession();
+        }
+      } else if (wasActive) {
+        clearActiveSession();
+        if (projectId) setFallbackProjectId(projectId);
+      }
+      setState((s) => (s ? { ...s, sessions: s.sessions.filter((x) => x.id !== id) } : s));
+      toast(target?.title ? "Removed run " + target.title : "Run removed");
+      if (openError) toast("Could not open the next run: " + openError);
+    },
+    [clearActiveSession, fallbackProjectId, openSessionInner],
+  );
+
+  const handleRemoveProject = useCallback(
+    async (projectId: string) => {
+      const before = stateRef.current;
+      const activeId = activeSessionRef.current;
+      const activeBelonged = !!activeId && !!before?.sessions.some((s) => s.id === activeId && s.projectId === projectId);
+      const removedName = before?.projects.find((p) => p.id === projectId)?.name;
+      await api("/api/projects/" + encodeURIComponent(projectId) + "/remove", { body: {} });
+      const fresh = await api<AppState>("/api/state");
+      setState(fresh);
+      if (activeId && (activeBelonged || !fresh.sessions.some((s) => s.id === activeId))) {
+        clearActiveSession();
+      }
+      setFallbackProjectId((prev) => {
+        if (prev && prev !== projectId && fresh.projects.some((p) => p.id === prev)) return prev;
+        return fresh.projects[0]?.id ?? null;
+      });
+      toast(removedName ? "Removed workspace " + removedName : "Workspace removed");
+    },
+    [clearActiveSession],
   );
 
   const sendText = useCallback(async (text: string) => {
@@ -369,9 +445,9 @@ export default function App() {
 
   const handleRetro = useCallback(async (note: string) => {
     const sid = activeSessionRef.current;
-    if (!sid) return { ok: false, output: "Open a run first." };
     try {
-      const res = await api<{ ok: boolean; output: string }>("/api/sessions/" + encodeURIComponent(sid) + "/retro", { body: { note } });
+      const url = sid ? "/api/sessions/" + encodeURIComponent(sid) + "/retro" : "/api/lessons";
+      const res = await api<{ ok: boolean; output: string }>(url, { body: { note } });
       if (res.ok) toast("Lesson recorded in the Fleet vault");
       return res;
     } catch (e) {
@@ -398,6 +474,7 @@ export default function App() {
     const out: PaletteCommand[] = [];
     const s = state;
     if (!s) return out;
+    const home = resolveHome(s);
     out.push({ id: "new-run", group: "Run", label: "Start a new run", hint: "pick a workspace", run: () => setNewRunOpen(true) });
     out.push({ id: "workspaces", group: "Run", label: "Switch or add a workspace", hint: "folders on this machine", run: () => setWorkspaceOpen(true) });
     out.push({ id: "settings", group: "Run", label: "Open settings", hint: "theme, model, method, skills", run: () => setSettingsOpen(true) });
@@ -418,7 +495,7 @@ export default function App() {
       });
     }
     for (const p of s.projects) {
-      out.push({ id: "ws:" + p.id, group: "Projects", label: "Open " + p.name, hint: maskHome(p.path), run: () => void handleSelectProject(p) });
+      out.push({ id: "ws:" + p.id, group: "Projects", label: "Open " + p.name, hint: maskHome(p.path, home), run: () => void handleSelectProject(p) });
     }
     for (const opt of transcript.configOptions) {
       const group = opt.id === "model" ? "Model" : opt.id === "provider" ? "Provider" : opt.id === "mode" ? "Permission mode" : "Config";
@@ -477,6 +554,7 @@ export default function App() {
     activeSessionId,
     activeProjectId,
     onOpenSession: (id: string) => void openSessionInner(id),
+    onManageSession: (id: string) => setManageSessionId(id),
     onSelectProject: (p: ProjectRec) => void handleSelectProject(p),
     onOpenWorkspaces: () => setWorkspaceOpen(true),
     onNewRun: () => setNewRunOpen(true),
@@ -499,6 +577,7 @@ export default function App() {
           onOpenPalette={() => setPaletteOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenSession={(id) => void openSessionInner(id)}
+          onManageSession={(id) => setManageSessionId(id)}
           onSelectProject={(p) => void handleSelectProject(p)}
           onOpenWorkspaces={() => setWorkspaceOpen(true)}
           onNewRun={() => setNewRunOpen(true)}
@@ -555,6 +634,7 @@ export default function App() {
         activeProjectId={activeProjectId}
         onSelectProject={(p) => void handleSelectProject(p)}
         onPickFolder={handlePickFolder}
+        onRemoveProject={handleRemoveProject}
       />
       <NewRunDialog
         open={newRunOpen}
@@ -579,6 +659,16 @@ export default function App() {
         onInsertSkill={insertSkill}
       />
       <RetroDialog open={retroOpen} onOpenChange={setRetroOpen} onSubmit={handleRetro} />
+      <RunManageDialog
+        open={!!manageSession}
+        onOpenChange={(o) => {
+          if (!o) setManageSessionId(null);
+        }}
+        session={manageSession}
+        project={manageProject}
+        onRename={handleRenameSession}
+        onRemove={handleRemoveSession}
+      />
 
       <Toaster
         theme={theme}

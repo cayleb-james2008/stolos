@@ -1,4 +1,4 @@
-import { Folder, Plus, Search, Settings2, Undo2 } from "lucide-react";
+import { Ellipsis, Folder, Plus, Search, Settings2, Undo2 } from "lucide-react";
 import { LayoutGroup, motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -13,6 +13,7 @@ type Props = {
   activeSessionId: string | null;
   activeProjectId: string | null;
   onOpenSession: (id: string) => void;
+  onManageSession: (id: string) => void;
   onSelectProject: (project: ProjectRec) => void;
   onOpenWorkspaces: () => void;
   onNewRun: () => void;
@@ -40,6 +41,7 @@ export function Sidebar({
   activeSessionId,
   activeProjectId,
   onOpenSession,
+  onManageSession,
   onSelectProject,
   onOpenWorkspaces,
   onNewRun,
@@ -52,6 +54,7 @@ export function Sidebar({
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
   const project = state.projects.find((p) => p.id === (activeSession?.projectId || activeProjectId)) || null;
   const shown = project ? sessions.filter((s) => s.projectId === project.id) : sessions;
+  const fxVersion = typeof state.fx.version === "string" ? state.fx.version.trim() : "";
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-board">
@@ -116,14 +119,14 @@ export function Sidebar({
                 {shown.map((s) => {
                   const active = s.id === activeSessionId;
                   return (
-                    <li key={s.id} className="relative">
+                    <li key={s.id} className="relative flex items-center gap-0.5">
                       <Button
                         variant="ghost"
                         aria-label={"Open session " + (s.title || "Untitled run")}
                         aria-current={active ? "true" : undefined}
                         onClick={() => onOpenSession(s.id)}
                         className={cn(
-                          "relative h-8 w-full justify-start gap-2 rounded-md px-2 text-sm font-normal",
+                          "relative h-8 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 text-sm font-normal",
                           active ? "bg-track text-ink hover:bg-track" : "text-ink-2 hover:bg-track/60",
                         )}
                       >
@@ -138,6 +141,16 @@ export function Sidebar({
                         <span className={cn("size-1.5 shrink-0 rounded-full", dotTone(s.status))} aria-hidden="true" />
                         <span className="min-w-0 flex-1 truncate text-left">{s.title || "Untitled run"}</span>
                         <span className="shrink-0 font-mono text-xs text-ink-3">{timeAgo(s.updatedAt)}</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={"Manage run " + (s.title || "Untitled run")}
+                        aria-haspopup="dialog"
+                        onClick={() => onManageSession(s.id)}
+                        className="shrink-0 text-ink-3"
+                      >
+                        <Ellipsis className="size-3.5" aria-hidden="true" />
                       </Button>
                     </li>
                   );
@@ -165,7 +178,7 @@ export function Sidebar({
       </div>
 
       <div className="shrink-0 space-y-0.5 border-t border-hairline px-4 py-2.5 text-xs leading-5 text-ink-3">
-        <p className="font-mono">fx {state.fx.version || "0.0.21"} / 127.0.0.1:4780</p>
+        <p className="font-mono">{fxVersion ? "fx " + fxVersion : "fx"} / 127.0.0.1:4780</p>
         <p>Gate {state.core.exists ? "Rattle core" : "TypeScript mirror"}</p>
       </div>
     </div>

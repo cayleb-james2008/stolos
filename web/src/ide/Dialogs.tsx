@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, Folder, Plus, Search, Undo2 } from "lucide-react";
+import { ArrowLeft, Check, Folder, Plus, Search, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
@@ -10,12 +10,16 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { maskHome } from "@/lib/format";
+import { maskHome, resolveHome } from "@/lib/format";
 import type { AppState, ConfigOption, ProjectRec, SessionRec } from "@/lib/types";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { FolderBrowser } from "./FolderBrowser";
 
 const SHELL = "max-w-[520px] gap-3 rounded-xl border border-hairline bg-surface p-5 text-ink shadow-lift sm:rounded-xl";
+
+function errorText(e: unknown): string {
+  return String((e as Error)?.message || e || "unknown error");
+}
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -28,6 +32,7 @@ export function WorkspaceDialog({
   activeProjectId,
   onSelectProject,
   onPickFolder,
+  onRemoveProject,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -35,11 +40,38 @@ export function WorkspaceDialog({
   activeProjectId: string | null;
   onSelectProject: (project: ProjectRec) => void;
   onPickFolder: (path: string) => Promise<void>;
+  onRemoveProject: (projectId: string) => Promise<void>;
 }) {
   const [browsing, setBrowsing] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const home = resolveHome(state);
+
   useEffect(() => {
     if (open) setBrowsing(state.projects.length === 0);
   }, [open, state.projects.length]);
+
+  useEffect(() => {
+    if (open) {
+      setConfirmingId(null);
+      setBusyId(null);
+      setError(null);
+    }
+  }, [open]);
+
+  const confirmRemove = async (p: ProjectRec) => {
+    setBusyId(p.id);
+    setError(null);
+    try {
+      await onRemoveProject(p.id);
+      setConfirmingId(null);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -72,24 +104,80 @@ export function WorkspaceDialog({
             <ul className="space-y-1">
               {state.projects.map((p) => {
                 const active = p.id === activeProjectId;
+                const confirming = confirmingId === p.id;
+                const busy = busyId === p.id;
+                const runCount = state.sessions.filter((s) => s.projectId === p.id).length;
                 return (
                   <li key={p.id}>
-                    <Button
-                      variant="ghost"
-                      aria-current={active ? "true" : undefined}
-                      onClick={() => onSelectProject(p)}
-                      className={cn(
-                        "h-auto min-h-11 w-full justify-start gap-2 whitespace-normal px-2.5 py-2 text-left text-sm font-normal",
-                        active ? "bg-track text-ink hover:bg-track" : "text-ink-2",
-                      )}
-                    >
-                      <Folder className="size-4 shrink-0 text-icon" aria-hidden="true" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium text-ink">{p.name}</span>
-                        <span className="block truncate font-mono text-xs leading-5 text-ink-3">{maskHome(p.path)}</span>
-                      </span>
-                      {active ? <Check className="size-4 shrink-0 text-blue" aria-hidden="true" /> : null}
-                    </Button>
+                    {confirming ? (
+                      <div className="rounded-lg border border-hairline bg-track p-2.5">
+                        <p className="text-sm leading-5 text-ink">Remove workspace {p.name}?</p>
+                        <p className="mt-0.5 text-xs leading-5 text-ink-3">
+                          This removes the workspace and its {runCount} {runCount === 1 ? "run" : "runs"} from Fleet. The folder on disk is not deleted.
+                        </p>
+                        {error ? (
+                          <p role="alert" className="mt-1.5 text-xs leading-5 text-destructive-foreground">
+                            {error}
+                          </p>
+                        ) : null}
+                        <div className="mt-2 flex items-center justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            autoFocus
+                            disabled={busy}
+                            onClick={() => {
+                              setConfirmingId(null);
+                              setError(null);
+                            }}
+                            className="bg-surface text-ink"
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            variant="destructive-outline"
+                            size="xs"
+                            loading={busy}
+                            disabled={busy}
+                            onClick={() => void confirmRemove(p)}
+                          >
+                            Remove workspace
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          aria-current={active ? "true" : undefined}
+                          onClick={() => onSelectProject(p)}
+                          className={cn(
+                            "h-auto min-h-11 min-w-0 flex-1 justify-start gap-2 whitespace-normal px-2.5 py-2 text-left text-sm font-normal",
+                            active ? "bg-track text-ink hover:bg-track" : "text-ink-2",
+                          )}
+                        >
+                          <Folder className="size-4 shrink-0 text-icon" aria-hidden="true" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium text-ink">{p.name}</span>
+                            <span className="block truncate font-mono text-xs leading-5 text-ink-3">{maskHome(p.path, home)}</span>
+                          </span>
+                          {active ? <Check className="size-4 shrink-0 text-blue" aria-hidden="true" /> : null}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={"Remove workspace " + p.name}
+                          title="Remove workspace"
+                          onClick={() => {
+                            setConfirmingId(p.id);
+                            setError(null);
+                          }}
+                          className="shrink-0 text-ink-3"
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -123,6 +211,7 @@ export function NewRunDialog({
   const fallback = activeProjectId || state.projects[0]?.id || null;
   const [selected, setSelected] = useState<string | null>(fallback);
   const [busy, setBusy] = useState(false);
+  const home = resolveHome(state);
 
   useEffect(() => {
     if (open) {
@@ -161,7 +250,7 @@ export function NewRunDialog({
                     <Folder className="size-4 shrink-0 text-icon" aria-hidden="true" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-ink">{p.name}</span>
-                      <span className="block truncate font-mono text-xs leading-5 text-ink-3">{maskHome(p.path)}</span>
+                      <span className="block truncate font-mono text-xs leading-5 text-ink-3">{maskHome(p.path, home)}</span>
                     </span>
                     {chosen ? <Check className="size-4 shrink-0 text-blue" aria-hidden="true" /> : null}
                   </Button>
@@ -313,7 +402,7 @@ export function SettingsDialog({
             <div>
               <h3 className="text-sm font-medium text-ink">Theme</h3>
               <p className="mt-0.5 text-xs leading-5 text-ink-3">
-                Paper is the default. Night is a full second theme. System follows your desktop scheme.
+                System is the default and follows your desktop scheme. Paper is the light theme; Night is the dark one.
               </p>
               <SegmentedControl aria-label="Theme" className="mt-2">
                 {themes.map((t) => (
@@ -496,6 +585,186 @@ export function RetroDialog({
             Record lesson
           </Button>
         </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ---------------- Run management ---------------- */
+
+export function RunManageDialog({
+  open,
+  onOpenChange,
+  session,
+  project,
+  onRename,
+  onRemove,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  session: SessionRec | null;
+  project: ProjectRec | null;
+  onRename: (id: string, title: string) => Promise<void>;
+  onRemove: (id: string) => Promise<void>;
+}) {
+  const [title, setTitle] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState<"rename" | "remove" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const sessionId = session?.id || "";
+
+  useEffect(() => {
+    if (open) {
+      setTitle(session?.title || "");
+      setConfirming(false);
+      setBusy(null);
+      setError(null);
+    }
+    // Reset only when the dialog opens or switches runs, never while the person is typing in the name field.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, sessionId]);
+
+  const submitRename = async () => {
+    if (!session) return;
+    const clean = title.trim();
+    if (!clean) {
+      setError("Enter a run name.");
+      return;
+    }
+    setBusy("rename");
+    setError(null);
+    try {
+      await onRename(session.id, clean);
+      onOpenChange(false);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const submitRemove = async () => {
+    if (!session || !confirming) return;
+    setBusy("remove");
+    setError(null);
+    try {
+      await onRemove(session.id);
+      onOpenChange(false);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next && busy) return;
+    onOpenChange(next);
+  };
+
+  return (
+    <Dialog open={open && !!session} onOpenChange={handleOpenChange}>
+      <DialogContent className={SHELL}>
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-title font-medium">Manage run</DialogTitle>
+          <DialogDescription className="text-sm leading-5 text-ink-2">
+            Rename or remove this run in {project?.name || "its workspace"}.
+          </DialogDescription>
+        </DialogHeader>
+
+        {session ? (
+          <>
+            <form
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitRename();
+              }}
+            >
+              <label htmlFor="run-manage-name" className="block text-sm font-medium text-ink">
+                Run name
+              </label>
+              <Input
+                id="run-manage-name"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={200}
+                placeholder="Name this run"
+                disabled={busy !== null}
+                className="h-8 text-sm"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <Button variant="default" size="sm" type="submit" loading={busy === "rename"} disabled={!title.trim() || busy !== null}>
+                  Save name
+                </Button>
+              </div>
+            </form>
+
+            <div className="border-t border-hairline pt-3">
+              <h3 className="text-sm font-medium text-ink">Remove run</h3>
+              <p className="mt-0.5 text-xs leading-5 text-ink-3">
+                Deletes this run's transcript and proof. Other runs and the workspace stay.
+              </p>
+              {confirming ? (
+                <div className="mt-2.5 space-y-2 rounded-lg border border-hairline bg-track p-2.5">
+                  <p className="text-sm leading-5 text-ink">
+                    Remove <span className="font-medium">{session.title || "Untitled run"}</span>?
+                  </p>
+                  <p className="text-xs leading-5 text-ink-3">This cannot be undone.</p>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      autoFocus
+                      disabled={busy !== null}
+                      onClick={() => {
+                        setConfirming(false);
+                        setError(null);
+                      }}
+                      className="bg-surface text-ink"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="destructive-outline"
+                      size="xs"
+                      loading={busy === "remove"}
+                      disabled={busy !== null}
+                      onClick={() => void submitRemove()}
+                    >
+                      Remove run
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  variant="destructive-outline"
+                  size="sm"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setConfirming(true);
+                    setError(null);
+                  }}
+                  className="mt-2"
+                >
+                  Remove run
+                </Button>
+              )}
+            </div>
+
+            {error ? (
+              <p role="alert" className="text-sm leading-5 text-destructive-foreground">
+                {error}
+              </p>
+            ) : null}
+
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy !== null} className="bg-track/50 text-ink">
+                Close
+              </Button>
+            </div>
+          </>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

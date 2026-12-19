@@ -86,4 +86,5 @@ export type AppState = {
   core: CoreInfo;
   fx: { path: string; version?: string | null };
   dataDir: string;
+  home?: string;
 };
