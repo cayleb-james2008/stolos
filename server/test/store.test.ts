@@ -207,3 +207,28 @@ test("maxEventSeq reads the last persisted seq across session logs", () => {
   store.appendEvent(huge);
   assert.equal(store.maxEventSeq(), 42);
 });
+
+test("a failed state save is logged instead of killing the daemon from the save timer", async () => {
+  const dir = tempDir("fleet-store-");
+  const store = new Store(dir);
+  store.addProject(tempDir("fleet-proj-"));
+  store.saveNow();
+  // Block the tmp path with a directory: the next save cannot write it.
+  fs.mkdirSync(store.statePath + ".tmp");
+  assert.doesNotThrow(() => store.saveNow());
+  store.scheduleSave();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  fs.rmSync(store.statePath + ".tmp", { recursive: true, force: true });
+  store.saveNow();
+  const saved = JSON.parse(fs.readFileSync(store.statePath, "utf8"));
+  assert.equal(saved.projects.length, 1);
+});
+
+test("appendEvent fails soft when the session log directory cannot be created", () => {
+  const dir = tempDir("fleet-store-");
+  const store = new Store(dir);
+  fs.writeFileSync(path.join(dir, "sessions"), "blocker\n");
+  assert.doesNotThrow(() =>
+    store.appendEvent({ seq: 1, at: 1, sessionId: "s", type: "notice", data: {} }),
+  );
+});
