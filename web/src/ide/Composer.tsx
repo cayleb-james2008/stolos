@@ -85,6 +85,8 @@ export function Composer({
   const fileRef = useRef<HTMLInputElement>(null);
   const [menuIndex, setMenuIndex] = useState(0);
   const [dismissedFor, setDismissedFor] = useState<string | null>(null);
+  const dragCounterRef = useRef(0);
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
@@ -172,6 +174,32 @@ export function Composer({
     }
   };
 
+  const onDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    dragCounterRef.current += 1;
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    setDragging(true);
+  };
+
+  const onDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  };
+
+  const onDragLeave = () => {
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) setDragging(false);
+  };
+
+  const onDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    dragCounterRef.current = 0;
+    setDragging(false);
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (!files.length) return;
+    void addFiles(files);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (menuOpen && !e.nativeEvent.isComposing) {
       if (e.key === "ArrowDown") {
@@ -207,7 +235,14 @@ export function Composer({
   };
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div
+      ref={wrapRef}
+      className="relative"
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <input
         ref={fileRef}
         type="file"
@@ -249,7 +284,7 @@ export function Composer({
           if (!busy && !blocked && hasContent) onSend();
         }}
         status={running ? "streaming" : "ready"}
-        className={cn(blocked && "opacity-70")}
+        className={cn(blocked && "opacity-70", dragging && "ring-2 ring-ring")}
       >
         <PromptInputBody>
           <Sparkles className="mt-2 size-4 shrink-0 text-ink-3" aria-hidden="true" />
