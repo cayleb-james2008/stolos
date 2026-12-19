@@ -99,6 +99,7 @@ export class Store {
   private logStates = new Map<string, { size: number; mtimeMs: number }>();
   private mergeCandidates = new Map<string, number>();
   private lastAppendError = "";
+  private eventCache = new Map<string, { size: number; mtimeMs: number; events: FleetEvent[] }>();
 
   constructor(dir?: string) {
     this.dir = dir || process.env.FLEET_IDE_DATA || path.join(os.homedir(), ".local", "share", "fleet-ide");
@@ -236,6 +237,7 @@ export class Store {
       }
       this.logStates.delete(id);
       this.mergeCandidates.delete(id);
+      this.eventCache.delete(id);
       if (SAFE_ID.test(id)) {
         try {
           fs.rmSync(path.join(this.dir, "snapshots", id), { recursive: true, force: true });
@@ -433,23 +435,33 @@ export class Store {
   /** Read a session log. By default returns every event so prompts and turns are never dropped on reload. */
   readEvents(sessionId: string, limit = 0): FleetEvent[] {
     const file = this.sessionLogPath(sessionId);
+    let st: fs.Stats;
+    try {
+      st = fs.statSync(file);
+    } catch {
+      this.eventCache.delete(sessionId);
+      return [];
+    }
+    const cached = this.eventCache.get(sessionId);
+    if (cached && cached.size === st.size && cached.mtimeMs === st.mtimeMs) {
+      return limit > 0 ? cached.events.slice(-limit) : cached.events.slice();
+    }
     let text: string;
     try {
       text = fs.readFileSync(file, "utf8");
     } catch {
       return [];
     }
-    const lines = text.split("\n").filter(Boolean);
-    const selected = limit > 0 ? lines.slice(-limit) : lines;
     const out: FleetEvent[] = [];
-    for (const line of selected) {
+    for (const line of text.split("\n").filter(Boolean)) {
       try {
         out.push(JSON.parse(line) as FleetEvent);
       } catch {
         // ignore torn last line
       }
     }
-    return out;
+    this.eventCache.set(sessionId, { size: st.size, mtimeMs: st.mtimeMs, events: out });
+    return limit > 0 ? out.slice(-limit) : out.slice();
   }
 
   /** Highest event seq persisted across all session logs, so a restarted engine keeps seq monotonic. */
