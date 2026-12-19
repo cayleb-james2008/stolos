@@ -21,12 +21,12 @@ const progressCircleVariants = tv({
         circle: "stroke-gray-500 dark:stroke-gray-500",
       },
       warning: {
-        background: "stroke-yellow-200 dark:stroke-yellow-500/30",
-        circle: "stroke-yellow-500 dark:stroke-yellow-500",
+        background: "stroke-track",
+        circle: "stroke-dot-amber",
       },
       error: {
-        background: "stroke-red-200 dark:stroke-red-500/30",
-        circle: "stroke-red-500 dark:stroke-red-500",
+        background: "stroke-track",
+        circle: "stroke-unread",
       },
       success: {
         background: "stroke-track",

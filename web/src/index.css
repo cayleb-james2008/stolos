@@ -46,28 +46,75 @@
   [data-vaul-drawer], [data-vaul-overlay] { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
-/* ---------- Fleet IDE screen layer: flat Night Press / Day Press ---------- */
+/* ---------- Fleet IDE screen layer: flat Night Press / Day Press, Kairos signal skin ---------- */
 #root { height: 100dvh; }
 body { overflow: hidden; }
-.lucide { stroke-width: 1.5; }
+.lucide { stroke-width: 1.6; }
+
+/* Faint Kairos field: dots, grid lines and two low ambient glows behind the whole app. */
+.kairos-grid {
+  background-image:
+    radial-gradient(620px circle at 82% 4%, var(--ambient-cyan), transparent 68%),
+    radial-gradient(560px circle at 6% 94%, var(--ambient-pink), transparent 70%),
+    radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 0),
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: auto, auto, 22px 22px, 88px 88px, 88px 88px;
+}
+
+/* Tiny uppercase monospace headers, straight from the Kairos dashboard.
+   Component layer so Tailwind utility classes (hover:border-*, bg-*) can still answer. */
+@layer components {
+  .kairos-label {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .kairos-card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+  }
+  .kairos-card-soft {
+    background: var(--board);
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+  }
+}
+.kairos-signal-dot {
+  box-shadow: 0 0 7px var(--signal-glow-green);
+}
+.kairos-signal-dot-pink {
+  box-shadow: 0 0 7px var(--signal-glow-pink);
+}
+.kairos-glow-green { box-shadow: 0 0 14px var(--signal-glow-green); }
+.kairos-glow-pink { box-shadow: 0 0 14px var(--signal-glow-pink); }
+.kairos-ring svg { filter: drop-shadow(0 0 5px var(--signal-glow-green)); }
+.kairos-node { filter: drop-shadow(0 0 4px currentColor); }
+.kairos-arc { stroke-linecap: round; }
 
 .tone-raised {
   background: var(--surface);
 }
 .bubble-user {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--bubble-border);
   background: var(--bubble);
-  border-radius: 14px 14px 4px 14px;
+  border-radius: 12px 12px 4px 12px;
   padding: 10px 14px;
   font-size: 14px;
   line-height: 1.6;
   color: var(--ink);
 }
-.dot-lit { background: var(--blue); }
+.dot-lit { background: var(--blue); box-shadow: 0 0 6px var(--signal-glow-green); }
 .dot-dim { background: var(--track); }
-.stamp-verified { border-color: var(--success-foreground); color: var(--success-foreground); }
-.stamp-warn { border-color: var(--warning-foreground); color: var(--warning-foreground); }
-.stamp-fail { border-color: var(--destructive-foreground); color: var(--destructive-foreground); }
+.stamp-verified { border-color: var(--success-foreground); color: var(--success-foreground); box-shadow: 0 0 14px var(--signal-glow-green); }
+.stamp-warn { border-color: var(--warning-foreground); color: var(--warning-foreground); box-shadow: 0 0 12px var(--signal-glow-cyan); }
+.stamp-fail { border-color: var(--destructive-foreground); color: var(--destructive-foreground); box-shadow: 0 0 14px var(--signal-glow-pink); }
 .stamp-quiet { border-color: var(--hairline); color: var(--ink-3); }
 .hover-lift { transition: background-color var(--dur-reveal) var(--ease-house), border-color var(--dur-reveal) var(--ease-house), transform var(--dur-press) var(--ease-house); }
 .hover-lift:active { transform: scale(0.985); }
