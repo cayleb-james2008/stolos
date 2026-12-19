@@ -1,7 +1,19 @@
-## [Unreleased]
+## [0.2.0] — 2026-12-19
+
+Kairos visual restyle and Rattle backend plan release.
 
 ### Added
 
+- Kairos visual system (ADR 0010): near-black Night Press and cool-paper Day Press themes with a
+  faint token grid, neon mint/cyan and hot pink signal accents, small uppercase monospace
+  headers, compact glow dots, thin curved and dotted arcs, radar visual on the start plate,
+  context dot matrix and progress-ring glows, and an activity sparkline/arc in the run rail.
+  Existing layout, controls, density and flat-surface rules are kept.
+- Rattle backend plan (`docs/rattle-backend-plan.md`, ADR 0009, `core/rattle/README.md`):
+  current `.rt` inventory (gate only), target module and interface boundaries for the Fleet
+  backend, the React front-end protocol, build and CI cost, and the staged adoption order
+  (`fleet-policy`, `fleet-receipt`, `fleet-coordinator`). Only the existing Bazel-proved gate is
+  adopted now; further `.rt` runtime modules wait for a supported build and release path.
 - Background run finish notices: a proof (`gate`) for a run that is not on screen shows a
   toast with the verdict, summary and an **Open run** action. Active-run proofs do not toast.
 - Compact sessions sheet: on phones and narrow tablets, choosing a run, project or menu action
@@ -9,6 +21,11 @@
 
 ### Changed
 
+- Shell surfaces and the start plate use transparent backgrounds so the Kairos grid shows
+  through, while the run header keeps its flat `board` band for edge alignment.
+- Status dots in the sidebar, top bar and start plate now reflect daemon connection and `fx`
+  readiness instead of always showing green; the context ring uses warning and error glow
+  variants.
 - Flat overlays: added a `--scrim` token and removed `backdrop-blur-xs` and hardcoded
   `bg-white/40` / `bg-black/40` / `bg-black/80` overlay colours; `.tone-raised` is now a
   flat surface.
@@ -22,6 +39,8 @@
   are unchanged.
 - Reopening the active run or reconnecting the daemon connection no longer wipes the
   composer draft or attached images for that run.
+- The start plate no longer causes horizontal page overflow at 1024, 1280 or 1440 px, and
+  stale palette comments were removed.
 
 ## [0.1.1] — 2026-12-19
 
@@ -106,6 +125,7 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.2.0
 [0.1.1]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.1.1
 [0.1.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.1.0
