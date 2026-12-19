@@ -1,0 +1,300 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { activePermission, reduceEvents } from "../../web/src/lib/reduce.ts";
+import type { MessageItem, PlanItem, ProofItem } from "../../web/src/lib/reduce.ts";
+import type { FleetEvent, GateResult, ToolState } from "../../web/src/lib/types.ts";
+
+// Direct pins for the transcript reducer's current behaviour (architect slice S4).
+// These tests record what reduceEvents does today, before any refactor; where a
+// paraphrased expectation and the source disagree, the source wins (see the
+// message.delta tests below).
+
+const ev = (seq: number, type: string, data: Record<string, unknown>): FleetEvent => ({
+  seq,
+  at: seq * 10,
+  sessionId: "s1",
+  type,
+  data,
+});
+
+const gateResult = (verdict: GateResult["verdict"]): GateResult => ({
+  verdict,
+  source: "ts",
+  summary: "summary",
+  checks: [],
+  edits: [],
+  receiptText: "fleet-gate-receipt v1",
+  at: 999,
+});
+
+const messages = (events: FleetEvent[]): MessageItem[] =>
+  reduceEvents(events).items.filter((it): it is MessageItem => it.kind === "message");
+
+const proofs = (events: FleetEvent[]): ProofItem[] =>
+  reduceEvents(events).items.filter((it): it is ProofItem => it.kind === "proof");
+
+test("permission.request sets a pending permission and records its tool", () => {
+  const tool: ToolState = { toolCallId: "tc1", name: "write_file", kind: "edit", status: "pending" };
+  const options = [{ optionId: "allow_once", name: "Allow once", kind: "allow_once" }];
+  const t = reduceEvents([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "permission.request", { requestId: "r1", toolCallId: "tc1", tool, options }),
+  ]);
+  assert.equal(t.permissions.length, 1);
+  assert.equal(t.permissions[0].requestId, "r1");
+  assert.equal(t.permissions[0].sessionId, "s1");
+  assert.equal(t.permissions[0].toolCallId, "tc1");
+  assert.deepEqual(t.permissions[0].options, options);
+  assert.equal(activePermission(t)?.requestId, "r1");
+  assert.deepEqual(t.tools["tc1"], tool);
+});
+
+test("turn.ended clears pending permissions and ends the turn", () => {
+  const running = reduceEvents([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "permission.request", { requestId: "r1", toolCallId: "tc1", options: [] }),
+  ]);
+  assert.equal(running.running, true);
+  assert.equal(running.turnId, "T1");
+  assert.equal(running.permissions.length, 1);
+
+  const ended = reduceEvents([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "permission.request", { requestId: "r1", toolCallId: "tc1", options: [] }),
+    ev(3, "turn.ended", { stopReason: "end_turn", usage: { totalTokens: 42 } }),
+  ]);
+  assert.deepEqual(ended.permissions, []);
+  assert.equal(ended.running, false);
+  assert.equal(ended.stopReason, "end_turn");
+  assert.deepEqual(ended.lastTurnUsage, { totalTokens: 42 });
+  // Current behaviour: turn.ended does not clear the last turnId.
+  assert.equal(ended.turnId, "T1");
+});
+
+test("gate event without turnId still produces a proof item (legacy replay)", () => {
+  const result = gateResult("VERIFIED");
+  const t = reduceEvents([ev(1, "gate", { result })]);
+  const items = proofs([ev(1, "gate", { result })]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, "proof");
+  assert.equal(items[0].id, "g:1");
+  assert.equal(items[0].turnId, null);
+  assert.deepEqual(items[0].gate, result);
+  assert.equal(items[0].at, 10, "event time wins over the receipt time");
+  assert.deepEqual(t.gate, result);
+});
+
+test("gate events with distinct turnIds produce separate proof items in order", () => {
+  const events = [
+    ev(1, "gate", { result: gateResult("VERIFIED"), turnId: "T1" }),
+    ev(2, "gate", { result: gateResult("NEEDS_CHECK"), turnId: "T2" }),
+    ev(3, "gate", { result: gateResult("FAILED"), turnId: "T3" }),
+  ];
+  const items = proofs(events);
+  assert.deepEqual(
+    items.map((p) => p.turnId),
+    ["T1", "T2", "T3"],
+  );
+  assert.deepEqual(
+    items.map((p) => p.gate.verdict),
+    ["VERIFIED", "NEEDS_CHECK", "FAILED"],
+  );
+  assert.deepEqual(
+    items.map((p) => p.id),
+    ["g:1", "g:2", "g:3"],
+  );
+  // The header-level gate tracks the latest verdict.
+  assert.equal(reduceEvents(events).gate?.verdict, "FAILED");
+});
+
+test("consecutive message.delta events merge into one message with concatenated text", () => {
+  const items = messages([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "message.delta", { role: "agent", messageId: "m1", text: "Hel" }),
+    ev(3, "message.delta", { role: "agent", messageId: "m1", text: "lo" }),
+    ev(4, "message.delta", { role: "agent", messageId: "m1", text: "!" }),
+  ]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].text, "Hello!");
+  assert.equal(items[0].id, "m:T1:m1");
+  assert.equal(items[0].role, "agent");
+  assert.equal(items[0].messageId, "m1");
+  assert.equal(items[0].at, 20, "the merged item keeps the first delta's time");
+});
+
+test("a non-delta in between breaks the run when the next delta starts a new message", () => {
+  const t = reduceEvents([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "message.delta", { role: "agent", messageId: "m1", text: "Hel" }),
+    ev(3, "notice", { text: "mid", tone: "info" }),
+    ev(4, "message.delta", { role: "agent", messageId: "m2", text: "lo" }),
+  ]);
+  assert.deepEqual(
+    t.items.map((it) => it.kind),
+    ["message", "notice", "message"],
+  );
+  const msgs = t.items.filter((it): it is MessageItem => it.kind === "message");
+  assert.deepEqual(
+    msgs.map((m) => m.text),
+    ["Hel", "lo"],
+  );
+});
+
+test("a turn boundary in between breaks the run for a reused messageId", () => {
+  // Streamed ids are scoped by turn, so the same messageId in a new turn is a new item.
+  const items = messages([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "message.delta", { role: "agent", messageId: "m1", text: "Hel" }),
+    ev(3, "turn.started", { turnId: "T2" }),
+    ev(4, "message.delta", { role: "agent", messageId: "m1", text: "lo" }),
+  ]);
+  assert.deepEqual(
+    items.map((m) => m.id),
+    ["m:T1:m1", "m:T2:m1"],
+  );
+  assert.deepEqual(
+    items.map((m) => m.text),
+    ["Hel", "lo"],
+  );
+});
+
+test("message.delta updates the earlier item for the same messageId even across a notice", () => {
+  // Current behaviour, pinned as-is: merging is by (turnId, messageId) id, not by
+  // adjacency, so a same-id delta after an intervening notice appends to the
+  // earlier item in place instead of starting a new one after the notice.
+  const t = reduceEvents([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "message.delta", { role: "agent", messageId: "m1", text: "Hel" }),
+    ev(3, "notice", { text: "mid", tone: "info" }),
+    ev(4, "message.delta", { role: "agent", messageId: "m1", text: "lo" }),
+  ]);
+  assert.deepEqual(
+    t.items.map((it) => it.kind),
+    ["message", "notice"],
+  );
+  const first = t.items[0];
+  assert.equal(first.kind, "message");
+  if (first.kind === "message") assert.equal(first.text, "Hello");
+});
+
+test("user.message with images keeps image blocks on the message item", () => {
+  const items = messages([
+    ev(1, "user.message", {
+      text: "look at this",
+      images: [
+        { mimeType: "IMAGE/PNG", data: "aGVsbG8=", name: "shot.png" },
+        { mimeType: "image/jpeg", data: "d29ybGQ=" },
+      ],
+    }),
+  ]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].role, "user");
+  assert.equal(items[0].text, "look at this");
+  assert.deepEqual(items[0].images, [
+    { mimeType: "image/png", data: "aGVsbG8=", name: "shot.png" },
+    { mimeType: "image/jpeg", data: "d29ybGQ=" },
+  ]);
+});
+
+test("user.message drops images that are not allowed image payloads", () => {
+  const items = messages([
+    ev(1, "user.message", {
+      text: "mixed",
+      images: [
+        { mimeType: "text/plain", data: "aGVsbG8=" },
+        { mimeType: "image/gif", data: "!!!not-base64!!!" },
+        { mimeType: "image/png", data: "aGVsbG8=" },
+      ],
+    }),
+  ]);
+  assert.deepEqual(items[0].images, [{ mimeType: "image/png", data: "aGVsbG8=" }]);
+});
+
+test("plan entries keep completed, in-progress and pending status", () => {
+  const entries = [
+    { content: "first", status: "completed", priority: "high" },
+    { content: "second", status: "in_progress", priority: "medium" },
+    { content: "third", status: "pending" },
+  ];
+  const t = reduceEvents([ev(1, "plan", { entries })]);
+  assert.equal(t.items.length, 1);
+  const plan = t.items[0];
+  assert.equal(plan.kind, "plan");
+  if (plan.kind !== "plan") return;
+  const item = plan as PlanItem;
+  assert.equal(item.id, "plan:s1:1");
+  assert.deepEqual(item.entries, entries);
+  assert.deepEqual(
+    item.entries.map((e) => e.status),
+    ["completed", "in_progress", "pending"],
+  );
+});
+
+test("turn.steered becomes a steer-role message; a bare steer event is ignored", () => {
+  const t = reduceEvents([
+    ev(1, "turn.steered", { text: "also do x" }),
+    ev(2, "steer", { text: "bare steer" }),
+  ]);
+  assert.equal(t.items.length, 1);
+  const item = t.items[0];
+  assert.equal(item.kind, "message");
+  if (item.kind !== "message") return;
+  assert.equal(item.role, "steer");
+  assert.equal(item.text, "also do x");
+  assert.equal(item.id, "u:1");
+  assert.equal(item.messageId, "");
+});
+
+test("unknown event types are ignored without throwing", () => {
+  let t: ReturnType<typeof reduceEvents> | undefined;
+  assert.doesNotThrow(() => {
+    t = reduceEvents([
+      ev(1, "totally.unknown", { x: 1 }),
+      ev(2, "message.delta", { role: "user", messageId: "m1", text: "user deltas are dropped" }),
+      ev(3, "", {}),
+    ]);
+  });
+  assert.ok(t);
+  assert.deepEqual(t.items, []);
+  assert.deepEqual(t.permissions, []);
+  assert.deepEqual(t.tools, {});
+  assert.equal(t.running, false);
+  assert.equal(t.seq, 3, "seq still advances past ignored events");
+});
+
+test("tool call and tool update merge by toolCallId into one tool item", () => {
+  const pending: ToolState = {
+    toolCallId: "t1",
+    name: "read_file",
+    kind: "read",
+    status: "pending",
+    rawInput: { path: "a.txt" },
+  };
+  const completed: ToolState = {
+    toolCallId: "t1",
+    name: "read_file",
+    kind: "read",
+    status: "completed",
+    rawInput: { path: "a.txt" },
+    rawOutput: "contents",
+    content: [{ type: "text", text: "contents" }],
+  };
+  const other: ToolState = { toolCallId: "t2", name: "read_file", kind: "read", status: "pending" };
+  const t = reduceEvents([
+    ev(1, "tool.call", { tool: pending }),
+    ev(2, "tool.update", { tool: completed }),
+    ev(3, "tool.call", { tool: other }),
+  ]);
+  assert.deepEqual(t.tools["t1"], completed, "the latest tool state replaces the earlier one");
+  assert.equal(t.tools["t1"].status, "completed");
+  assert.equal(t.tools["t1"].rawOutput, "contents");
+  assert.deepEqual(t.toolOrder, ["t1", "t2"]);
+  assert.deepEqual(
+    t.items.map((it) => it.kind),
+    ["tool", "tool"],
+  );
+  assert.deepEqual(
+    t.items.map((it) => it.id),
+    ["t:t1", "t:t2"],
+  );
+});
