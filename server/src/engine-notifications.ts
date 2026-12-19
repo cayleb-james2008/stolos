@@ -1,0 +1,84 @@
+import type { Store } from "./store.ts";
+import type { Runtime } from "./engine-types.ts";
+import type { EngineEmit } from "./engine-recovery.ts";
+
+export type NotificationCtx = {
+  store: Store;
+  emit: EngineEmit;
+  onToolUpdate: (rt: Runtime, u: any, isFirst: boolean) => void;
+  applyConfig: (rt: Runtime, res: any, emit: boolean) => void;
+};
+
+export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: string, params: any): void {
+  if (rt.detaching) return;
+  if (method !== "session/update") return;
+  const u = params?.update;
+  if (!u || typeof u !== "object") return;
+  const su = String(u.sessionUpdate || "");
+  switch (su) {
+    case "agent_message_chunk":
+    case "agent_thought_chunk": {
+      const text = u.content && u.content.type === "text" ? String(u.content.text ?? "") : "";
+      if (!text) return;
+      ctx.emit(rt.sessionId, "message.delta", {
+        messageId: String(u.messageId || ""),
+        role: su === "agent_message_chunk" ? "agent" : "thought",
+        text,
+      });
+      return;
+    }
+    case "user_message_chunk": {
+      const text = u.content && u.content.type === "text" ? String(u.content.text ?? "") : "";
+      if (!text) return;
+      ctx.emit(rt.sessionId, "message.delta", { messageId: String(u.messageId || "user"), role: "user", text });
+      return;
+    }
+    case "tool_call":
+    case "tool_call_update":
+      ctx.onToolUpdate(rt, u, su === "tool_call");
+      return;
+    case "session_info_update": {
+      const rec = ctx.store.getSession(rt.sessionId);
+      if (!rec || rec.titleLocked) return;
+      const title = typeof u.title === "string" && u.title.trim() ? u.title.trim() : rec.title;
+      if (title === rec.title) return;
+      const updated = ctx.store.updateSession(rt.sessionId, { title, updatedAt: Date.now() })!;
+      ctx.emit(rt.sessionId, "session.info", { title: updated.title, updatedAt: updated.updatedAt });
+      ctx.emit(rt.sessionId, "session.updated", { session: updated });
+      return;
+    }
+    case "available_commands_update": {
+      rt.commands = Array.isArray(u.availableCommands) ? u.availableCommands : [];
+      ctx.emit(rt.sessionId, "commands", { commands: rt.commands });
+      return;
+    }
+    case "usage_update":
+      ctx.emit(rt.sessionId, "usage", { used: u.used ?? null, size: u.size ?? null });
+      return;
+    case "config_option_update": {
+      if (Array.isArray(u.configOptions)) {
+        rt.configOptions = u.configOptions;
+        ctx.applyConfig(rt, { configOptions: u.configOptions }, true);
+      }
+      return;
+    }
+    case "current_mode_update": {
+      if (typeof u.currentModeId === "string") {
+        const rec = ctx.store.updateSession(rt.sessionId, { mode: u.currentModeId });
+        if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });
+      }
+      return;
+    }
+    case "plan": {
+      ctx.emit(rt.sessionId, "plan", { entries: u.entries || [] });
+      return;
+    }
+    case "notice": {
+      const text = typeof u.text === "string" ? u.text : typeof u.message === "string" ? u.message : "";
+      if (text) ctx.emit(rt.sessionId, "notice", { text, tone: u.tone || "info" });
+      return;
+    }
+    default:
+      return;
+  }
+}
