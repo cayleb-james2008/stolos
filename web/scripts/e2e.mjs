@@ -184,6 +184,7 @@ try {
   await firstCard.getByRole("button", { name: "Allow for this session" }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("heading", { name: "Allow this command?" }).waitFor({ timeout: 8000 });
+  await page.getByTestId("permission-card").getByText("Runs in").waitFor();
   const eventsAfterWrite = (await api("GET", "/api/sessions/" + sid)).events;
   const resolvedWrite = eventsAfterWrite.filter((e) => e.type === "permission.resolved");
   assert.equal(resolvedWrite[0]?.data.optionId, "allow_always", "focused secondary button should decide its own option");
@@ -197,15 +198,19 @@ try {
   await page.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).first().waitFor({ timeout: 8000 });
   await page.getByTestId("turn-proof").first().waitFor();
   await page.locator("h1", { hasText: "Fake verified run" }).waitFor({ timeout: 8000 });
-  await page.getByText("$ cat hello.txt", { exact: true }).first().waitFor();
+  await page.getByText("$ node check.mjs", { exact: true }).first().waitFor();
   assert.equal(await page.getByTestId("turn-proof").count(), 1, "one inline proof after the first turn");
-  ok("approving the check ends VERIFIED with an inline proof");
+  await page.getByTestId("plan-card").waitFor();
+  assert.equal(await page.locator("[data-plan-status]").count(), 3, "the plan shows every entry");
+  await page.locator('[data-plan-status="completed"]').first().waitFor();
+  await page.locator('[data-plan-status="in_progress"]').first().waitFor();
+  ok("approving the check ends VERIFIED with an inline proof and a plan");
 
   await page.getByTestId("turn-proof").first().click();
   const proofDialog = page.getByRole("dialog");
   await proofDialog.waitFor();
   await proofDialog.getByText("Proof").first().waitFor();
-  await proofDialog.getByText("cat hello.txt").first().waitFor();
+  await proofDialog.getByText("node check.mjs").first().waitFor();
   await proofDialog.getByText("hello.txt").first().waitFor();
   await proofDialog.getByRole("button", { name: "Toggle expand" }).click();
   await proofDialog.getByText("fleet-gate-receipt v1", { exact: true }).waitFor({ state: "visible" });
@@ -213,12 +218,21 @@ try {
   await proofDialog.waitFor({ state: "detached", timeout: 5000 });
   ok("the proof sheet shows checks, edits and the raw receipt");
 
+  await page.getByTestId("run-changes-trigger").click();
+  const changesDialog = page.getByRole("dialog");
+  await changesDialog.getByText("Changes", { exact: true }).first().waitFor();
+  await changesDialog.getByText("hello.txt").first().waitFor();
+  await changesDialog.getByText("+1", { exact: true }).first().waitFor();
+  await page.keyboard.press("Escape");
+  await changesDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("the changes sheet lists changed files with their diff");
+
   await page.reload({ waitUntil: "networkidle" });
   await prompt.waitFor();
   await page.locator(".bubble-user", { hasText: "write hello and check it" }).waitFor();
   await page.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).first().waitFor();
   await page.locator("h1", { hasText: "Fake verified run" }).waitFor();
-  await page.getByText("$ cat hello.txt", { exact: true }).first().waitFor();
+  await page.getByText("$ node check.mjs", { exact: true }).first().waitFor();
   assert.equal(await page.getByTestId("turn-proof").count(), 1, "one proof after replay");
   ok("transcript, title and proof replay after reload");
 
@@ -323,6 +337,9 @@ try {
   const escCard = page.getByTestId("permission-card");
   await escCard.waitFor({ timeout: 8000 });
   await page2.locator("[data-sonner-toast]").filter({ hasText: "Run needs approval" }).waitFor({ timeout: 5000 });
+  await page2.locator("[data-sonner-toast]").getByRole("button", { name: "Open run" }).click();
+  await page2.getByTestId("permission-card").waitFor();
+  ok("the background approval toast opens the waiting run");
   await prompt.focus();
   const composingPrevented = await prompt.evaluate((el) => {
     const ev = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });

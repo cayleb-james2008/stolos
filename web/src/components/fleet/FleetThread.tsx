@@ -9,7 +9,7 @@ import {
   useExternalStoreRuntime,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
-import { Brain, FileText, FolderInput, Globe, PencilLine, Search, Terminal, Trash2, Wrench, AlertTriangle, Info, AlertCircle, Sparkles } from "lucide-react";
+import { Brain, CheckCircle2, Circle, CircleDot, FileText, FolderInput, Globe, PencilLine, Search, Terminal, Trash2, Wrench, AlertTriangle, Info, AlertCircle, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from "@/components/ai-elements/tool";
@@ -114,16 +114,37 @@ function PartNotice({ data }: { data?: { text?: string; tone?: string } }) {
   );
 }
 
-function PartPlan({ data }: { data?: { entries?: Array<{ content?: string }> } }) {
+function PartPlan({ data }: { data?: { entries?: Array<{ content?: string; status?: string; priority?: string }> } }) {
   const entries = data?.entries || [];
   if (!entries.length) return null;
   return (
-    <div className="rounded-lg border border-hairline bg-surface px-3 py-2.5">
+    <div className="rounded-lg border border-hairline bg-surface px-3 py-2.5" data-testid="plan-card">
       <h3 className="text-sm font-medium text-ink">Plan</h3>
-      <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-sm text-ink-2">
-        {entries.map((e, i) => (
-          <li key={i}>{e.content || "step"}</li>
-        ))}
+      <ol className="mt-1.5 space-y-1.5">
+        {entries.map((e, i) => {
+          const status = e.status || "pending";
+          const done = status === "completed";
+          const active = status === "in_progress";
+          return (
+            <li
+              key={i}
+              data-plan-status={status}
+              title={e.priority ? "Priority: " + e.priority : undefined}
+              className="flex items-start gap-2 text-sm leading-5"
+            >
+              {done ? (
+                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success-foreground" aria-label="Completed" />
+              ) : active ? (
+                <CircleDot className="mt-0.5 size-3.5 shrink-0 text-blue" aria-label="In progress" />
+              ) : (
+                <Circle className="mt-0.5 size-3.5 shrink-0 text-icon" aria-label="Pending" />
+              )}
+              <span className={cn("min-w-0 flex-1", done ? "text-ink-3" : active ? "font-medium text-ink" : "text-ink-2")}>
+                {e.content || "step"}
+              </span>
+            </li>
+          );
+        })}
       </ol>
     </div>
   );

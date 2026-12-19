@@ -8,7 +8,13 @@ rest are judgement calls.
 - Run under Node 26 type stripping: no enums, namespaces, parameter properties or decorators; use
   `import type` for type-only imports and keep relative import extensions (`.ts`).
 - Keep pure logic in testable functions (`classifyTS`, `parseReceipt`, `previewForTool`,
-  `resolveWithin`, etc.) and cover it in `server/test/*.test.ts`.
+  `resolveWithin`, `isCheckCommand`, `isSecretWorkspacePath`, etc.) and cover it in
+  `server/test/*.test.ts`.
+- Receipts are honest: only execute tools that run a verification command count as checks
+  (`isCheckTool`/`isCheckCommand` in `tools.ts`; read-only inspection, navigation and mutating
+  commands are excluded). Shell commands that write files are recorded as `shell` edits, and a
+  write whose bytes match the existing file is not counted as an edit. Prefer ACP tool status
+  plus an exit code or failure text; do not count an inspection command as a passing check.
 - Validate every path that comes from the client with `resolveWithin` or `expandHome`; reject
   traversal (including symlinked parent directories for files that do not exist yet) and
   non-loopback origins.
@@ -34,13 +40,22 @@ rest are judgement calls.
 - Idle engine eviction: after `FLEET_IDE_IDLE_MS` (default 15 minutes; 0 disables) with no turn,
   pending permission or in-flight engine call (`setConfig`, `compact`, `rename` hold a busy
   count), close the fx child without emitting a disconnect notice; timers are bound to the runtime
-  and connection they were scheduled for. Detach (idle eviction, session switch, the close
-  command) never sends `session/close` because fx drops the ability to resume a closed session;
-  only explicit session/workspace removal sends it (`closeRuntime(id, { destroy: true })`). If
-  `session/resume` fails with session-not-found, open a fresh fx session and emit a warning
-  notice when the run already had turns. `dispose()` must write no events after shutdown (guarded
-  in `emit`/`broadcast` and the await paths). Gate events carry `turnId` alongside the result
-  so the transcript can keep one proof per turn.
+  and connection they were scheduled for. Detach (idle eviction, the close command) never sends
+  `session/close` because fx drops the ability to resume a closed session; only explicit
+  session/workspace removal sends it (`closeRuntime(id, { destroy: true })`). Switching viewed
+  runs in the UI leaves the old runtime to idle eviction instead of closing it, so a background
+  turn is never cancelled. If `session/resume` fails with session-not-found, open a fresh fx
+  session and emit a warning notice when the run already had turns. A cancelled turn arms
+  `cancelGraceMs` (default 15 s, `FLEET_IDE_CANCEL_GRACE_MS`); if fx ignores `session/cancel`
+  the turn finishes as cancelled and the child is detached with a notice. Any permission still
+  pending when a turn ends is answered cancelled and resolved so it cannot wedge the runtime.
+  `dispose()` must write no events after shutdown (guarded in `emit`/`broadcast` and the await
+  paths). Gate events carry `turnId` alongside the result so the transcript can keep one proof
+  per turn.
+- The client `fs/read_text_file` handler stays inside the workspace and refuses secret files
+  with `isSecretWorkspacePath` (dotenv names, key directories, key/credential extensions and
+  credential filenames). Advertise only ACP client capabilities that are implemented (fs read and
+  write; no terminal/auth).
 - Don't hold credentials or write them to logs. Engine errors are reported to the UI as text, not
   stack traces with environment detail.
 
@@ -60,9 +75,13 @@ rest are judgement calls.
   (the product rules check for it).
 - Review surfaces must not hide risk: approval and tool diffs show the path/counts and expand to
   the full preview (`DiffView` labels "Show all N lines" or "Show preview (N lines)" and keeps
-  the server-trim notice visible when truncated); long tool parameters and results expand on
+  the server-trim notice visible when truncated); approval cards show the working folder
+  (`Runs in`, masked home) when the tool reports one; long tool parameters and results expand on
   demand. Each turn's gate event renders its own proof card in the transcript (opens the receipt
-  sheet); the header and right rail track the latest verdict.
+  sheet); the header and right rail track the latest verdict. Once a run has edits the header's
+  Changes trigger opens the Changes sheet (`RunChanges`), grouping completed tool diffs and
+  receipt edit paths (shell writes included) by file; no-op edit previews are omitted.
+- Plan updates render each entry's status (completed / in progress / pending), not as a flat list.
 - The workspace files sheet is read-only; the engine slash commands in the composer merge built-in
   `/compact` and `/rename` (which call their session routes) with `transcript.commands`.
 - Motion: durations and curves live in `src/motion.ts`; use the shared presets. All animation

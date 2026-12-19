@@ -105,13 +105,9 @@ export default function App() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const openSessionInner = useCallback(async (id: string, opts?: { skipClose?: boolean }) => {
+  const openSessionInner = useCallback(async (id: string) => {
     const token = ++openSeqRef.current;
     openingRef.current = id;
-    const prev = activeSessionRef.current;
-    if (!opts?.skipClose && prev && prev !== id && !transcriptRef.current.running) {
-      void api("/api/sessions/" + encodeURIComponent(prev) + "/close", { body: {} }).catch(() => undefined);
-    }
     let res: { session: SessionRec; events: FleetEvent[] };
     try {
       res = await api<{ session: SessionRec; events: FleetEvent[] }>("/api/sessions/" + encodeURIComponent(id));
@@ -148,7 +144,10 @@ export default function App() {
           setTranscript((cur) => (cur.configOptions.length ? cur : { ...cur, configOptions: r.configOptions! }));
         }
       })
-      .catch(() => undefined);
+      .catch((e) => {
+        if (token !== openSeqRef.current) return;
+        if (!isStaleOpen(e)) toast("Engine not connected: " + errText(e));
+      });
   }, []);
 
   const openSessionUi = useCallback(
@@ -271,7 +270,18 @@ export default function App() {
       if (ev.type === "permission.request" && ev.sessionId && ev.sessionId !== activeSessionRef.current) {
         const sess = stateRef.current?.sessions.find((s) => s.id === ev.sessionId);
         const rid = String(ev.data?.requestId || "");
-        toast("Run needs approval" + (sess?.title ? ": " + sess.title : ""), rid ? { id: "perm:" + rid } : undefined);
+        const sid = ev.sessionId;
+        toast("Run needs approval" + (sess?.title ? ": " + sess.title : ""), {
+          ...(rid ? { id: "perm:" + rid } : {}),
+          action: {
+            label: "Open run",
+            onClick: () => {
+              void openSessionInner(sid).catch((e) => {
+                if (!isStaleOpen(e)) toast("Could not open run: " + errText(e));
+              });
+            },
+          },
+        });
       }
       if (ev.sessionId && ev.sessionId === activeSessionRef.current) {
         setTranscript((t) => applyEvent(t, ev));
@@ -414,7 +424,7 @@ export default function App() {
         // Let a late removal broadcast arrive without cancelling the replacement open.
         activeSessionRef.current = null;
         try {
-          await openSessionInner(next.id, { skipClose: true });
+          await openSessionInner(next.id);
         } catch (e) {
           if (!isStaleOpen(e)) {
             openError = errText(e);
@@ -759,7 +769,7 @@ export default function App() {
                   <div className="mx-auto w-full max-w-[820px]">
                     {perm ? (
                       <div className="mb-2.5">
-                        <PermissionCard req={perm} busy={busyPerm} onDecide={(oid) => void handlePermission(oid)} />
+                        <PermissionCard req={perm} busy={busyPerm} home={resolveHome(state)} onDecide={(oid) => void handlePermission(oid)} />
                       </div>
                     ) : null}
                     <Composer

@@ -15,7 +15,7 @@ type PermissionData = { requestId: string; options: Array<{ kind: string }>; too
 type GateData = { result: GateResult };
 const eventTitle = (e: FleetEvent): string | undefined => (e.data.session as { title?: string } | undefined)?.title;
 
-function setup(opts: { idleMs?: number } = {}) {
+function setup(opts: { idleMs?: number; cancelGraceMs?: number } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
   const projectDir = path.join(dir, "project");
   fs.mkdirSync(projectDir);
@@ -76,7 +76,7 @@ test("a run with two approvals ends verified with a receipt", async () => {
     assert.equal(g.edits[0].path, "hello.txt");
     assert.equal(g.checks.length, 1);
     assert.equal(g.checks[0].passed, true);
-    assert.equal(g.checks[0].command, "cat hello.txt");
+    assert.equal(g.checks[0].command, "node check.mjs");
     assert.match(g.receiptText, /fleet-gate-receipt v1/);
 
     const logged = t.store.readEvents(session.id);
@@ -787,6 +787,158 @@ test("disposing the engine during a running turn writes no events after shutdown
     await new Promise((r) => setTimeout(r, 200));
     const after = t.store.readEvents(session.id);
     assert.equal(after.length, before);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("inspection-only shell commands are not counted as checks", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/inspect-only");
+    const p1 = await t.next((e) => e.type === "permission.request", "write permission");
+    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "shell permission");
+    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.edits.length, 1);
+    assert.equal(g.checks.length, 0);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a write that leaves an existing file byte-identical is not an edit", async () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.projectDir, "same.txt"), "same\n");
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/noop-write");
+    const p1 = await t.next((e) => e.type === "permission.request", "write permission");
+    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NO_CHANGES");
+    assert.equal(g.edits.length, 0);
+    assert.equal(g.checks.length, 0);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a client fs write with identical content records no edit", async () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.projectDir, "via-fs.txt"), "from fs\n");
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-write");
+    const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
+    t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "allow_once");
+    const pShell = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (pWrite.data as PermissionData).requestId, "shell permission");
+    t.engine.resolvePermission(session.id, (pShell.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NO_CHANGES");
+    assert.equal(g.edits.length, 0);
+    assert.equal(g.checks.length, 1);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a failing verification command after an edit ends FAILED", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fail-check");
+    const p1 = await t.next((e) => e.type === "permission.request", "write permission");
+    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "shell permission");
+    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "FAILED");
+    assert.equal(g.checks.length, 1);
+    assert.equal(g.checks[0].passed, false);
+    assert.equal(g.checks[0].exitCode, 1);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a shell command that writes a file is recorded as an edit and needs a check", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/shell-write");
+    const p1 = await t.next((e) => e.type === "permission.request", "shell permission");
+    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.checks.length, 0);
+    assert.equal(g.edits.length, 1);
+    assert.equal(g.edits[0].kind, "shell");
+    assert.equal(g.edits[0].path, null);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("the agent fs read API refuses secret workspace files", async () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.projectDir, ".env"), "TOKEN=secret\n");
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/read-secret");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const text = t.events
+      .filter((e) => e.type === "message.delta")
+      .map((e) => String(e.data.text || ""))
+      .join("");
+    assert.ok(text.includes("blocked"), "secret read was refused: " + text);
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a permission still pending when the turn ends is cancelled so cards do not wedge the run", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/permission-then-end");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const evs = t.store.readEvents(session.id);
+    assert.ok(evs.some((e) => e.type === "permission.request"));
+    const resolved = evs.find((e) => e.type === "permission.resolved");
+    assert.equal(resolved?.data.cancelled, true);
+    assert.equal(t.store.getSession(session.id)?.status, "idle");
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a cancelled turn detaches when the engine ignores cancel and the next prompt can start", async () => {
+  const t = setup({ cancelGraceMs: 140 });
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    const first = await t.engine.prompt(session.id, "/stuck");
+    await t.next((e) => e.type === "turn.started" && e.data.turnId === first.turnId, "turn started");
+    t.engine.cancel(session.id);
+    const ended = await t.next((e) => e.type === "turn.ended" && e.data.turnId === first.turnId, "turn ended", 3000);
+    assert.equal(ended.data.stopReason, "cancelled");
+    const gate = await t.next((e) => e.type === "gate" && e.data.turnId === first.turnId, "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+    assert.equal(t.store.getSession(session.id)?.status, "idle");
+    assert.ok(t.events.some((e) => e.type === "notice" && /did not stop in time/i.test(String(e.data.text || ""))));
+    const again = await t.engine.prompt(session.id, "/read-secret");
+    const nextGate = await t.next((e) => e.type === "gate" && e.data.turnId === again.turnId, "next gate");
+    assert.equal((nextGate.data as GateData).result.verdict, "NO_CHANGES");
   } finally {
     t.engine.dispose();
   }

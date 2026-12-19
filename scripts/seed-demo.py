@@ -4,7 +4,8 @@ import json, os, sys, time, urllib.request
 
 BASE = os.environ.get("FLEET_IDE_BASE", "http://127.0.0.1:4780").rstrip("/")
 FOLDER = os.environ.get("FLEET_IDE_DEMO", "/home/cayleb/Work/scratch/fleet-ide-e2e/demo")
-PROMPT = "Create hello.txt containing exactly pong, then run the shell command cat hello.txt to prove it, and reply done."
+CHECK = "node -e \"const s=require('fs').readFileSync('hello.txt','utf8').trim(); if(s!=='pong') process.exit(1)\""
+PROMPT = "Create hello.txt containing exactly pong, then run the shell command " + CHECK + " to prove it, and reply done."
 
 def call(method, path, body=None):
     data = json.dumps(body).encode() if body is not None else None
@@ -16,6 +17,9 @@ def main():
     os.makedirs(FOLDER, exist_ok=True)
     with open(os.path.join(FOLDER, "README.md"), "w") as f:
         f.write("# Demo project\nFleet IDE end-to-end run.\n")
+    hello = os.path.join(FOLDER, "hello.txt")
+    if os.path.exists(hello):
+        os.remove(hello)
     res = call("POST", "/api/projects", {"path": FOLDER})
     project = res["project"]
     ses = call("POST", "/api/sessions", {"projectId": project["id"]})

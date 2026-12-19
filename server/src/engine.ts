@@ -8,7 +8,7 @@ import { coreInfo, evaluateReceipt, formatReceipt } from "./gate.ts";
 import { listSkills, addLesson } from "./fleet.ts";
 import { buildSystemPrompt, METHOD_STEPS } from "./method.ts";
 import { oneLine, resolveWithin, uid } from "./util.ts";
-import { extractExitCode, extractPassed, isExecuteTool, isMutationTool, normalizedToolPath, permissionDecision, sanitizeCaps } from "./tools.ts";
+import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, isSecretWorkspacePath, normalizedToolPath, permissionDecision, sanitizeCaps } from "./tools.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type {
   ConfigOption,
@@ -68,6 +68,7 @@ type Runtime = {
   approvedWritePaths: Map<string, string | null>;
   allowAllWrites: boolean;
   idleTimer: NodeJS.Timeout | null;
+  cancelTimer: NodeJS.Timeout | null;
   detaching: boolean;
   busy: number;
   closing: boolean;
@@ -83,9 +84,10 @@ export class Engine {
   private lastTick = 0;
   private disposed = false;
   readonly idleMs: number;
+  readonly cancelGraceMs: number;
   fxVersion: string | null;
 
-  constructor(opts: { store: Store; fxPath?: string; idleMs?: number }) {
+  constructor(opts: { store: Store; fxPath?: string; idleMs?: number; cancelGraceMs?: number }) {
     this.store = opts.store;
     this.fxPath = opts.fxPath || resolveFxPath();
     this.fxVersion = process.env.FLEET_IDE_FX_VERSION || null;
@@ -96,6 +98,13 @@ export class Engine {
         : process.env.FLEET_IDE_IDLE_MS !== undefined && Number.isFinite(envIdle) && envIdle >= 0
           ? envIdle
           : 15 * 60_000;
+    const envGrace = Number(process.env.FLEET_IDE_CANCEL_GRACE_MS);
+    this.cancelGraceMs =
+      opts.cancelGraceMs !== undefined
+        ? Math.max(0, opts.cancelGraceMs)
+        : process.env.FLEET_IDE_CANCEL_GRACE_MS !== undefined && Number.isFinite(envGrace) && envGrace >= 0
+          ? envGrace
+          : 15_000;
     this.seq = this.store.maxEventSeq();
     this.recoverInterrupted();
     this.probeFxVersion();
@@ -244,6 +253,7 @@ export class Engine {
         approvedWritePaths: new Map(),
         allowAllWrites: false,
         idleTimer: null,
+        cancelTimer: null,
         detaching: false,
         busy: 0,
         closing: false,
@@ -259,6 +269,57 @@ export class Engine {
       clearTimeout(rt.idleTimer);
       rt.idleTimer = null;
     }
+  }
+
+  private clearCancel(rt: Runtime): void {
+    if (rt.cancelTimer) {
+      clearTimeout(rt.cancelTimer);
+      rt.cancelTimer = null;
+    }
+  }
+
+  /** Answer any permission still waiting when a turn ends so no stale card blocks the runtime. */
+  private resolvePendingPermissions(rt: Runtime): void {
+    for (const [requestId, w] of rt.permissions) {
+      try {
+        if (rt.conn && !rt.conn.exited) {
+          if (w.fsWrite) rt.conn.respondError(w.rpcId, -32003, "Turn ended before the request was answered");
+          else rt.conn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+        }
+      } catch {
+        // ignore a closing connection
+      }
+      rt.permissions.delete(requestId);
+      this.emit(rt.sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
+    }
+  }
+
+  /** Keep a cancelled turn from wedging forever if the engine ignores session/cancel. */
+  private armCancelGrace(rt: Runtime): void {
+    const turn = rt.turn;
+    if (!turn || turn.done || this.cancelGraceMs <= 0) return;
+    this.clearCancel(rt);
+    const timer = setTimeout(() => {
+      if (rt.cancelTimer === timer) rt.cancelTimer = null;
+      if (this.disposed || rt.turn !== turn || turn.done) return;
+      const conn = rt.conn;
+      this.finishBrokenTurn(rt, "cancelled", "idle");
+      if (conn) {
+        if (rt.conn === conn) rt.conn = null;
+        try {
+          conn.close();
+        } catch {
+          // ignore
+        }
+      }
+      this.emit(rt.sessionId, "notice", {
+        text: "The engine did not stop in time; Fleet detached it. The next prompt resumes the run.",
+        tone: "warn",
+      });
+      if (!this.disposed) this.scheduleIdle(rt);
+    }, this.cancelGraceMs);
+    timer.unref?.();
+    rt.cancelTimer = timer;
   }
 
   /** Close an idle engine connection to free the fx child process; the next prompt resumes the session. */
@@ -378,8 +439,6 @@ export class Engine {
           protocolVersion: 1,
           clientCapabilities: {
             fs: { readTextFile: true, writeTextFile: true },
-            terminal: true,
-            auth: { terminal: true },
           },
           clientInfo: { name: "fleet-ide", title: "Fleet IDE", version: APP_VERSION },
         },
@@ -449,14 +508,17 @@ export class Engine {
   /** Finish an in-flight turn after the connection is gone, with the receipt seen so far. */
   private finishBrokenTurn(rt: Runtime, stopReason: string, status: SessionRec["status"]): void {
     if (this.disposed || !rt.turn || rt.turn.done) return;
+    this.clearCancel(rt);
     if (!this.store.getSession(rt.sessionId)) {
       rt.turn.done = true;
       rt.turn = null;
+      rt.permissions.clear();
       return;
     }
     const turn = rt.turn;
     turn.done = true;
     rt.turn = null;
+    this.resolvePendingPermissions(rt);
     const rec = this.store.updateSession(rt.sessionId, { status, updatedAt: Date.now(), lastStopReason: stopReason });
     this.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason, usage: null });
     const endedAt = this.tick();
@@ -574,6 +636,7 @@ export class Engine {
         const rec = this.store.getSession(rt.sessionId);
         if (!rec || rec.titleLocked) return;
         const title = typeof u.title === "string" && u.title.trim() ? u.title.trim() : rec.title;
+        if (title === rec.title) return;
         const updated = this.store.updateSession(rt.sessionId, { title, updatedAt: Date.now() })!;
         this.emit(rt.sessionId, "session.info", { title: updated.title, updatedAt: updated.updatedAt });
         this.emit(rt.sessionId, "session.updated", { session: updated });
@@ -643,13 +706,27 @@ export class Engine {
       if (isMutationTool(merged) && newStatus === "completed") {
         const rawEditPath = toolPaths(merged.rawInput);
         const editPath = rawEditPath ? normalizedToolPath(rawEditPath, project?.path) : null;
-        if (!rt.turn.edits.some((e) => e.toolCallId === id && e.path === editPath)) {
+        // A write that leaves an existing file byte-identical is not a change; don't count it as an edit.
+        const noOpEdit =
+          merged.kind === "edit" &&
+          Boolean(merged.diff) &&
+          !merged.diff!.created &&
+          merged.diff!.additions === 0 &&
+          merged.diff!.deletions === 0;
+        if (!noOpEdit && !rt.turn.edits.some((e) => e.toolCallId === id && e.path === editPath)) {
           const anonymous = [...rt.turn.edits].reverse().find((e) => !e.toolCallId && e.path === editPath);
           if (anonymous) anonymous.toolCallId = id;
           else rt.turn.edits.push({ path: editPath, at, toolCallId: id, kind: merged.kind || merged.name || "edit" });
         }
       }
-      if (isExecuteTool(merged)) {
+      if (isExecuteTool(merged) && newStatus === "completed") {
+        const command = toolCommand(merged.rawInput);
+        // Shell commands that write files are edits even when the engine did not report an edit tool.
+        if (isMutatingCommand(command) && !rt.turn.edits.some((e) => e.toolCallId === id && e.kind === "shell")) {
+          rt.turn.edits.push({ path: null, at, toolCallId: id, kind: "shell" });
+        }
+      }
+      if (isCheckTool(merged)) {
         const exitCode = extractExitCode(merged);
         const passed = extractPassed(merged, exitCode);
         rt.turn.checks.push({
@@ -667,6 +744,14 @@ export class Engine {
   }
 
   private performFsWrite(rt: Runtime, project: { path: string }, abs: string, content: string, toolCallId?: string | null): void {
+    let before: string | null = null;
+    try {
+      before = fs.readFileSync(abs, "utf8");
+    } catch {
+      before = null;
+    }
+    // Same bytes: the write is a no-op and must not be recorded as an edit or touch the file.
+    if (before === content) return;
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, content, "utf8");
     if (rt.turn && !rt.turn.done) {
@@ -735,6 +820,9 @@ export class Engine {
       if (!project) return conn.respondError(rpcId, -32603, "no project");
       const abs = resolveWithin(project.path, String(params?.path || ""));
       if (!abs) return conn.respondError(rpcId, -32602, "path outside workspace");
+      if (isSecretWorkspacePath(project.path, abs)) {
+        return conn.respondError(rpcId, -32602, "secret file cannot be read by the agent");
+      }
       try {
         let content = fs.readFileSync(abs, "utf8");
         if (typeof params?.line === "number" || typeof params?.limit === "number") {
@@ -825,6 +913,7 @@ export class Engine {
     const turn: TurnRuntime = { id: uid("turn"), startedAt, edits: [], checks: [], done: false, sessionId };
     rt.turn = turn;
     this.clearIdle(rt);
+    this.clearCancel(rt);
     rt.approvedWritePaths.clear();
     const patch: Partial<SessionRec> = {
       status: "running",
@@ -847,6 +936,7 @@ export class Engine {
 
   private finishTurn(rt: Runtime, turn: TurnRuntime, result: any, err: Error | null): void {
     if (this.disposed || turn.done) return;
+    this.clearCancel(rt);
     turn.done = true;
     const endedAt = this.tick();
     const stopReason = String(result?.stopReason || (err ? "error" : "unknown"));
@@ -857,6 +947,7 @@ export class Engine {
       lastStopReason: stopReason,
     });
     rt.turn = null;
+    this.resolvePendingPermissions(rt);
     this.emit(rt.sessionId, "turn.ended", {
       turnId: turn.id,
       stopReason,
@@ -908,6 +999,7 @@ export class Engine {
     }
     rt.conn.notify("session/cancel", { sessionId: rt.fxSessionId });
     this.emit(sessionId, "turn.cancel.requested", {});
+    this.armCancelGrace(rt);
     return { ok: true };
   }
 
@@ -1072,8 +1164,6 @@ export class Engine {
           protocolVersion: 1,
           clientCapabilities: {
             fs: { readTextFile: true, writeTextFile: true },
-            terminal: true,
-            auth: { terminal: true },
           },
           clientInfo: { name: "fleet-ide", title: "Fleet IDE", version: APP_VERSION },
         },
@@ -1103,6 +1193,7 @@ export class Engine {
     }
     rt.closing = true;
     this.clearIdle(rt);
+    this.clearCancel(rt);
     if (rt.connecting) {
       const pendingConn = rt.conn;
       rt.conn = null;
@@ -1171,6 +1262,7 @@ export class Engine {
       if (rt.creating) pendingCreates.push(rt.sessionId);
       rt.closing = true;
       this.clearIdle(rt);
+      this.clearCancel(rt);
       rt.detaching = true;
       for (const [, w] of rt.permissions) {
         try {

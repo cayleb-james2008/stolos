@@ -133,7 +133,7 @@ async function runTurn(id, text) {
     }
     notify({ sessionUpdate: "tool_call_update", toolCallId: fsToolId, status: "completed" });
     const shellId = "call_shell_" + ++toolSeq;
-    const shellInput = { command: "cat via-fs.txt", cwd: process.cwd() };
+    const shellInput = { command: "node check.mjs", cwd: process.cwd() };
     notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
     const shellDecision = await askPermission(
       { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
@@ -143,7 +143,7 @@ async function runTurn(id, text) {
       ],
     );
     if (shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow")) {
-      notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "from fs\n" } });
+      notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "check ok\n" } });
     } else {
       inTurn = false;
       promptResolve?.({ stopReason: "cancelled", usage: null });
@@ -160,6 +160,175 @@ async function runTurn(id, text) {
     notify({ sessionUpdate: "tool_call", toolCallId: flipId, name: "write_file", title: "Writing", kind: "edit", status: "in_progress", rawInput: { path: "flip.txt", content: "hello\n" } });
     notify({ sessionUpdate: "tool_call_update", toolCallId: flipId, status: "in_progress", rawInput: { odd: true } });
     notify({ sessionUpdate: "tool_call_update", toolCallId: flipId, status: "completed" });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/stuck") {
+    inTurn = true;
+    // Never answers session/prompt and ignores session/cancel; the engine must detach on the cancel grace.
+    return;
+  }
+  if (text === "/shell-write") {
+    inTurn = true;
+    const shellId = "call_shell_write_" + ++toolSeq;
+    const shellInput = { command: "echo hi > created.txt", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    const shellDecision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_shell_write", content: { type: "text", text: "wrote via shell" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/read-secret") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/read_text_file", params: { sessionId, path: ".env" } });
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_secret", content: { type: "text", text: resp?.error ? "blocked" : "read" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/permission-then-end") {
+    inTurn = true;
+    const pendingId = "call_pending_" + ++toolSeq;
+    const pendingInput = { command: "node check.mjs", cwd: process.cwd() };
+    const toolCall = { toolCallId: pendingId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: pendingInput };
+    notify({ sessionUpdate: "tool_call", toolCallId: pendingId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: pendingInput });
+    out({
+      jsonrpc: "2.0",
+      id: 900 + toolSeq,
+      method: "session/request_permission",
+      params: {
+        sessionId,
+        toolCall,
+        options: [
+          { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+          { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+        ],
+      },
+    });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/inspect-only") {
+    inTurn = true;
+    const writeId = "call_inspect_write_" + ++toolSeq;
+    const writeInput = { path: "inspect.txt", content: "ok\n" };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    const writeDecision = await askPermission(
+      { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(writeDecision?.outcome === "selected" && String(writeDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote inspect.txt" } }] });
+    const shellId = "call_inspect_shell_" + ++toolSeq;
+    const shellInput = { command: "cat inspect.txt", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    const shellDecision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "ok\n" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_inspect", content: { type: "text", text: "read inspect.txt back" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/noop-write") {
+    inTurn = true;
+    const writeId = "call_noop_write_" + ++toolSeq;
+    const writeInput = { path: "same.txt", content: "same\n" };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    const writeDecision = await askPermission(
+      { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(writeDecision?.outcome === "selected" && String(writeDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({
+      sessionUpdate: "tool_call_update",
+      toolCallId: writeId,
+      status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "No changes to same.txt; it already contains the requested content" } }],
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_noop", content: { type: "text", text: "unchanged" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/fail-check") {
+    inTurn = true;
+    const writeId = "call_fail_write_" + ++toolSeq;
+    const writeInput = { path: "fail.txt", content: "x\n" };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    const writeDecision = await askPermission(
+      { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(writeDecision?.outcome === "selected" && String(writeDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote fail.txt" } }] });
+    const shellId = "call_fail_shell_" + ++toolSeq;
+    const shellInput = { command: "node check.mjs", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    const shellDecision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 1, stdout: "check failed\n" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_fail", content: { type: "text", text: "check failed" } });
     inTurn = false;
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
@@ -189,7 +358,7 @@ async function runTurn(id, text) {
   }
 
   const shellId = "call_shell_" + ++toolSeq;
-  const shellInput = { command: "cat hello.txt", cwd: process.cwd() };
+  const shellInput = { command: "node check.mjs", cwd: process.cwd() };
   notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
   const shellDecision = await askPermission(
     { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
@@ -199,13 +368,21 @@ async function runTurn(id, text) {
     ],
   );
   if (shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow")) {
-    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "pong\n" } });
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "check ok\n" } });
   } else {
     inTurn = false;
     promptResolve?.({ stopReason: "cancelled", usage: null });
     return;
   }
 
+  notify({
+    sessionUpdate: "plan",
+    entries: [
+      { content: "Write hello.txt", priority: "high", status: "completed" },
+      { content: "Run the check", priority: "high", status: "in_progress" },
+      { content: "Report done", priority: "low", status: "pending" },
+    ],
+  });
   notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_m2", content: { type: "text", text: "done" } });
   notify({ sessionUpdate: "session_info_update", title: "Fake verified run", updatedAt: new Date().toISOString() });
   notify({ sessionUpdate: "usage_update", used: 1200, size: 272000 });

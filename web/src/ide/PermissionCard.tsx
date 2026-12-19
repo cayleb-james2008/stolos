@@ -4,13 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/kibo-ui/pill";
 import { Confirmation, ConfirmationActions, ConfirmationTitle } from "@/components/ai-elements/confirmation";
 import { DiffView } from "@/components/fleet/DiffView";
-import { toolCommandOf, toolPathOf } from "@/lib/tools";
+import { toolCommandOf, toolCwdOf, toolPathOf } from "@/lib/tools";
+import { maskHome } from "@/lib/format";
 import type { PermissionOption } from "@/lib/types";
 import type { PermissionReq } from "@/lib/reduce";
 
 type Props = {
   req: PermissionReq;
   busy: boolean;
+  home?: string;
   onDecide: (optionId: string | null) => void;
 };
 
@@ -43,7 +45,7 @@ function hasOpenDialog(): boolean {
   return false;
 }
 
-export function PermissionCard({ req, busy, onDecide }: Props) {
+export function PermissionCard({ req, busy, home, onDecide }: Props) {
   const tool = req.tool;
   const options = req.options;
   const allows = options.filter((o) => !isReject(o));
@@ -77,6 +79,7 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
   const kind = tool?.kind || "other";
   const cmd = tool ? toolCommandOf(tool.rawInput) : "";
   const path = tool ? toolPathOf(tool.rawInput) : "";
+  const cwd = tool ? toolCwdOf(tool.rawInput) : "";
   const isEdit = kind === "edit" || /write|edit|patch/i.test(tool?.name || "");
   const isShell = kind === "execute";
 
@@ -107,6 +110,14 @@ export function PermissionCard({ req, busy, onDecide }: Props) {
         </pre>
       ) : null}
       {path ? <div className="break-all font-mono text-xs leading-5 text-ink-2">{path}</div> : null}
+      {cwd ? (
+        <div className="flex items-baseline gap-1.5 text-xs leading-5 text-ink-3">
+          <span className="shrink-0">Runs in</span>
+          <span className="min-w-0 truncate font-mono text-ink-2" title={cwd}>
+            {maskHome(cwd, home)}
+          </span>
+        </div>
+      ) : null}
       {tool?.diff ? <DiffView key={req.requestId} diff={tool.diff} maxLines={10} /> : null}
 
       <ConfirmationActions className="mt-1 flex flex-wrap items-center gap-2">

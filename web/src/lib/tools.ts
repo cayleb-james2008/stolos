@@ -9,6 +9,15 @@ export function toolPathOf(rawInput: unknown): string {
   return "";
 }
 
+export function toolCwdOf(rawInput: unknown): string {
+  if (!rawInput || typeof rawInput !== "object") return "";
+  const r = rawInput as Record<string, unknown>;
+  for (const k of ["cwd", "workdir", "workingDirectory", "directory"]) {
+    if (typeof r[k] === "string") return r[k] as string;
+  }
+  return "";
+}
+
 export function toolCommandOf(rawInput: unknown): string {
   if (!rawInput || typeof rawInput !== "object") return "";
   const r = rawInput as Record<string, unknown>;

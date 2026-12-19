@@ -26,6 +26,7 @@ export type DiffPreview = {
   deletions: number;
   lines: DiffLine[];
   truncated: boolean;
+  created?: boolean;
 };
 
 export type PermissionOption = { optionId: string; name: string; kind: string };

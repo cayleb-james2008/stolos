@@ -168,11 +168,13 @@ export function previewForTool(projectRoot: string, tool: Pick<ToolState, "name"
   const abs = resolveWithin(projectRoot, rel);
   if (!abs) return null;
   let before = "";
+  let existed = false;
   try {
     const st = fs.statSync(abs);
     if (st.isFile()) {
       if (st.size > MAX_PREVIEW_BYTES) return null;
       before = fs.readFileSync(abs, "utf8");
+      existed = true;
     }
   } catch {
     before = "";
@@ -184,5 +186,12 @@ export function previewForTool(projectRoot: string, tool: Pick<ToolState, "name"
     else return null;
   }
   const d = lineDiff(before, after);
-  return { path: path.relative(projectRoot, abs) || rel, additions: d.additions, deletions: d.deletions, lines: d.lines, truncated: d.truncated };
+  return {
+    path: path.relative(projectRoot, abs) || rel,
+    additions: d.additions,
+    deletions: d.deletions,
+    lines: d.lines,
+    truncated: d.truncated,
+    created: !existed,
+  };
 }

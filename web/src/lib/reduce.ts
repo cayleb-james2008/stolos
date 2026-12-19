@@ -103,6 +103,7 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         running: false,
         stopReason: d.stopReason || null,
         lastTurnUsage: d.usage || null,
+        permissions: [],
         error: d.error ? String(d.error) : next.error,
       };
       if (d.stopReason === "connection_lost") {

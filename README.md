@@ -45,10 +45,21 @@ accent and system fonts.
 - **Review, files and proof history**: approval cards and tool cards show the diff and expand to
   the full review preview (server-trimmed diffs stay marked and point to the Files sheet; large
   outputs and parameters expand on demand), and every finished turn leaves an inline proof card
-  in the transcript that opens the full receipt sheet. The workspace path in the run header opens
-  a read-only files sheet (folders and a 512 KB text preview, binary-safe) confined to the
-  workspace. Settings renders every config option the engine advertises (including reasoning
-  effort), and typing `/` in the composer opens the engine's slash commands.
+  in the transcript that opens the full receipt sheet. The run header also shows a **Changes**
+  trigger once files change; its sheet lists every changed file with the diffs Fleet showed when
+  each edit was approved (shell writes are listed as shell changes). The workspace path in the run
+  header opens a read-only files sheet (folders and a 512 KB text preview, binary-safe) confined
+  to the workspace. Settings renders every config option the engine advertises (including
+  reasoning effort), and typing `/` in the composer opens the engine's slash commands.
+- **Honest proof**: the gate only counts a shell command as a check when it verifies the
+  workspace (tests, build, lint, typecheck, a script, an assertion); read-only inspection
+  (`cat`, `ls`, `git status`, `rg`), navigation and file-mutating commands are not checks.
+  Shell commands that write files are recorded as `shell` edits, and a write that leaves an
+  existing file byte-identical is not counted as an edit. A cancelled turn detaches from an
+  engine that ignores `session/cancel` after a grace period (default 15 s, `FLEET_IDE_CANCEL_GRACE_MS`)
+  and a pending permission left at turn end is cancelled instead of wedging the run. Agent
+  `fs/read_text_file` requests refuse secret workspace files (dotenv files, key stores and
+  credential files) in addition to paths outside the workspace.
 - **Idle engines**: an idle fx child is closed after 15 minutes (override with
   `FLEET_IDE_IDLE_MS`; 0 disables) once no turn, permission or engine call is in flight, and the
   next prompt resumes the same session, so open windows do not hold one engine process per idle
@@ -83,14 +94,17 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
    available skills. Tool calls stream into the center transcript with diffs and raw payloads;
    open the workspace path to browse the folder and preview files read-only.
 4. Before writing or running a shell command, Fleet asks through a permission card. The card shows
-   the path, command and diff; long diffs expand to the review preview (and say when the server
-   trimmed them). Nothing is edited or executed until you choose an option.
+   the path, command, working folder and diff; long diffs expand to the review preview (and say
+   when the server trimmed them). Nothing is edited or executed until you choose an option.
 5. Your prompt stays in the transcript (live and after reload). When a turn ends, the engine
    builds a receipt from the edits and checks it saw (including files written through the
-   client file API). The gate classifies it as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or
-   `NO_CHANGES`. Each turn keeps its own inline proof card in the transcript (open it for the
-   checks, edits and raw receipt); the run header and right rail track the latest verdict and
-   its source (`rattle` or `ts`, shown as mirror in the UI).
+   client file API and shell commands that write files). A check is a verification command (test,
+   build, lint, typecheck, script or assertion); read-only inspection such as `cat`, `ls` or
+   `git status` is not a check, and a no-op write is not an edit. The gate classifies the receipt
+   as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. Each turn keeps its own inline proof
+   card in the transcript (open it for the checks, edits and raw receipt); the run header and
+   right rail track the latest verdict and its source (`rattle` or `ts`, shown as mirror in the
+   UI). The header's Changes trigger opens the run's changed files with their diffs.
 6. Record a lesson (sidebar menu or command palette, with or without an open run) to append a
    durable note for later runs. Typing `/` in the composer lists the engine's slash commands
    (`/compact`, `/rename` and anything else the engine advertises).
@@ -129,6 +143,9 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
   ancestors and symlink escapes are rejected); hidden entries are never listed or previewed
   (requested hidden path segments and resolved hidden targets are both rejected, including
   through symlinks), and files are capped at a 512 KB text preview with binary detection.
+- The engine's client `fs/read_text_file` route stays inside the workspace and refuses secret
+  files (dotenv names, key folders, key/credential extensions and credential filenames). Fleet
+  advertises only the ACP client capabilities it implements (file read/write).
 - No secrets are stored here. `fx` keeps its own login; Fleet never reads credential files.
 
 ### Gate receipt format (v1)
@@ -153,7 +170,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (64 tests, includes Rattle core parity)
+npm test                    # node --test (79 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler

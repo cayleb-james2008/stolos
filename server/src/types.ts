@@ -37,6 +37,8 @@ export type DiffPreview = {
   deletions: number;
   lines: DiffLine[];
   truncated: boolean;
+  /** True when the file did not exist before this edit (a new empty file is still a change). */
+  created?: boolean;
 };
 
 export type PermissionOption = {

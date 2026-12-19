@@ -1,4 +1,4 @@
-import { Activity, FolderOpen } from "lucide-react";
+import { Activity, FileDiff, FolderOpen } from "lucide-react";
 import { FocusSheet } from "@/chrome/FocusSheet";
 import { Pill } from "@/components/kibo-ui/pill";
 import { TextShimmer } from "@/components/ui/text-shimmer";
@@ -9,7 +9,9 @@ import { toolCommandOf, toolPathOf } from "@/lib/tools";
 import type { AppState, ProjectRec, SessionRec } from "@/lib/types";
 import { VerdictStamp } from "./Marks";
 import { ProofDetail } from "./ProofDetail";
+import { RunChanges } from "./RunChanges";
 import { WorkspaceFiles } from "./WorkspaceFiles";
+import { changesSummary, collectRunChanges } from "@/lib/changes";
 
 type Props = {
   state: AppState;
@@ -87,6 +89,7 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
   }
 
   const title = transcript.title || session.title || "Untitled run";
+  const changes = collectRunChanges(transcript);
 
   return (
     <header className="shrink-0 border-b border-hairline bg-board px-4 pb-3.5 pt-3.5 sm:px-6" aria-label="Run proof">
@@ -152,6 +155,20 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
             <span>{modeLabel} mode</span>
             <span>{pct}% context</span>
             <span>{state.skills.length} skills</span>
+            {changes.length > 0 ? (
+              <FocusSheet
+                thing={"changes-" + session.id}
+                radius={8}
+                triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+                trigger={
+                  <span data-testid="run-changes-trigger" className="inline-flex items-center gap-1">
+                    <FileDiff className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
+                    {changesSummary(changes)}
+                  </span>
+                }
+                body={(slots) => <RunChanges slots={slots} transcript={transcript} title={title} />}
+              />
+            ) : null}
           </div>
         </div>
 
