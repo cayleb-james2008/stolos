@@ -62,3 +62,15 @@ still carried Apache-2.0 text, and 17 of 35 web dependencies were never imported
   that makes future UI splits safer.
 - The live daemon on :4780 still runs the pre-iter build until the owner approves a
   restart; publishing code never restarts it (ADR 0006 boundary unchanged).
+
+## Cold-review follow-up (same release)
+
+A fresh-context review of the iter diff reproduced two pre-existing mediums, fixed
+before release: masked-exit compounds (||, pipelines, leading !) could mint a
+passing check because the classifier discarded operator semantics — they now never
+count as checks (pinned && and ; cases unchanged); and the secret-name set missed
+credential-shaped data files (token/wallet/seed/private/api_token), now covered by
+an extended data-extension pattern while source extensions stay readable. Lows
+folded in: launcher nohup port env, CI seeded-turn assertion, actual port in the
+sidebar footer, bounded (32) log-parse cache, and the role-coverage registry pruned
+to components that exist (27 parts, --registry clean).
