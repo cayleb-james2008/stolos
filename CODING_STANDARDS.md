@@ -25,6 +25,14 @@ rest are judgement calls.
   honor only permission options the engine actually offered, and record the edit once in the
   receipt. `fs/write_text_file` is never a permission bypass. Broadcast removal events without
   writing to a deleted log.
+- Workspace file preview routes (`GET /api/projects/:id/files` and `/file`) use
+  `resolveWithin(project.path, …)`, skip hidden entries and escaping symlinks, return a 512 KB
+  text preview with binary detection, and never write. Keep them read-only and covered by the
+  confinement tests.
+- Idle engine eviction: after `FLEET_IDE_IDLE_MS` (default 15 minutes; 0 disables) with no turn
+  or pending permission, close the fx child without emitting a disconnect notice; the next prompt
+  resumes the stored fx session. `dispose()` must write no events after shutdown. Gate events
+  carry `turnId` alongside the result so the transcript can keep one proof per turn.
 - Don't hold credentials or write them to logs. Engine errors are reported to the UI as text, not
   stack traces with environment detail.
 
@@ -42,6 +50,12 @@ rest are judgement calls.
   elements.
 - Sheets and dialogs use `FocusSheet` / the COSS dialog. No fixed bottom overlays in screen files
   (the product rules check for it).
+- Review surfaces must not hide risk: approval and tool diffs show the path/counts and expand to
+  the full diff (`DiffView` "Show all"); long tool parameters and results expand on demand.
+  Each turn's gate event renders its own proof card in the transcript (opens the receipt sheet);
+  the header and right rail track the latest verdict.
+- The workspace files sheet is read-only; the engine slash commands in the composer merge built-in
+  `/compact` and `/rename` (which call their session routes) with `transcript.commands`.
 - Motion: durations and curves live in `src/motion.ts`; use the shared presets. All animation
   collapses under `prefers-reduced-motion` (`MotionConfig reducedMotion="user"` plus the CSS
   media query).
@@ -52,8 +66,10 @@ rest are judgement calls.
 
 - Add or update a `node:test` case for each changed pure server function; cover restart
   recovery, receipt integrity and path confinement explicitly.
-- Run: `npm test`, `npm run typecheck`, `npm run build`, reseed if needed, then `npm run roles`
-  and `npm run gate`. Fix the cause; do not relax a check, margin or contrast token to go green.
+- Run: `npm test`, `npm run typecheck`, `npm run build`, `npm run e2e` (isolated daemon + fake fx +
+  Chromium; covers prompts, approvals, diffs, proofs, replay, files, slash commands and removals),
+  reseed if needed, then `npm run roles` and `npm run gate`. Fix the cause; do not relax a check,
+  margin or contrast token to go green.
 - The render check requires a fresh browser profile per theme/width and expects `data-theme` to
   match the emulated colour scheme; keep the system default ("System") in theme-init.
 

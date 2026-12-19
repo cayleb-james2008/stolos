@@ -196,6 +196,7 @@ export default function App() {
         if (id) {
           setState((prev) => (prev ? { ...prev, sessions: prev.sessions.filter((x) => x.id !== id) } : prev));
           if (activeSessionRef.current === id) {
+            openSeqRef.current += 1;
             activeSessionRef.current = null;
             setActiveSessionId(null);
             setTranscript(emptyTranscript());
@@ -214,6 +215,7 @@ export default function App() {
             : prev,
         );
         if (activeSessionRef.current && removed.has(activeSessionRef.current)) {
+          openSeqRef.current += 1;
           activeSessionRef.current = null;
           setActiveSessionId(null);
           setTranscript(emptyTranscript());

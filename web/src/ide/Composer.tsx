@@ -62,11 +62,11 @@ export function Composer({
   }, [value]);
 
   const matches = useMemo(() => {
-    if (slashQuery === null || dismissedFor === value || blocked || busy) return [];
+    if (slashQuery === null || dismissedFor === value || blocked || busy || running) return [];
     return commands
       .filter((c) => c.name.toLowerCase().includes(slashQuery))
       .slice(0, 8);
-  }, [commands, slashQuery, dismissedFor, value, blocked, busy]);
+  }, [commands, slashQuery, dismissedFor, value, blocked, busy, running]);
 
   const menuOpen = matches.length > 0;
   const menuSelection = Math.min(menuIndex, Math.max(0, matches.length - 1));

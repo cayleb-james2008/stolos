@@ -42,6 +42,15 @@ accent and system fonts.
   need an active turn and are recorded once in the turn receipt like tool edits; in ask mode
   they require Fleet approval (or a matching approved write in the turn), auto/full-access
   follow the session mode, and the path is re-checked when a pending card is approved.
+- **Review, files and proof history**: approval cards and tool cards show the diff and expand to
+  the full change (large outputs and parameters expand on demand), and every finished turn leaves
+  an inline proof card in the transcript that opens the full receipt sheet. The workspace path in
+  the run header opens a read-only files sheet (folders and a 512 KB text preview, binary-safe)
+  confined to the workspace. Settings renders every config option the engine advertises
+  (including reasoning effort), and typing `/` in the composer opens the engine's slash commands.
+- **Idle engines**: an idle fx child is closed after 15 minutes (override with
+  `FLEET_IDE_IDLE_MS`; 0 disables) and the next prompt resumes the same session, so open
+  windows do not hold one engine process per idle run.
 
 ## Quick start
 
@@ -67,32 +76,35 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 2. Start a run and give Fleet a goal. The engine opens an `fx acp` child process over stdio and
    sends the Fleet Method kernel as system prompt, followed by the vault's decisions and lessons.
 3. While Fleet works, the right rail shows context use, proof details, the seven method steps and
-   available skills. Tool calls stream into the center transcript with diffs and raw payloads.
-4. Before writing or running a shell command, Fleet asks through a permission card. Nothing is
+   available skills. Tool calls stream into the center transcript with diffs and raw payloads;
+   open the workspace path to browse the folder and preview files read-only.
+4. Before writing or running a shell command, Fleet asks through a permission card. The card shows
+   the path, command and diff, with the full change expandable before you decide. Nothing is
    edited or executed until you choose an option.
 5. Your prompt stays in the transcript (live and after reload). When a turn ends, the engine
    builds a receipt from the edits and checks it saw (including files written through the
-   client file API). The gate
-   classifies it as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. The verdict stamp,
-   source (`rattle` or `ts`, shown as mirror in the UI) and raw receipt are visible in the chat proof card and the
-   right rail.
+   client file API). The gate classifies it as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or
+   `NO_CHANGES`. Each turn keeps its own inline proof card in the transcript (open it for the
+   checks, edits and raw receipt); the run header and right rail track the latest verdict and
+   its source (`rattle` or `ts`, shown as mirror in the UI).
 6. Record a lesson (sidebar menu or command palette, with or without an open run) to append a
-   durable note for later runs.
+   durable note for later runs. Typing `/` in the composer lists the engine's slash commands
+   (`/compact`, `/rename` and anything else the engine advertises).
 
 ## Architecture
 
 | Path | Role |
 | --- | --- |
 | `server/src/acp.ts` | Small JSON-RPC 2.0 ACP client for an `fx acp` child process (newline-delimited JSON over stdio). |
-| `server/src/engine.ts` | Session runtime: spawns/attaches the engine, streams ACP events as Fleet events, handles prompts, steer/cancel, permissions, config, compact and receipts. |
+| `server/src/engine.ts` | Session runtime: spawns/attaches the engine, streams ACP events as Fleet events, handles prompts, steer/cancel, permissions, config, compact, receipts and idle runtime eviction. |
 | `server/src/gate.ts` | Receipt formatter/parser, the TypeScript mirror classifier, and the bridge to `core/build/fleet-gate`. Resolves the core path with `import.meta.dirname`. |
 | `server/src/tools.ts` | Pure tool helpers: mutation/execute classification, exit-code/status extraction, permission-option decisions and capability sanitising. |
 | `server/src/method.ts` | Always-on Fleet Method kernel (12 rules) and the seven step labels, plus vault memory. |
 | `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills`, appends lessons to the vault, invokes the vault helper. |
 | `server/src/store.ts` | JSON store under `~/.local/share/fleet-ide/` for projects, sessions and event logs. |
-| `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API (including `POST /api/lessons`), SSE stream, Host/Origin checks, JSON content-type guard on mutations and 400s for malformed paths. |
-| `web/` | React 19 + Vite + Tailwind 4 screen: `@assistant-ui/react` runtime, adapted AI Elements, and house libraries (Motion Primitives, COSS UI, Cult UI, Kibo UI, Tremor, Vaul, Sonner, Motion). |
-| `web/scripts/` | House gates: `render-check.mjs`, `role-coverage.mjs`, `product-rules.mjs`. |
+| `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API (including `POST /api/lessons` and confined workspace files preview routes), SSE stream, Host/Origin checks, JSON content-type guard on mutations and 400s for malformed paths. |
+| `web/` | React 19 + Vite + Tailwind 4 screen: `@assistant-ui/react` runtime, adapted AI Elements, per-turn proof cards, workspace files sheet, slash command menu, and house libraries (Motion Primitives, COSS UI, Cult UI, Kibo UI, Tremor, Vaul, Sonner, Motion). |
+| `web/scripts/` | House gates: `render-check.mjs`, `role-coverage.mjs`, `product-rules.mjs`, and the full-stack browser suite `e2e.mjs`. |
 | `shell/fleet_ide_window.py` | Minimal GTK3 + WebKit2GTK 4.1 window opening the local page; timing with `FLEET_IDE_TRACE=1`. |
 | `bin/fleet-ide` | Launcher: ensures the daemon is up, then execs the native window. |
 | `core/rattle/src/main.rt` | Gate core in Rattle (Rust dialect): parses the receipt file and prints the verdict + summary. |
@@ -109,6 +121,9 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
   workspace removes its runs and run logs.
 - The HTTP server binds to `127.0.0.1` only, requires a loopback `Host`/`Origin`, and requires
   `Content-Type: application/json` for mutations. No remote assets are served.
+- Workspace file previews resolve through the same confinement as agent file writes (symlinked
+  ancestors and symlink escapes are rejected); hidden entries are omitted, and files are capped at
+  a 512 KB text preview with binary detection.
 - No secrets are stored here. `fx` keeps its own login; Fleet never reads credential files.
 
 ### Gate receipt format (v1)
@@ -133,10 +148,11 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (50 tests, includes Rattle core parity)
+npm test                    # node --test (53 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler
+npm run e2e                 # build + isolated daemon with fake fx + Chromium full user path
 npm run seed                # create a fresh demo run through the live API
 npm run roles               # house role coverage
 npm run gate                # render-check against http://127.0.0.1:4780/

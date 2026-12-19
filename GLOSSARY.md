@@ -17,6 +17,12 @@
   compiler and used first when present.
 - **Verdicts** — `VERIFIED` (a check passed after the last edit), `NEEDS_CHECK` (edits after the
   last passing check or no check), `FAILED` (last check failed), `NO_CHANGES` (no edits).
+- **Turn proof** — the inline proof card a finished turn leaves in the transcript; opens the full
+  receipt sheet (checks, edits, raw receipt). The header and right rail track the latest verdict.
+- **Files sheet** — the read-only workspace browser opened from the run header: folders, file
+  sizes and a 512 KB text preview, confined to the project folder.
+- **Slash commands** — engine-advertised commands shown when the composer draft starts with `/`
+  (`/compact`, `/rename`, plus anything else fx advertises).
 - **Fleet Method** — the always-on system prompt kernel (12 rules) and seven steps shown in the
   right rail: Orient, Sharpen, Design, Build, Prove, Review, Compound.
 - **Skills** — shared skills from `~/.agents/skills`, listed in the right rail and insertable into
