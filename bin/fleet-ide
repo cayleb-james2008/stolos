@@ -10,6 +10,7 @@ HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 PORT="${FLEET_IDE_PORT:-4780}"
 URL="http://127.0.0.1:${PORT}/"
 NODE="${NODE:-$(command -v node || true)}"
+PYTHON="${PYTHON:-$(command -v python3 || echo /usr/bin/python3)}"
 LOG="${XDG_STATE_HOME:-$HOME/.local/state}/fleet-ide.log"
 
 usage() {
@@ -23,6 +24,18 @@ ensure_server() {
   if [ -z "${NODE}" ]; then
     echo "fleet-ide: node was not found on PATH" >&2
     return 1
+  fi
+  local node_version node_major
+  node_version="$("${NODE}" --version 2>/dev/null || echo "")"
+  if [[ "$node_version" =~ ^v([0-9]+)\. ]]; then
+    node_major="${BASH_REMATCH[1]}"
+    if [ "$node_major" -lt 26 ]; then
+      echo "fleet-ide: Node >= 26 is required (found $node_version)" >&2
+      return 1
+    fi
+  fi
+  if [ ! -f "${HERE}/web/dist/index.html" ]; then
+    echo "fleet-ide: web/dist is missing — the daemon will serve build instructions; run 'npm run build' in ${HERE} for the full UI" >&2
   fi
   mkdir -p "$(dirname "${LOG}")"
   if command -v systemd-run >/dev/null 2>&1; then
@@ -46,7 +59,7 @@ cmd="${1:-open}"
 case "${cmd}" in
   open)
     ensure_server
-    exec /usr/bin/python3 "${HERE}/shell/fleet_ide_window.py"
+    FLEET_IDE_URL="$URL" exec "${PYTHON}" "${HERE}/shell/fleet_ide_window.py"
     ;;
   serve)
     ensure_server
@@ -55,6 +68,10 @@ case "${cmd}" in
   stop)
     if command -v systemctl >/dev/null 2>&1; then
       systemctl --user stop fleet-ide >/dev/null 2>&1 || true
+    fi
+    if curl -fsS --max-time 0.4 "${URL}api/health" >/dev/null 2>&1; then
+      echo "fleet-ide: daemon is still running on ${URL} (no systemd-managed unit stopped it)" >&2
+      exit 1
     fi
     echo "fleet-ide daemon stopped"
     ;;
