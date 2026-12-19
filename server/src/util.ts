@@ -100,6 +100,17 @@ export function isSecretWorkspacePath(projectRoot: string, absPath: string): boo
   return false;
 }
 
+/** Write-side mirror of the read guard: block when either the resolved target or the requested
+ *  lexical path is secret (a secret-named symlink to a visible target must not bypass it). */
+export function isSecretWriteBlocked(projectRoot: string, resolvedAbs: string, requestedPath?: string): boolean {
+  if (isSecretWorkspacePath(projectRoot, resolvedAbs)) return true;
+  if (requestedPath) {
+    const lexical = path.resolve(projectRoot, requestedPath);
+    if (isSecretWorkspacePath(projectRoot, lexical)) return true;
+  }
+  return false;
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }

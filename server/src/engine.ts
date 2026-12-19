@@ -7,7 +7,7 @@ import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
 import { coreInfo, evaluateReceipt, formatReceipt } from "./gate.ts";
 import { listSkills, addLesson } from "./fleet.ts";
 import { buildSystemPrompt, METHOD_STEPS } from "./method.ts";
-import { oneLine, resolveWithin, uid } from "./util.ts";
+import { isSecretWriteBlocked, oneLine, resolveWithin, uid } from "./util.ts";
 import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, isSecretWorkspacePath, normalizePromptImages, normalizedToolPath, permissionDecision, sanitizeCaps } from "./tools.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type {
@@ -821,6 +821,10 @@ export class Engine {
     if (!snap) throw Object.assign(new Error("Unknown snapshot"), { status: 404 });
     const project = this.store.getProject(rec.projectId);
     if (!project) throw Object.assign(new Error("Unknown project"), { status: 404 });
+    const rt = this.runtimes.get(sessionId);
+    if (rt && ((rt.turn && !rt.turn.done) || rt.busy > 0 || rt.connecting)) {
+      throw Object.assign(new Error("A turn is running in this run; wait for it to finish before restoring a snapshot"), { status: 409 });
+    }
     let realRoot: string;
     try {
       if (!fs.statSync(project.path).isDirectory()) throw new Error("not a directory");
@@ -848,8 +852,16 @@ export class Engine {
       }
     }
     if (snap.existed) {
+      const before = snap.beforeBase64;
+      if (typeof before !== "string") {
+        throw Object.assign(new Error("Snapshot data is missing or corrupt; the file was left unchanged"), { status: 400 });
+      }
+      const bytes = Buffer.from(before, "base64");
+      if ((snap.size ?? 0) > 0 && bytes.length !== snap.size) {
+        throw Object.assign(new Error("Snapshot data is corrupt (size mismatch); the file was left unchanged"), { status: 400 });
+      }
       fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, Buffer.from(snap.beforeBase64 ?? "", "base64"));
+      fs.writeFileSync(abs, bytes);
     } else if (fs.existsSync(abs)) {
       fs.unlinkSync(abs);
     }
@@ -865,6 +877,7 @@ export class Engine {
     toolCallId?: string | null,
     snapshotKey?: string | null,
   ): void {
+    if (isSecretWorkspacePath(project.path, abs)) throw new Error("secret file cannot be written by the agent");
     let beforeBytes: Buffer | null = null;
     try {
       beforeBytes = fs.readFileSync(abs);
@@ -975,6 +988,9 @@ export class Engine {
       if (!project) return conn.respondError(rpcId, -32603, "no project");
       const abs = resolveWithin(project.path, String(params?.path || ""));
       if (!abs) return conn.respondError(rpcId, -32602, "path outside workspace");
+      if (isSecretWriteBlocked(project.path, abs, String(params?.path || ""))) {
+        return conn.respondError(rpcId, -32602, "secret file cannot be written by the agent");
+      }
       if (!rt.turn || rt.turn.done) return conn.respondError(rpcId, -32002, "No active turn for file write");
       const content = String(params?.content ?? "");
       const mode = String(rec?.mode || "ask");
@@ -1199,6 +1215,7 @@ export class Engine {
           if (!project || !rt.turn || rt.turn.done) throw new Error("No active turn for file write");
           const freshAbs = resolveWithin(project.path, w.fsWrite.path);
           if (!freshAbs) throw new Error("path outside workspace");
+          if (isSecretWriteBlocked(project.path, freshAbs, w.fsWrite.path)) throw new Error("secret file cannot be written by the agent");
           this.performFsWrite(rt, project, freshAbs, w.fsWrite.content, w.toolCallId, w.toolCallId || "fs_perm_" + w.rpcId);
           rt.conn.respond(w.rpcId, {});
           if (decision.always) rt.allowAllWrites = true;
