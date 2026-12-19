@@ -345,9 +345,9 @@ export default function App() {
         const result = ev.data?.result as GateResult | undefined;
         const sid = ev.sessionId;
         const sess = stateRef.current?.sessions.find((s) => s.id === sid);
-        if (result && sess) {
+        if (result) {
           const turnKey = String(ev.data?.turnId || result.at || "");
-          toast((sess.title || "Run") + " finished — " + verdictLabel(String(result.verdict || "")), {
+          toast((sess?.title || "Run") + " finished — " + verdictLabel(String(result.verdict || "")), {
             id: "gate:" + sid + ":" + turnKey,
             description: result.summary,
             action: {
