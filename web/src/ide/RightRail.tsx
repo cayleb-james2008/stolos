@@ -5,6 +5,8 @@ import type { AppState, GateResult, SessionRec } from "@/lib/types";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { fmtNum } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { KairosArcAccent, SignalSparkline } from "./KairosVisuals";
 
 type Props = {
   state: AppState;
@@ -21,17 +23,32 @@ function ContextSection({ transcript, onCompact }: { transcript: TranscriptState
   const dots = 96;
   const lit = Math.round((pct / 100) * dots);
   const ringVariant = pct >= 92 ? "error" : pct >= 78 ? "warning" : "default";
+  const tools = transcript.toolOrder.map((id) => transcript.tools[id]).filter(Boolean);
+  const activity = tools.length
+    ? tools.reduce<number[]>((acc, tool) => {
+        const prev = acc[acc.length - 1] || 0;
+        acc.push(prev + (tool.status === "completed" ? 1 : tool.status === "failed" ? 0.4 : 0.7));
+        return acc;
+      }, [0])
+    : [0, 0];
+  const activityTone = tools.some((t) => t.status === "failed")
+    ? "pink"
+    : tools.some((t) => t.status === "pending" || t.status === "in_progress")
+      ? "cyan"
+      : "green";
 
   return (
-    <section className="border-b border-hairline pb-4" aria-label="Context window">
+    <section className="kairos-card p-3" aria-label="Context window">
       <div className="flex items-center justify-between">
-        <h2 className="text-xs font-medium text-ink-3">Context</h2>
+        <h2 className="kairos-label">Context</h2>
         <span className="font-mono text-xs text-ink-3">{pct}%</span>
       </div>
       <div className="mt-3 flex items-center gap-4">
-        <ProgressCircle value={pct} max={100} radius={26} strokeWidth={5} variant={ringVariant} showAnimation={false} aria-label="Context window used">
-          <span className="font-mono text-xs font-medium text-ink">{pct}%</span>
-        </ProgressCircle>
+        <div className={cn("kairos-ring", ringVariant === "warning" && "kairos-ring-warn", ringVariant === "error" && "kairos-ring-error")}>
+          <ProgressCircle value={pct} max={100} radius={26} strokeWidth={5} variant={ringVariant} showAnimation={false} aria-label="Context window used">
+            <span className="font-mono text-xs font-medium text-ink">{pct}%</span>
+          </ProgressCircle>
+        </div>
         <dl className="min-w-0 flex-1 space-y-1 text-xs">
           <div className="flex items-baseline justify-between gap-2">
             <dt className="text-ink-3">Tokens</dt>
@@ -55,6 +72,11 @@ function ContextSection({ transcript, onCompact }: { transcript: TranscriptState
       <p className="mt-2 text-xs leading-5 text-ink-3">
         {lit} of {dots} context dots in use
       </p>
+      <div className="mt-2 flex items-center justify-between gap-2 border-t border-hairline pt-2">
+        <span className="kairos-label">Activity {tools.length}</span>
+        <SignalSparkline values={activity} tone={activityTone} />
+      </div>
+      <KairosArcAccent className="mt-1.5 h-7 w-full opacity-80" />
       {pct >= 78 && onCompact ? (
         <Button variant="outline" size="sm" className="mt-2.5" onClick={onCompact} disabled={transcript.running}>
           Compact context
@@ -68,22 +90,22 @@ function ProofSection({ gate, running, interrupted }: { gate: GateResult | null;
   const edits = gate?.edits || [];
   const checks = gate?.checks || [];
   return (
-    <section className="border-b border-hairline pb-4" aria-label="Proof details">
+    <section className="kairos-card p-3" aria-label="Proof details">
       <div className="flex items-center justify-between">
-        <h2 className="text-xs font-medium text-ink-3">Proof</h2>
-        <span className="font-mono text-xs text-ink-3">{gate ? (gate.source === "rattle" ? "rattle core" : "mirror") : interrupted ? "interrupted" : "pending"}</span>
+        <h2 className="kairos-label">Proof</h2>
+        <span className="kairos-label">{gate ? (gate.source === "rattle" ? "Rattle core" : "Mirror") : interrupted ? "Interrupted" : "Pending"}</span>
       </div>
 
       {gate ? (
-        <div className="tone-raised mt-2.5 rounded-lg border border-hairline p-3">
+        <div className="kairos-card-soft mt-2.5 p-3">
           <p className="text-sm leading-5 text-ink-2">{gate.summary}</p>
           <div className="mt-2.5 grid grid-cols-2 gap-3">
             <div>
-              <div className="text-xs text-ink-3">Edits</div>
+              <div className="kairos-label">Edits</div>
               <div className="font-mono text-2xl leading-7 text-ink">{edits.length}</div>
             </div>
             <div>
-              <div className="text-xs text-ink-3">Checks</div>
+              <div className="kairos-label">Checks</div>
               <div className="font-mono text-2xl leading-7 text-ink">{checks.length}</div>
             </div>
           </div>
@@ -130,7 +152,7 @@ function ProofSection({ gate, running, interrupted }: { gate: GateResult | null;
 
 function MethodSection({ state }: { state: AppState }) {
   return (
-    <section className="border-b border-hairline pb-4" aria-label="Fleet method">
+    <section className="kairos-card p-3" aria-label="Fleet method">
       <Task defaultOpen className="w-full">
         <TaskTrigger title={"Fleet method · " + state.method.steps.length + " steps"} />
         <TaskContent>
@@ -159,11 +181,11 @@ function SkillsSection({ state, delegates }: { state: AppState; delegates: strin
   const shown = state.skills.slice(0, 6);
   const rest = Math.max(0, state.skills.length - shown.length);
   return (
-    <section aria-label="Skills and delegates">
-      <h2 className="text-xs font-medium text-ink-3">Skills</h2>
+    <section className="kairos-card p-3" aria-label="Skills and delegates">
+      <h2 className="kairos-label">Skills</h2>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {shown.map((s) => (
-          <span key={s.name} className="rounded-md bg-track px-1.5 py-0.5 font-mono text-xs leading-5 text-ink-2">
+          <span key={s.name} className="rounded-full border border-hairline bg-track px-2 py-1 font-mono text-xs leading-5 text-ink-2">
             {"$" + s.name}
           </span>
         ))}
@@ -182,8 +204,8 @@ export function RightRail({ state, transcript, onCompact }: Props) {
     .filter((t) => t && /subagent|delegate|spawn_agent|agent_/i.test((t.name || "") + " " + (t.title || "")))
     .map((t) => t.title || t.name || "delegate");
   return (
-    <aside className="hidden w-[304px] shrink-0 overflow-y-auto border-l border-hairline bg-board lg:block" aria-label="Run telemetry">
-      <div className="space-y-4 p-4">
+    <aside className="relative z-10 hidden w-[304px] shrink-0 overflow-y-auto border-l border-hairline bg-transparent lg:block" aria-label="Run telemetry">
+      <div className="space-y-3 p-3">
         <ContextSection transcript={transcript} onCompact={onCompact} />
         <ProofSection gate={transcript.gate} running={transcript.running} interrupted={transcript.stopReason === "connection_lost" && !transcript.running} />
         <MethodSection state={state} />

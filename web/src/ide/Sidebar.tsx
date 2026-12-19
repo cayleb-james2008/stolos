@@ -20,17 +20,18 @@ type Props = {
   onOpenPalette: () => void;
   onOpenRetro: () => void;
   onOpenSettings: () => void;
+  disconnected?: boolean;
   compact?: boolean;
 };
 
 function dotTone(status: SessionRec["status"]): string {
   switch (status) {
     case "running":
-      return "bg-dot-online";
+      return "bg-dot-online kairos-signal-dot";
     case "attention":
       return "bg-dot-amber";
     case "error":
-      return "bg-unread";
+      return "bg-unread kairos-signal-dot-pink";
     default:
       return "bg-disabled";
   }
@@ -48,6 +49,7 @@ export function Sidebar({
   onOpenPalette,
   onOpenRetro,
   onOpenSettings,
+  disconnected = false,
   compact = false,
 }: Props) {
   const sessions = [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -57,20 +59,22 @@ export function Sidebar({
   const fxVersion = typeof state.fx.version === "string" ? state.fx.version.trim() : "";
   const portLabel = (typeof window !== "undefined" && window.location.port) || "4780";
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
+  const linkTone = !disconnected && state.fx.ready !== false ? "bg-dot-online kairos-signal-dot" : state.fx.ready === false ? "bg-unread kairos-signal-dot-pink" : "bg-dot-amber kairos-signal-dot-amber";
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-board">
+    <div className="flex h-full min-h-0 flex-col bg-transparent">
       {!compact ? (
         <div className="flex h-13 shrink-0 items-center gap-2 border-b border-hairline px-4">
           <CrownMark size={16} />
-          <span className="text-[15px] font-medium tracking-[-0.01em] text-ink">Fleet</span>
+          <span className="font-mono text-[13px] font-medium uppercase tracking-[0.18em] text-ink">Fleet</span>
+          <span className={"ml-auto size-1.5 rounded-full " + linkTone} aria-hidden="true" />
         </div>
       ) : null}
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
         <section>
           <div className="flex items-center justify-between px-1 pb-1">
-            <h2 className="text-xs font-medium text-ink-3">Projects</h2>
+            <h2 className="kairos-label">Projects</h2>
             <Button variant="ghost" size="icon-xs" onClick={onOpenWorkspaces} aria-label="Add or switch workspace" className="-mr-1 text-ink-3">
               <Plus className="size-3.5" aria-hidden="true" />
             </Button>
@@ -101,7 +105,7 @@ export function Sidebar({
                       {hasAttention ? (
                         <span className="size-1.5 shrink-0 rounded-full bg-dot-amber" title="A run needs approval" aria-hidden="true" />
                       ) : hasRunning ? (
-                        <span className="size-1.5 shrink-0 rounded-full bg-dot-online" title="A run is active" aria-hidden="true" />
+                        <span className="size-1.5 shrink-0 rounded-full bg-dot-online kairos-signal-dot" title="A run is active" aria-hidden="true" />
                       ) : null}
                       <span className="shrink-0 font-mono text-xs text-ink-3">{count}</span>
                     </Button>
@@ -118,7 +122,7 @@ export function Sidebar({
 
         <section>
           <div className="flex items-center justify-between px-1 pb-1">
-            <h2 className="text-xs font-medium text-ink-3">Sessions</h2>
+            <h2 className="kairos-label">Sessions</h2>
             <span className="font-mono text-xs text-ink-3">{shown.length}</span>
           </div>
           {shown.length === 0 ? (
@@ -144,7 +148,7 @@ export function Sidebar({
                           <motion.span
                             layoutId="run-mark"
                             transition={preset.glide}
-                            className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-blue"
+                            className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-blue kairos-glow-green"
                             aria-hidden="true"
                           />
                         ) : null}
@@ -188,11 +192,14 @@ export function Sidebar({
       </div>
 
       <div className="shrink-0 space-y-0.5 border-t border-hairline px-4 py-2.5 text-xs leading-5 text-ink-3">
-        <p className="font-mono">{fxVersion ? "fx " + fxVersion : "fx"} / 127.0.0.1:{portLabel}</p>
+        <p className="flex items-center gap-1.5 font-mono">
+          <span className={"size-1.5 shrink-0 rounded-full " + linkTone} aria-hidden="true" />
+          <span>{fxVersion ? "fx " + fxVersion : "fx"} / 127.0.0.1:{portLabel}</span>
+        </p>
         {state.fx.ready === false ? (
           <p className="text-destructive-foreground">fx not found — install fx and run fx login codex</p>
         ) : null}
-        <p>Gate {state.core.exists ? "Rattle core" : "TypeScript mirror"}</p>
+        <p className="kairos-label">Gate {state.core.exists ? "Rattle core" : "TypeScript mirror"}</p>
       </div>
     </div>
   );

@@ -72,7 +72,7 @@ function PartTool(props: { toolCallId?: string; toolName?: string }) {
   const failed = tool.status === "failed";
   return (
     <div className="space-y-0">
-      <Tool className="mb-1 border border-hairline bg-surface">
+      <Tool className="kairos-card mb-1">
         <ToolHeader
           type={("tool-" + (tool.name || "tool")) as never}
           state={state as never}
@@ -118,7 +118,7 @@ function PartPlan({ data }: { data?: { entries?: Array<{ content?: string; statu
   const entries = data?.entries || [];
   if (!entries.length) return null;
   return (
-    <div className="rounded-lg border border-hairline bg-surface px-3 py-2.5" data-testid="plan-card">
+    <div className="kairos-card px-3 py-2.5" data-testid="plan-card">
       <h3 className="text-sm font-medium text-ink">Plan</h3>
       <ol className="mt-1.5 space-y-1.5">
         {entries.map((e, i) => {
