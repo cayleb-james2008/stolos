@@ -25,7 +25,7 @@ export const PromptInput = ({ className, status = "ready", children, onSubmit, .
   <PromptInputContext.Provider value={{ status }}>
     <form
       className={cn(
-        "w-full rounded-xl border border-hairline bg-surface p-1.5 transition-colors duration-(--dur-reveal) focus-within:border-ink-3",
+        "w-full rounded-xl border border-hairline bg-surface p-1.5 transition-colors duration-(--dur-reveal) focus-within:border-blue focus-within:ring-1 focus-within:ring-blue-soft",
         className,
       )}
       onSubmit={(e) => {

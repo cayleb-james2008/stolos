@@ -190,12 +190,12 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
         <FocusSheet
           thing={"proof-" + session.id}
           radius={12}
-          triggerClassName="block w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-left outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:w-auto sm:max-w-[300px]"
+          triggerClassName="kairos-card block w-full px-3 py-2 text-left outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:w-auto sm:max-w-[300px]"
           trigger={
             <div data-answers="4" className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-3">
                 <VerdictStamp verdict={verdict} />
-                <span className="text-xs text-ink-3">Proof</span>
+                <span className="kairos-label">Proof</span>
               </div>
               <span className="line-clamp-1 text-xs leading-5 text-ink-2">{summary}</span>
               {gate ? (

@@ -3,6 +3,7 @@ import type { AppState, ProjectRec } from "@/lib/types";
 import { maskHome, resolveHome } from "@/lib/format";
 import { CrownMark } from "./Marks";
 import { FolderBrowser } from "./FolderBrowser";
+import { KairosSignalField } from "./KairosVisuals";
 
 type Props = {
   state: AppState;
@@ -13,8 +14,13 @@ type Props = {
 export function StartPlate({ state, onPickFolder, onOpenProject }: Props) {
   const home = resolveHome(state);
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-5 py-8 sm:px-6">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
+      <KairosSignalField className="pointer-events-none absolute right-[-40px] top-6 hidden w-[420px] opacity-80 lg:block" />
+      <div className="relative mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-5 py-8 sm:px-6">
+        <p className="kairos-label mb-2 flex items-center gap-2">
+          <span className={"size-1.5 rounded-full " + (state.fx.ready === false ? "bg-unread kairos-signal-dot-pink" : "bg-dot-online kairos-signal-dot")} aria-hidden="true" />
+          Stolos / Fleet engine
+        </p>
         <div className="flex items-center gap-2.5">
           <CrownMark size={20} />
           <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">Open a workspace</h1>
@@ -30,13 +36,13 @@ export function StartPlate({ state, onPickFolder, onOpenProject }: Props) {
           </p>
         ) : null}
 
-        <section className="mt-5 rounded-xl border border-hairline bg-surface p-3" aria-label="Choose a workspace">
+        <section className="kairos-card mt-5 p-3" aria-label="Choose a workspace">
           <FolderBrowser onPick={onPickFolder} pickLabel="Open this workspace" />
         </section>
 
         {state.projects.length > 0 ? (
           <section className="mt-5" aria-label="Recent workspaces">
-            <h2 className="pb-1.5 text-xs font-medium text-ink-3">Recent workspaces</h2>
+            <h2 className="kairos-label pb-1.5">Recent workspaces</h2>
             <ul className="space-y-0.5">
               {state.projects.map((p) => (
                 <li key={p.id}>
@@ -59,7 +65,7 @@ export function StartPlate({ state, onPickFolder, onOpenProject }: Props) {
           </section>
         ) : null}
 
-        <p className="mt-5 text-xs leading-5 text-ink-3">
+        <p className="kairos-label mt-5 leading-5">
           {state.method.steps.length} method steps / {state.skills.length} skills / gate {state.core.exists ? "Rattle core" : "TypeScript mirror"}
         </p>
       </div>
