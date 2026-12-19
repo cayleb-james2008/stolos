@@ -1,7 +1,7 @@
 // Move 5: the focus sheet. Opening a thing grows it out of itself (Motion Primitives morphing dialog) into a
-// centred sheet on a desktop, and a Vaul drawer with snap points on a phone. One component for both, so a
+// centred sheet on a desktop, and a Vaul drawer with snap points on compact widths (<768px: phones and narrow tablets). One component for both, so a
 // study writes the body once. `thing` marks the trigger so the island's search can open it.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { X } from "lucide-react";
 import {
@@ -16,7 +16,7 @@ export type Slots = {
   Sub: (p: { children: ReactNode; className?: string }) => ReactNode;
   Desc: (p: { children: ReactNode; className?: string }) => ReactNode;
   Close: () => ReactNode;
-  /** Phone drawer only: close the sheet programmatically (e.g. after navigating). */
+  /** Compact drawer only: close the sheet programmatically (e.g. after navigating). */
   dismiss?: () => void;
 };
 
@@ -50,6 +50,11 @@ export function FocusSheet({ thing, trigger, body, describedBy, blocked, radius 
   const phone = useMediaQuery("(max-width: 767px)");
   const [snap, setSnap] = useState<number | string | null>(SNAPS[0]);
   const [open, setOpen] = useState(false);
+
+  // Do not let an open drawer reappear if the viewport crosses into desktop and back.
+  useEffect(() => {
+    if (!phone) setOpen(false);
+  }, [phone]);
 
   if (phone) {
     const phoneSlots: Slots = { ...drawerSlots, dismiss: () => setOpen(false) };
