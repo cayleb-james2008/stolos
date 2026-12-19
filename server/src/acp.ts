@@ -1,5 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import readline from "node:readline";
+import { StringDecoder } from "node:string_decoder";
+
+const MAX_ACP_LINE = 16 * 1024 * 1024;
 
 type Pending = { resolve: (value: any) => void; reject: (err: Error) => void; timer?: NodeJS.Timeout };
 
@@ -8,7 +10,8 @@ export class AcpConn {
   proc: ChildProcessWithoutNullStreams;
   private nextId = 1;
   private pending = new Map<number, Pending>();
-  private rl: readline.Interface;
+  private lineBuf = "";
+  private decoder = new StringDecoder("utf8");
   private closing = false;
   exited = false;
 
@@ -24,8 +27,22 @@ export class AcpConn {
       env: opts.env || process.env,
       stdio: ["pipe", "pipe", "pipe"],
     });
-    this.rl = readline.createInterface({ input: this.proc.stdout });
-    this.rl.on("line", (line) => this.handleLine(line));
+    this.proc.stdout.on("data", (chunk: Buffer) => {
+      if (this.exited) return;
+      this.lineBuf += this.decoder.write(chunk);
+      let idx = this.lineBuf.indexOf("\n");
+      while (idx >= 0) {
+        const line = this.lineBuf.slice(0, idx);
+        this.lineBuf = this.lineBuf.slice(idx + 1);
+        this.handleLine(line);
+        idx = this.lineBuf.indexOf("\n");
+      }
+      if (this.lineBuf.length > MAX_ACP_LINE) {
+        this.lineBuf = "";
+        this.onLog?.("[acp] line too large; closing connection\n");
+        this.close();
+      }
+    });
     this.proc.stderr.on("data", (chunk) => {
       this.onLog?.(String(chunk));
     });
