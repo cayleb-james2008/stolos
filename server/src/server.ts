@@ -47,7 +47,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 
 async function readJson(req: http.IncomingMessage, maxBytes = 2 * 1024 * 1024): Promise<Record<string, any>> {
   const type = String(req.headers["content-type"] || "").toLowerCase();
-  if (!type.startsWith("application/json")) {
+  if (type.split(";", 1)[0].trim() !== "application/json") {
     throw Object.assign(new Error("Expected application/json"), { status: 415 });
   }
   const chunks: Buffer[] = [];
@@ -206,16 +206,21 @@ export function createHttpServer(opts: HttpOptions): http.Server {
     if (rel === "/" || rel === "") rel = "/index.html";
     let abs: string;
     try {
-      const root = fs.realpathSync(staticDir);
-      const normalized = path.normalize(path.join(root, rel));
-      if (normalized !== root && !normalized.startsWith(root + path.sep)) {
+      const relPath = rel.replace(/^\/+/, "") || ".";
+      const resolved = resolveWithin(staticDir, relPath);
+      if (!resolved) {
         sendJson(res, 403, { error: "Forbidden" });
         return;
       }
-      abs = normalized;
+      abs = resolved;
       const st = fs.statSync(abs);
       if (st.isDirectory()) {
-        abs = path.join(abs, "index.html");
+        const index = resolveWithin(staticDir, path.join(relPath, "index.html"));
+        if (!index) {
+          sendJson(res, 403, { error: "Forbidden" });
+          return;
+        }
+        abs = index;
       }
     } catch {
       sendJson(res, 404, { error: "Not found" });
@@ -312,6 +317,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         const requested = path.resolve(expandHome(raw));
         const real = resolveWithin(home, requested);
         if (!real) return sendJson(res, 400, { error: "Path must be inside your home folder" });
+        if (path.relative(home, real).split(path.sep).some((s) => s.startsWith("."))) return sendJson(res, 400, { error: "Path must be inside your home folder" });
         let st: fs.Stats;
         try {
           st = fs.statSync(real);

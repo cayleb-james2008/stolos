@@ -111,13 +111,15 @@ export function toolPaths(rawInput: unknown): string | null {
 }
 
 export function toolCommand(rawInput: unknown): string {
+  if (typeof rawInput === "string") return rawInput;
   const r = asRecord(rawInput);
   if (!r) return "";
-  for (const k of ["command", "cmd", "script", "command_line"]) {
+  for (const k of ["command", "cmd", "script", "command_line", "input"]) {
     const v = str(r[k]);
     if (v) return v;
   }
   if (Array.isArray(r.command)) return (r.command as unknown[]).map(String).join(" ");
+  if (Array.isArray(r.argv)) return (r.argv as unknown[]).map(String).join(" ");
   if (Array.isArray(r.commands)) return (r.commands as unknown[]).map(String).join(" && ");
   return "";
 }

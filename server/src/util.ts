@@ -95,6 +95,8 @@ export function isSecretWorkspacePath(projectRoot: string, absPath: string): boo
   const base = (parts[parts.length - 1] || "").toLowerCase();
   if (SECRET_FILES.has(base)) return true;
   if (SECRET_EXT.test(base)) return true;
+  // Credential-shaped data files (auth.ts source code stays readable; auth.json does not).
+  if (/^(secrets?|client_secret|service[-_]account|auth|wallet|mnemonic)\.(json|ya?ml|toml|txt|ini|db|sqlite3?|env)$/.test(base)) return true;
   return false;
 }
 

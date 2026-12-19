@@ -395,3 +395,41 @@ test("prompt image validation rejects bad payloads with 400", async () => {
   }
 });
 
+test("static serving refuses symlinks escaping the web root but allows internal ones", async () => {
+  const { engine, server, port, dir } = await boot();
+  try {
+    const web = path.join(dir, "web");
+    const outside = path.join(dir, "outside");
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, "secret.txt"), "outside the web root");
+    fs.symlinkSync(outside, path.join(web, "link-out"));
+    fs.symlinkSync(path.join(web, "app.js"), path.join(web, "alias.js"));
+    const h = { host: "127.0.0.1:" + port };
+    const escaped = await request(port, "GET", "/link-out/secret.txt", { headers: h });
+    assert.equal(escaped.status, 403);
+    const alias = await request(port, "GET", "/alias.js", { headers: h });
+    assert.equal(alias.status, 200);
+    assert.match(alias.text, /console\.log/);
+  } finally {
+    engine.dispose();
+    server.close();
+  }
+});
+
+test("lookalike json content types and hidden folder listings are rejected", async () => {
+  const { engine, server, port } = await boot();
+  try {
+    const h = { host: "127.0.0.1:" + port };
+    const jsonx = await request(port, "POST", "/api/projects", {
+      headers: { ...h, "content-type": "application/jsonx" },
+      body: JSON.stringify({ path: "/tmp" }),
+    });
+    assert.equal(jsonx.status, 415);
+    const hidden = await request(port, "GET", "/api/fs/list?path=" + encodeURIComponent("~/.fleet-ide-hidden-probe"), { headers: h });
+    assert.equal(hidden.status, 400);
+  } finally {
+    engine.dispose();
+    server.close();
+  }
+});
+
