@@ -231,7 +231,7 @@ recorded in `web/ROLE-COVERAGE.md`.
 
 ## Ownership and licences
 
-Fleet IDE is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`); see
+Fleet IDE is licensed under the MIT License (see `LICENSE` and `NOTICE`); see
 [ADR 0006](docs/adr/0006-publication-and-licence.md) for the publication decision. Third-party code:
 
 - **Rattle** (`anthropics/rattle`) — Apache-2.0. The bootstrapped compiler, standard-library
