@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { api } from "@/lib/api";
-import type { AppState, FleetEvent, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
+import type { AppState, FleetEvent, GateResult, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 import { applyEvent, emptyTranscript, activePermission } from "@/lib/reduce";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { maskHome, resolveHome } from "@/lib/format";
@@ -37,6 +37,21 @@ function upsertSession(list: SessionRec[], s: SessionRec): SessionRec[] {
   const found = list.some((x) => x.id === s.id);
   const next = found ? list.map((x) => (x.id === s.id ? { ...x, ...s } : x)) : [s, ...list];
   return next.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+function verdictLabel(verdict: string): string {
+  switch (verdict) {
+    case "VERIFIED":
+      return "VERIFIED";
+    case "NEEDS_CHECK":
+      return "NEEDS CHECK";
+    case "FAILED":
+      return "FAILED";
+    case "NO_CHANGES":
+      return "NO CHANGES";
+    default:
+      return verdict;
+  }
 }
 
 function readThemeMode(): ThemeMode {
@@ -130,8 +145,9 @@ export default function App() {
     const token = ++openSeqRef.current;
     openingRef.current = id;
     const prev = activeSessionRef.current;
-    if (prev && prev !== id) draftsRef.current.set(prev, draftRef.current);
-    if (prev && prev !== id) {
+    const sameSession = prev === id;
+    if (prev) draftsRef.current.set(prev, draftRef.current);
+    if (prev && !sameSession) {
       // Detach the run we left only when nothing is running or waiting on it, so another window's turn is safe.
       void api("/api/sessions/" + encodeURIComponent(prev) + "/close", { body: { onlyIfIdle: true } }).catch(() => undefined);
     }
@@ -163,10 +179,12 @@ export default function App() {
     setActiveSessionId(id);
     setFallbackProjectId(res.session.projectId);
     setTranscript(t);
-    setDraftImages([]);
-    const restoredDraft = draftsRef.current.get(id) ?? "";
-    draftRef.current = restoredDraft;
-    setDraft(restoredDraft);
+    if (!sameSession) {
+      setDraftImages([]);
+      const restoredDraft = draftsRef.current.get(id) ?? "";
+      draftRef.current = restoredDraft;
+      setDraft(restoredDraft);
+    }
     setState((s) => (s ? { ...s, sessions: upsertSession(s.sessions, res.session) } : s));
     void api<{ configOptions?: TranscriptState["configOptions"] }>("/api/sessions/" + encodeURIComponent(id) + "/attach", { body: {} })
       .then((r) => {
@@ -322,6 +340,26 @@ export default function App() {
             },
           },
         });
+      }
+      if (ev.type === "gate" && ev.sessionId && ev.sessionId !== activeSessionRef.current) {
+        const result = ev.data?.result as GateResult | undefined;
+        const sid = ev.sessionId;
+        const sess = stateRef.current?.sessions.find((s) => s.id === sid);
+        if (result) {
+          const turnKey = String(ev.data?.turnId || result.at || "");
+          toast((sess?.title || "Run") + " finished — " + verdictLabel(String(result.verdict || "")), {
+            id: "gate:" + sid + ":" + turnKey,
+            description: result.summary,
+            action: {
+              label: "Open run",
+              onClick: () => {
+                void openSessionInner(sid).catch((e) => {
+                  if (!isStaleOpen(e)) toast("Could not open run: " + errText(e));
+                });
+              },
+            },
+          });
+        }
       }
       if (ev.sessionId && ev.sessionId === activeSessionRef.current) {
         setTranscript((t) => applyEvent(t, ev));

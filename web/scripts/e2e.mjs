@@ -420,6 +420,21 @@ try {
   );
   ok("Escape rejects a permission even when a button has focus");
 
+  // Background run finish: a gate event for another run notifies with an Open run action.
+  const bgRun = await api("POST", "/api/sessions", { projectId: project.id });
+  const bgSid = bgRun.session?.id;
+  assert.ok(bgSid, "a background run was created");
+  await page.locator("aside button", { hasText: "Untitled run" }).first().waitFor({ timeout: 5000 });
+  await api("POST", "/api/sessions/" + bgSid + "/prompt", { text: "/image-check" });
+  const finishToast = page.locator("[data-sonner-toast]").filter({ hasText: /finished — NO CHANGES/ }).last();
+  await finishToast.waitFor({ timeout: 8000 });
+  await finishToast.getByRole("button", { name: "Open run" }).click();
+  await page.locator("h1", { hasText: "/image-check" }).waitFor({ timeout: 8000 });
+  await page.locator(".bubble-user", { hasText: "/image-check" }).waitFor({ timeout: 5000 });
+  ok("a background run's finished proof toast opens that run");
+  await page.locator("aside button", { hasText: "write hello and check it" }).first().click();
+  await page.locator("h1", { hasText: "write hello and check it" }).waitFor({ timeout: 5000 });
+
   const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
   await page.locator('input[type="file"]').setInputFiles({ name: "pixel.png", mimeType: "image/png", buffer: pixel });
   await page.getByRole("img", { name: "pixel.png" }).waitFor({ timeout: 5000 });
@@ -457,6 +472,22 @@ try {
   await page.getByRole("img", { name: "dropped.png" }).waitFor({ state: "detached", timeout: 5000 });
   ok("a dropped image attaches to the composer and can be removed");
 
+  // Reopening the active run must not wipe the draft or attached images for that run.
+  await setPrompt("draft on the active run");
+  await page.locator('input[type="file"]').setInputFiles({ name: "pixel.png", mimeType: "image/png", buffer: pixel });
+  await page.getByLabel("Attached images").getByRole("img", { name: "pixel.png" }).waitFor({ timeout: 5000 });
+  const reopenAttach = page.waitForResponse(
+    (r) => r.request().method() === "POST" && /\/api\/sessions\/[^/]+\/attach$/.test(new URL(r.url()).pathname),
+  );
+  await page.locator('aside button[aria-current="true"]').filter({ hasText: "write hello and check it" }).click();
+  await reopenAttach;
+  await page.waitForFunction(
+    () => document.querySelector('textarea[aria-label="Prompt"]')?.value === "draft on the active run",
+  );
+  await page.getByLabel("Attached images").getByRole("img", { name: "pixel.png" }).waitFor({ timeout: 5000 });
+  ok("reopening the active run keeps its draft and attached image");
+  await page.getByRole("button", { name: "Remove attached image 1" }).click();
+
   // Composer drafts are per-run: text typed for one run must not leak into another.
   await setPrompt("only for this run");
   await page.getByRole("button", { name: "New run" }).click();
@@ -479,6 +510,7 @@ try {
 
   // Daemon death mid-session: the screen must say so (persistent banner + blocked composer),
   // then recover when the daemon returns.
+  await setPrompt("draft kept across reconnect");
   disconnectWindow = true;
   daemon.kill("SIGKILL");
   await page.getByRole("alert").filter({ hasText: "Connection to the Fleet daemon was lost" }).waitFor({ timeout: 10000 });
@@ -494,12 +526,60 @@ try {
     }
     await sleep(100);
   }
+  const reconnectAttach = page.waitForResponse(
+    (r) => r.request().method() === "POST" && /\/api\/sessions\/[^/]+\/attach$/.test(new URL(r.url()).pathname),
+    { timeout: 20000 },
+  );
   await page
     .getByRole("alert")
     .filter({ hasText: "Connection to the Fleet daemon was lost" })
     .waitFor({ state: "detached", timeout: 20000 });
+  await reconnectAttach;
   ok("the screen reconnects and the banner clears");
+  await page.waitForFunction(
+    () => document.querySelector('textarea[aria-label="Prompt"]')?.value === "draft kept across reconnect",
+  );
+  ok("the reconnect keeps the draft in the active run");
+  await setPrompt("");
   disconnectWindow = false;
+
+  // Phone sessions sheet closes after a session is chosen.
+  const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light" });
+  const mobile = await mobileContext.newPage();
+  trackPage(mobile, "mobile");
+  await mobile.goto(base, { waitUntil: "networkidle" });
+  await mobile.getByLabel("Prompt").waitFor({ timeout: 8000 });
+  await mobile.getByRole("button", { name: "Sessions", exact: true }).click();
+  const drawer = mobile.locator("[data-vaul-drawer]");
+  await drawer.waitFor({ timeout: 5000 });
+  const drawerSession = drawer.getByRole("button", { name: /^Open session .*image-check/ }).first();
+  await drawerSession.waitFor({ timeout: 5000 });
+  await drawerSession.click();
+  await drawer.waitFor({ state: "hidden", timeout: 5000 });
+  await mobile.getByLabel("Prompt").waitFor({ timeout: 5000 });
+  await mobile.locator("h1", { hasText: "/image-check" }).waitFor({ timeout: 8000 });
+  ok("the phone sessions sheet closes after choosing a session");
+  await mobile.close();
+  await mobileContext.close();
+
+  // Narrow tablets (640-767px) use the compact top bar too; the sessions drawer must dismiss there as well.
+  const tabletContext = await browser.newContext({ viewport: { width: 700, height: 900 }, colorScheme: "light" });
+  const tablet = await tabletContext.newPage();
+  trackPage(tablet, "tablet");
+  await tablet.goto(base, { waitUntil: "networkidle" });
+  await tablet.getByLabel("Prompt").waitFor({ timeout: 8000 });
+  await tablet.getByRole("button", { name: "Sessions", exact: true }).click();
+  const tabletDrawer = tablet.locator("[data-vaul-drawer]");
+  await tabletDrawer.waitFor({ timeout: 5000 });
+  const tabletSession = tabletDrawer.getByRole("button", { name: /^Open session .*write hello and check it/ }).first();
+  await tabletSession.waitFor({ timeout: 5000 });
+  await tabletSession.click();
+  await tabletDrawer.waitFor({ state: "hidden", timeout: 5000 });
+  await tablet.locator("h1", { hasText: "write hello and check it" }).waitFor({ timeout: 8000 });
+  ok("the narrow-tablet sessions sheet closes after choosing a session");
+  await tablet.close();
+  await tabletContext.close();
+
   // Selecting a project with no runs opens a fresh run there (no drop to the picker).
   const ws2Dir = path.join(tempRoot, "second-workspace");
   fs.mkdirSync(ws2Dir, { recursive: true });
@@ -519,7 +599,7 @@ try {
   await wsDialog.getByRole("button", { name: "Remove workspace " + project.name }).click();
   await wsDialog.getByText(/This removes the workspace and its \d+ runs?/).waitFor();
   await wsDialog.getByRole("button", { name: "Remove workspace", exact: true }).click();
-  await wsDialog.getByRole("button", { name: /Add a folder/ }).waitFor();
+  await wsDialog.getByText(/Folders on this machine/).waitFor({ timeout: 8000 });
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Open a workspace" }).waitFor();
   const stateAfterWorkspace = await api("GET", "/api/state");

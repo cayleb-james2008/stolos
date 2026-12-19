@@ -52,7 +52,7 @@ body { overflow: hidden; }
 .lucide { stroke-width: 1.5; }
 
 .tone-raised {
-  background-image: linear-gradient(180deg, var(--raised), var(--surface));
+  background: var(--surface);
 }
 .bubble-user {
   border: 1px solid var(--hairline);

@@ -16,6 +16,8 @@ export type Slots = {
   Sub: (p: { children: ReactNode; className?: string }) => ReactNode;
   Desc: (p: { children: ReactNode; className?: string }) => ReactNode;
   Close: () => ReactNode;
+  /** Phone drawer only: close the sheet programmatically (e.g. after navigating). */
+  dismiss?: () => void;
 };
 
 const closeCls = "grid size-9 shrink-0 place-items-center rounded-lg text-icon transition-colors hover:bg-board focus-visible:outline-2 focus-visible:outline-blue";
@@ -43,24 +45,38 @@ const SNAPS = [0.62, 1];
 export function FocusSheet({ thing, trigger, body, describedBy, blocked, radius = 14, triggerClassName = "block w-full text-left" }: {
   thing: string; trigger: ReactNode; body: (s: Slots) => ReactNode; describedBy?: string; blocked?: boolean; radius?: number; triggerClassName?: string;
 }) {
-  const phone = useMediaQuery("(max-width: 639px)");
+  // The compact top bar appears below md (768px); keep the sheet in drawer form across that same
+  // range so choosing a run can dismiss it on phones and narrow tablets alike.
+  const phone = useMediaQuery("(max-width: 767px)");
   const [snap, setSnap] = useState<number | string | null>(SNAPS[0]);
+  const [open, setOpen] = useState(false);
 
-  if (phone)
+  if (phone) {
+    const phoneSlots: Slots = { ...drawerSlots, dismiss: () => setOpen(false) };
     return (
-      <Drawer.Root snapPoints={SNAPS} activeSnapPoint={snap} setActiveSnapPoint={setSnap} onOpenChange={(o) => o && setSnap(SNAPS[0])}>
+      <Drawer.Root
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) setSnap(SNAPS[0]);
+        }}
+        snapPoints={SNAPS}
+        activeSnapPoint={snap}
+        setActiveSnapPoint={setSnap}
+      >
         <Drawer.Trigger asChild onClick={(e) => blocked && e.preventDefault()}>
           <button type="button" data-thing={thing} aria-describedby={describedBy} className={`${triggerClassName} cursor-pointer`}>{trigger}</button>
         </Drawer.Trigger>
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/40" />
+          <Drawer.Overlay className="fixed inset-0 z-50 bg-scrim" />
           <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex h-full max-h-[96dvh] flex-col rounded-t-panel border-t border-hairline bg-surface text-ink outline-none">
             <Drawer.Handle className="mt-3 !h-1.5 !w-10 !bg-track" />
-            <div className="min-h-0 flex-1 overflow-y-auto pb-24">{body(drawerSlots)}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto pb-24">{body(phoneSlots)}</div>
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>
     );
+  }
 
   return (
     <MorphingDialog transition={preset.open}>
