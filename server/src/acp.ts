@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import readline from "node:readline";
 
-type Pending = { resolve: (value: any) => void; reject: (err: Error) => void };
+type Pending = { resolve: (value: any) => void; reject: (err: Error) => void; timer?: NodeJS.Timeout };
 
 /** Small JSON-RPC 2.0 client for an `fx acp` child process (newline-delimited JSON over stdio). */
 export class AcpConn {
@@ -41,7 +41,10 @@ export class AcpConn {
   }
 
   private failAll(err: Error): void {
-    for (const [, p] of this.pending) p.reject(err);
+    for (const [, p] of this.pending) {
+      if (p.timer) clearTimeout(p.timer);
+      p.reject(err);
+    }
     this.pending.clear();
   }
 
@@ -55,13 +58,22 @@ export class AcpConn {
     }
   }
 
-  request(method: string, params?: unknown): Promise<any> {
+  request(method: string, params?: unknown, timeoutMs = 0): Promise<any> {
     if (this.exited || this.closing) return Promise.reject(new Error("fx acp connection is closed"));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const entry: Pending = { resolve, reject };
+      if (timeoutMs > 0) {
+        entry.timer = setTimeout(() => {
+          if (!this.pending.delete(id)) return;
+          reject(new Error(method + " timed out after " + timeoutMs + "ms"));
+        }, timeoutMs);
+        entry.timer.unref?.();
+      }
+      this.pending.set(id, entry);
       if (!this.write({ jsonrpc: "2.0", id, method, params: params ?? {} })) {
         this.pending.delete(id);
+        if (entry.timer) clearTimeout(entry.timer);
         reject(new Error("fx acp stdin is closed"));
       }
     });
@@ -101,6 +113,7 @@ export class AcpConn {
       const p = this.pending.get(msg.id);
       if (!p) return;
       this.pending.delete(msg.id);
+      if (p.timer) clearTimeout(p.timer);
       if (msg.error) {
         const err = new Error(String(msg.error.message || "JSON-RPC error"));
         (err as any).code = msg.error.code;

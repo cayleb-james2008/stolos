@@ -29,6 +29,14 @@ accent and system fonts.
   covered by a theorem, so this is a Rattle-built core, not a claim of formal verification;
   `server/test/gate-core.test.ts` checks it agrees with the TypeScript mirror on the verdict
   table.
+- **Restart safety**: on daemon start, any turn or permission left open in a session log is
+  closed as `connection_lost`, stale permission cards are resolved, and event `seq` continues
+  monotonically from the highest persisted event. Declining a permission, a crash mid-turn, or
+  closing a workspace leaves the UI and store consistent.
+- **Product loop**: prompts appear in the transcript live and on reload; runs can be renamed and
+  removed and workspaces removed from the UI (with confirmation, cascading their run logs); a
+  lesson can be recorded without an open run; client-side file writes are recorded in the
+  proposal's receipt like tool edits.
 
 ## Quick start
 
@@ -57,11 +65,14 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
    available skills. Tool calls stream into the center transcript with diffs and raw payloads.
 4. Before writing or running a shell command, Fleet asks through a permission card. Nothing is
    edited or executed until you choose an option.
-5. When a turn ends, the engine builds a receipt from the edits and checks it saw. The gate
+5. Your prompt stays in the transcript (live and after reload). When a turn ends, the engine
+   builds a receipt from the edits and checks it saw (including files written through the
+   client file API). The gate
    classifies it as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. The verdict stamp,
-   source (`rattle` or `mirror`) and raw receipt are visible in the chat proof card and the
+   source (`rattle` or `ts`, shown as mirror in the UI) and raw receipt are visible in the chat proof card and the
    right rail.
-6. Record a lesson (sidebar menu or command palette) to append a durable note for later runs.
+6. Record a lesson (sidebar menu or command palette, with or without an open run) to append a
+   durable note for later runs.
 
 ## Architecture
 
@@ -73,7 +84,7 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 | `server/src/method.ts` | Always-on Fleet Method kernel (12 rules) and the seven step labels, plus vault memory. |
 | `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills`, appends lessons to the vault, invokes the vault helper. |
 | `server/src/store.ts` | JSON store under `~/.local/share/fleet-ide/` for projects, sessions and event logs. |
-| `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin checks and JSON content-type guard on mutations. |
+| `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API (including `POST /api/lessons`), SSE stream, Host/Origin checks, JSON content-type guard on mutations and 400s for malformed paths. |
 | `web/` | React 19 + Vite + Tailwind 4 screen: `@assistant-ui/react` runtime, adapted AI Elements, and house libraries (Motion Primitives, COSS UI, Cult UI, Kibo UI, Tremor, Vaul, Sonner, Motion). |
 | `web/scripts/` | House gates: `render-check.mjs`, `role-coverage.mjs`, `product-rules.mjs`. |
 | `shell/fleet_ide_window.py` | Minimal GTK3 + WebKit2GTK 4.1 window opening the local page; timing with `FLEET_IDE_TRACE=1`. |
@@ -87,7 +98,9 @@ in this repo). `fx` is started by the daemon as `fx acp --permission-mode ask`.
 
 ### Local data and privacy
 
-- State, session logs and receipts live under `~/.local/share/fleet-ide/`.
+- State, session logs and receipts live under `~/.local/share/fleet-ide/`. A corrupt `state.json`
+  is moved aside as `state.json.corrupt-<timestamp>` instead of being overwritten; removing a
+  workspace removes its runs and run logs.
 - The HTTP server binds to `127.0.0.1` only, requires a loopback `Host`/`Origin`, and requires
   `Content-Type: application/json` for mutations. No remote assets are served.
 - No secrets are stored here. `fx` keeps its own login; Fleet never reads credential files.
@@ -114,7 +127,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (24 tests, includes Rattle core parity)
+npm test                    # node --test (35 tests, includes Rattle core parity)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # rebuild core/build/fleet-gate with the bundled Rattle compiler

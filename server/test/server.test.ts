@@ -45,6 +45,10 @@ test("loopback host, origin and content-type guards", async () => {
     assert.equal(ok.status, 200);
     assert.equal(JSON.parse(ok.text).ok, true);
 
+    const state = await request(port, "GET", "/api/state", { headers: { host: "127.0.0.1:" + port } });
+    assert.equal(state.status, 200);
+    assert.equal(JSON.parse(state.text).home, os.homedir());
+
     const badHost = await request(port, "GET", "/api/health", { headers: { host: "evil.example:" + port } });
     assert.equal(badHost.status, 403);
 
@@ -94,6 +98,51 @@ test("fs browser stays inside the home folder", async () => {
   }
 });
 
+test("removing a workspace through the API removes its runs and logs, and runs can be renamed", async () => {
+  const { engine, store, server, port } = await boot();
+  try {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-proj-"));
+    const p = store.addProject(folder);
+    store.addSession({ id: "ses_rm", projectId: p.id, fxSessionId: null, title: "Old", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
+    store.appendEvent({ seq: 1, at: 1, sessionId: "ses_rm", type: "notice", data: {} });
+    const headers = { host: "127.0.0.1:" + port, "content-type": "application/json" };
+    const renamed = await request(port, "POST", "/api/sessions/ses_rm/rename", { headers, body: JSON.stringify({ title: "New name" }) });
+    assert.equal(renamed.status, 200);
+    assert.equal(JSON.parse(renamed.text).title, "New name");
+    assert.equal(store.getSession("ses_rm")?.title, "New name");
+    const res = await request(port, "POST", "/api/projects/" + p.id + "/remove", { headers, body: "{}" });
+    assert.equal(res.status, 200);
+    assert.equal(store.getProject(p.id), undefined);
+    assert.equal(store.getSession("ses_rm"), undefined);
+    assert.equal(fs.existsSync(store.sessionLogPath("ses_rm")), false);
+  } finally {
+    engine.dispose();
+    server.close();
+  }
+});
+
+test("global lesson recording validates input and calls the Fleet helper", async () => {
+  const { engine, server, port } = await boot();
+  const prev = process.env.FLEET_IDE_FLEET_REPO;
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-repo-"));
+  fs.mkdirSync(path.join(repo, "scripts"));
+  fs.writeFileSync(path.join(repo, "scripts", "lessons.py"), "import sys\nprint('recorded', sys.argv[1:])\n");
+  process.env.FLEET_IDE_FLEET_REPO = repo;
+  try {
+    const headers = { host: "127.0.0.1:" + port, "content-type": "application/json" };
+    const bad = await request(port, "POST", "/api/lessons", { headers, body: JSON.stringify({ note: "  " }) });
+    assert.equal(bad.status, 400);
+    const ok = await request(port, "POST", "/api/lessons", { headers, body: JSON.stringify({ note: "check licences first" }) });
+    assert.equal(ok.status, 200);
+    assert.equal(JSON.parse(ok.text).ok, true);
+  } finally {
+    if (prev === undefined) delete process.env.FLEET_IDE_FLEET_REPO;
+    else process.env.FLEET_IDE_FLEET_REPO = prev;
+    engine.dispose();
+    server.close();
+  }
+});
+
 test("static files are served with confinement and unknown APIs 404", async () => {
   const { engine, server, port } = await boot();
   try {
@@ -106,6 +155,8 @@ test("static files are served with confinement and unknown APIs 404", async () =
     assert.ok(traversal.status === 404 || traversal.status === 403);
     const missing = await request(port, "GET", "/api/nope", { headers: h });
     assert.equal(missing.status, 404);
+    const malformed = await request(port, "GET", "/%E0%A4%A", { headers: h });
+    assert.equal(malformed.status, 400);
   } finally {
     engine.dispose();
     server.close();

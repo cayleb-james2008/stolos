@@ -23,14 +23,33 @@ export class Store {
     fs.mkdirSync(this.dir, { recursive: true });
   }
 
-  load(): void {
+  private quarantineState(): void {
     try {
-      const raw = JSON.parse(fs.readFileSync(this.statePath, "utf8")) as State;
-      if (raw && raw.version === 1) {
-        this.state = { version: 1, projects: raw.projects || [], sessions: raw.sessions || [] };
-      }
+      fs.renameSync(this.statePath, this.statePath + ".corrupt-" + Date.now());
     } catch {
-      this.state = structuredClone(EMPTY);
+      // the broken file stays in place; nothing is deleted
+    }
+  }
+
+  load(): void {
+    let text: string | null = null;
+    try {
+      text = fs.readFileSync(this.statePath, "utf8");
+    } catch {
+      text = null;
+    }
+    this.state = structuredClone(EMPTY);
+    if (text !== null) {
+      try {
+        const raw = JSON.parse(text) as State;
+        if (raw && raw.version === 1) {
+          this.state = { version: 1, projects: raw.projects || [], sessions: raw.sessions || [] };
+        } else {
+          this.quarantineState();
+        }
+      } catch {
+        this.quarantineState();
+      }
     }
     // Anything previously marked running is idle after a restart.
     for (const s of this.state.sessions) {
@@ -80,6 +99,10 @@ export class Store {
 
   removeProject(id: string): boolean {
     const before = this.state.projects.length;
+    if (!this.state.projects.some((p) => p.id === id)) return false;
+    for (const s of this.state.sessions.filter((s) => s.projectId === id)) {
+      this.removeSession(s.id);
+    }
     this.state.projects = this.state.projects.filter((p) => p.id !== id);
     if (this.state.projects.length !== before) {
       this.scheduleSave();
@@ -115,6 +138,11 @@ export class Store {
     const before = this.state.sessions.length;
     this.state.sessions = this.state.sessions.filter((s) => s.id !== id);
     if (this.state.sessions.length !== before) {
+      try {
+        fs.unlinkSync(this.sessionLogPath(id));
+      } catch {
+        // the log may not exist
+      }
       this.scheduleSave();
       return true;
     }
@@ -151,6 +179,62 @@ export class Store {
       }
     }
     return out;
+  }
+
+  /** Highest event seq persisted across all session logs, so a restarted engine keeps seq monotonic. */
+  maxEventSeq(): number {
+    let max = 0;
+    const dir = path.join(this.dir, "sessions");
+    let entries: string[] = [];
+    try {
+      entries = fs.readdirSync(dir);
+    } catch {
+      return 0;
+    }
+    for (const name of entries) {
+      if (!name.endsWith(".jsonl")) continue;
+      const file = path.join(dir, name);
+      try {
+        const st = fs.statSync(file);
+        const size = Math.min(st.size, 64 * 1024);
+        if (size <= 0) continue;
+        const buf = Buffer.alloc(size);
+        const fd = fs.openSync(file, "r");
+        try {
+          fs.readSync(fd, buf, 0, size, st.size - size);
+        } finally {
+          fs.closeSync(fd);
+        }
+        const lines = buf.toString("utf8").split("\n").filter(Boolean);
+        let parsed = false;
+        for (let i = lines.length - 1; i >= 0; i--) {
+          try {
+            const ev = JSON.parse(lines[i]) as FleetEvent;
+            if (typeof ev.seq === "number" && ev.seq > max) max = ev.seq;
+            parsed = true;
+            break;
+          } catch {
+            // torn last line: try the one before it
+          }
+        }
+        if (!parsed) {
+          // a single event line can exceed the tail window: scan the whole file
+          const all = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
+          for (let i = all.length - 1; i >= 0; i--) {
+            try {
+              const ev = JSON.parse(all[i]) as FleetEvent;
+              if (typeof ev.seq === "number" && ev.seq > max) max = ev.seq;
+              break;
+            } catch {
+              // torn last line: try the one before it
+            }
+          }
+        }
+      } catch {
+        // unreadable log: ignore
+      }
+    }
+    return max;
   }
 
   /** Stable short id derived from content, used for receipt lookups in tests. */

@@ -43,4 +43,23 @@ test("previewForTool computes a diff preview for edits inside the workspace", ()
   assert.equal(preview.deletions, 0);
   const outside = previewForTool(root, { name: "write_file", kind: "edit", rawInput: { path: "../evil.txt", content: "x" }, rawOutput: undefined });
   assert.equal(outside, null);
+  fs.writeFileSync(path.join(root, "big.txt"), "x".repeat(2_000_001));
+  const big = previewForTool(root, { name: "write_file", kind: "edit", rawInput: { path: "big.txt", content: "y" }, rawOutput: undefined });
+  assert.equal(big, null);
+});
+
+test("resolveWithin rejects a symlinked directory escape even for new files", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-"));
+  const root = path.join(base, "root");
+  const outside = path.join(base, "outside");
+  fs.mkdirSync(root);
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, "secret.txt"), "secret");
+  fs.symlinkSync(outside, path.join(root, "link"));
+  assert.equal(resolveWithin(root, "link/secret.txt"), null);
+  assert.equal(resolveWithin(root, "link/new.txt"), null);
+  fs.mkdirSync(path.join(root, "real"));
+  fs.symlinkSync(path.join(root, "real"), path.join(root, "alias"));
+  const inside = resolveWithin(root, "alias/new.txt");
+  assert.ok(inside && inside.startsWith(fs.realpathSync(root) + path.sep));
 });

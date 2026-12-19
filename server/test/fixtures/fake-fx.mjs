@@ -2,8 +2,14 @@
 // Minimal fake of `fx acp` for engine tests. Speaks newline-delimited JSON-RPC on stdio.
 import readline from "node:readline";
 
+if (process.argv.includes("--version")) {
+  process.stdout.write("0.0.21-fake\n");
+  process.exit(0);
+}
+
 let sessionId = "fake_fx_session_1";
 let pendingPermission = null; // { rpcId, resolve }
+let pendingClientRequest = null; // { rpcId, resolve }
 let promptResolve = null;
 let inTurn = false;
 let toolSeq = 0;
@@ -23,6 +29,40 @@ function askPermission(toolCall, options) {
 
 async function runTurn(id, text) {
   if (text === "/compact") {
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0 } } });
+    return;
+  }
+  if (text === "/fs-write") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/write_text_file", params: { sessionId, path: "via-fs.txt", content: "from fs\n" } });
+    });
+    if (resp?.error) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "error", usage: null });
+      return;
+    }
+    const shellId = "call_shell_" + ++toolSeq;
+    const shellInput = { command: "cat via-fs.txt", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    const shellDecision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow")) {
+      notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "from fs\n" } });
+    } else {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_fs", content: { type: "text", text: "done" } });
+    inTurn = false;
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0 } } });
     return;
   }
@@ -82,6 +122,12 @@ rl.on("line", (line) => {
   try {
     msg = JSON.parse(line);
   } catch {
+    return;
+  }
+  if (pendingClientRequest && msg.id === pendingClientRequest.rpcId) {
+    const p = pendingClientRequest;
+    pendingClientRequest = null;
+    p.resolve(msg.error ? { error: msg.error } : { result: msg.result });
     return;
   }
   // responses to our permission requests

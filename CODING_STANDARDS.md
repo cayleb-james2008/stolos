@@ -10,9 +10,14 @@ rest are judgement calls.
 - Keep pure logic in testable functions (`classifyTS`, `parseReceipt`, `previewForTool`,
   `resolveWithin`, etc.) and cover it in `server/test/*.test.ts`.
 - Validate every path that comes from the client with `resolveWithin` or `expandHome`; reject
-  traversal and non-loopback origins.
+  traversal (including symlinked parent directories for files that do not exist yet) and
+  non-loopback origins.
 - HTTP handlers: mutations require `content-type: application/json`, a loopback Host and an
-  allowed Origin. SSE events carry monotonically increasing `seq` per session.
+  allowed Origin. SSE events carry monotonically increasing `seq` per session; `Engine` seeds
+  `seq` from the persisted logs so restarts never rewind it.
+- The session event log is the durable record: on daemon start, close any open turn or pending
+  permission left by the previous process (`connection_lost` / cancelled) so replay is honest.
+  A corrupt `state.json` is quarantined, never overwritten.
 - Don't hold credentials or write them to logs. Engine errors are reported to the UI as text, not
   stack traces with environment detail.
 
@@ -38,7 +43,8 @@ rest are judgement calls.
 
 ## Tests and checks
 
-- Add or update a `node:test` case for each changed pure server function.
+- Add or update a `node:test` case for each changed pure server function; cover restart
+  recovery, receipt integrity and path confinement explicitly.
 - Run: `npm test`, `npm run typecheck`, `npm run build`, reseed if needed, then `npm run roles`
   and `npm run gate`. Fix the cause; do not relax a check, margin or contrast token to go green.
 - The render check requires a fresh browser profile per theme/width and expects `data-theme` to

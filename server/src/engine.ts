@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { AcpConn } from "./acp.ts";
 import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
 import { coreInfo, evaluateReceipt, formatReceipt } from "./gate.ts";
 import { listSkills, addLesson } from "./fleet.ts";
 import { buildSystemPrompt, METHOD_STEPS } from "./method.ts";
-import { resolveWithin, uid } from "./util.ts";
+import { oneLine, resolveWithin, uid } from "./util.ts";
 import type {
   ConfigOption,
   FleetEvent,
@@ -59,6 +60,7 @@ type PermissionWaiter = {
 type Runtime = {
   sessionId: string;
   conn: AcpConn | null;
+  connecting: Promise<void> | null;
   fxSessionId: string | null;
   capabilities: any;
   configOptions: ConfigOption[];
@@ -135,10 +137,78 @@ export class Engine {
   private subs = new Set<(ev: FleetEvent) => void>();
   private seq = 0;
   private lastTick = 0;
+  fxVersion: string | null;
 
   constructor(opts: { store: Store; fxPath?: string }) {
     this.store = opts.store;
     this.fxPath = opts.fxPath || resolveFxPath();
+    this.fxVersion = process.env.FLEET_IDE_FX_VERSION || null;
+    this.seq = this.store.maxEventSeq();
+    this.recoverInterrupted();
+    this.probeFxVersion();
+  }
+
+  private probeFxVersion(): void {
+    if (this.fxVersion) return;
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(this.fxPath, ["--version"], { stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      return;
+    }
+    let out = "";
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // ignore
+      }
+    }, 2500);
+    timer.unref?.();
+    child.stdout?.on("data", (d: Buffer) => {
+      out += d.toString();
+    });
+    child.on("error", () => clearTimeout(timer));
+    child.on("close", () => {
+      clearTimeout(timer);
+      const m = /(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.]+)?)/.exec(out.trim());
+      if (m) this.fxVersion = m[1];
+    });
+  }
+
+  /** A daemon restart loses in-memory turn and permission waiters; close them cleanly in the event log. */
+  private recoverInterrupted(): void {
+    for (const session of this.store.listSessions()) {
+      const events = this.store.readEvents(session.id);
+      if (!events.length) {
+        if (session.status === "running" || session.status === "attention") {
+          this.store.updateSession(session.id, { status: "idle", updatedAt: Date.now() });
+        }
+        continue;
+      }
+      let activeTurn: string | null = null;
+      const openPermissions = new Set<string>();
+      for (const ev of events) {
+        if (ev.type === "turn.started") activeTurn = String(ev.data?.turnId || "turn");
+        else if (ev.type === "turn.ended") activeTurn = null;
+        else if (ev.type === "permission.request") openPermissions.add(String(ev.data?.requestId || ""));
+        else if (ev.type === "permission.resolved") openPermissions.delete(String(ev.data?.requestId || ""));
+      }
+      if (!activeTurn && !openPermissions.size && session.status !== "running" && session.status !== "attention") continue;
+      for (const requestId of openPermissions) {
+        if (!requestId) continue;
+        this.emit(session.id, "permission.resolved", { requestId, optionId: null, cancelled: true, recovered: true });
+      }
+      if (activeTurn) {
+        this.emit(session.id, "turn.ended", { turnId: activeTurn, stopReason: "connection_lost", usage: null, recovered: true });
+      }
+      const updated = this.store.updateSession(session.id, {
+        status: "idle",
+        updatedAt: Date.now(),
+        ...(activeTurn ? { lastStopReason: "connection_lost" } : {}),
+      });
+      if (updated) this.emit(session.id, "session.updated", { session: updated });
+    }
   }
 
   private tick(): number {
@@ -152,7 +222,8 @@ export class Engine {
   }
 
   emit(sessionId: string | undefined, type: string, data: Record<string, unknown>): FleetEvent {
-    const ev: FleetEvent = { seq: ++this.seq, at: Date.now(), sessionId, type, data };
+    // Snapshot the payload so later store mutations cannot rewrite an event already emitted or logged.
+    const ev: FleetEvent = { seq: ++this.seq, at: Date.now(), sessionId, type, data: structuredClone(data) };
     if (sessionId) this.store.appendEvent(ev);
     for (const fn of this.subs) {
       try {
@@ -174,7 +245,6 @@ export class Engine {
   }
 
   getState() {
-    const fxVersion = process.env.FLEET_IDE_FX_VERSION || null;
     return {
       app: { name: "fleet-ide", version: APP_VERSION },
       projects: this.store.listProjects(),
@@ -182,7 +252,8 @@ export class Engine {
       method: { steps: METHOD_STEPS },
       skills: listSkills(),
       core: coreInfo(),
-      fx: { path: this.fxPath, version: fxVersion },
+      fx: { path: this.fxPath, version: this.fxVersion },
+      home: os.homedir(),
       dataDir: this.store.dir,
     };
   }
@@ -193,6 +264,7 @@ export class Engine {
       rt = {
         sessionId: rec.id,
         conn: null,
+        connecting: null,
         fxSessionId: rec.fxSessionId,
         capabilities: null,
         configOptions: [],
@@ -225,11 +297,26 @@ export class Engine {
     if (emit) this.emit(rt.sessionId, "config", { configOptions: rt.configOptions });
   }
 
-  private async spawnRuntime(rt: Runtime, resume: boolean): Promise<void> {
+  private spawnRuntime(rt: Runtime, resume: boolean): Promise<void> {
+    if (rt.conn && !rt.conn.exited) return Promise.resolve();
+    if (rt.connecting) return rt.connecting;
+    const p = this.connectRuntime(rt, resume).finally(() => {
+      if (rt.connecting === p) rt.connecting = null;
+    });
+    rt.connecting = p;
+    return p;
+  }
+
+  private async connectRuntime(rt: Runtime, resume: boolean): Promise<void> {
     const rec = this.store.getSession(rt.sessionId);
     if (!rec) throw new Error("Unknown session " + rt.sessionId);
     const project = this.store.getProject(rec.projectId);
     if (!project) throw new Error("Unknown project for session " + rt.sessionId);
+    try {
+      if (!fs.statSync(project.path).isDirectory()) throw new Error("not a directory");
+    } catch {
+      throw new Error("Workspace folder no longer exists: " + project.path);
+    }
     if (rt.conn && !rt.conn.exited) return;
 
     const logsDir = path.join(this.store.dir, "logs");
@@ -249,34 +336,46 @@ export class Engine {
     conn.onRequest = (method, params, id) => this.onRequest(rt, method, params, id);
     conn.onExit = (code, signal) => this.onConnExit(rt, conn, code, signal);
 
-    const init = await conn.request("initialize", {
-      protocolVersion: 1,
-      clientCapabilities: {
-        fs: { readTextFile: true, writeTextFile: true },
-        terminal: true,
-        auth: { terminal: true },
+    const init = await conn.request(
+      "initialize",
+      {
+        protocolVersion: 1,
+        clientCapabilities: {
+          fs: { readTextFile: true, writeTextFile: true },
+          terminal: true,
+          auth: { terminal: true },
+        },
+        clientInfo: { name: "fleet-ide", title: "Fleet IDE", version: APP_VERSION },
       },
-      clientInfo: { name: "fleet-ide", title: "Fleet IDE", version: APP_VERSION },
-    });
+      30_000,
+    );
     rt.capabilities = init?.agentCapabilities || {};
     if (Array.isArray(init?.authMethods)) rt.capabilities.authMethods = init.authMethods;
 
     const sysPrompt = this.systemPromptFor(project);
     try {
       if (resume && rt.fxSessionId) {
-        const res = await conn.request("session/resume", {
-          sessionId: rt.fxSessionId,
-          cwd: project.path,
-          mcpServers: [],
-          systemPrompt: sysPrompt,
-        });
+        const res = await conn.request(
+          "session/resume",
+          {
+            sessionId: rt.fxSessionId,
+            cwd: project.path,
+            mcpServers: [],
+            systemPrompt: sysPrompt,
+          },
+          30_000,
+        );
         this.applyConfig(rt, res, true);
       } else {
-        const res = await conn.request("session/new", {
-          cwd: project.path,
-          mcpServers: [],
-          systemPrompt: sysPrompt,
-        });
+        const res = await conn.request(
+          "session/new",
+          {
+            cwd: project.path,
+            mcpServers: [],
+            systemPrompt: sysPrompt,
+          },
+          30_000,
+        );
         if (!res?.sessionId) throw new Error("fx did not return a session id");
         rt.fxSessionId = res.sessionId;
         this.store.updateSession(rec.id, { fxSessionId: res.sessionId });
@@ -339,8 +438,8 @@ export class Engine {
       await this.spawnRuntime(rt, false);
     } catch (err) {
       this.runtimes.delete(rec.id);
-      this.store.removeSession(rec.id);
       this.emit(rec.id, "session.error", { message: String((err as Error).message || err) });
+      this.store.removeSession(rec.id);
       throw err;
     }
     const fresh = this.store.getSession(rec.id)!;
@@ -558,6 +657,10 @@ export class Engine {
       try {
         fs.mkdirSync(path.dirname(abs), { recursive: true });
         fs.writeFileSync(abs, String(params?.content ?? ""), "utf8");
+        if (rt.turn && !rt.turn.done) {
+          const rel = path.relative(project.path, abs) || path.basename(abs);
+          rt.turn.edits.push({ path: rel, at: this.tick(), kind: "edit" });
+        }
         conn.respond(rpcId, {});
       } catch (err) {
         conn.respondError(rpcId, -32002, "write failed: " + String((err as Error).message || err));
@@ -580,12 +683,15 @@ export class Engine {
     const startedAt = this.tick();
     const turn: TurnRuntime = { id: uid("turn"), startedAt, edits: [], checks: [], done: false, sessionId };
     rt.turn = turn;
-    const updated = this.store.updateSession(sessionId, {
+    const patch: Partial<SessionRec> = {
       status: "running",
       updatedAt: Date.now(),
       turns: (rec.turns || 0) + 1,
-    })!;
+    };
+    if (!rec.title || rec.title === "Untitled run") patch.title = oneLine(message, 60);
+    const updated = this.store.updateSession(sessionId, patch)!;
     this.emit(sessionId, "session.updated", { session: updated });
+    this.emit(sessionId, "user.message", { text: message, turnId: turn.id });
     this.emit(sessionId, "turn.started", { turnId: turn.id, at: startedAt });
 
     const payload = { sessionId: rt.fxSessionId, prompt: [{ type: "text", text: message }] };
@@ -681,11 +787,15 @@ export class Engine {
   async setConfig(sessionId: string, configId: string, value: string): Promise<ConfigOption[]> {
     const rt = await this.ensureRuntime(sessionId);
     if (!rt.conn) throw new Error("Session is not connected");
-    const res = await rt.conn.request("session/set_config_option", {
-      sessionId: rt.fxSessionId,
-      configId,
-      value: String(value),
-    });
+    const res = await rt.conn.request(
+      "session/set_config_option",
+      {
+        sessionId: rt.fxSessionId,
+        configId,
+        value: String(value),
+      },
+      15_000,
+    );
     const opt = rt.configOptions.find((o) => o.id === configId);
     if (opt) opt.currentValue = String(value);
     if (res && Array.isArray(res.configOptions)) rt.configOptions = res.configOptions;
@@ -697,10 +807,14 @@ export class Engine {
     const rt = await this.ensureRuntime(sessionId);
     if (!rt.conn) throw new Error("Session is not connected");
     if (rt.turn && !rt.turn.done) throw new Error("Cannot compact while a turn is running");
-    const res = await rt.conn.request("session/prompt", {
-      sessionId: rt.fxSessionId,
-      prompt: [{ type: "text", text: "/compact" }],
-    });
+    const res = await rt.conn.request(
+      "session/prompt",
+      {
+        sessionId: rt.fxSessionId,
+        prompt: [{ type: "text", text: "/compact" }],
+      },
+      120_000,
+    );
     this.emit(sessionId, "notice", { text: "Context compacted.", tone: "info" });
     return { ok: true, usage: res?.usage ?? null };
   }
@@ -715,7 +829,7 @@ export class Engine {
     const rt = this.runtimes.get(sessionId);
     if (rt?.conn && !rt.conn.exited && !rt.turn) {
       try {
-        await rt.conn.request("session/prompt", { sessionId: rt.fxSessionId, prompt: [{ type: "text", text: "/rename " + clean }] });
+        await rt.conn.request("session/prompt", { sessionId: rt.fxSessionId, prompt: [{ type: "text", text: "/rename " + clean }] }, 15_000);
       } catch {
         // local title stands even if the engine couldn't rename its stored session
       }
@@ -723,10 +837,16 @@ export class Engine {
     return { ok: true, title: clean };
   }
 
+  async recordLesson(note: string): Promise<{ ok: boolean; output: string }> {
+    const text = note.trim();
+    if (!text) return { ok: false, output: "empty lesson" };
+    return addLesson(text);
+  }
+
   async retro(sessionId: string, note: string): Promise<{ ok: boolean; output: string }> {
     const rec = this.store.getSession(sessionId);
     if (!rec) throw new Error("Unknown session");
-    const res = await addLesson(note);
+    const res = await this.recordLesson(note);
     this.emit(sessionId, "notice", {
       text: res.ok ? "Lesson recorded in the Fleet vault." : "Lesson not recorded: " + res.output,
       tone: res.ok ? "info" : "warn",
@@ -755,7 +875,7 @@ export class Engine {
     if (rt.conn && !rt.conn.exited) {
       try {
         await Promise.race([
-          rt.conn.request("session/close", { sessionId: rt.fxSessionId }),
+          rt.conn.request("session/close", { sessionId: rt.fxSessionId }, 5_000),
           new Promise((resolve) => setTimeout(resolve, 800)),
         ]);
       } catch {

@@ -17,15 +17,31 @@ export function expandHome(p: string): string {
   return p;
 }
 
-/** Resolve a user-supplied path and make sure it stays inside root. Returns null if it escapes. */
+/** Resolve a user-supplied path and make sure it stays inside root. Returns null if it escapes.
+ *  Resolves the nearest existing ancestor through realpath so a symlinked directory inside the
+ *  workspace cannot be used to read or create files outside it. */
 export function resolveWithin(root: string, candidate: string): string | null {
   try {
     const realRoot = fs.realpathSync(root);
     const abs = path.resolve(realRoot, candidate);
-    const real = fs.existsSync(abs) ? fs.realpathSync(abs) : abs;
-    if (real === realRoot) return real;
-    if (!real.startsWith(realRoot + path.sep)) return null;
-    return real;
+    let cur = abs;
+    const tail: string[] = [];
+    while (!fs.existsSync(cur)) {
+      const parent = path.dirname(cur);
+      if (parent === cur) break;
+      tail.unshift(path.basename(cur));
+      cur = parent;
+    }
+    let real: string;
+    if (fs.existsSync(cur)) {
+      real = path.join(fs.realpathSync(cur), ...tail);
+    } else {
+      real = abs;
+    }
+    const normalized = path.normalize(real);
+    if (normalized === realRoot) return normalized;
+    if (!normalized.startsWith(realRoot + path.sep)) return null;
+    return normalized;
   } catch {
     return null;
   }

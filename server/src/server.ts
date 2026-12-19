@@ -25,6 +25,14 @@ const MIME: Record<string, string> = {
   ".map": "application/json",
 };
 
+function decodeParam(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   const data = JSON.stringify(body);
   res.writeHead(status, {
@@ -95,7 +103,11 @@ export function createHttpServer(opts: HttpOptions): http.Server {
       sendJson(res, 405, { error: "Method not allowed" });
       return;
     }
-    let rel = decodeURIComponent(pathname);
+    let rel = decodeParam(pathname);
+    if (rel === null) {
+      sendJson(res, 400, { error: "Bad request path" });
+      return;
+    }
     if (rel === "/" || rel === "") rel = "/index.html";
     let abs: string;
     try {
@@ -193,6 +205,12 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         return sendJson(res, 200, { skills: listSkills() });
       }
 
+      if (pathname === "/api/lessons" && method === "POST") {
+        const body = await readJson(req);
+        if (typeof body.note !== "string" || !body.note.trim()) return sendJson(res, 400, { error: "Missing note" });
+        return sendJson(res, 200, await engine.recordLesson(body.note));
+      }
+
       if (pathname === "/api/fs/list" && method === "GET") {
         const home = fs.realpathSync(os.homedir());
         const raw = url.searchParams.get("path") || "~";
@@ -213,7 +231,8 @@ export function createHttpServer(opts: HttpOptions): http.Server {
             let isDir = e.isDirectory();
             if (!isDir && e.isSymbolicLink()) {
               try {
-                isDir = fs.statSync(path.join(real, e.name)).isDirectory();
+                const target = path.join(real, e.name);
+                isDir = fs.statSync(target).isDirectory() && Boolean(resolveWithin(home, target));
               } catch {
                 isDir = false;
               }
@@ -242,7 +261,8 @@ export function createHttpServer(opts: HttpOptions): http.Server {
 
       const parts = pathname.split("/").filter(Boolean); // ["api", ...]
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {
-        const id = decodeURIComponent(parts[2]);
+        const id = decodeParam(parts[2]);
+        if (id === null) return sendJson(res, 400, { error: "Bad project id" });
         for (const s of store.listSessions(id)) {
           await engine.closeRuntime(s.id);
         }
@@ -251,7 +271,8 @@ export function createHttpServer(opts: HttpOptions): http.Server {
       }
 
       if (parts[0] === "api" && parts[1] === "sessions" && parts[2]) {
-        const id = decodeURIComponent(parts[2]);
+        const id = decodeParam(parts[2]);
+        if (id === null) return sendJson(res, 400, { error: "Bad session id" });
         if (parts.length === 3 && method === "GET") {
           const session = store.getSession(id);
           if (!session) return sendJson(res, 404, { error: "Unknown session" });

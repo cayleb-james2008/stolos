@@ -5,6 +5,7 @@ import type { DiffLine, DiffPreview, ToolState } from "./types.ts";
 
 const MAX_CELLS = 400_000;
 const MAX_LINES = 600;
+const MAX_PREVIEW_BYTES = 2_000_000;
 
 export function splitLines(text: string): string[] {
   if (text === "") return [];
@@ -166,7 +167,11 @@ export function previewForTool(projectRoot: string, tool: Pick<ToolState, "name"
   if (!abs) return null;
   let before = "";
   try {
-    if (fs.statSync(abs).isFile()) before = fs.readFileSync(abs, "utf8");
+    const st = fs.statSync(abs);
+    if (st.isFile()) {
+      if (st.size > MAX_PREVIEW_BYTES) return null;
+      before = fs.readFileSync(abs, "utf8");
+    }
   } catch {
     before = "";
   }
