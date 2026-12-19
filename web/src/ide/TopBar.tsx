@@ -54,14 +54,38 @@ export function TopBar({
                   state={state}
                   activeSessionId={activeSessionId}
                   activeProjectId={activeProjectId}
-                  onOpenSession={onOpenSession}
-                  onManageSession={onManageSession}
-                  onSelectProject={onSelectProject}
-                  onOpenWorkspaces={onOpenWorkspaces}
-                  onNewRun={onNewRun}
-                  onOpenPalette={onOpenPalette}
-                  onOpenRetro={onOpenRetro}
-                  onOpenSettings={onOpenSettings}
+                  onOpenSession={(id) => {
+                    slots.dismiss?.();
+                    onOpenSession(id);
+                  }}
+                  onManageSession={(id) => {
+                    slots.dismiss?.();
+                    onManageSession(id);
+                  }}
+                  onSelectProject={(project) => {
+                    slots.dismiss?.();
+                    onSelectProject(project);
+                  }}
+                  onOpenWorkspaces={() => {
+                    slots.dismiss?.();
+                    onOpenWorkspaces();
+                  }}
+                  onNewRun={() => {
+                    slots.dismiss?.();
+                    onNewRun();
+                  }}
+                  onOpenPalette={() => {
+                    slots.dismiss?.();
+                    onOpenPalette();
+                  }}
+                  onOpenRetro={() => {
+                    slots.dismiss?.();
+                    onOpenRetro();
+                  }}
+                  onOpenSettings={() => {
+                    slots.dismiss?.();
+                    onOpenSettings();
+                  }}
                 />
               </div>
             </div>

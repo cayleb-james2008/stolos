@@ -82,6 +82,7 @@
   --elev-raised: 0 1px 2px rgba(16, 24, 40, 0.08);    /* raised segment / secondary button. ESTIMATED */
   --elev-lift: 0 9px 24px rgba(16, 24, 40, 0.12);     /* dragged card, menus. ESTIMATED */
   --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(17, 19, 24, 0.18); /* monochrome ink primary: subtle top specular border + soft shadow. v2.0 */
+  --scrim: rgba(17, 19, 24, 0.32); /* flat overlay behind dialogs and sheets. DERIVED */
 
   /* Names the shadcn-style libraries read (COSS UI, Kibo UI, Cult UI) */
   --background: var(--surface);
@@ -170,6 +171,7 @@
   --elev-raised: 0 1px 2px rgba(0, 0, 0, 0.4);
   --elev-lift: 0 9px 24px rgba(0, 0, 0, 0.5);
   --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(0, 0, 0, 0.55);
 
   --destructive-foreground: #f2848f;
   --info-foreground: #86adff;
@@ -221,6 +223,7 @@
     --elev-raised: 0 1px 2px rgba(0, 0, 0, 0.4);
     --elev-lift: 0 9px 24px rgba(0, 0, 0, 0.5);
     --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.35);
+    --scrim: rgba(0, 0, 0, 0.55);
     --destructive-foreground: #f2848f;
     --info-foreground: #86adff;
     --success-foreground: #56d8a9;
@@ -313,6 +316,7 @@
   --color-canvas: var(--canvas);
   --color-board: var(--board);
   --color-surface: var(--surface);
+  --color-scrim: var(--scrim);
   --color-hairline: var(--hairline);
   --color-track: var(--track);
   --color-raised: var(--raised);
