@@ -100,6 +100,57 @@ test("cancelling a turn with a pending tool fails that step with cancelled wordi
   }
 });
 
+test("closing the runtime during a pending tool fails that step once with disconnected wording", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/shell-write");
+    const pending = await t.next((e) => e.type === "permission.request", "permission");
+    const pendingToolId = ((pending.data as PermissionData).tool as ToolState).toolCallId;
+    await t.engine.closeRuntime(session.id);
+    const closed = await t.next((e) => e.type === "gate", "closed gate");
+    assert.equal((closed.data as GateData).result.verdict, "NO_CHANGES");
+
+    const events = t.engine.eventsFor(session.id);
+    const tool = latestTools(events).find((x) => x.toolCallId === pendingToolId);
+    assert.ok(tool, "the pending tool is still in the transcript");
+    assert.equal(tool.status, "failed");
+    assert.match(toolText(tool), /engine disconnected before this step finished/i);
+    const failedUpdates = events.filter(
+      (e) => e.type === "tool.update" && (e.data.tool as ToolState | undefined)?.toolCallId === pendingToolId && (e.data.tool as ToolState).status === "failed",
+    );
+    assert.equal(failedUpdates.length, 1, "the pending tool gets one failed update");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("cancelling while a synthetic fs write waits fails it once without a second turn-end failure", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-write");
+    const pending = await t.next((e) => e.type === "permission.request", "fs write permission");
+    const pendingToolId = ((pending.data as PermissionData).tool as ToolState).toolCallId;
+    t.engine.cancel(session.id);
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+    assert.equal(fs.existsSync(path.join(t.projectDir, "via-fs.txt")), false);
+
+    const events = t.engine.eventsFor(session.id);
+    const tool = latestTools(events).find((x) => x.toolCallId === pendingToolId);
+    assert.ok(tool, "the synthetic fs write card is still in the transcript");
+    assert.equal(tool.status, "failed");
+    assert.match(toolText(tool), /Write cancelled/);
+    const failedUpdates = events.filter(
+      (e) => e.type === "tool.update" && (e.data.tool as ToolState | undefined)?.toolCallId === pendingToolId && (e.data.tool as ToolState).status === "failed",
+    );
+    assert.equal(failedUpdates.length, 1, "the fs write card is failed once, not overwritten by turn-end recovery");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
 test("daemon restart recovery marks open persisted tools failed and leaves finished tools alone", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-tool-recovery-"));
   const projectDir = path.join(dir, "project");
@@ -190,6 +241,9 @@ test("daemon restart recovery marks open persisted tools failed and leaves finis
     assert.equal(staleTool?.status, "failed");
     assert.match(toolText(staleTool!), /Fleet restarted before this step finished/);
     assert.equal(reloaded.getSession("ses_recover")?.status, "idle");
+    // Failing an abandoned card on an already-idle session must not bump it to the top of the sidebar.
+    assert.equal(reloaded.getSession("ses_idle_stale")?.updatedAt, 2);
+    assert.equal(staleEvents.some((e) => e.type === "session.updated"), false);
   } finally {
     engine.dispose();
   }
