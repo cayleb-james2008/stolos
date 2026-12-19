@@ -24,10 +24,14 @@ changes restart it only on request, since it is a live service.
 - Three-column classic IDE shape: left = projects, sessions and menu actions; center = chat;
   right = telemetry (context, proof, method, skills). Phones get a sessions sheet and a left
   rail hidden; no permanent bottom overlays.
-- Flat surfaces only. No glass, blur, glow, artificial shine or decorative borders; the owner's
-  words for the visual direction are recorded in `docs/adr/0002-flat-night-press-visual-system.md`.
-- All colour comes from `web/src/tokens.css`. One accent (`--blue`, ember) and the ink pair for
-  primary buttons; status colours are data, not decoration.
+- Flat surfaces only: no glass, blur, artificial shine or decorative borders. The owner's Kairos
+  direction (ADR 0010, amending ADR 0002) allows a faint token grid and restrained neon glow on
+  data indicators, lines, rings and proof stamps, plus uppercase mono labels, compact thin-border
+  cards, pill status chips, sparklines and radar/arc motifs. Keep real light and dark themes,
+  4.5:1 text contrast, 12px minimum text and reduced motion honest.
+- All colour comes from `web/src/tokens.css` (no hardcoded hex in components). `--blue` is the
+  Kairos mint/cyan accent; `--signal-pink` is the hot-pink alert/negative signal; status colours
+  are data, not decoration.
 - Text is at least 12px, contrast at least 4.5:1 for body copy, focus-visible outlines use
   `--blue` on native controls. Use `@/components/ui/...` and the house libraries; register any
   new library usage in `web/ROLE-COVERAGE.md`.
@@ -71,6 +75,21 @@ changes restart it only on request, since it is a live service.
   modules are trusted, and mirror parity is tested.
 - A gate check must pass after the last edit for `VERIFIED`. Never edit the comparison to make a
   run pass; fix the work and rerun.
+
+## Rattle backend rules
+
+- The backend direction is Rattle-first for pure decisions: read
+  `docs/rattle-backend-plan.md`, ADR 0009 and `core/rattle/README.md` before moving any backend
+  behavior into `.rt`. Today only `fleet-gate` is Rattle-owned; the loopback HTTP/SSE daemon,
+  ACP client, engine, store, snapshots and search stay the TypeScript adapter until the plan's
+  waits clear.
+- A new `.rt` module needs a bounded versioned interface, a TypeScript mirror with a parity
+  table, honest fallback labels (`rattle` only when the binary actually ran), a proved or
+  explicitly unproved build path, and an updated plan/ADR. Never present an unproved CLI build
+  as Bazel-proved.
+- The React front end talks only to the loopback daemon; never invoke `.rt` binaries from the
+  browser. Keep policy fallbacks fail-closed (deny/ask) and never put secrets on argv or broad
+  temp files.
 
 ## Fleet sidebar plugin
 

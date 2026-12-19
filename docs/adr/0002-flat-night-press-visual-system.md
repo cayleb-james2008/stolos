@@ -1,7 +1,7 @@
 # ADR 0002 — Flat Night Press / Day Press visual system
 
 - Date: 2026-12-18
-- Status: accepted
+- Status: accepted; palette and accents amended by ADR 0010 (Kairos, 2026-12-19)
 
 ## Context
 
@@ -34,3 +34,15 @@ color scheme, and asked to run the `unslop` skill over the screen.
   reduced motion, role coverage.
 - The `unslop` pass (Damir Sokolovsky, CC BY 4.0) removed leftover glass/glow utilities, display
   fonts and decorative dividers; future UI additions should keep to the flat system above.
+
+
+## Amendment (2026-12-19) — Kairos skin
+
+The owner asked Stolos to take the look of his Kairos dashboard while keeping the working IDE
+layout and the flat rules in this ADR. ADR 0010 records the change: the three-column shape,
+flat cards and honest themes stay; Night Press becomes a near-black blue canvas with a faint
+token grid and neon mint/cyan + hot pink signals; restrained neon glow is allowed on data dots,
+rings, curved lines and proof stamps; and sections use tiny uppercase monospace labels,
+compact thin-border cards, pills, sparklines, dot grids, rings and radar/arc motifs. The
+original "no glow" wording applies to glassy/glossy controls and text gradients, not to these
+tokenised data accents.
