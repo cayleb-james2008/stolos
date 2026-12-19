@@ -86,8 +86,8 @@ accent and system fonts.
   recovers an interrupted run becomes a failed step with a clear reason instead of a stuck
   "Running" card; receipts and verdicts are unchanged. Re-clicking the active run or reconnecting
   keeps its composer draft and attached images. A finished proof for a background run shows a
-  toast with its verdict and an **Open run** action. On phones the sessions sheet closes after
-  choosing a run or action. Overlays use the flat `--scrim` token with no blur.
+  toast with its verdict and an **Open run** action. On phones and narrow tablets the sessions sheet closes
+  after choosing a run or action. Overlays use the flat `--scrim` token with no blur.
 - **Setup and connection honesty**: if fx is not found, state/health report fx.ready: false and the
   start plate and sidebar say how to install and log in before any run is attempted. The folder browser
   also accepts a typed absolute path (/… or ~/…) for workspaces outside the home subtree. Composer
@@ -231,7 +231,7 @@ an invalid verdict.
 ## Verify
 
 ```sh
-npm test                    # node --test (153 tests; Rattle parity runs when the proved core is built, skips honestly when it is not)
+npm test                    # node --test (155 tests; Rattle parity runs when the proved core is built, skips honestly when it is not)
 npm run typecheck           # web + server TypeScript
 npm run build               # vite production build to web/dist
 npm run core:build          # author machine only: needs the bundled compiler in core/rattle-build/ (not shipped); fresh clones use the TS mirror

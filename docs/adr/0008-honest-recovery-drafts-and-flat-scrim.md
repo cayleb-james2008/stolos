@@ -35,20 +35,22 @@ A product pass over the v0.1.1 screen and engine found four defects that undercu
   verdicts are unchanged: an unfinished step was never a check or edit. On daemon start,
   `recoverInterrupted()` reads the latest persisted tool state per id from the session log and
   emits a failed `tool.update` for every open one, including a stale idle session with an abandoned
-  open card; completed/failed tools are untouched and `seq` stays monotonic.
+  open card; completed/failed tools are untouched, `seq` stays monotonic, and a stale idle session
+  keeps its `updatedAt` so a restart does not reorder the sidebar.
 - **The active draft and images survive reopen/reconnect.** `openSessionInner` saves the current
   draft for the previous session unconditionally and skips resetting draft/draftImages when the
   same session is reopened, while still refreshing the transcript and config. Switching to a
   different run keeps per-run text drafts and clears images as before.
 - **Finished background runs announce their proof.** On a `gate` SSE event for a session that is
   not the active one, the screen shows a toast with a stable id per turn
-  (`gate:<sessionId>:<turnId>`), the title and verdict label, the summary, and an **Open run**
-  action using the same stale-open handling as the approval toast. Active-run proofs do not
-  toast and removed/unknown sessions are ignored.
-- **Phone FocusSheet can be dismissed.** `FocusSheet` controls the Vaul drawer open state and
-  exposes an optional `Slots.dismiss`; `TopBar` wraps every compact Sidebar navigation/action to
-  dismiss the drawer before opening the chosen run, project or dialog. Desktop MorphingDialog
-  behavior is unchanged.
+  (`gate:<sessionId>:<turnId>`), the title (or "Run" if the local session list has not caught
+  up yet) and verdict label, the summary, and an **Open run** action using the same stale-open
+  handling as the approval toast. Active-run proofs do not toast.
+- **Compact FocusSheet can be dismissed.** `FocusSheet` uses the Vaul drawer below 768px (the
+  same range where the compact `TopBar` replaces the desktop sidebar), controls its open state,
+  and exposes an optional `Slots.dismiss`; `TopBar` wraps every compact Sidebar navigation/action
+  to dismiss the drawer before opening the chosen run, project or dialog. Desktop MorphingDialog
+  behavior at 768px and wider is unchanged.
 - **Flat overlay scrim token.** `tokens.css` defines `--scrim` for light and dark (and the
   prefers-color-scheme dark block) and maps `--color-scrim`; `morphing-dialog`, `dialog` and the
   phone drawer overlay use `bg-scrim` with no blur, and `.tone-raised` is flat
@@ -67,8 +69,10 @@ A product pass over the v0.1.1 screen and engine found four defects that undercu
 - Regression bar: `server/test/tool-honesty.test.ts` (permission-then-end replay, cancel with
   pending tool, restart recovery with open/completed/stale tools and monotonic seq),
   `server/test/reduce.test.ts` (unchanged reducer contract), and `web/scripts/e2e.mjs` (active-run
-  draft + image survival, reconnect draft, background proof toast + Open run, phone drawer
-  dismiss). Existing proof/persistence/confinement tests stay green.
+  draft + image survival after the reopen round trip, reconnect draft after the reopen round trip,
+  background proof toast + Open run, phone and narrow-tablet drawer dismiss with the chosen run
+  verified open, deterministic workspace-removal wait). Existing proof/persistence/confinement tests
+  stay green.
 
 ## Deferred, with reasons
 
