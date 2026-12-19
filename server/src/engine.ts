@@ -26,7 +26,7 @@ import { failOpenTool, isOpenToolStatus, openToolsFromEvents } from "./tool-reco
 
 export { extractExitCode, extractPassed } from "./tools.ts";
 
-export const APP_VERSION = "0.1.1";
+export const APP_VERSION = "0.2.0";
 
 export function resolveFxPath(): string {
   const candidates = [
