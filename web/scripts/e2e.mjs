@@ -476,7 +476,11 @@ try {
   await setPrompt("draft on the active run");
   await page.locator('input[type="file"]').setInputFiles({ name: "pixel.png", mimeType: "image/png", buffer: pixel });
   await page.getByLabel("Attached images").getByRole("img", { name: "pixel.png" }).waitFor({ timeout: 5000 });
+  const reopenAttach = page.waitForResponse(
+    (r) => r.request().method() === "POST" && /\/api\/sessions\/[^/]+\/attach$/.test(new URL(r.url()).pathname),
+  );
   await page.locator('aside button[aria-current="true"]').filter({ hasText: "write hello and check it" }).click();
+  await reopenAttach;
   await page.waitForFunction(
     () => document.querySelector('textarea[aria-label="Prompt"]')?.value === "draft on the active run",
   );
@@ -522,10 +526,15 @@ try {
     }
     await sleep(100);
   }
+  const reconnectAttach = page.waitForResponse(
+    (r) => r.request().method() === "POST" && /\/api\/sessions\/[^/]+\/attach$/.test(new URL(r.url()).pathname),
+    { timeout: 20000 },
+  );
   await page
     .getByRole("alert")
     .filter({ hasText: "Connection to the Fleet daemon was lost" })
     .waitFor({ state: "detached", timeout: 20000 });
+  await reconnectAttach;
   ok("the screen reconnects and the banner clears");
   await page.waitForFunction(
     () => document.querySelector('textarea[aria-label="Prompt"]')?.value === "draft kept across reconnect",
@@ -543,16 +552,33 @@ try {
   await mobile.getByRole("button", { name: "Sessions", exact: true }).click();
   const drawer = mobile.locator("[data-vaul-drawer]");
   await drawer.waitFor({ timeout: 5000 });
-  const drawerSession = drawer.getByRole("button", { name: /^Open session / }).first();
+  const drawerSession = drawer.getByRole("button", { name: /^Open session .*image-check/ }).first();
   await drawerSession.waitFor({ timeout: 5000 });
   await drawerSession.click();
   await drawer.waitFor({ state: "hidden", timeout: 5000 });
   await mobile.getByLabel("Prompt").waitFor({ timeout: 5000 });
-  await mobile.locator("h1").first().waitFor({ timeout: 5000 });
-  await mobile.waitForLoadState("networkidle");
+  await mobile.locator("h1", { hasText: "/image-check" }).waitFor({ timeout: 8000 });
   ok("the phone sessions sheet closes after choosing a session");
   await mobile.close();
   await mobileContext.close();
+
+  // Narrow tablets (640-767px) use the compact top bar too; the sessions drawer must dismiss there as well.
+  const tabletContext = await browser.newContext({ viewport: { width: 700, height: 900 }, colorScheme: "light" });
+  const tablet = await tabletContext.newPage();
+  trackPage(tablet, "tablet");
+  await tablet.goto(base, { waitUntil: "networkidle" });
+  await tablet.getByLabel("Prompt").waitFor({ timeout: 8000 });
+  await tablet.getByRole("button", { name: "Sessions", exact: true }).click();
+  const tabletDrawer = tablet.locator("[data-vaul-drawer]");
+  await tabletDrawer.waitFor({ timeout: 5000 });
+  const tabletSession = tabletDrawer.getByRole("button", { name: /^Open session .*write hello and check it/ }).first();
+  await tabletSession.waitFor({ timeout: 5000 });
+  await tabletSession.click();
+  await tabletDrawer.waitFor({ state: "hidden", timeout: 5000 });
+  await tablet.locator("h1", { hasText: "write hello and check it" }).waitFor({ timeout: 8000 });
+  ok("the narrow-tablet sessions sheet closes after choosing a session");
+  await tablet.close();
+  await tabletContext.close();
 
   // Selecting a project with no runs opens a fresh run there (no drop to the picker).
   const ws2Dir = path.join(tempRoot, "second-workspace");
@@ -573,7 +599,7 @@ try {
   await wsDialog.getByRole("button", { name: "Remove workspace " + project.name }).click();
   await wsDialog.getByText(/This removes the workspace and its \d+ runs?/).waitFor();
   await wsDialog.getByRole("button", { name: "Remove workspace", exact: true }).click();
-  await wsDialog.getByRole("button", { name: /Add a folder/ }).waitFor();
+  await wsDialog.getByText(/Folders on this machine/).waitFor({ timeout: 8000 });
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Open a workspace" }).waitFor();
   const stateAfterWorkspace = await api("GET", "/api/state");

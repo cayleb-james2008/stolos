@@ -45,7 +45,9 @@ const SNAPS = [0.62, 1];
 export function FocusSheet({ thing, trigger, body, describedBy, blocked, radius = 14, triggerClassName = "block w-full text-left" }: {
   thing: string; trigger: ReactNode; body: (s: Slots) => ReactNode; describedBy?: string; blocked?: boolean; radius?: number; triggerClassName?: string;
 }) {
-  const phone = useMediaQuery("(max-width: 639px)");
+  // The compact top bar appears below md (768px); keep the sheet in drawer form across that same
+  // range so choosing a run can dismiss it on phones and narrow tablets alike.
+  const phone = useMediaQuery("(max-width: 767px)");
   const [snap, setSnap] = useState<number | string | null>(SNAPS[0]);
   const [open, setOpen] = useState(false);
 
