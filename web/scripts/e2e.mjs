@@ -490,7 +490,12 @@ try {
   assert.equal(stateAfterWorkspace.sessions.length, 0, "removing the workspace cascades its runs");
   ok("removing a workspace cascades its runs and leaves no projects");
 
-  await page.waitForTimeout(150);
+  try {
+    await Promise.race([page.evaluate(() => document.fonts.ready), sleep(5000)]);
+  } catch {
+    // ignore: settle wait only
+  }
+  await page.waitForTimeout(300);
   assert.equal(browserErrors.length, 0, "browser errors: " + browserErrors.slice(0, 5).join(" | "));
   console.log("e2e PASSED (" + checks + " checks)");
 } catch (err) {
