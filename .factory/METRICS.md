@@ -1,19 +1,19 @@
 # Metrics
 
 Measured at main `76e5e16` (v0.3.0) during the 2026-12-20 audit unless noted; server code sizes
-re-measured 2026-12-20 after B21 slice 5 (slice 4 moved no source files) and web layering after
-B21 slice 6 (server sizes unchanged in slice 6). Re-measure after changes that affect them; do
-not estimate.
+re-measured 2026-12-20 after B21 slice 5 (slice 4 moved no source files), web layering after
+B21 slice 6, and web App props after B21 slice 7 (server sizes unchanged in slices 6-7).
+Re-measure after changes that affect them; do not estimate.
 
 ## Product and checks
 
 | Metric | Value | Source |
 | --- | --- | --- |
 | Version / tag | 0.3.0 / `v0.3.0` | `package.json`, release |
-| node:test suite | 215/215 pass local with proved binaries after B21 slice 6, unchanged from slice 3 (was 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 213 pass + 2 skipped in CI where no binaries exist | `npm test` |
-| CI test run | 213 pass + 2 skipped (215 total, no Rattle binaries) | expected from `gate-core.test.ts:35`, `policy-core.test.ts:43`; CI on PR #72 (215 tests, 28 test files, unchanged from PR #71) |
+| node:test suite | 215/215 pass local with proved binaries after B21 slice 7, unchanged from slice 3 (was 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 213 pass + 2 skipped in CI where no binaries exist | `npm test` |
+| CI test run | 213 pass + 2 skipped (215 total, no Rattle binaries) | expected from `gate-core.test.ts:35`, `policy-core.test.ts:43`; CI on PR #73 (215 tests, 28 test files, unchanged from PR #72) |
 | Browser e2e | 43 checks after B16 (Load earlier history / live tail); 41 after B05 (plain proof snippets); 40 after B04 (real Settings host:port); 39 after B01; 3 consecutive green local runs after B16 | `npm run e2e`, `web/scripts/e2e.mjs` |
-| Render-check | PASSED (demo + `/compact` seeded run on free port 57707 after B21 slice 6, 4 renders + 2 reduced-motion runs) | `web/scripts/render-check.mjs` |
+| Render-check | PASSED (demo + `/compact` seeded run on free port 59777 after B21 slice 7, 4 renders + 2 reduced-motion runs) | `web/scripts/render-check.mjs` |
 | Design check (dev-only) | 2 findings baseline after B23, both `overused-font` warnings on Geist (`web/src/index.css:9`) and Geist Mono (`:12`); Impeccable 4.13.16, 63 rules, not a CI gate | `npm run design:check` |
 | Policy label check | 2/2 checks at 390 light/dark: `Policy: Rattle core · cfdb2eed`, 159x16, one 24px meta row, no truncation/overflow | `npm run design:label-check` |
 | Direct primitive base | `@base-ui/react` 1.9.0 only after B24; 3 direct Radix packages removed (remaining `@radix-ui/*` in lock are transitive via `@assistant-ui/react` -> `radix-ui`, `cmdk`, `vaul`) | `web/package.json`, `web/package-lock.json` |
@@ -33,11 +33,12 @@ not estimate.
 | Engine split | `engine.ts` 299 + 17 `engine-*.ts` modules (2,140 lines; 2,439 total) |
 | Engine context types | `engine-types.ts` 215 lines: `EngineContext`, `EngineHost`, `EngineEmit`, 12 `*Ctx` `Pick` aliases across 11 engine modules, `EngineStateCtx`; `engine-context.ts` 175 (`EngineHost` moved out); 12 local declarations deleted (B21 slice 5) |
 | Web layering | B21 slice 6 moved `web/src/ide/Marks.tsx` -> `web/src/components/Marks.tsx` (76 lines, byte-identical; exports `CrownMark`, `VerdictStamp`), 9 consumers updated, `Marks` registered in `web/scripts/role-coverage.mjs`; `ide/` <-> `components/fleet/` edges 7 -> 4 (3 `ide/` -> `components/fleet/`, 1 lazy `TurnProof.tsx:5` -> `ide/ProofDetail.tsx`; two follow-up options in BACKLOG B21) |
+| Web App props | B21 slice 7: `AppScreenProps` 53 -> 51 (`themeMode`, `theme`, `setThemeMode` replaced by `appTheme: AppTheme` from the `useAppTheme` bundle); `App.tsx` 302 -> 300, `AppScreen.tsx` 272 -> 269; all 10 leaf prop sets unchanged (`AppDialogs` 29, `Sidebar` 13, `TopBar` 12, `ChatHeader` 5, `RightRail` 4, `StartPlate` 3, `Transcript` 7, `PermissionCard` 4, `Composer` 14); 0 constant props; no store or context |
 | Server route split | `server.ts` 270 lines + `routes/projects.ts` 80 lines after B21 slice 1 (three project read routes); remaining API routes inline |
 | Tool-input parsing | `shared/tool-input.ts` 19 lines (common string key lookup + array join); policy wrappers in `server/src/diff.ts` 207 and `web/src/lib/tools.ts` 68 keep their differences (B21 slice 2) |
 | Search snippets | `shared/search-text.ts` 13 lines (whitespace flatten + 48/150 lowercase snippet window); policy wrappers in `server/src/run-search.ts` 292 and `web/src/lib/search.ts` 36 keep their differences (B21 slice 3) |
 | Tool/shell placement | Reviewed in B21 slice 4 and closed as Option 1 by orchestrator: 0 files moved (`web/src/lib/tools.ts` 68, server `shell*.ts` ~995 and `shell/fleet_ide_window.py` 128 stay); `tools.ts` mid-file `shell.ts` import and 3-line barrel unchanged |
-| Web | ~10,871 lines; `AppScreen.tsx` 314, `App.tsx` 302, `SettingsDialog.tsx` 297, `tokens.css` 527 |
+| Web | 10,904 lines (10,909 at base after slice 7); `AppScreen.tsx` 269, `App.tsx` 300, `SettingsDialog.tsx` 297, `tokens.css` 527 |
 | Shell classification in TS | ~995 lines across `shell*.ts` (not yet in Rattle) |
 | Rattle kernels | gate `core/rattle/src/main.rt` 178 lines; policy `core/rattle/policy/policy.rt` 236 lines |
 | Tests | 28 `server/test/*.test.ts` files (215 tests after B21 slice 3) |

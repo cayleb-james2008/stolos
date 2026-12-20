@@ -1,7 +1,7 @@
 # Architecture
 
 Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
-ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3, engine context types after B21 slice 5, and web layering after B21 slice 6.
+ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3, engine context types after B21 slice 5, web layering after B21 slice 6, and web App props after B21 slice 7.
 
 ## Module map
 
@@ -15,7 +15,7 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; s
 | Search/files | `search.ts` (116), `run-search.ts` (292), `project-files.ts` (104), `diff.ts` (207), `util.ts` (213), `shared/tool-input.ts` (19), `shared/search-text.ts` (13) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards, `O_NOFOLLOW`/fd helpers; shared tool-input string key lookup/array join and shared search whitespace flatten/snippet window |
 | Fleet/memory | `method.ts` (80), `fleet.ts` (83) | Fleet Method prompt, skills discovery, lessons helper |
 | Rattle | `core/rattle/src/main.rt` (178), `core/rattle/policy/policy.rt` (236) | Proved gate and permission kernel; built by `scripts/build-rattle-core-proved.sh` |
-| Web app | `web/src/App.tsx` (302), `ide/AppScreen.tsx` (314), `ide/*`, `components/fleet/*`, `components/Marks.tsx` (76), `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App; shared Fleet marks (`CrownMark`, `VerdictStamp`) live in `components/Marks.tsx` |
+| Web app | `web/src/App.tsx` (300), `ide/AppScreen.tsx` (269), `ide/*`, `components/fleet/*`, `components/Marks.tsx` (76), `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App; `AppScreenProps` has 51 fields after B21 slice 7 (`appTheme: AppTheme`); shared Fleet marks (`CrownMark`, `VerdictStamp`) live in `components/Marks.tsx` |
 | Tokens/styles | `web/src/tokens.css` (527), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
 | Checks | `web/scripts/e2e.mjs` (668), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (263) | Browser e2e, render/spacing/contrast rules, role/dead-file gate |
 | Tests | `server/test/*.test.ts` (28 files, 215 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser and search snippet behavior |
@@ -76,8 +76,14 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; s
   and 1 reverse lazy edge `components/fleet/TurnProof.tsx:5` -> `ide/ProofDetail`. `ProofDetail`
   stays in `ide/` because the screen scan is the only place `npm run roles` credits Cult UI
   `Expandable`, and inverting the dependency needs an API change; the two follow-up options are
-  recorded in BACKLOG B21. `App.tsx` passes a 53-field prop object to `AppScreen`
-  (`AppScreen.tsx:24-78`).
+  recorded in BACKLOG B21.
+- Web state views (explicit after B21 slice 7): `AppScreen` receives one flat typed
+  `AppScreenProps` object (`web/src/ide/AppScreen.tsx:19-71`; 51 fields after slice 7, base
+  `e311ed6` had 53). Group only a field set that an existing typed hook returns as one bundle
+  and `App.tsx` only forwards; today that is `appTheme: AppTheme` from `useAppTheme`
+  (`{ themeMode, setThemeMode, theme }`). Do not merge independent props into catch-all objects
+  or a context, and keep leaf child props unchanged. The slice 7 inventory and reasons are in
+  BACKLOG B21.
 - Server/web tool-input string key lookup and array join are shared in neutral
   `shared/tool-input.ts` (B21 slice 2), while `diff.ts` and `web/src/lib/tools.ts` keep their
   real policy differences (empty-string handling, raw command strings, `input`/`argv`/`commands`,
