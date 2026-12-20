@@ -1479,3 +1479,72 @@
 - **Next item:** B33 — Local secrets and data files need tighter boundaries (the secret guard
   misses `.config/gh`, so an ACP read or preview can expose a GitHub OAuth token, and local
   data files are created world-readable).
+
+## 2026-12-20 — B33 Local secrets and data files need tighter boundaries
+
+- **Base/PR:** base main `aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd` (B32 closeout merge); branch
+  `factory/b33-secrets-data`; PR #86; commit `f5a4421` plus this records commit (merge hash
+  recorded in the follow-up records closeout PR).
+- **Why:** `.config/gh/hosts.yml` and root `.config/gh` were not secret, so previews leaked
+  `oauth_token`, and ACP read/write plus snapshots could touch the GitHub CLI token store. Under
+  umask 022 the data dir was 0755 and state/log/compaction/snapshot files were 0644, readable by
+  other local users.
+- **Change:** `server/src/util.ts` (215 -> 256 lines) adds a case-insensitive `.config/gh` path
+  sequence guard to `isSecretWorkspaceRoot` and `isSecretWorkspacePath` (root and path, lexical
+  and resolved; all files under `.config/gh` blocked; normal `gh/notes.txt`,
+  `.config/other/foo.yml`, `config/gh/hosts.yml` unchanged), plus `ensurePrivateDir` (mkdir 0700
+  and best-effort chmod), `writePrivateFileSync` and `appendPrivateFileSync` (mode 0600 plus
+  best-effort chmod). `store.ts` (271 -> 276) uses `ensurePrivateDir` for the data dir and
+  `writePrivateFileSync` for state/temp, tightening the final state to 0600; `store-events.ts`
+  (437 -> 444) ensures `sessions` 0700 and session log/compaction temp/final 0600;
+  `store-snapshots.ts` (91 -> 100) ensures data/snapshots/session dirs 0700 and snapshot
+  temp/final 0600; `engine-connection.ts` (137 -> 140) ensures `logs` 0700 and pre-creates/tightens
+  the fx log 0600, appending through the private helper. Existing data dir 0755 is tightened on
+  Store open in try/catch so a chmod permission error does not fail startup. No new dependency,
+  no web/route/server-schema change, workspace file writes untouched. Server TS 7,435 -> 7,500
+  lines (51 files); web `src/` unchanged (11,123).
+- **Measured before -> after:** `isSecretWorkspacePath(root, root/.config/gh/hosts.yml)` false ->
+  true; `.config/gh/config.yml` false -> true; normal `.config/other/foo.yml` and `gh/notes.txt`
+  stay false; `isSecretWorkspaceRoot(root/.config/gh)` false -> true; child
+  `.config/gh/nested` false -> true. Preview of a write to `.config/gh/hosts.yml`: before
+  returned a diff containing `oauth_token: gho_example` and called `onBefore`; after returns
+  null and does not call `onBefore`. Search: 0 `.config/gh` hits (hidden-dir skip already masked
+  it; the path guard is covered by direct/root/preview/ACP tests). ACP read/write: before
+  `/read-gh` returned `read`; after `blocked`, secret file unchanged, permission payload has no
+  diff or token, no snapshot created, restore refused. Modes under umask 022: existing 0755 data
+  dir 755 -> 700 on open; new data dir 755 -> 700; `sessions`, `snapshots`, snapshot-session and
+  `logs` dirs 755 -> 700; state, session log, compacted log, snapshot and fx log 644 -> 600; stale
+  0644 session log tightened to 600 on append.
+- **Tests:** +4 unit tests (241 -> 245, 31 -> 32 files): new `server/test/private-data.test.ts`
+  (115 lines) covers modes under umask 022, existing 0755 dir tighten, compacted/stale log,
+  snapshots, fx log, and chmod permission error startup; `server/test/tools.test.ts` adds
+  `.config/gh` path blocked/readable cases; `server/test/store.test.ts` adds `.config/gh` root
+  add/load/read refusal; `server/test/diff.test.ts` adds preview null/no `onBefore`; new
+  `server/test/engine.test.ts` test covers ACP read/write refusal, no token leak, no snapshot and
+  restore refusal with fake-fx `/read-gh`, `/fs-write-gh`, `/write-gh`; `search.test.ts` guards
+  no `.config/gh` search hit. No Buffer `deepEqual`, no large-file truncation. Mutation proof:
+  reverting `SECRET_SEQUENCES` failed 4 tests; reverting private-mode helpers failed
+  `private-data.test.ts`; restored and reran green.
+- **Checks (final branch, real output, exit 0):** `npm test` 245 tests, 245 pass, 0 fail,
+  0 skipped with proved binaries (243 pass + 2 skipped without); `npm run typecheck` pass;
+  `npm run build` pass; `npm run roles` `role-coverage: ok`; `node web/scripts/e2e.mjs` PASSED
+  54 checks; isolated seeded render-check (fake fx, `/compact`, free port 44135)
+  `render-check PASSED (product)` (4 renders + 2 reduced-motion runs; contrast lows
+  5.08/5.24/5.41/5.81; S1-S7 0; first-fold Q1-Q5 in view at 1440 and 390; inert controls 14/14
+  at 1440 and 8/8 at 390; A1 17/17 at 1440); `npm run design:check`
+  2 findings at baseline (Geist `web/src/index.css:9`, Geist Mono `:12`);
+  `npm --prefix web audit --audit-level=high` 0 vulnerabilities; `git diff --check` clean; live
+  daemon `:4780` untouched and still v0.1.1.
+- **Review:** independent read-only reviewer verdict SAFE TO MERGE, no must-fix. Evidence:
+  `util.ts:130-143,169-183` path-sequence guard and root/path use; `util.ts:197-227` private
+  helpers; `store.ts:28,81-90`, `store-events.ts:172,198,241-246`,
+  `store-snapshots.ts:18-32`, `engine-connection.ts:35-44` modes; shared guards used by preview,
+  search, file list/read, ACP read/write, writes and snapshots; tests cover secret/preview/
+  ACP/snapshot/root and modes/permission startup; no weakened existing tests or unrelated scope.
+  Non-blocking notes: search already skips hidden dirs so its assertion alone would not fail on
+  guard revert (other secret tests do); `Store.saveSnapshot` still accepts an arbitrary secret
+  path record while engine snapshot/restore refuses it (B30 restore test seeds such a record).
+- **Open decisions:** none open; D-05 to D-14 remain resolved from Cayleb's "use your defaults".
+- **Next item:** B34 — Dropped event logs must be visible and the lesson helper must be bounded
+  (`appendEvent` swallows write failures while live UI shows unpersisted events; `addLesson`
+  uses SIGTERM-only timeout and unbounded output).

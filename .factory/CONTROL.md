@@ -8,12 +8,12 @@ The factory is controlled from outside this chat.
 - Current machine-readable state lives in `.factory/EXECUTION_STATE.json` (`control`,
   `current_item`, `last_completed_item`, `last_merge_commit`, `version`, `test_counts`,
   `open_decisions`, `next_item`).
-- Record after B32 2026-12-20: state `running`; no owner control change during this iteration.
-  `last_completed_item` B32 (modal dialogs and phone sheets contain focus and keep content
-  reachable, PR #84, merge `5a5bb46b487d95853c064fb8843ce46ecc998b93`); `next_item` B33
-  (local secrets and data files need tighter boundaries: the secret guard misses `.config/gh` so
-  an ACP read/preview can expose a GitHub OAuth token, and local data files are created
-  world-readable). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
+- Record after B33 2026-12-20: state `running`; no owner control change during this iteration.
+  `last_completed_item` B33 (local secrets and data files need tighter boundaries, PR #86, merge
+  hash recorded in the follow-up records closeout PR); `next_item` B34 (dropped event logs must
+  be visible and the lesson helper must be bounded: `appendEvent` swallows write failures while
+  live UI shows unpersisted events, and `addLesson` uses SIGTERM-only timeout and unbounded
+  output). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
   below-the-cap dead exports were resolved on 2026-12-20 from Cayleb's "use your defaults"
   (recorded in `DECISIONS.md`; Cayleb can overrule). B04b, B06, B07 and B22 are now `ready`.
   B21 slices 1-7 are complete; B21 slice 4 placement was closed as Option 1 by the orchestrator.

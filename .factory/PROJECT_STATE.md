@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B32 PR #84 merged as `5a5bb46b487d95853c064fb8843ce46ecc998b93`; base main `8f41c238bb0ef37acc1a947502f5836ce3511563` is the B31 closeout merge and includes B31 merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B33 PR #86; merge hash recorded in the follow-up records closeout PR; base main `aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd` is the B32 closeout merge and includes B32 merge `5a5bb46b487d95853c064fb8843ce46ecc998b93`; base main `8f41c238bb0ef37acc1a947502f5836ce3511563` is the B31 closeout merge and includes B31 merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `5a5bb46b487d95853c064fb8843ce46ecc998b93` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd` before the B33 merge (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -119,6 +119,28 @@ Last updated: 2026-12-20 (after B32 PR #84 merged as `5a5bb46b487d95853c064fb884
   free port 34785, design check baseline 2 findings, `npm audit` 0; fresh 390 light/dark
   screenshots reviewed; independent reviewer re-reviewed final diff SAFE TO MERGE, no must-fix;
   test runner repeated the full set green. Live daemon untouched (v0.1.1).
+- **B33 (2026-12-20, PR #86):** GitHub CLI secrets are refused and local data is private.
+  `util.ts` (215 -> 256) adds a case-insensitive `.config/gh` path-sequence guard to root and
+  path secret checks (lexical and resolved; all files under `.config/gh` blocked while normal
+  `gh/notes.txt`, `.config/other/foo.yml` and `config/gh/hosts.yml` stay readable), plus
+  `ensurePrivateDir`, `writePrivateFileSync` and `appendPrivateFileSync`. `store.ts` (271 -> 276)
+  creates/tightens the data dir 0700 and writes state/temp 0600; `store-events.ts` (437 -> 444)
+  makes `sessions` 0700 and log/compact temp/final 0600; `store-snapshots.ts` (91 -> 100) makes
+  `snapshots` and session dirs 0700 and temp/final 0600; `engine-connection.ts` (137 -> 140)
+  makes `logs` 0700 and pre-creates/tightens the fx log 0600. Existing 0755 data dir is tightened
+  on open without failing startup on a permission error. Measured before -> after:
+  `isSecretWorkspacePath(root, root/.config/gh/hosts.yml)` false -> true,
+  `isSecretWorkspaceRoot(root/.config/gh)` false -> true, preview leaked `oauth_token` -> null
+  with no `onBefore`, ACP read/write allowed -> blocked/file unchanged/no snapshot/restore
+  refused, search 0 `.config/gh` hits; under umask 022 data dirs 755 -> 700 (existing 0755 ->
+  700), state/session log/compacted log/snapshot/fx log 644 -> 600. New
+  `server/test/private-data.test.ts` (115 lines) plus secret tests in tools/store/diff/search/
+  engine/fake-fx: unit tests 241 -> 245 (31 -> 32 files), server TS 7,435 -> 7,500 lines (51
+  files), web/e2e unchanged. Mutation reverts fail 4 secret tests and the mode test. Checks on
+  B33 branch (PR #86): `npm test` 245/245 with proved binaries (243 pass + 2 skipped without),
+  typecheck, build, roles, e2e 54/54, seeded render-check PASSED on free port 44135, design
+  check baseline 2 findings, `npm audit` 0; independent reviewer SAFE TO MERGE, no must-fix;
+  test runner repeated the full set green. Live daemon untouched (v0.1.1).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on B26 branch (PR #76, historical):** 222 tests (222/222 with proved gate and policy binaries;
@@ -141,7 +163,7 @@ Last updated: 2026-12-20 (after B32 PR #84 merged as `5a5bb46b487d95853c064fb884
   Mono, accepted), design label check 2/2, direct Radix dependencies 0 (Base UI is the one
   primitive base; remaining `@radix-ui/*` are transitive via `@assistant-ui/react` `radix-ui`,
   `cmdk`, `vaul`).
-- **Architecture:** server `server/src/` (51 TypeScript files, 7,435 lines after B30; HTTP `server.ts` 270
+- **Architecture:** server `server/src/` (51 TypeScript files, 7,500 lines after B33; 7,435 after B30; HTTP `server.ts` 270
   after B21 slice 1 moved project file/search read routes to `routes/projects.ts` 80; engine
   facade `engine.ts` 272 plus 17 `engine-*.ts` modules (2,414 lines; 2,686 total); engine context
   types live once in server-side `engine-types.ts` 209 lines as `EngineContext` with `EngineHost`,
@@ -209,10 +231,10 @@ Last updated: 2026-12-20 (after B32 PR #84 merged as `5a5bb46b487d95853c064fb884
 
 | Surface | State |
 | --- | --- |
-| Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps |
+| Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps; `.config/gh` secret and data dirs/files 0700/0600 after B33 |
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy source label shown in ChatHeader when a permission decision carries source/hash (B12/B23) |
 | Web run view | Working incl. paging/search/dialogs (Base UI primitives after B24); modal dialogs and phone drawer trap focus, restore focus, inert root and scroll all content at the 62% snap (B32); phone header compact at 135 px/390 px (B03); phone running composer controls do not overlap at 390 px with 44 px targets (B31); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
-| Proof/changes/files/snapshots | Working, e2e covered; non-blocking non-regular file rejection, atomic temp writes and execution-time snapshots (B30); final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based; Rattle gate/policy bridges async on runtime paths (B18) |
+| Proof/changes/files/snapshots | Working, e2e covered; non-blocking non-regular file rejection, atomic temp writes and execution-time snapshots (B30); `.config/gh` refused by preview/search/ACP/snapshots (B33); final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based; Rattle gate/policy bridges async on runtime paths (B18) |
 | Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); stale Rattle/paging/split status and B18 async bridge wording corrected in B19; docs link check 0 broken; B20 expanded PR template, added issue forms/config and CONTRIBUTING section; wiki confirmed off; custom social preview still needs owner upload |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |
