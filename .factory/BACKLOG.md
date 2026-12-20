@@ -133,14 +133,13 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   links 39 files/40 local links/0 broken.
 
 ### B07 — Real `fx` login guidance and real-engine smoke
-- **Status:** ready (D-08 resolved 2026-12-20; Cayleb said "use your defaults")
-- **Why:** Start warning checks only `state.fx.ready === false` (binary missing/executable), not a
+- **Status:** done (PR #98, merge `e11267bbc1d4b563bf6b19de5f1a28658def1526`, iteration 2026-12-20)
+- **Why:** Start warning checked only `state.fx.ready === false` (binary missing/non-executable), not a
   failed login (`server/src/engine-fx.ts:52-66`, `web/src/ide/StartPlate.tsx:32-37`); a logged-out
-  fx fails only when a run starts. No test uses real `fx` (all fake-fx:
+  fx fails only when a run starts. No test used real `fx` (all fake-fx:
   `server/test/engine.test.ts:13-14`, `web/scripts/e2e.mjs:16-17`).
-- **Scope:** Decide whether Stolos probes login or states the fx responsibility; if owner
-  approves, add an optional local real-fx smoke script (not CI-gated).
-- **Done test:** Copy matches actual detection; optional smoke documented and run once locally.
+- **Scope shipped:** D-08 applied. No login probe, token read, or network call added; `fx.ready` still means the binary exists and is executable. Start page neutral line, README and INSTALL state: "Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error." Start warning stays gated by `state.fx.ready === false`; warning copy says fx was not found or is not executable, install fx, restart Fleet IDE (no login command claim); Sidebar copy matches. No fake login state field. Added optional local `npm run smoke:fx` (`scripts/smoke-real-fx.mjs`): isolated daemon on a free loopback port, temp workspace/data and empty temp vault under `~/Work/scratch`, nonexistent temp web root, never in CI, skips cleanly with exit 0 when fx is missing or not executable before creating scratch or spawning anything, documented in README/INSTALL/header. Real fx exists on this machine: `fx 0.0.21` at `/home/cayleb/.local/bin/fx`; smoke run 2026-12-20 completed one isolated turn (`stopReason end_turn`, session `idle`, `PASSED: real fx smoke completed one isolated turn`, exit 0; agent reply began with a skill discovery warning about `~/.agents/skills/omarchy` links, clipped at 500 chars).
+- **Done test:** `server/test/fx-guidance.test.ts` (2 tests) proves the start page copy and warning gate/neutral line; `server/test/engine-guards.test.ts` proves `fx.ready` true only for an existing executable and false for missing and chmod-644 non-executable binaries; `web/scripts/e2e.mjs` 61 checks proves the rendered start copy and no warning for healthy fake fx; `server/test/docs-claims.test.ts` pins README (both Requirements and Limits), INSTALL and StartPlate wording plus no smoke in CI; `server/test/fx-smoke.test.ts` (2 tests) proves missing-fx skip exit 0 with no scratch/run and proves the smoke uses an empty temp vault and avoids web/dist. Revert proofs failed start copy, warning gate, non-executable readiness, README wording, smoke skip exit and smoke vault isolation. `npm test` 262/262 with proved binaries (260 pass + 2 skipped in CI), typecheck, build, roles, e2e 61/61, seeded render-check PASSED on free port 56887, design baseline 2, web audit 0, links 39 files/40 local links/0 broken.
 
 ## Reliability and security
 
