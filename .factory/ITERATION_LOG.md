@@ -1483,8 +1483,8 @@
 ## 2026-12-20 — B33 Local secrets and data files need tighter boundaries
 
 - **Base/PR:** base main `aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd` (B32 closeout merge); branch
-  `factory/b33-secrets-data`; PR #86; commit `f5a4421` plus this records commit (merge hash
-  recorded in the follow-up records closeout PR).
+  `factory/b33-secrets-data`; PR #86 merged as `e9e0d4a5dc68f3a4ba7323ce78afc7584b695eee`;
+  commits `f5a4421`, `8c36be2` (merge-hash closeout in the follow-up records PR).
 - **Why:** `.config/gh/hosts.yml` and root `.config/gh` were not secret, so previews leaked
   `oauth_token`, and ACP read/write plus snapshots could touch the GitHub CLI token store. Under
   umask 022 the data dir was 0755 and state/log/compaction/snapshot files were 0644, readable by
