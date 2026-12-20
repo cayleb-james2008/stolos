@@ -28,6 +28,7 @@ export function newRuntime(rec: SessionRec): Runtime {
     tools: new Map(),
     turn: null,
     permissions: new Map(),
+    steers: new Set(),
     notices: [],
     approvedWritePaths: new Map(),
     allowAllWrites: false,
@@ -63,6 +64,14 @@ export function failOpenTools(ctx: { emit: EngineEmit }, rt: Runtime, reason: st
     const failed = failOpenTool(tool, reason);
     rt.tools.set(toolCallId, failed);
     ctx.emit(rt.sessionId, "tool.update", { tool: failed });
+  }
+}
+
+/** Abort and forget any pending steer requests (timeout/cancel/close/turn end). */
+export function cancelPendingSteers(rt: Runtime): void {
+  for (const controller of [...rt.steers]) {
+    rt.steers.delete(controller);
+    controller.abort();
   }
 }
 
@@ -179,6 +188,7 @@ export function handleConnExit(
 ): void {
   if (rt.conn !== conn) return;
   rt.conn = null;
+  cancelPendingSteers(rt);
   // Fail any pending permission waiters
   for (const [requestId] of rt.permissions) {
     rt.permissions.delete(requestId);

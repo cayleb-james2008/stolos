@@ -1,4 +1,5 @@
 import { addLesson } from "./fleet.ts";
+import { cancelPendingSteers } from "./engine-runtime.ts";
 import { normalizePromptImages } from "./tools.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import { oneLine, uid } from "./util.ts";
@@ -14,6 +15,7 @@ export type OperationsCtx = {
   tick: () => number;
   ensureRuntime: (sessionId: string) => Promise<Runtime>;
   getRuntime: (sessionId: string) => Runtime | undefined;
+  steerTimeoutMs: number;
   clearIdle: (rt: Runtime) => void;
   clearCancel: (rt: Runtime) => void;
   scheduleIdle: (rt: Runtime) => void;
@@ -85,18 +87,34 @@ export async function steer(ctx: OperationsCtx, sessionId: string, text: string)
   if (!rt || !rt.conn || !rt.turn || rt.turn.done) throw new Error("No running turn to steer");
   if (!rt.capabilities?._meta?.fx?.steering) throw new Error("This engine does not support steering");
   const conn = rt.conn;
-  conn
-    .request("session/prompt", {
-      sessionId: rt.fxSessionId,
-      prompt: [{ type: "text", text: message }],
-      _meta: { fx: { steer: true } },
-    })
+  const controller = new AbortController();
+  rt.steers.add(controller);
+  void conn
+    .request(
+      "session/prompt",
+      {
+        sessionId: rt.fxSessionId,
+        prompt: [{ type: "text", text: message }],
+        _meta: { fx: { steer: true } },
+      },
+      ctx.steerTimeoutMs,
+      controller.signal,
+    )
     .then((res) => {
+      if (controller.signal.aborted) return;
       const delivered = res?._meta?.fx?.steering;
       if (delivered === "dropped") ctx.emit(sessionId, "notice", { text: "Steer was dropped (turn ended).", tone: "warn" });
     })
     .catch((err) => {
-      ctx.emit(sessionId, "notice", { text: "Steer failed: " + String((err as Error).message || err) + " — send it as a new prompt.", tone: "warn" });
+      if (controller.signal.aborted) return;
+      const detail = String((err as Error).message || err);
+      const text = /timed out after/.test(detail)
+        ? "Steer timed out after " + ctx.steerTimeoutMs + "ms — send it as a new prompt."
+        : "Steer failed: " + detail + " — send it as a new prompt.";
+      ctx.emit(sessionId, "notice", { text, tone: "warn" });
+    })
+    .finally(() => {
+      rt.steers.delete(controller);
     });
   ctx.emit(sessionId, "turn.steered", { text: message });
   return { ok: true };
@@ -105,6 +123,7 @@ export async function steer(ctx: OperationsCtx, sessionId: string, text: string)
 export function cancel(ctx: OperationsCtx, sessionId: string): { ok: boolean } {
   const rt = ctx.getRuntime(sessionId);
   if (!rt || !rt.conn || rt.conn.exited) return { ok: true };
+  cancelPendingSteers(rt);
   for (const [requestId, w] of rt.permissions) {
     if (w.fsWrite) {
       rt.conn.respondError(w.rpcId, -32003, "Write cancelled");
