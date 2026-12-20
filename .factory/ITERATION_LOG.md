@@ -1365,7 +1365,7 @@
 ## 2026-12-20 — B31 Phone running composer controls must not overlap
 
 - **Base/PR:** base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` (B30 closeout merge); branch
-  `factory/b31-phone-composer`; PR #82; commit `13d67aa` plus this records commit.
+  `factory/b31-phone-composer`; PR #82 merged as `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; commits `13d67aa`, `f3cf821`, `2b2eb63` (merge-hash closeout in the follow-up records PR).
 - **Why:** at 390×844 while a run was active, Stop painted over the model/mode button (audit:
   model `67..235`, Stop `201..269`, 33.9 px overlap; `elementFromPoint(200..240, 803)` returned
   Stop). The left tool row and right Stop/Steer group did not share width or shrink, so a phone

@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B31 PR #82; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B31 PR #82 merged as `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `71e1606512bd8895a5a37f20f02d7a2dc37391e8` (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -82,7 +82,7 @@ Last updated: 2026-12-20 (after B31 PR #82; base main `898af1ad09afa5bf981cf849c
   render-check PASSED (fake fx, `/compact`, free port 35329; 4 renders + 2 reduced-motion runs),
   design check baseline 2 findings, `npm audit` 0 in `web/`; independent reviewer safe after
   doc/records fixes; `git diff --check` clean; no host instability during checks.
-- **B31 (2026-12-20, PR #82):** phone running composer controls no longer overlap at 390 px.
+- **B31 (2026-12-20, PR #82, merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`):** phone running composer controls no longer overlap at 390 px.
   `Composer.tsx` footer and left tools use `min-w-0`/`flex-1`; the right Stop/Steer group is
   `shrink-0`; the model button shrinks and truncates (`codex / …`); attach/model/Stop/Steer get
   phone-only 44 px targets (`max-sm:h-11 max-sm:min-w-11`), Stop is not shrunk, desktop classes
