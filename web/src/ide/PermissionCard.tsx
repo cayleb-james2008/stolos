@@ -88,7 +88,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
       approval={{ id: req.requestId }}
       state={"approval-requested" as never}
       data-testid="permission-card"
-      className="flex flex-col gap-2 rounded-xl border border-hairline bg-surface p-4"
+      className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
         <Pill variant="warning" className="min-h-6 py-0.5 text-xs">
@@ -100,7 +100,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
         <span className="ml-auto font-mono text-xs text-ink-3">{kind}</span>
       </div>
 
-      <h2 className="text-ui font-semibold text-ink">
+      <h2 className="text-ui font-medium text-ink">
         {isEdit ? "Allow this edit?" : isShell ? "Allow this command?" : "Allow " + (tool?.title || "this action") + "?"}
       </h2>
 

@@ -87,7 +87,7 @@ export function FocusSheet({ thing, trigger, body, describedBy, blocked, radius 
         </Drawer.Trigger>
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-50 bg-scrim" />
-          <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex h-full max-h-[96dvh] flex-col rounded-t-panel border-t border-hairline bg-surface text-ink outline-none">
+          <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex h-full max-h-[96dvh] flex-col rounded-t-panel border-t border-hairline bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue">
             <Drawer.Handle className="mt-3 !h-1.5 !w-10 !bg-track" />
             <div className="min-h-0 flex-1 overflow-y-auto pb-24">{body(phoneSlots)}</div>
           </Drawer.Content>

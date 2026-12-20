@@ -49,10 +49,10 @@ export function ProofDetail({
   };
 
   return (
-    <div className="p-5 sm:p-6">
+    <div className="p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <S.Title className="text-title font-semibold leading-7 text-ink">Proof</S.Title>
+          <S.Title className="text-title font-medium leading-7 text-ink">Proof</S.Title>
           <S.Sub className="mt-1 block truncate text-sm text-ink-2">{title}</S.Sub>
         </div>
         <S.Close />
@@ -85,7 +85,7 @@ export function ProofDetail({
 
       {gate ? (
         <div className="mt-5 space-y-5">
-          <div className="flex items-center gap-4 text-xs text-ink-3">
+          <div className="flex items-center gap-4 text-xs tabular-nums text-ink-3">
             <span>
               <span className="font-mono text-sm text-ink">{editCount}</span> {editCount === 1 ? "edit" : "edits"}
             </span>

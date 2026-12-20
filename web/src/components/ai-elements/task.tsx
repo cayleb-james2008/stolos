@@ -24,11 +24,11 @@ export const Task = ({ defaultOpen = true, className, ...props }: TaskProps) => 
   <Collapsible className={cn(className)} defaultOpen={defaultOpen} {...props} />
 );
 
-export type TaskTriggerProps = ComponentProps<typeof CollapsibleTrigger> & { title: string };
-export const TaskTrigger = ({ children, className, title, ...props }: TaskTriggerProps) => (
+export type TaskTriggerProps = ComponentProps<typeof CollapsibleTrigger> & { title: string; meta?: string };
+export const TaskTrigger = ({ children, className, title, meta, ...props }: TaskTriggerProps) => (
   <CollapsibleTrigger
     className={cn(
-      "group flex w-full cursor-pointer items-center gap-2 rounded-lg px-1 py-1 text-left text-sm text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track/60 hover:text-ink active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface",
+      "group flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-left text-sm text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track/60 hover:text-ink active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface",
       className,
     )}
     {...props}
@@ -36,8 +36,9 @@ export const TaskTrigger = ({ children, className, title, ...props }: TaskTrigge
     {children ?? (
       <>
         <ListChecksIcon className="size-4 shrink-0 text-ink-3" aria-hidden="true" />
-        <span className="font-medium">{title}</span>
-        <ChevronDownIcon className="ml-auto size-4 shrink-0 text-ink-3 transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
+        <span className="font-medium text-ink">{title}</span>
+        {meta ? <span className="ml-auto font-mono text-xs tabular-nums text-ink-3">{meta}</span> : null}
+        <ChevronDownIcon className={cn("size-4 shrink-0 text-ink-3 transition-transform group-data-[state=open]:rotate-180", !meta && "ml-auto")} aria-hidden="true" />
       </>
     )}
   </CollapsibleTrigger>
@@ -45,7 +46,7 @@ export const TaskTrigger = ({ children, className, title, ...props }: TaskTrigge
 
 export type TaskContentProps = ComponentProps<typeof CollapsibleContent>;
 export const TaskContent = ({ children, className, ...props }: TaskContentProps) => (
-  <CollapsibleContent className={cn("text-ink-2 outline-none", className)} {...props}>
-    <div className="mt-2 space-y-1.5 border-l border-hairline pl-3">{children}</div>
+  <CollapsibleContent className={cn("text-ink-2", className)} {...props}>
+    <div className="mt-2 space-y-2 border-l border-hairline pl-3">{children}</div>
   </CollapsibleContent>
 );

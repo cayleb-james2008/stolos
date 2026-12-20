@@ -11,11 +11,12 @@ import { isValidElement, useState, type ComponentProps, type ReactNode } from "r
 export type ToolProps = ComponentProps<typeof Collapsible>;
 
 export const Tool = ({ className, ...props }: ToolProps) => (
-  <Collapsible className={cn("not-prose w-full overflow-hidden rounded-2xl", className)} {...props} />
+  <Collapsible className={cn("not-prose w-full overflow-hidden rounded-xl border border-hairline bg-surface", className)} {...props} />
 );
 
 export type ToolHeaderProps = {
   title?: string;
+  kind?: string;
   subtitle?: string;
   type: ToolUIPart["type"];
   state: ToolUIPart["state"];
@@ -60,20 +61,23 @@ const getStatusBadge = (status: ToolUIPart["state"]) => {
   );
 };
 
-export const ToolHeader = ({ className, title, subtitle, type, state, icon, ...props }: ToolHeaderProps) => (
+export const ToolHeader = ({ className, title, kind, subtitle, type, state, icon, ...props }: ToolHeaderProps) => (
   <CollapsibleTrigger
     className={cn(
-      "group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left outline-none transition-colors duration-(--dur-reveal) hover:bg-board active:scale-[0.997] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface",
+      "group flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left outline-none transition-colors duration-(--dur-reveal) hover:bg-board active:scale-[0.997] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface",
       className,
     )}
     {...props}
   >
-    <div className="flex min-w-0 items-center gap-2.5">
-      <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-hairline bg-track text-icon">
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="grid size-8 shrink-0 place-items-center rounded-md border border-hairline bg-track text-icon">
         {icon ?? <WrenchIcon className="size-4" aria-hidden="true" />}
       </span>
       <div className="min-w-0">
-        <span className="block truncate text-sm font-medium text-ink">{title ?? type.split("-").slice(1).join("-")}</span>
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-sm font-medium text-ink">{title ?? type.split("-").slice(1).join("-")}</span>
+          {kind ? <span className="shrink-0 text-xs font-normal text-ink-3">{kind}</span> : null}
+        </span>
         {subtitle !== undefined ? (
           subtitle ? <span className="block truncate font-mono text-xs text-ink-3">{subtitle}</span> : null
         ) : (
@@ -91,7 +95,7 @@ export const ToolHeader = ({ className, title, subtitle, type, state, icon, ...p
 export type ToolContentProps = ComponentProps<typeof CollapsibleContent>;
 
 export const ToolContent = ({ className, ...props }: ToolContentProps) => (
-  <CollapsibleContent className={cn("border-t border-hairline text-ink-2 outline-none", className)} {...props} />
+  <CollapsibleContent className={cn("border-t border-hairline text-ink-2", className)} {...props} />
 );
 
 export type ToolInputProps = ComponentProps<"div"> & { input: ToolUIPart["input"] };
@@ -105,7 +109,7 @@ export const ToolInput = ({ className, input, ...props }: ToolInputProps) => {
   const trimmed = text.length > INPUT_LIMIT;
   const shown = expanded || !trimmed ? text : text.slice(0, INPUT_LIMIT);
   return (
-    <div className={cn("space-y-1.5 px-3 py-2.5", className)} {...props}>
+    <div className={cn("space-y-2 px-4 py-3", className)} {...props}>
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-xs font-medium text-ink-3">Parameters</h4>
         {trimmed ? (
@@ -120,7 +124,7 @@ export const ToolInput = ({ className, input, ...props }: ToolInputProps) => {
           </Button>
         ) : null}
       </div>
-      <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-hairline bg-track p-2.5 font-mono text-xs leading-5 text-ink-2">
+      <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-md border border-hairline bg-track p-3 font-mono text-xs leading-5 text-ink-2">
         {shown}
         {!expanded && trimmed ? "\n…" : ""}
       </pre>
@@ -153,7 +157,7 @@ export const ToolOutput = ({ className, output, errorText, ...props }: ToolOutpu
   const trimmed = text.length > OUTPUT_LIMIT;
   const shown = expanded || !trimmed ? text : text.slice(0, OUTPUT_LIMIT);
   return (
-    <div className={cn("space-y-1.5 border-t border-hairline px-3 py-2.5", className)} {...props}>
+    <div className={cn("space-y-2 border-t border-hairline px-4 py-3", className)} {...props}>
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-xs font-medium text-ink-3">{errorText ? "Error" : "Result"}</h4>
         {trimmed ? (
@@ -168,7 +172,7 @@ export const ToolOutput = ({ className, output, errorText, ...props }: ToolOutpu
           </Button>
         ) : null}
       </div>
-      <pre className={cn("max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-hairline bg-track p-2.5 font-mono text-xs leading-5", errorText ? "text-destructive-foreground" : "text-ink-2")}>
+      <pre className={cn("max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md border border-hairline bg-track p-3 font-mono text-xs leading-5", errorText ? "text-destructive-foreground" : "text-ink-2")}>
         {shown}
         {!expanded && trimmed ? "\n…" : ""}
       </pre>

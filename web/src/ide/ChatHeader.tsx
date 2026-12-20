@@ -58,7 +58,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
 
   let statusLabel = "Idle";
   let statusVariant: "success" | "warning" | "error" | "info" | "secondary" = "secondary";
-  let statusText = "Nothing needs you.";
+  let statusText = "Nothing needs you";
   if (transcript.error && !running && !perm) {
     statusLabel = "Error";
     statusVariant = "error";
@@ -66,21 +66,21 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
   } else if (perm) {
     statusLabel = "Needs you";
     statusVariant = "warning";
-    statusText = "Approval is waiting.";
+    statusText = "Approval is waiting";
   } else if (running) {
     statusLabel = "Running";
     statusVariant = "info";
-    statusText = "Fleet is working.";
+    statusText = "Fleet is working";
   } else if (interrupted) {
     statusLabel = "Interrupted";
     statusVariant = "warning";
-    statusText = "The engine disconnected before the turn finished.";
+    statusText = "The engine disconnected before the turn finished";
   }
 
   const lastAgent = [...transcript.items].reverse().find((it) => it.kind === "message" && it.role === "agent") as
     | { text: string }
     | undefined;
-  let activity = "No activity yet.";
+  let activity = "No activity yet";
   if (running) {
     activity = lastTool ? "Working on " + (lastTool.name || "a tool") : "Thinking about the request";
   } else if (lastTool) {
@@ -95,7 +95,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
   const changes = collectRunChanges(transcript);
 
   return (
-    <header className="shrink-0 border-b border-hairline bg-board px-4 pb-3.5 pt-3.5 sm:px-6 max-sm:px-3 max-sm:py-1" aria-label="Run proof">
+    <header className="shrink-0 border-b border-hairline bg-board px-4 py-4 sm:px-6 max-sm:px-3 max-sm:py-2" aria-label="Run proof">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 max-sm:grid max-sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-1">
         <div className="min-w-0 flex-1 basis-[320px] max-sm:contents">
           <div className="min-w-0 max-sm:contents">
@@ -103,10 +103,10 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
               <FocusSheet
                 thing={"files-" + session.id}
                 radius={8}
-                triggerClassName="inline-flex max-w-full items-center gap-2 rounded-md px-1.5 py-0.5 -ml-1.5 text-xs leading-4 text-ink-3 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue max-sm:col-start-1 max-sm:row-start-1 max-sm:min-w-0 max-sm:w-full"
+                triggerClassName="inline-flex max-w-full items-center gap-2 rounded-md px-2 py-1 -ml-2 text-xs leading-4 text-ink-3 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue max-sm:col-start-1 max-sm:row-start-1 max-sm:min-w-0 max-sm:w-full max-sm:ml-0 max-sm:px-1"
                 trigger={
                   <>
-                    <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                    <FolderOpen className="size-4 shrink-0 max-sm:size-3.5" aria-hidden="true" />
                     <span className="sr-only">Browse workspace files: </span>
                     <span className="truncate font-mono">{project.name}</span>
                     <span className="text-icon" aria-hidden="true">/</span>
@@ -127,22 +127,22 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
               />
             ) : (
               <div className="flex items-center gap-2 text-xs text-ink-3 max-sm:shrink-0">
-                <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate font-mono">Workspace</span>
+                <FolderOpen className="size-4 shrink-0 max-sm:size-3.5" aria-hidden="true" />
+                <span className="truncate">Workspace</span>
               </div>
             )}
-            <h1 data-answers="1" className="mt-1 truncate text-[19px] font-semibold leading-7 tracking-[-0.01em] text-ink max-sm:col-span-2 max-sm:row-start-2 max-sm:mt-0 max-sm:min-w-0 max-sm:text-[15px] max-sm:leading-5">{title}</h1>
+            <h1 data-answers="1" className="mt-1 truncate text-[18px] font-medium leading-7 text-ink max-sm:col-span-2 max-sm:row-start-2 max-sm:mt-0 max-sm:min-w-0 max-sm:text-[15px] max-sm:leading-5">{title}</h1>
           </div>
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:contents">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:contents">
             <div className="flex items-center gap-2 max-sm:contents">
-              <Pill data-answers="2" variant={statusVariant} className="min-h-6 py-0.5 text-xs max-sm:col-start-2 max-sm:row-start-1 max-sm:shrink-0 max-sm:justify-self-end">
+              <Pill data-answers="2" variant={statusVariant} className="min-h-6 py-1 text-xs max-sm:col-start-2 max-sm:row-start-1 max-sm:shrink-0 max-sm:justify-self-end">
                 {statusLabel}
               </Pill>
               <span className="text-sm text-ink-2 max-sm:col-start-1 max-sm:row-start-3 max-sm:min-w-0 max-sm:truncate max-sm:text-xs max-sm:leading-4">{statusText}</span>
             </div>
             <span className="hidden h-4 w-px bg-hairline sm:inline-block" aria-hidden="true" />
-            <div data-answers="3" className="flex min-w-0 items-center gap-1.5 text-sm text-ink-2 max-sm:col-start-2 max-sm:row-start-3 max-sm:max-w-full max-sm:min-w-0 max-sm:justify-self-end max-sm:gap-1 max-sm:text-xs max-sm:leading-4">
+            <div data-answers="3" className="flex min-w-0 items-center gap-2 text-sm text-ink-2 max-sm:col-start-2 max-sm:row-start-3 max-sm:max-w-full max-sm:min-w-0 max-sm:justify-self-end max-sm:gap-1 max-sm:text-xs max-sm:leading-4">
               <Activity className="size-4 shrink-0 text-icon max-sm:size-3.5" aria-hidden="true" />
               {running ? (
                 <TextShimmer as="span" className="text-sm max-sm:min-w-0 max-sm:truncate max-sm:text-xs max-sm:leading-4">
@@ -154,7 +154,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
             </div>
           </div>
 
-          <div data-answers="5" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3 max-sm:col-span-2 max-sm:row-start-4 max-sm:mt-0 max-sm:gap-x-1.5 max-sm:gap-y-0.5 max-sm:leading-4">
+          <div data-answers="5" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-ink-3 max-sm:col-span-2 max-sm:row-start-4 max-sm:mt-0 max-sm:gap-x-1 max-sm:gap-y-0.5 max-sm:leading-4">
             <span className="font-mono text-ink-2">{model}</span>
             <span>on {provider}</span>
             <span>{modeLabel} mode</span>
@@ -164,9 +164,9 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
               <FocusSheet
                 thing={"changes-" + session.id}
                 radius={8}
-                triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue max-sm:px-0.5"
+                triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue max-sm:min-h-6 max-sm:min-w-6 max-sm:justify-center max-sm:px-1 max-sm:py-1"
                 trigger={
-                  <span data-testid="run-changes-trigger" className="inline-flex items-center gap-1 max-sm:py-0">
+                  <span data-testid="run-changes-trigger" className="inline-flex items-center gap-1">
                     <FileDiff className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
                     <span className="max-sm:sr-only">{changesSummary(changes)}</span>
                   </span>
@@ -177,9 +177,9 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
             <FocusSheet
               thing={"search-" + session.id}
               radius={8}
-              triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue max-sm:px-0.5"
+              triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue max-sm:min-h-6 max-sm:min-w-6 max-sm:justify-center max-sm:px-1 max-sm:py-1"
               trigger={
-                <span data-testid="run-search-trigger" className="inline-flex items-center gap-1 max-sm:py-0">
+                <span data-testid="run-search-trigger" className="inline-flex items-center gap-1">
                   <Search className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
                   <span className="max-sm:sr-only">Search</span>
                 </span>
@@ -191,17 +191,17 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
 
         <FocusSheet
           thing={"proof-" + session.id}
-          radius={12}
-          triggerClassName="kairos-card block w-full px-3 py-2 text-left outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:w-auto sm:max-w-[300px] max-sm:col-span-2 max-sm:row-start-5 max-sm:flex max-sm:w-full max-sm:items-center max-sm:rounded-lg max-sm:px-2 max-sm:py-0.5"
+          radius={14}
+          triggerClassName="block w-full rounded-xl border border-hairline bg-surface px-4 py-3 text-left outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 hover:bg-track/40 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:w-auto sm:max-w-[296px] max-sm:col-span-2 max-sm:row-start-5 max-sm:flex max-sm:w-full max-sm:items-center max-sm:rounded-md max-sm:px-2 max-sm:py-1"
           trigger={
             <div data-answers="4" className="flex flex-col gap-1 max-sm:w-full max-sm:min-w-0 max-sm:flex-row max-sm:items-center max-sm:gap-2">
               <div className="flex items-center justify-between gap-3 max-sm:contents">
                 <VerdictStamp verdict={verdict} />
-                <span className="kairos-label max-sm:hidden">Proof</span>
+                <span className="text-xs font-medium text-ink-3 max-sm:hidden">Proof</span>
               </div>
               <span className="line-clamp-1 text-xs leading-5 text-ink-2 max-sm:min-w-0 max-sm:flex-1 max-sm:truncate max-sm:leading-4">{summary}</span>
               {gate ? (
-                <span className="text-xs leading-5 text-ink-3 max-sm:shrink-0 max-sm:leading-4 max-sm:whitespace-nowrap">
+                <span className="text-xs leading-5 tabular-nums text-ink-3 max-sm:shrink-0 max-sm:leading-4 max-sm:whitespace-nowrap">
                   <span className="font-mono text-ink-2">{editCount}</span> {editCount === 1 ? "edit" : "edits"}
                   <span className="mx-1.5 text-icon" aria-hidden="true">/</span>
                   <span className="font-mono text-ink-2">{checkCount}</span> {checkCount === 1 ? "check" : "checks"}

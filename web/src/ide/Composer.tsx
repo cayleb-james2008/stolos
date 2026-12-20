@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Cpu, Paperclip, Sparkles, Square } from "lucide-react";
+import { Cpu, Paperclip, Square } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import {
   PromptInput,
   PromptInputBody,
@@ -47,7 +48,7 @@ export function Composer({
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = Math.min(220, Math.max(46, el.scrollHeight)) + "px";
+    el.style.height = Math.min(220, Math.max(48, el.scrollHeight)) + "px";
   }, [value]);
 
   useEffect(() => {
@@ -217,10 +218,9 @@ export function Composer({
           if (!busy && !blocked && hasContent) onSend();
         }}
         status={running ? "streaming" : "ready"}
-        className={cn("kairos-card", blocked && "opacity-70", dragging && "ring-2 ring-ring")}
+        className={cn(blocked && "opacity-70", dragging && "ring-2 ring-ring")}
       >
         <PromptInputBody>
-          <Sparkles className="mt-2 size-4 shrink-0 text-ink-3" aria-hidden="true" />
           <PromptInputTextarea
             ref={ref}
             value={value}
@@ -238,9 +238,9 @@ export function Composer({
                   ? "Steer the run while it works"
                   : images.length
                     ? "Describe these images, or send them as they are"
-                    : "Give Fleet a goal. It reads first, asks before editing, and leaves a proof."
+                    : "Give Fleet a goal"
             }
-            className="rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
+            className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
           />
         </PromptInputBody>
         <PromptInputFooter>
@@ -255,19 +255,22 @@ export function Composer({
               aria-label="Attach image"
               title="Attach image"
             >
-              <Paperclip className="size-3.5" aria-hidden="true" />
+              <Paperclip className="size-4" aria-hidden="true" />
             </PromptInputButton>
             {modelHint ? (
               <PromptInputButton type="button" onClick={onOpenPalette} aria-label="Change model or permission mode">
-                <Cpu className="size-3.5" aria-hidden="true" />
+                <Cpu className="size-4" aria-hidden="true" />
                 <span className="font-mono">{modelHint}</span>
               </PromptInputButton>
             ) : null}
-            <span className="hidden text-xs text-ink-3 md:inline">{running ? "Enter steers, Escape stops." : "Enter sends, Shift+Enter adds a line."}</span>
+            <span className="hidden items-center gap-1.5 text-xs text-ink-3 md:inline-flex">
+              <Kbd>Enter</Kbd>
+              <span>{running ? "steer" : "send"}</span>
+            </span>
           </PromptInputTools>
           <div className="flex items-center gap-2">
             {running ? (
-              <Button type="button" variant="destructive-outline" size="sm" onClick={onStop} disabled={blocked} className="h-8 rounded-xl px-3 text-xs">
+              <Button type="button" variant="destructive-outline" size="sm" onClick={onStop} disabled={blocked} className="h-8 rounded-md px-3 text-xs">
                 <Square className="size-3.5" aria-hidden="true" />
                 Stop
               </Button>
@@ -275,7 +278,7 @@ export function Composer({
             <PromptInputSubmit
               disabled={busy || blocked || !hasContent}
               status={running ? "streaming" : "ready"}
-              className="h-8 rounded-xl px-3.5 text-sm font-medium"
+              className="h-8 rounded-md px-3.5 text-sm font-medium"
             >
               {running ? "Steer" : "Send"}
             </PromptInputSubmit>

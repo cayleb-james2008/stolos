@@ -13,12 +13,7 @@ const Transcript = lazy(() => import("@/ide/Transcript").then((m) => ({ default:
 const Composer = lazy(() => import("@/ide/Composer").then((m) => ({ default: m.Composer })));
 const PermissionCard = lazy(() => import("@/ide/PermissionCard").then((m) => ({ default: m.PermissionCard })));
 const RightRail = lazy(() => import("@/ide/RightRail").then((m) => ({ default: m.RightRail })));
-const PaletteDialog = lazy(() => import("@/ide/dialogs/PaletteDialog").then((m) => ({ default: m.PaletteDialog })));
-const WorkspaceDialog = lazy(() => import("@/ide/dialogs/WorkspaceDialog").then((m) => ({ default: m.WorkspaceDialog })));
-const NewRunDialog = lazy(() => import("@/ide/dialogs/NewRunDialog").then((m) => ({ default: m.NewRunDialog })));
-const SettingsDialog = lazy(() => import("@/ide/dialogs/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
-const RetroDialog = lazy(() => import("@/ide/dialogs/RetroDialog").then((m) => ({ default: m.RetroDialog })));
-const RunManageDialog = lazy(() => import("@/ide/dialogs/RunManageDialog").then((m) => ({ default: m.RunManageDialog })));
+import { AppDialogs } from "@/ide/AppDialogs";
 import { resolveHome } from "@/lib/format";
 
 export type AppScreenProps = {
@@ -151,12 +146,11 @@ const sidebarProps = {
 
 return (
   <div className="relative flex h-full overflow-hidden bg-canvas text-ink">
-    <div className="kairos-grid pointer-events-none absolute inset-0" aria-hidden="true" />
-    <aside className="relative z-10 hidden w-[256px] shrink-0 border-r border-hairline md:block" aria-label="Projects and sessions">
+    <aside className="relative z-10 hidden w-[256px] shrink-0 border-r border-hairline bg-board md:block" aria-label="Projects and sessions">
       <Sidebar {...sidebarProps} />
     </aside>
 
-    <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
       <TopBar
         state={state}
         disconnected={disconnected}
@@ -187,15 +181,15 @@ return (
                 loadingEarlier={loadingEarlier}
                 onLoadEarlier={onLoadEarlier}
               />
-              <div className="shrink-0 border-t border-hairline bg-transparent px-4 pb-4 pt-3 sm:px-6">
+              <div className="shrink-0 border-t border-hairline bg-canvas px-4 py-4 sm:px-6">
                 <div className="mx-auto w-full max-w-[820px]">
                   {disconnected ? (
-                    <div role="alert" className="mb-2.5 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs text-ink">
-                      Connection to the Fleet daemon was lost — reconnecting automatically. Your run continues on the daemon; this screen will catch up when it reconnects.
+                    <div role="alert" className="mb-3 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs leading-5 text-ink">
+                      Connection to the Fleet daemon was lost. Reconnecting automatically; your run continues on the daemon and this screen will catch up.
                     </div>
                   ) : null}
                   {perm ? (
-                    <div className="mb-2.5">
+                    <div className="mb-3">
                       <PermissionCard req={perm} busy={busyPerm} home={resolveHome(state)} onDecide={(oid) => void handlePermission(oid)} />
                     </div>
                   ) : null}
@@ -229,73 +223,37 @@ return (
       )}
     </div>
 
-    {paletteOpen ? (
-      <Suspense fallback={null}>
-        <PaletteDialog open onOpenChange={setPaletteOpen} commands={commands} />
-      </Suspense>
-    ) : null}
-    {workspaceOpen ? (
-      <Suspense fallback={null}>
-        <WorkspaceDialog
-          open
-          onOpenChange={setWorkspaceOpen}
-          state={state}
-          activeProjectId={activeProjectId}
-          onSelectProject={(p) => void handleSelectProject(p)}
-          onPickFolder={handlePickFolder}
-          onRemoveProject={handleRemoveProject}
-        />
-      </Suspense>
-    ) : null}
-    {newRunOpen ? (
-      <Suspense fallback={null}>
-        <NewRunDialog
-          open
-          onOpenChange={setNewRunOpen}
-          state={state}
-          activeProjectId={activeProjectId}
-          onStart={handleNewSession}
-        />
-      </Suspense>
-    ) : null}
-    {settingsOpen ? (
-      <Suspense fallback={null}>
-        <SettingsDialog
-          open
-          onOpenChange={setSettingsOpen}
-          state={state}
-          transcript={transcript}
-          session={activeSession}
-          themeMode={themeMode}
-          onThemeMode={setThemeMode}
-          onSetConfig={handleSetConfig}
-          onRetro={() => {
-            setSettingsOpen(false);
-            setRetroOpen(true);
-          }}
-          onInsertSkill={insertSkill}
-        />
-      </Suspense>
-    ) : null}
-    {retroOpen ? (
-      <Suspense fallback={null}>
-        <RetroDialog open onOpenChange={setRetroOpen} onSubmit={handleRetro} />
-      </Suspense>
-    ) : null}
-    {manageSession ? (
-      <Suspense fallback={null}>
-        <RunManageDialog
-          open
-          onOpenChange={(o) => {
-            if (!o) setManageSessionId(null);
-          }}
-          session={manageSession}
-          project={manageProject}
-          onRename={handleRenameSession}
-          onRemove={handleRemoveSession}
-        />
-      </Suspense>
-    ) : null}
+    <AppDialogs
+      state={state}
+      activeProjectId={activeProjectId}
+      activeSession={activeSession}
+      transcript={transcript}
+      themeMode={themeMode}
+      paletteOpen={paletteOpen}
+      workspaceOpen={workspaceOpen}
+      newRunOpen={newRunOpen}
+      settingsOpen={settingsOpen}
+      retroOpen={retroOpen}
+      manageSession={manageSession}
+      manageProject={manageProject}
+      commands={commands}
+      setPaletteOpen={setPaletteOpen}
+      setWorkspaceOpen={setWorkspaceOpen}
+      setNewRunOpen={setNewRunOpen}
+      setSettingsOpen={setSettingsOpen}
+      setRetroOpen={setRetroOpen}
+      setManageSessionId={setManageSessionId}
+      setThemeMode={setThemeMode}
+      handleSelectProject={handleSelectProject}
+      handlePickFolder={handlePickFolder}
+      handleNewSession={handleNewSession}
+      handleRemoveProject={handleRemoveProject}
+      handleRenameSession={handleRenameSession}
+      handleRemoveSession={handleRemoveSession}
+      handleSetConfig={handleSetConfig}
+      handleRetro={handleRetro}
+      insertSkill={insertSkill}
+    />
 
     <Toaster
       theme={theme}

@@ -48,7 +48,7 @@ export function RetroDialog({
         <DialogHeader className="text-left">
           <DialogTitle className="text-title font-medium">Record a lesson</DialogTitle>
           <DialogDescription className="text-sm leading-5 text-ink-2">
-            One line for the next run, written as when this happens, do that. It lands in Fleet's ranked lesson list so every future session reads it.
+            One line for the next run, written as when this happens, do that. It lands in Fleet’s ranked lesson list so every future session reads it.
           </DialogDescription>
         </DialogHeader>
         <Textarea
