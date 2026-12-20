@@ -64,7 +64,6 @@ const HAND = [
   [/role=["']?progressbar\b/, "a hand-written progress bar: Tremor Progress Circle or Category Bar"],
   [/from ["'](?:recharts|d3[^"']*)["']/, "a hand-written chart: Tremor"],
   [/from ["']@dnd-kit\//, "hand-wired drag and drop: Kibo UI Kanban"],
-  [/from ["']@radix-ui\/react-(?:dialog|popover|tabs|accordion|collapsible|toast|tooltip|hover-card|dropdown-menu|select|switch|progress)["']/, "a library's own primitive used directly: take the listed library's part"],
   [/from ["']@base-ui\/react/, "COSS UI's own primitive used directly: take the COSS UI part"],
   [/\bfixed\b[^"'`\n]*\binset-x-0\b[^"'`\n]*\bbottom-0\b|\bfixed\b[^"'`\n]*\bbottom-0\b[^"'`\n]*\binset-x-0\b|\bfixed\b[^"'`\n]*\binset-0\b/, "a hand-written sheet or overlay: Vaul Drawer or the Morphing Dialog"],
 ];

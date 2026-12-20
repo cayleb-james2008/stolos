@@ -1,8 +1,8 @@
 "use client";
 // AI Elements Reasoning (adapted: Fleet Markdown renderer instead of Streamdown; flat Fleet tokens).
-import { useControllableState } from "@radix-ui/react-use-controllable-state";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+import { useControllableState } from "@/lib/use-controllable-state";
 import { Markdown } from "@/lib/markdown";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
