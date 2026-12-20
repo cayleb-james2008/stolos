@@ -112,7 +112,51 @@ function toolText(tool: unknown, clip: Clip): string {
   return parts.join(" ");
 }
 
-type EventText = { kind: string; text: string };
+type EventText = { kind: string; text: string; display?: string };
+
+/** Plain-prose proof text for display: never the raw receipt lines or tokens. */
+function proofDisplayText(result: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (typeof result.verdict === "string" && result.verdict) parts.push(result.verdict + ".");
+  if (typeof result.summary === "string" && result.summary) parts.push(result.summary);
+  const edits = Array.isArray(result.edits) ? result.edits : [];
+  const checks = Array.isArray(result.checks) ? result.checks : [];
+  if (!edits.length && !checks.length && typeof result.receiptText === "string") {
+    // Older stored gate events may only carry the raw v1 receipt; recover plain words from it.
+    for (const line of result.receiptText.split("\n")) {
+      const t = line.trim();
+      const edit = /^edit\s+\d+\s+(\S+)\s+(\S+)$/.exec(t);
+      if (edit) {
+        const p = edit[1] === "-" ? "" : edit[1].replace(/_/g, " ");
+        const kind = edit[2] === "-" ? "" : edit[2];
+        parts.push(p ? "Edited " + p + (kind ? " (" + kind + ")" : "") : "Edited a file");
+        continue;
+      }
+      const check = /^check\s+\d+\s+(pass|fail)\s+(\S+)\s+(.+)$/.exec(t);
+      if (check) {
+        const outcome = check[1] === "pass" ? "passed" : "failed";
+        const exit = check[2] === "-" ? "" : " (exit " + check[2] + ")";
+        parts.push("Checked " + check[3] + " " + outcome + exit);
+      }
+    }
+  }
+  for (const entry of edits) {
+    if (!entry || typeof entry !== "object") continue;
+    const r = entry as Record<string, unknown>;
+    const p = typeof r.path === "string" && r.path ? r.path : "";
+    const kind = typeof r.kind === "string" && r.kind ? r.kind : "";
+    parts.push(p ? "Edited " + p + (kind ? " (" + kind + ")" : "") : "Edited a file");
+  }
+  for (const entry of checks) {
+    if (!entry || typeof entry !== "object") continue;
+    const r = entry as Record<string, unknown>;
+    const command = typeof r.command === "string" ? r.command : "";
+    if (!command) continue;
+    const exit = typeof r.exitCode === "number" ? " (exit " + r.exitCode + ")" : "";
+    parts.push("Checked " + command + (r.passed === true ? " passed" : " failed") + exit);
+  }
+  return parts.join(" ");
+}
 
 function eventTexts(ev: FleetEvent, clip: Clip): EventText[] {
   const d = ev.data || {};
@@ -145,8 +189,11 @@ function eventTexts(ev: FleetEvent, clip: Clip): EventText[] {
     case "gate": {
       const result = d.result && typeof d.result === "object" ? (d.result as Record<string, unknown>) : null;
       if (!result) return [];
+      // Match against the same text as before (verdict, summary and raw receipt), but display
+      // plain prose built from the verdict, summary and structured/parsed edits and checks.
       const text = [result.verdict, result.summary, result.receiptText].filter((v) => typeof v === "string").join(" ");
-      return text ? [{ kind: "Proof", text }] : [];
+      if (!text) return [];
+      return [{ kind: "Proof", text, display: proofDisplayText(result) }];
     }
     default:
       return [];
@@ -218,8 +265,18 @@ export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
       const entries = eventTexts(ev, evClip);
       for (const entry of entries) {
         const entryClip: Clip = { clipped: false };
-        const snippet = snippetFor(entry.text, needle, entryClip);
-        if (evClip.clipped || entryClip.clipped) truncated = true;
+        let snippet = snippetFor(entry.text, needle, entryClip);
+        const displayClip: Clip = { clipped: false };
+        if (snippet && entry.display) {
+          const fromDisplay = snippetFor(entry.display, needle, displayClip);
+          if (fromDisplay) {
+            snippet = fromDisplay;
+          } else {
+            const flat = entry.display.replace(/\s+/g, " ").trim();
+            if (flat) snippet = flat.slice(0, 150) + (flat.length > 150 ? "…" : "");
+          }
+        }
+        if (evClip.clipped || entryClip.clipped || displayClip.clipped) truncated = true;
         if (!snippet) continue;
         if (perSession >= perSessionLimit) {
           truncated = true;
