@@ -58,7 +58,12 @@ export class Store {
           const projects = raw.projects.filter((p) => !isSecretWorkspaceRoot(p.path));
           const projectIds = new Set(projects.map((p) => p.id));
           const sessions = raw.sessions.filter((s) => projectIds.has(s.projectId));
-          this.state = { version: 1, projects, sessions };
+          this.state = {
+            version: 1,
+            projects,
+            sessions,
+            ...(raw.settings ? { settings: { ...raw.settings } } : {}),
+          };
         } else {
           this.quarantineState();
         }
@@ -119,6 +124,15 @@ export class Store {
       this.saveNow();
     }, SAVE_DEBOUNCE_MS);
     this.saveTimer.unref?.();
+  }
+
+  setVaultPath(vaultPath: string): void {
+    this.state.settings = { ...(this.state.settings || {}), vaultPath };
+    this.scheduleSave();
+  }
+
+  getVaultPath(): string | undefined {
+    return this.state.settings?.vaultPath;
   }
 
   listProjects(): ProjectRec[] {

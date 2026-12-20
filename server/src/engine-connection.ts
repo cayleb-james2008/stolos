@@ -31,6 +31,10 @@ async function connectRuntime(ctx: ConnectionCtx, rt: Runtime, resume: boolean):
   }
   if (rt.conn && !rt.conn.exited) return;
 
+  // Build the prompt before spawning fx or writing logs so an unsafe or unreadable
+  // configured vault path fails visibly at the point of use with no child left behind.
+  const sysPrompt = ctx.systemPromptFor(project);
+
   const logsDir = path.join(ctx.store.dir, "logs");
   ensurePrivateDir(logsDir);
   const logFile = path.join(logsDir, "fx-" + rec.id + ".log");
@@ -65,7 +69,6 @@ async function connectRuntime(ctx: ConnectionCtx, rt: Runtime, resume: boolean):
   };
   conn.onExit = (code, signal) => ctx.onConnExit(rt, conn, code, signal);
 
-  const sysPrompt = ctx.systemPromptFor(project);
   try {
     const init = await conn.request(
       "initialize",

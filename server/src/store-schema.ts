@@ -30,5 +30,8 @@ export function isValidState(raw: unknown): raw is State {
       typeof s.status === "string" &&
       typeof s.turns === "number",
   );
-  return projectsOk && sessionsOk;
+  const settingsOk =
+    raw.settings === undefined ||
+    (isRecord(raw.settings) && (raw.settings.vaultPath === undefined || typeof raw.settings.vaultPath === "string"));
+  return projectsOk && sessionsOk && settingsOk;
 }

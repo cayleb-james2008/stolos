@@ -1534,3 +1534,38 @@ test("a session reattaches through session/resume after the engine restarts", as
     second?.dispose();
   }
 });
+
+test("a session prompt uses the saved vault path and an invalid configured vault fails visibly", async () => {
+  const t = setup();
+  const vault = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-vault-"));
+  const prompts = path.join(t.dir, "prompts.jsonl");
+  const prevPrompt = process.env.FAKE_FX_PROMPT_FILE;
+  process.env.FAKE_FX_PROMPT_FILE = prompts;
+  try {
+    fs.writeFileSync(path.join(vault, "decisions.md"), "## Now\n- D-7 custom vault path works\n");
+    t.store.setVaultPath(vault);
+    const { session } = await t.engine.createSession(t.project.id);
+    assert.ok(session.id);
+    const lines = fs
+      .readFileSync(prompts, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Array<{ type: string; text?: string }>);
+    const promptText = lines.flat().map((block) => block.text || "").join("\n");
+    assert.match(promptText, /D-7 custom vault path works/);
+    assert.doesNotMatch(promptText, /\((?:decisions|lessons)\.md not available\)/);
+
+    const missing = path.join(t.dir, "missing-vault");
+    t.store.setVaultPath(missing);
+    await assert.rejects(() => t.engine.createSession(t.project.id), /Vault setting does not exist/);
+    assert.ok(
+      t.events.some((e) => e.type === "session.error" && /Vault setting does not exist/.test(String(e.data.message || ""))),
+      "the invalid vault error is emitted visibly",
+    );
+  } finally {
+    if (prevPrompt === undefined) delete process.env.FAKE_FX_PROMPT_FILE;
+    else process.env.FAKE_FX_PROMPT_FILE = prevPrompt;
+    fs.rmSync(vault, { recursive: true, force: true });
+    t.engine.dispose();
+  }
+});
