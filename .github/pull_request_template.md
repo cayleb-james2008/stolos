@@ -10,7 +10,7 @@
 
 ## Checks run
 
-- [ ] `npm test` (212 pass with Rattle binaries; 210 pass + 2 parity skips without them)
+- [ ] `npm test` (215 pass with Rattle binaries; 213 pass + 2 parity skips without them)
 - [ ] `npm run typecheck`
 - [ ] `npm run build`
 - [ ] `npm run roles`

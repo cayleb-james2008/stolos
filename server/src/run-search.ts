@@ -1,5 +1,6 @@
 import type { Store } from "./store.ts";
 import type { FleetEvent, SessionRec } from "./types.ts";
+import { flattenSearchText, searchSnippet } from "../../shared/search-text.ts";
 
 export type RunSearchResult = {
   sessionId: string;
@@ -49,12 +50,7 @@ export function parseRunSearchQuery(raw: unknown): { ok: true; query: string } |
 function snippetFor(text: string, needle: string, clip: Clip): string | null {
   if (text.length > MAX_TEXT_PER_EVENT) clip.clipped = true;
   const clipped = text.length > MAX_TEXT_PER_EVENT ? text.slice(0, MAX_TEXT_PER_EVENT) : text;
-  const flat = clipped.replace(/\s+/g, " ").trim();
-  if (!flat) return null;
-  const idx = flat.toLowerCase().indexOf(needle);
-  if (idx < 0) return null;
-  const start = Math.max(0, idx - 48);
-  return (start > 0 ? "…" : "") + flat.slice(start, start + 150) + (start + 150 < flat.length ? "…" : "");
+  return searchSnippet(flattenSearchText(clipped), needle);
 }
 
 const SKIP_KEYS = new Set(["data", "images", "beforeBase64", "base64", "dataUrl"]);
@@ -275,7 +271,7 @@ export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
           if (fromDisplay) {
             snippet = fromDisplay;
           } else {
-            const flat = entry.display.replace(/\s+/g, " ").trim();
+            const flat = flattenSearchText(entry.display);
             if (flat) snippet = flat.slice(0, 150) + (flat.length > 150 ? "…" : "");
           }
         }
