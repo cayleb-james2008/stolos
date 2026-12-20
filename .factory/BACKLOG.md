@@ -988,7 +988,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   removed and worktree clean except the intended diff.
 
 ### B36 — Fresh-checkout build page and user docs must match shipped behaviour
-- **Status:** ready
+- **Status:** done (PR #92, iteration 2026-12-20)
 - **Severity:** medium/low
 - **Why:** with `web/dist` absent, `serveStatic` calls `resolveWithin` before the missing-build
   fallback (`server/src/static-serving.ts:64-68`) and returns 403 JSON instead of the setup page
@@ -1004,5 +1004,5 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   Origin (Host always required; Origin rejected when present). No visual redesign.
 - **Acceptance criteria:** daemon with nonexistent `FLEET_IDE_WEB` serves 200 setup HTML for `/`;
   docs match code; doc links stay valid.
-- **Done test:** static-route test for missing dist directory, docs text assertions and link check
-  pass; full baseline stays green.
+- **Scope shipped:** `server/src/static-serving.ts` 106 -> 117 lines: checks that `staticDir` is a usable directory before `resolveWithin`, so a missing/unusable static root serves 200 setup HTML with "web screen is not built yet" at `/`, 404 for other paths, and 403 stays for escapes under a real root. Added `server/test/server.test.ts` test `a missing FLEET_IDE_WEB directory serves setup HTML at the root` (+25 lines), new `server/test/docs-claims.test.ts` (51 lines) pinning README/INSTALL curl, shell edit no-diff/no-restore, CI triggers, Host/Origin and CONTRIBUTING setup-page wording. Updated README (shell undo limits, curl requirement, CI triggers, Origin wording, test count 251), INSTALL (curl check and requirement), CONTRIBUTING (curl requirement, setup page instead of 404, Origin wording), CODING_STANDARDS (Host always required; Origin rejected when present) and AGENTS (251 tests).
+- **Done test:** branch checks: `npm test` 251/251 with proved binaries (249 pass + 2 skipped without), typecheck, build, roles, `npm run e2e` PASSED 57 checks, seeded render-check PASSED on free port 32817, `design:check` 2 baseline findings, `npm --prefix web audit` 0, markdown links 39 files/40 local links/0 broken; revert proofs in a scratch copy: removing the early static-root check failed the new test with `403 !== 200`, reverting README CI wording failed `docs-claims.test.ts`; focused `server.test.ts` + `docs-claims.test.ts` 16/16 pass after the test-count doc fix.
