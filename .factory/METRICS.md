@@ -14,6 +14,7 @@ changes that affect them; do not estimate.
 | Render-check | PASSED (`/compact` seeded run, 4 renders + 2 reduced-motion runs) | audit run, `web/scripts/render-check.mjs` |
 | Design check (dev-only) | 2 findings baseline after B23, both `overused-font` warnings on Geist (`web/src/index.css:9`) and Geist Mono (`:12`); Impeccable 4.13.16, 63 rules, not a CI gate | `npm run design:check` |
 | Policy label check | 2/2 checks at 390 light/dark: `Policy: Rattle core · cfdb2eed`, 159x16, one 24px meta row, no truncation/overflow | `npm run design:label-check` |
+| Direct primitive base | `@base-ui/react` 1.9.0 only after B24; 3 direct Radix packages removed (remaining `@radix-ui/*` in lock are transitive via `@assistant-ui/react` -> `radix-ui`, `cmdk`, `vaul`) | `web/package.json`, `web/package-lock.json` |
 | Dependency audit | 0 vulnerabilities (`web/`) | `npm --prefix web audit` |
 | CI wall time on main | ~4m05s total (verify ~29s; browser job ~4m05s: Chromium install ~20s, e2e ~1m23s, render-check ~1m58s) | GitHub Actions run 50562296523 |
 | Docs links | README 29 local links, 0 broken (B02); 18 relative markdown links across 25 files at audit | link check |

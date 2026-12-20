@@ -484,3 +484,42 @@
   build, roles pass; e2e 43 checks; isolated seeded render-check (ports 5341/5342) PASSED
   (product).
 - **Next item:** B24 — Migrate remaining Radix primitives to Base UI.
+
+## 2026-12-20 — B24 Migrate remaining Radix primitives to Base UI
+- **Base/PR:** base `c504775` (after B23 merge); branch `factory/b24-base-ui-primitives`;
+  PR #63; commits `a518529` (migration) and `1abc6b3` (restore dialog title/description wrapper
+  defaults from review). One PR.
+- **Change:** moved the last three direct Radix primitives to Base UI 1.9.0 with no UI redesign.
+  `web/src/components/ui/collapsible.tsx` maps Base UI `Root`/`Trigger`/`Panel` to the existing
+  `Collapsible`/`CollapsibleTrigger`/`CollapsibleContent` API and adapts `onOpenChange` to a
+  single boolean. `web/src/components/ui/dialog.tsx` maps Base UI
+  `Root`/`Trigger`/`Portal`/`Backdrop`/`Popup`/`Title`/`Description`/`Close`, keeps old exports
+  and markup/classes, exports local `DialogProps` (used by `command.tsx`), and keeps
+  `DialogTitle`/`DialogDescription` wrapper classes (`tracking-tight`, `leading-none`,
+  `text-muted-foreground`) with forwarded refs. `reasoning.tsx` uses a local
+  `useControllableState` (`web/src/lib/use-controllable-state.ts`) modeled on Base UI's
+  controlled-state contract; no dependency added. `task.tsx`/`tool.tsx` chevrons key off Base UI
+  Trigger `data-panel-open`. Removed the Radix guard regex from `role-coverage.mjs`; Base UI guard
+  remains. Removed `@radix-ui/react-collapsible`, `@radix-ui/react-dialog` and
+  `@radix-ui/react-use-controllable-state` from `web/package.json` and lockfile root. Remaining
+  `@radix-ui/*` entries are transitive via `@assistant-ui/react` -> `radix-ui`, and `cmdk`/`vaul`.
+  ADR 0012 now records Base UI as the one primitive base dated 2026-12-20 with the removed
+  packages.
+- **Review:** independent review found one must-fix: `DialogTitle`/`DialogDescription` had lost
+  their default wrapper classes; fixed in `1abc6b3` and rechecked. Other areas checked safe:
+  wrappers/hook semantics, `data-panel-open` exists in Base UI 1.9.0, dependency/lock scope,
+  ADR wording, no stray changes.
+- **Checks (real output, exit 0):** `grep -rn "@radix-ui" web/src server web/scripts` empty;
+  `npm test` 211/211 (0 skipped; 209 + 2 parity skips without Rattle binaries); typecheck,
+  build, roles pass; e2e 43 checks; isolated seeded render-check (fake fx, `/compact`) PASSED
+  (`product`); committed `docs/images/*.png` hashes unchanged. Baseline vs after render-check:
+  3/4 `page-*.png` byte-identical; `page-1440-dark.png` differed only in the elapsed-time pill
+  (52s vs 53s, 49 px). `npm run design:check` 2 findings at baseline; `npm run design:label-check`
+  2/2; docs links 31/0 broken. Manual Playwright on seeded isolated UI at 390x844 and 1440x900:
+  all six dialogs (Settings, Command palette, Start a run, Workspaces, Manage run, Record a
+  lesson) open by mouse/Enter/Space and close by mouse X/Escape/outside click; Tool, Reasoning
+  and desktop-only Task/Fleet method collapsibles toggle by mouse/Enter/Space with matching
+  `aria-expanded`/panel visibility. Notes: dialog animation utility classes were already inert
+  before this change (no visible motion change); Base UI lazy dialog chunk is larger (52.9 kB /
+  17.8 kB gzip vs 2.0 kB / 0.8 kB).
+- **Next item:** B18 — Gate/policy spawn off the event loop and smaller temp handling.
