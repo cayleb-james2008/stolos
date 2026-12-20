@@ -1,5 +1,6 @@
 import type { Store } from "./store.ts";
 import type { FleetEvent } from "./types.ts";
+import { oneLine } from "./util.ts";
 
 export const EVENT_PAGE_DEFAULT = 300;
 export const EVENT_PAGE_MAX = 1000;
@@ -43,13 +44,12 @@ export class EngineEvents {
     return () => this.subs.delete(fn);
   }
 
-  emit(sessionId: string | undefined, type: string, data: Record<string, unknown>): FleetEvent {
+  private nextEvent(sessionId: string | undefined, type: string, data: Record<string, unknown>): FleetEvent {
     // Snapshot the payload so later store mutations cannot rewrite an event already emitted or logged.
-    const ev: FleetEvent = { seq: ++this.seq, at: Date.now(), sessionId, type, data: structuredClone(data) };
-    if (this.disposed) return ev;
-    // Late async callbacks must not recreate a log or emit events for a removed run.
-    if (sessionId && !this.store.getSession(sessionId)) return ev;
-    if (sessionId) this.store.appendEvent(ev);
+    return { seq: ++this.seq, at: Date.now(), sessionId, type, data: structuredClone(data) };
+  }
+
+  private dispatch(ev: FleetEvent): void {
     for (const fn of this.subs) {
       try {
         fn(ev);
@@ -57,20 +57,48 @@ export class EngineEvents {
         // subscriber errors must not break the engine
       }
     }
+  }
+
+  private warnLogFailure(sessionId: string | undefined, error: string): void {
+    const detail = oneLine(error, 180);
+    this.broadcast(
+      "notice",
+      {
+        text: `Session log write failed${detail ? " (" + detail + ")" : ""}. Live events are not being saved and will be missing after reload.`,
+        tone: "warn",
+      },
+      sessionId,
+    );
+  }
+
+  private emitLogRecovery(sessionId: string, droppedEvents: number): void {
+    const count = `${droppedEvents} earlier event${droppedEvents === 1 ? " was" : "s were"}`;
+    const notice = this.nextEvent(sessionId, "notice", {
+      text: `Session log is saving again. ${count} not saved, so this run is incomplete after reload.`,
+      tone: "warn",
+    });
+    const result = this.store.appendEvent(notice);
+    if (result.ok) this.dispatch(notice);
+    else this.warnLogFailure(sessionId, result.error || "unknown error");
+  }
+
+  emit(sessionId: string | undefined, type: string, data: Record<string, unknown>): FleetEvent {
+    const ev = this.nextEvent(sessionId, type, data);
+    if (this.disposed) return ev;
+    // Late async callbacks must not recreate a log or emit events for a removed run.
+    if (sessionId && !this.store.getSession(sessionId)) return ev;
+    const result = sessionId ? this.store.appendEvent(ev) : null;
+    this.dispatch(ev);
+    if (result?.transition === "failed") this.warnLogFailure(sessionId, result.error || "unknown error");
+    else if (result?.transition === "recovered" && sessionId) this.emitLogRecovery(sessionId, result.droppedEvents);
     return ev;
   }
 
   /** Send an event to live subscribers without persisting it (used after a run or workspace is removed). */
   broadcast(type: string, data: Record<string, unknown>, sessionId?: string): FleetEvent {
-    const ev: FleetEvent = { seq: ++this.seq, at: Date.now(), sessionId, type, data: structuredClone(data) };
+    const ev = this.nextEvent(sessionId, type, data);
     if (this.disposed) return ev;
-    for (const fn of this.subs) {
-      try {
-        fn(ev);
-      } catch {
-        // subscriber errors must not break the engine
-      }
-    }
+    this.dispatch(ev);
     return ev;
   }
 

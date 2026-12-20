@@ -16,5 +16,6 @@ export function engineState(ctx: EngineStateCtx) {
     fx: { path: ctx.fxPath, version: ctx.fxVersion, ready: ctx.fxReady() },
     home: os.homedir(),
     dataDir: ctx.store.dir,
+    logs: ctx.store.logStatus(),
   };
 }

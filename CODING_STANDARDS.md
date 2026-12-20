@@ -109,7 +109,15 @@ rest are judgement calls.
   (called at turn end over 256 KB and at least 200 merge events) merges consecutive streamed
   deltas and repeated tool updates atomically, preserving seq and final state. Replay via
   `Engine.eventsFor` returns the compacted sequence. `Engine.emit` drops session-scoped events
-  for a removed session so late async callbacks cannot recreate its log.
+  for a removed session so late async callbacks cannot recreate its log. `appendEvent` returns
+  a structured result; on a write failure `Store.logStatus()` (also `/api/health` and
+  `/api/state` `logs`) reports `incomplete: true`, `droppedEvents` and the error while live
+  events still broadcast and one non-persisted warning `notice` is emitted per failure episode.
+  The next successful append clears the flag and persists a recovery `notice` with the missed
+  count so reload still shows the run was incomplete.
+- Lesson helper: `addLesson` runs `python3` with an explicit 15 s timeout, SIGTERM then SIGKILL
+  after 100 ms, and a shared 1 MB stdout+stderr cap; timeout or overflow kills the child and
+  returns a bounded `{ ok: false, output }` result.
 - Don't hold credentials or write them to logs. Engine errors are reported to the UI as text, not
   stack traces with environment detail.
 

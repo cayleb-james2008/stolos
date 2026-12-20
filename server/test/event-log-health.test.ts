@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { Store } from "../src/store.ts";
+import { Engine } from "../src/engine.ts";
+import { createHttpServer } from "../src/server.ts";
+import type { FleetEvent } from "../src/types.ts";
+
+type Res = { status: number; headers: http.IncomingHttpHeaders; text: string };
+
+function request(port: number, method: string, url: string, headers: Record<string, string> = {}): Promise<Res> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port, path: url, method, headers }, (res) => {
+      let text = "";
+      res.on("data", (d) => (text += d.toString()));
+      res.on("end", () => resolve({ status: res.statusCode || 0, headers: res.headers, text }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("append failure shows a live warning and health flag, and recovery clears them", { timeout: 10000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-log-health-"));
+  const projectDir = path.join(dir, "project");
+  fs.mkdirSync(projectDir);
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const engine = new Engine({ store, fxPath: path.join(dir, "missing-fx") });
+  const server = createHttpServer({ engine, store, staticDir: path.join(dir, "web"), port: 1 });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as { port: number }).port;
+  const host = "127.0.0.1:" + port;
+  const events: FleetEvent[] = [];
+  engine.subscribe((ev) => events.push(ev));
+  try {
+    const project = store.addProject(projectDir);
+    const sid = "ses_log_health";
+    store.addSession({ id: sid, projectId: project.id, fxSessionId: null, title: "Log health", createdAt: 1, updatedAt: 1, status: "idle", turns: 0 });
+    assert.deepEqual(store.logStatus(), { incomplete: false, droppedEvents: 0, error: null });
+
+    // A regular file at the sessions path makes every append in this episode fail.
+    const sessionsDir = path.join(store.dir, "sessions");
+    fs.writeFileSync(sessionsDir, "blocked for test");
+    engine.emit(sid, "notice", { text: "first-live-only", tone: "info" });
+    engine.emit(sid, "notice", { text: "second-live-only", tone: "info" });
+
+    const warnings = () =>
+      events.filter((e) => e.type === "notice" && e.data.tone === "warn" && /session log write failed/i.test(String(e.data.text)));
+    assert.equal(warnings().length, 1, "one live warning per failure episode");
+    assert.ok(String(warnings()[0].data.text).length <= 400, "warning text is bounded");
+    assert.ok(events.some((e) => e.data.text === "first-live-only"), "failed event still broadcasts live");
+    assert.ok(events.some((e) => e.data.text === "second-live-only"), "later failed event still broadcasts live");
+
+    const failing = store.logStatus();
+    assert.equal(failing.incomplete, true);
+    assert.equal(failing.droppedEvents, 2);
+    assert.ok(typeof failing.error === "string" && failing.error.length > 0, "active failure carries the error");
+    const health = await request(port, "GET", "/api/health", { host });
+    assert.equal(health.status, 200);
+    const healthLogs = JSON.parse(health.text).logs;
+    assert.equal(healthLogs.incomplete, true);
+    assert.equal(healthLogs.droppedEvents, 2);
+    assert.ok(healthLogs.error);
+    const state = await request(port, "GET", "/api/state", { host });
+    assert.equal(state.status, 200);
+    const stateLogs = JSON.parse(state.text).logs;
+    assert.equal(stateLogs.incomplete, true);
+    assert.equal(stateLogs.droppedEvents, 2);
+
+    // Restore the sessions path; the next successful append clears the failure state.
+    fs.rmSync(sessionsDir, { force: true });
+    engine.emit(sid, "notice", { text: "third-persisted", tone: "info" });
+    assert.deepEqual(store.logStatus(), { incomplete: false, droppedEvents: 0, error: null });
+    const healthAfter = JSON.parse((await request(port, "GET", "/api/health", { host })).text).logs;
+    assert.deepEqual(healthAfter, { incomplete: false, droppedEvents: 0, error: null });
+    const stateAfter = JSON.parse((await request(port, "GET", "/api/state", { host })).text).logs;
+    assert.deepEqual(stateAfter, { incomplete: false, droppedEvents: 0, error: null });
+
+    const recovery = events.find((e) => e.type === "notice" && /Session log is saving again/.test(String(e.data.text)));
+    assert.ok(recovery, "recovery notice is emitted");
+    assert.equal(recovery?.data.tone, "warn");
+    assert.match(String(recovery?.data.text), /2 earlier events were not saved/);
+
+    const disk = store.readEvents(sid).map((e) => String(e.data.text));
+    assert.equal(disk.includes("first-live-only"), false, "first dropped event is absent from disk");
+    assert.equal(disk.includes("second-live-only"), false, "second dropped event is absent from disk");
+    assert.equal(disk.includes("third-persisted"), true, "successful event persists");
+    assert.equal(disk.some((text) => /Session log is saving again/.test(text)), true, "recovery notice persists for reload");
+  } finally {
+    store.saveNow();
+    engine.dispose();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

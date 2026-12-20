@@ -1548,3 +1548,73 @@
 - **Next item:** B34 — Dropped event logs must be visible and the lesson helper must be bounded
   (`appendEvent` swallows write failures while live UI shows unpersisted events; `addLesson`
   uses SIGTERM-only timeout and unbounded output).
+
+## 2026-12-20 — B34 Dropped event logs must be visible and the lesson helper must be bounded
+
+- **Base/PR:** base main `e3cfe23174bf22e459b0663963f6e79938da8c3c` (B33 closeout merge); branch
+  `factory/b34-event-log-lessons`; PR #88; commit `b5c9f81` plus this records commit (merge hash
+  recorded in the follow-up records closeout PR).
+- **Why:** `appendEvent()` caught every write error, wrote stderr only and returned success while
+  `Engine.emit()` still broadcast live, so prompts/tool output/proof could vanish on reload with
+  no warning. `addLesson()` used Node's SIGTERM-only spawn timeout and accumulated stdout+stderr
+  with no cap, so a stubborn or noisy Python helper could hang `/api/lessons` and `/retro` and
+  grow daemon memory.
+- **Change:** `server/src/store-events.ts` (444 -> 476 lines) returns structured
+  `{ ok, droppedEvents, transition, error }` from `appendEvent`, adds `logStatus()` and tracks
+  dropped count plus last error; a successful append clears the failure state and reports
+  `transition: "recovered"` with the missed count, while an append without a session does not
+  clear it. `store.ts` (276 -> 282) passes the result through and adds `Store.logStatus()`.
+  `engine-events.ts` (105 -> 133) keeps broadcasting live events; on the first failure of an
+  episode it emits one non-persisted warning `notice` (`tone: "warn"`, bounded error detail);
+  repeated failures do not flood. On recovery it persists and broadcasts a warning notice with
+  the missed count; if that recovery notice append fails, it falls back to a live warning and
+  does not show a false recovery notice. `engine-state.ts` (20 -> 21) and `server.ts`
+  (270 -> 271) expose `logs: { incomplete, droppedEvents, error }` in `/api/state` and
+  `/api/health`. `server/src/fleet.ts` (83 -> 172) runs the lesson helper with an explicit 15 s
+  timeout, SIGTERM then SIGKILL after 100 ms, a shared 1 MB stdout+stderr cap, a 250 ms
+  hard-close safety net, and a bounded failure result (<=500 chars); timeout/overflow kill the
+  child and no Node spawn `timeout` option is used. Optional test bounds keep automated tests
+  short. No new dependency, no web/route/schema change, workspace behavior untouched. Server TS
+  7,500 -> 7,657 lines (51 files); engine split 2,689 -> 2,718 total (2,446 module); web `src/`
+  unchanged (11,123).
+- **Measured before -> after:** blocking the `sessions` path and emitting two events left live
+  events visible but persisted none before; after, live events still show, one live warning
+  `notice` appears (text <=400 chars), `/api/health` and `/api/state` report `logs.incomplete:
+  true`, `droppedEvents: 2` and a non-empty error, and disk lacks both dropped events. After
+  restoring the path, the next emit persists, the flag clears to `{ incomplete: false,
+  droppedEvents: 0, error: null }`, and a persisted recovery notice reports `2 earlier events
+  were not saved`. Default stubborn helper (ignores SIGTERM, sleeps) resolved in 15,120 ms with
+  `{ ok: false, output: "lesson helper timed out after 15000ms" }` and child alive false. Noisy
+  helper writing 1400 bytes over the 1024-byte test cap resolved with `{ ok: false, output:
+  "lesson helper output exceeded 1024 bytes" }` in under 1.5 s and child alive false; production
+  cap is 1,048,576 bytes and final output stays <=500 chars.
+- **Tests:** +4 unit tests (245 -> 249, 32 -> 34 files): new `server/test/event-log-health.test.ts`
+  (99 lines) covers the full failure/recovery signal, health/state flags, live warning, disk
+  contents and persisted recovery notice; new `server/test/lesson-helper.test.ts` (99 lines)
+  covers default bounds, stubborn timeout/SIGKILL/no child, noisy overflow/cap/no child; existing
+  lesson and event tests pass. Mutation proof: reverting failure-state reset failed the event-log
+  test 1/1; delaying timeout +3000 ms failed stubborn test 1/3; removing output cap failed noisy
+  test 1/3; downgrading SIGKILL to SIGTERM failed both helper termination tests 2/3; all restored
+  and new tests green 4/4. No Buffer `deepEqual`, no large-file truncation.
+- **Checks (final branch, real output, exit 0):** `npm test` 249 tests, 249 pass, 0 fail, 0
+  skipped with proved binaries (247 pass + 2 skipped without); `npm run typecheck` pass;
+  `npm run build` pass (existing >500 kB chunk warning only); `npm run roles` `role-coverage: ok`;
+  `node web/scripts/e2e.mjs` PASSED 54 checks; isolated seeded render-check on free port 44137
+  PASSED (product) (4 renders + 2 reduced-motion runs; contrast lows 5.08/5.24/5.41/5.81; S1-S7
+  0; first-fold Q1-Q5 in view at 1440 and 390; inert controls 13/13 at 1440 and 9/9 at 390; A1
+  16/16 at 1440; first launch failed from a shell backgrounding mistake, clean rerun passed);
+  `npm run design:check` 2 baseline findings (Geist `web/src/index.css:9`, Geist Mono `:12`);
+  `npm --prefix web audit --audit-level=high` 0 vulnerabilities; `git diff --check` clean; live
+  daemon `:4780` untouched and still v0.1.1.
+- **Review:** independent read-only reviewer verdict SAFE TO MERGE, no must-fix. Evidence:
+  `store-events.ts:161-197` structured result/status; `engine-events.ts:62-93` warning/recovery
+  and fallback; `server.ts:53` and `engine-state.ts:19` health/state `logs`; `fleet.ts:69-170`
+  timeout/SIGKILL/1 MB cap/hard close; new tests cover failure/recovery and stubborn/noisy helper;
+  focused tests 37 pass, full suite 249 (247 + 2 skipped without binaries), default stubborn
+  probe 15,120 ms with no child. Non-blocking notes: health/state `logs` flag is not consumed by
+  the web UI (the live warning `notice` is); process supervision duplicates `kernel-spawn.ts`;
+  failure state is global, so the first success elsewhere clears it literally per "next
+  successful append"; recovery-notice append failure branch is checked by reading, not a test.
+- **Open decisions:** none open; D-05 to D-14 remain resolved from Cayleb's "use your defaults".
+- **Next item:** B35 — Cover first-run folder picker and stop/steer end to end (e2e never opens
+  `FolderBrowser`, clicks `Open this workspace`, clicks Stop or sends steer through the real UI).

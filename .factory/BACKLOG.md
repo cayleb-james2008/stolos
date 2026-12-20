@@ -918,7 +918,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   independent reviewer SAFE TO MERGE, no must-fix; mutation proof failed on reverted fixes.
 
 ### B34 — Dropped event logs must be visible and the lesson helper must be bounded
-- **Status:** ready
+- **Status:** done (PR #88, iteration 2026-12-20)
 - **Severity:** medium
 - **Why:** `appendEvent()` catches all write errors and returns success while live SSE still emits
   (`server/src/store-events.ts:154-166`, `engine-events.ts:58-73`); probe showed live events that
@@ -929,8 +929,33 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   timeout + SIGKILL escalation and a capped output buffer, returning a bounded failure result.
 - **Acceptance criteria:** append failure then recovery exposes an incomplete-log signal; a
   stubborn/noisy helper resolves within the bound, leaves no child and caps output.
-- **Done test:** blocked-append signal test and stubborn-helper timeout/output-cap test pass; full
-  baseline stays green.
+- **Scope shipped:** `server/src/store-events.ts` (444 -> 476 lines) returns a structured
+  `AppendResult`, adds `LogStatus` and `logStatus()`, tracks `droppedEvents` plus the last error,
+  and clears the failure state on the next successful append. `store.ts` (276 -> 282) passes the
+  result through and exposes `Store.logStatus()`. `engine-events.ts` (105 -> 133) still broadcasts
+  live events; the first failed append of an episode emits one non-persisted warning `notice`
+  (`tone: "warn"`), repeated failures do not flood, and the next successful append persists and
+  broadcasts a recovery warning with the missed count (a failed recovery-notice append falls
+  back to the live warning). `engine-state.ts` (20 -> 21) and `server.ts` (270 -> 271) expose
+  `logs: { incomplete, droppedEvents, error }` in `/api/state` and `/api/health`. `fleet.ts`
+  (83 -> 172) runs `addLesson` with an explicit 15 s timeout, SIGTERM then SIGKILL after 100 ms,
+  a shared 1 MB stdout+stderr cap, a 250 ms hard-close safety net and bounded failure output
+  (<=500 chars); no Node spawn `timeout` option. New `server/test/event-log-health.test.ts` and
+  `server/test/lesson-helper.test.ts` (99 lines each); unit tests 245 -> 249 (32 -> 34 files),
+  server 7,500 -> 7,657 lines (51 files), engine split 2,689 -> 2,718 total (2,446 module),
+  web/e2e unchanged. Measured signal: with the `sessions` path blocked, live events still show
+  and one warning `notice` appears; health/state report `logs.incomplete: true`,
+  `droppedEvents: 2` and the error; disk lacks both dropped events. After restore the next emit
+  persists, the flag returns to `{ incomplete: false, droppedEvents: 0, error: null }`, and a
+  persisted recovery notice reports `2 earlier events were not saved`. Default stubborn helper
+  resolved in 15,120 ms with `ok: false` and no live child; noisy helper over the test cap
+  (1024 bytes) resolved promptly with bounded failure output and no live child.
+- **Done test:** branch checks: `npm test` 249/249 pass (247 pass + 2 skipped without binaries),
+  typecheck, build, roles, `npm run e2e` PASSED 54 checks, isolated seeded render-check PASSED
+  on free port 44137, `design:check` 2 baseline findings, `npm --prefix web audit` 0;
+  independent reviewer SAFE TO MERGE, no must-fix; mutation reverts failed the event-log test
+  (failure reset), timeout test (delayed timeout), noisy test (removed cap) and both helper
+  termination tests (SIGKILL downgraded to SIGTERM).
 
 ### B35 — Cover first-run folder picker and stop/steer end to end
 - **Status:** ready
