@@ -67,7 +67,13 @@
 - **Screenshots:** captured from an isolated fake-fx daemon on main with a clean `~/atlas-notes`
   workspace and renamed demo run; I inspected all four captures before commit; no private paths.
   The phone run header is still tall (known B03), recorded rather than fixed here.
-- **Checks:** docs link check 29 local links 0 missing; `npm test` 168/168; typecheck, build,
-  roles pass; CI on PR #46 (recorded after merge).
-- **Review:** independent first-time-engineer review (see PR #46); findings fixed before merge.
+- **Checks:** docs link check 29 local links 0 missing; `npm test` 168/168, 0 skipped; typecheck,
+  build, roles pass; CI on PR #46: verify pass 32s, browser e2e pass 3m53s.
+- **Review:** independent first-time-engineer review of PR #46 found 4 docs/records must-fix
+  items (lead line audience, Why overstating approval for shell/auto modes, policy kernel gloss
+  at first use, stale B02/B20 records and unapplied social preview); all fixed before merge.
+  Reviewer confirmed all 4 screenshots and social card look real and unbroken, local links
+  29/29, proofs/CI/vault/commands claims accurate.
+- **Note:** `social-preview.png` is committed but the GitHub custom social preview must be
+  uploaded in repo settings; tracked as remaining work in B20.
 - **Next item:** B03 — Phone run header compact.
