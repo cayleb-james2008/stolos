@@ -18,7 +18,7 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16`.
 | Web app | `web/src/App.tsx` (302), `ide/AppScreen.tsx` (314), `ide/*`, `components/fleet/*`, `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App |
 | Tokens/styles | `web/src/tokens.css` (527), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
 | Checks | `web/scripts/e2e.mjs` (668), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (264) | Browser e2e, render/spacing/contrast rules, role/dead-file gate |
-| Tests | `server/test/*.test.ts` (22 files, 169 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites |
+| Tests | `server/test/*.test.ts` (22 files, 171 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites |
 
 ## Data flow
 
