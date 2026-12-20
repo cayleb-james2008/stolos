@@ -1,12 +1,13 @@
 // Move 5: the focus sheet. Opening a thing grows it out of itself (Motion Primitives morphing dialog) into a
 // centred sheet on a desktop, and a Vaul drawer with snap points on compact widths (<768px: phones and narrow tablets). One component for both, so a
 // study writes the body once. `thing` marks the trigger so the island's search can open it.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { X } from "lucide-react";
 import {
   MorphingDialog, MorphingDialogClose, MorphingDialogContainer, MorphingDialogContent,
   MorphingDialogDescription, MorphingDialogSubtitle, MorphingDialogTitle, MorphingDialogTrigger,
+  useMorphingDialog,
 } from "@/components/ui/morphing-dialog";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import * as preset from "@/motion";
@@ -16,7 +17,7 @@ export type Slots = {
   Sub: (p: { children: ReactNode; className?: string }) => ReactNode;
   Desc: (p: { children: ReactNode; className?: string }) => ReactNode;
   Close: () => ReactNode;
-  /** Compact drawer only: close the sheet programmatically (e.g. after navigating). */
+  /** Close the sheet programmatically (e.g. after navigating from a result). */
   dismiss?: () => void;
 };
 
@@ -42,6 +43,17 @@ const drawerSlots: Slots = {
 
 const SNAPS = [0.62, 1];
 
+function MorphingDismissBridge({ dismissRef }: { dismissRef: { current: () => void } }) {
+  const { setIsOpen } = useMorphingDialog();
+  useEffect(() => {
+    dismissRef.current = () => setIsOpen(false);
+    return () => {
+      dismissRef.current = () => {};
+    };
+  }, [dismissRef, setIsOpen]);
+  return null;
+}
+
 export function FocusSheet({ thing, trigger, body, describedBy, blocked, radius = 14, triggerClassName = "block w-full text-left" }: {
   thing: string; trigger: ReactNode; body: (s: Slots) => ReactNode; describedBy?: string; blocked?: boolean; radius?: number; triggerClassName?: string;
 }) {
@@ -50,6 +62,7 @@ export function FocusSheet({ thing, trigger, body, describedBy, blocked, radius 
   const phone = useMediaQuery("(max-width: 767px)");
   const [snap, setSnap] = useState<number | string | null>(SNAPS[0]);
   const [open, setOpen] = useState(false);
+  const dismissRef = useRef<() => void>(() => {});
 
   // Do not let an open drawer reappear if the viewport crosses into desktop and back.
   useEffect(() => {
@@ -83,14 +96,16 @@ export function FocusSheet({ thing, trigger, body, describedBy, blocked, radius 
     );
   }
 
+  const desktopSlots: Slots = { ...dialogSlots, dismiss: () => dismissRef.current() };
   return (
     <MorphingDialog transition={preset.open}>
+      <MorphingDismissBridge dismissRef={dismissRef} />
       <MorphingDialogTrigger thing={thing} className={triggerClassName} style={{ borderRadius: radius }} describedBy={describedBy} blocked={blocked}>
         {trigger}
       </MorphingDialogTrigger>
       <MorphingDialogContainer>
         <MorphingDialogContent style={{ borderRadius: 20 }} className="w-[min(560px,calc(100vw-32px))] border border-hairline bg-surface text-ink shadow-lift">
-          {body(dialogSlots)}
+          {body(desktopSlots)}
         </MorphingDialogContent>
       </MorphingDialogContainer>
     </MorphingDialog>

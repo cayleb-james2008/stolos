@@ -461,3 +461,46 @@ test("a missing web build serves build instructions at the root instead of a JSO
   }
 });
 
+test("run search API finds matches across sessions, bounds results and validates input", async () => {
+  const { engine, store, server, port } = await boot();
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-run-search-"));
+  const p = store.addProject(folder);
+  store.addSession({ id: "ses_old", projectId: p.id, fxSessionId: null, title: "Older run", createdAt: 1, updatedAt: 10, status: "idle", turns: 1 });
+  store.addSession({ id: "ses_new", projectId: p.id, fxSessionId: null, title: "Newer needle run", createdAt: 2, updatedAt: 20, status: "idle", turns: 1 });
+  store.appendEvent({ seq: 1, at: 1, sessionId: "ses_old", type: "user.message", data: { text: "old needle request" } });
+  store.appendEvent({ seq: 1, at: 2, sessionId: "ses_new", type: "tool.update", data: { tool: { toolCallId: "t1", title: "Run", rawInput: { command: "node needle.mjs" }, rawOutput: { stdout: "needle ok" } } } });
+  const h = { host: "127.0.0.1:" + port };
+  try {
+    const res = await request(port, "GET", "/api/search/runs?q=NEEDLE", { headers: h });
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.text);
+    assert.equal(body.query, "NEEDLE");
+    assert.equal(body.truncated, false);
+    assert.equal(body.results[0].sessionId, "ses_new");
+    assert.equal(body.results[0].kind, "Run");
+    assert.ok(body.results.some((r: any) => r.sessionId === "ses_new" && r.kind === "Tool" && r.snippet.includes("needle ok")));
+    assert.ok(body.results.some((r: any) => r.sessionId === "ses_old" && r.kind === "You"));
+
+    const limited = await request(port, "GET", "/api/search/runs?q=needle&limit=1", { headers: h });
+    assert.equal(limited.status, 200);
+    assert.equal(JSON.parse(limited.text).results.length, 1);
+    assert.equal(JSON.parse(limited.text).truncated, true);
+
+    const empty = await request(port, "GET", "/api/search/runs?q=", { headers: h });
+    assert.equal(empty.status, 200);
+    assert.deepEqual(JSON.parse(empty.text).results, []);
+
+    const long = await request(port, "GET", "/api/search/runs?q=" + "x".repeat(201), { headers: h });
+    assert.equal(long.status, 400);
+    for (const bad of ["0", "101", "abc"]) {
+      const invalid = await request(port, "GET", "/api/search/runs?q=needle&limit=" + bad, { headers: h });
+      assert.equal(invalid.status, 400);
+    }
+    const wrongHost = await request(port, "GET", "/api/search/runs?q=needle", { headers: { host: "evil.example:" + port } });
+    assert.equal(wrongHost.status, 403);
+  } finally {
+    engine.dispose();
+    server.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
