@@ -177,13 +177,13 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
             <FocusSheet
               thing={"search-" + session.id}
               radius={8}
-                              triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue max-sm:px-0.5"
-                trigger={
-                  <span data-testid="run-search-trigger" className="inline-flex items-center gap-1 max-sm:py-0">
-                    <Search className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
-                    <span className="max-sm:sr-only">Search</span>
-                  </span>
-                }
+              triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue max-sm:px-0.5"
+              trigger={
+                <span data-testid="run-search-trigger" className="inline-flex items-center gap-1 max-sm:py-0">
+                  <Search className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
+                  <span className="max-sm:sr-only">Search</span>
+                </span>
+              }
               body={(slots) => (<Suspense fallback={null}><RunSearch slots={slots} transcript={transcript} title={title} projects={state.projects} onOpenSession={onOpenSession} /></Suspense>)}
             />
           </div>
