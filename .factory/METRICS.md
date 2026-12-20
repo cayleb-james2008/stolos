@@ -17,7 +17,7 @@ changes that affect them; do not estimate.
 | Direct primitive base | `@base-ui/react` 1.9.0 only after B24; 3 direct Radix packages removed (remaining `@radix-ui/*` in lock are transitive via `@assistant-ui/react` -> `radix-ui`, `cmdk`, `vaul`) | `web/package.json`, `web/package-lock.json` |
 | Dependency audit | 0 vulnerabilities (`web/`) | `npm --prefix web audit` |
 | CI wall time on main | ~4m05s total (verify ~29s; browser job ~4m05s: Chromium install ~20s, e2e ~1m23s, render-check ~1m58s) | GitHub Actions run 50562296523 |
-| Docs links | README 29 local links, 0 broken (B02); 18 relative markdown links across 25 files at audit | link check |
+| Docs links | 0 broken across 40 markdown files/40 local links + 1 anchor after B19 (README/B02 link count kept); test runner scan 39 files/37 links, 0 broken | link check |
 | README screenshots | 4 real app captures in `docs/images/` (1440×900 + 390×844, Day Press/Night Press) plus `social-preview.png` | B02 |
 | Open issues / stars / forks | 0 / 0 / 0 | `gh api repos/cayleb-james2008/stolos` |
 
