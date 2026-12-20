@@ -82,3 +82,17 @@ A product pass over the v0.1.1 screen and engine found four defects that undercu
   or are structural.
 - The live daemon on `127.0.0.1:4780` is not rebuilt or restarted by this change; server/UI changes
   land on `main` via PR and CI, and the live service picks them up when the owner asks.
+
+### Updated (2026-12-20): implemented since this ADR
+
+The deferred list above is the 2026-12-19 status and stays as history. Since then:
+
+- **Cross-run transcript search shipped in v0.3.0:** `GET /api/search/runs`, the This run / All
+  runs toggle and grouped results (`server/src/run-search.ts`, e2e coverage).
+- **Whole-log paging shipped in v0.3.0:** newest 300 compacted events first plus **Load earlier
+  history** (`server/src/session-paging-http.ts`, e2e coverage).
+- **Bundle code-splitting shipped in v0.3.0:** `React.lazy`/`Suspense` load secondary dialogs,
+  sheet bodies and the active-run shell on demand (main JS ~1,076 -> ~542 kB raw); the main chunk
+  still exceeds the 500 kB warning threshold.
+- A git status/commit workflow in the app and `tone-raised` alternatives remain deferred/tracked.
+  The live-daemon boundary above is unchanged.
