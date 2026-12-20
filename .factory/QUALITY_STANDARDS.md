@@ -7,15 +7,15 @@ These rules come from `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `AGENTS.md`, `we
 
 Run on the branch or worktree, record exact counts, and confirm on the merged tree when asked:
 
-1. `npm test` — node:test (262 tests after B07; +4 B07 tests, 258 after B06, 251 after B04b/B36, 249 after B34, 245 after B33, 241 after B30, 233 after B29, 227 after B28, 226 after B27, 222 after B26, 218 after B25, 215 after B21 slice 3, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13,
+1. `npm test` — node:test (265 tests after B22; +3 B22 tests, 262 after B07, 258 after B06, 251 after B04b/B36, 249 after B34, 245 after B33, 241 after B30, 233 after B29, 227 after B28, 226 after B27, 222 after B26, 218 after B25, 215 after B21 slice 3, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13,
    180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05,
    168 at v0.3.0; Rattle parity skips honestly without local binaries; with proved binaries
-   262/262 pass, 260 pass + 2 skipped in CI after B07).
+   265/265 pass, 263 pass + 2 skipped in CI after B22).
 2. `npm run typecheck` — web + server strict TypeScript.
 3. `npm run build` — Vite build to `web/dist`.
 4. `npm run roles` — role coverage and dead-file gate (`web/scripts/role-coverage.mjs`).
-5. `npm run e2e` — full browser path against an isolated fake-fx daemon (61 checks after B07:
-   60 after B06 plus the rendered start-page fx responsibility/healthy-no-warning check; 59 after
+5. `npm run e2e` — full browser path against an isolated fake-fx daemon (62 checks after B22:
+   61 after B07 plus the rendered right-rail solo-copy/no-delegate check; 60 after B06 plus the rendered start-page fx responsibility/healthy-no-warning check; 59 after
    B04b plus the Settings vault path control/default check; 57 after B35 plus 2
    Settings theme/permission-copy/persistence checks; 54 after B32 plus 3 real-UI
    folder-picker/steer/Stop checks; 48 after B31 plus 6 modal-focus/sheet-scroll checks; 43 after

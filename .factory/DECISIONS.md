@@ -16,12 +16,17 @@ without a new explicit owner message.
 
 ## Resolved decisions (2026-12-20, Cayleb: "use your defaults")
 
-- **D-05 Fleet coordinator / delegation scope — resolved.** Do not build a coordinator now.
-  Narrow `GLOSSARY.md`, README and right-rail copy to solo runs. The right-rail delegation label
-  must not imply real delegation that does not exist.
-- **D-06 ACP coverage scope — resolved.** Keep inbound ACP support at the 3 implemented methods
-  and say so in the docs. Unknown `session/update` variants must surface a visible notice
-  instead of being dropped silently.
+- **D-05 Fleet coordinator / delegation scope — resolved; implemented in B22 (PR #100, merge
+  `a0cac50399d4b489fb0c291cd94a03c888f481a3`).** Do not build a coordinator now. Narrow
+  `GLOSSARY.md`, README and right-rail copy to solo runs. The right-rail delegation label must
+  not imply real delegation that does not exist. Shipped: right-rail delegate heuristic/count
+  removed, `Skills` section with solo-run line; README and GLOSSARY state solo runs, no planned
+  coordinator or Delegate entries.
+- **D-06 ACP coverage scope — resolved; implemented in B22 (PR #100, merge
+  `a0cac50399d4b489fb0c291cd94a03c888f481a3`).** Keep inbound ACP support at the 3 implemented
+  methods and say so in the docs. Unknown `session/update` variants must surface a visible notice
+  instead of being dropped silently. Shipped: 3 methods unchanged, one `warn` notice per unknown
+  variant per runtime episode naming the variant, README/GLOSSARY/ACP sentence.
 - **D-07 Vault memory path — resolved; implemented in B06 (PR #96, merge
   `43a7374887028cae27feb222765c462dab1ca9ec`).** Make the vault path configurable (setting `vaultPath`
   and env var `FLEET_IDE_VAULT`) with `~/Work/vault` as the default; saved setting > env > default.
@@ -62,7 +67,7 @@ without a new explicit owner message.
 
 ## Items unblocked by these decisions
 
-- B04b (D-12, D-13), B06 (D-07) and B07 (D-08) are done; B22 (D-05, D-06) remains `ready` in `BACKLOG.md`.
+- B04b (D-12, D-13), B06 (D-07), B07 (D-08) and B22 (D-05, D-06) are done.
 - The B21 ProofDetail option is chosen (Option 2) and ready to implement.
 
 ## Historical open-decision notes (kept as context before resolution)
