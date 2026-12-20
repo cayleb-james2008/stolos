@@ -1,7 +1,7 @@
 # Architecture
 
 Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
-ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3.
+ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3, and engine context types re-measured after B21 slice 5.
 
 ## Module map
 
@@ -9,7 +9,7 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; s
 | --- | --- | --- |
 | Entry/launcher | `server/src/main.ts` (40), `bin/fleet-ide` (190), `shell/fleet_ide_window.py` (128) | Daemon start, systemd/nohup launcher with pid-tracked stop and mode status, GTK/WebKit window |
 | HTTP/SSE | `server/src/server.ts` (270), `routes/projects.ts` (80), `http-io.ts`, `static-serving.ts`, `event-stream.ts`, `session-paging-http.ts` | Loopback guards, JSON API, static `web/dist`, SSE, paging helpers; project file/list/search read routes moved to `routes/projects.ts`; remaining API routes inline |
-| Engine/ACP | `server/src/acp.ts` (193), `engine.ts` + 17 `engine-*.ts` (~2,100 total) | fx ACP child over stdio; turns, permissions, writes, recovery, notifications, requests, context relay; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes |
+| Engine/ACP | `server/src/acp.ts` (193), `engine.ts` (299) + 17 `engine-*.ts` (2,140 lines; 2,439 total) | fx ACP child over stdio; turns, permissions, writes, recovery, notifications, requests, context relay; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes; all context shapes defined once in `engine-types.ts` (215) |
 | Store | `store.ts` (221), `store-events.ts` (271), `store-snapshots.ts`, `store-schema.ts` | JSON state, event logs + compaction, snapshots, atomic writes |
 | Proof/policy | `kernel-spawn.ts` (new async runner), `gate.ts`, `policy.ts`, `tools.ts`, `shell*.ts` (~995 across 5 files) | TS mirrors + async Rattle binary bridges (5 s/8 s timeout, private temp files, honest fallback); permission option validation; shell command classification still pure TS |
 | Search/files | `search.ts` (116), `run-search.ts` (292), `project-files.ts` (104), `diff.ts` (207), `util.ts` (213), `shared/tool-input.ts` (19), `shared/search-text.ts` (13) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards, `O_NOFOLLOW`/fd helpers; shared tool-input string key lookup/array join and shared search whitespace flatten/snippet window |
@@ -47,15 +47,22 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; s
 
 ## Coupling and known structural debt
 
-- Engine split uses a relay hub: `engine-context.ts:1-24` imports 8 engine modules and builds
-  seven context objects; `EngineHost` declares 19 callbacks (`engine.ts:26-57`); 12 modules
-  redeclare overlapping context types (e.g. `engine-request.ts:11-31`). No import cycles found.
+- Engine split uses a relay hub: `engine-context.ts` (175 lines) imports 5 engine modules
+  (`engine-fx`, `engine-runtime`, `engine-writes`, `engine-connection`, `engine-turn`) and
+  builds seven context objects. All engine context shapes live once in server-side
+  `server/src/engine-types.ts` (215 lines): `EngineContext` is the master field set, `EngineHost`
+  and the 12 module `*Ctx` views are documented `Pick` aliases (`LifecycleCtx` narrows
+  `finishBrokenTurn` to `"idle" | "error"`; `EngineStateCtx` adds `fxVersion`/`fxReady`), and
+  `EngineEmit` is defined there. Context types stay server-side because they carry `Store`,
+  `AcpConn`, `Runtime` and `PermissionWaiter`; web never imports them. No import cycles found.
 - `server.ts` is 270 lines after B21 slice 1 moved the three project read routes into
   `routes/projects.ts` (80 lines); remaining API routes (SSE, sessions, mutations, misc GET) stay
   inline until later slices. `tools.ts` imports `shell.ts` mid-file (`:82`) and is a grab bag;
   `shell.ts` is a 3-line re-export barrel. B21 slice 4 mapped `web/src/lib/tools.ts` (`lib`,
-  `ide` and `components/fleet` users) and the shell code against these rules and left all
-  placements unchanged pending an owner decision (two options and tradeoff in BACKLOG B21).
+  `ide` and `components/fleet` users) and the shell code against these rules; the orchestrator
+  closed placement as Option 1 (keep current placement; no documented rule demands a move and
+  moving would add cross-layer imports for no behaviour gain), leaving the mid-file import and
+  barrel unchanged.
 - `web/src` crosses layers both ways (`components/fleet/*` imports `@/ide/Marks`, `ide/*` imports
   `@/components/fleet/*`); `App.tsx` passes a 53-field prop object to `AppScreen`
   (`AppScreen.tsx:24-78`).

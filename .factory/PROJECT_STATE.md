@@ -1,28 +1,32 @@
 # Project state
 
-Last updated: 2026-12-20 (after B21 slice 4 placement review on PR #70; main `9de9667` includes B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B21 slice 5 engine context types on PR #71; main `f026f6c` includes B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `9de9667` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `f026f6c` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on B21 slice 4 branch (PR #70, same counts):** 215 tests after B21 slice 3, unchanged by the slice 4 records-only placement review (215/215 with proved gate and policy binaries
+- **Checks on B21 slice 5 branch (PR #71):** 215 tests (215/215 with proved gate and policy binaries
   present; 213 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
-  build, roles, e2e 43/43 after B16, seeded render-check PASSED, design check baseline 2
+  build, roles, e2e 43/43 after B16, seeded render-check PASSED (fake fx, `/compact`, free port
+  40839), design check baseline 2
   findings (`overused-font` on Geist/Geist Mono, accepted), design label check 2/2, direct
   Radix dependencies 0 (Base UI is the one primitive base; remaining `@radix-ui/*` are transitive
   via `@assistant-ui/react` `radix-ui`, `cmdk`, `vaul`), `npm audit` 0 in `web/`. CI on
   main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
-- **Architecture:** server `server/src/` (51 TypeScript files, 7,042 lines; HTTP `server.ts` 270
+- **Architecture:** server `server/src/` (51 TypeScript files, 7,018 lines; HTTP `server.ts` 270
   after B21 slice 1 moved project file/search read routes to `routes/projects.ts` 80; engine
-  facade `engine.ts` 300 plus 17 `engine-*.ts` modules (2,163 lines total), store/events,
+  facade `engine.ts` 299 plus 17 `engine-*.ts` modules (2,140 lines; 2,439 total); engine context
+  types live once in server-side `engine-types.ts` 215 lines as `EngineContext` with `EngineHost`,
+  `EngineEmit`, the 12 module `*Ctx` `Pick` views and `EngineStateCtx` (B21 slice 5), and
+  `engine-context.ts` is 175 lines), store/events,
   gate/policy bridges, shell classifier, run search, paging); `shared/tool-input.ts` 19 lines
   holds the common tool-input lookup/join used by server `diff.ts` 207 and web `lib/tools.ts` 68,
   and `shared/search-text.ts` 13 lines holds the common search flatten/snippet window used by
   server `run-search.ts` 292 and web `lib/search.ts` 36 (both pairs keep their real differences;
   wider shared layer needs owner decision); B21 slice 4 reviewed `web/src/lib/tools.ts` (68),
-  server `shell*.ts` (~995) and `shell/fleet_ide_window.py` (128) and left all placements unchanged
-  pending an owner decision (two options and tradeoff in BACKLOG B21); web `web/src/` (~10,871 lines, React + Vite + Tailwind 4,
+  server `shell*.ts` (~995) and `shell/fleet_ide_window.py` (128); the orchestrator closed
+  placement as Option 1 and all placements stay unchanged (rationale and scope in BACKLOG B21); web `web/src/` (~10,871 lines, React + Vite + Tailwind 4,
   Kairos token sheet 527 lines); Rattle `core/rattle/src/main.rt` (178) and
   `core/rattle/policy/policy.rt` (236, proved permission kernel v1 with TS fallback).
 - **What works end to end (seen in audit and tests):** workspace add/open, run create, prompt,
