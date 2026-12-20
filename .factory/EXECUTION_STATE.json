@@ -4,15 +4,15 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B27 (approval resolution survives close, cancel, connection exit and reconnect during slow policy; PR #77)",
-  "last_merge_commit": "425b10e6b5f90dbb1aceb796ea10ceb9d097a999",
+  "last_completed_item": "B28 (gate evaluation and emission stay in turn order after a slow gate; PR #78)",
+  "last_merge_commit": "51096b7188e7bc50ade089e9d218e0540dd7b078",
   "version": "0.3.0",
   "test_counts": {
-    "unit_total": 226,
-    "unit_pass_local_with_rattle_binaries": 226,
-    "unit_pass_without_gate_and_policy_binaries": 224,
+    "unit_total": 227,
+    "unit_pass_local_with_rattle_binaries": 227,
+    "unit_pass_without_gate_and_policy_binaries": 225,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 225,
+    "unit_pass_with_policy_only": 226,
     "e2e": 43,
     "e2e_consecutive_local_runs": 3,
     "render_check": "passed",
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B28 — Gate events must stay in turn order (audit wave B25-B36; B27 done in PR #77; two ProofDetail layering options still await owner decision)"
+  "next_item": "B29 — Forged receipt fields and hidden shell writes can fake or hide proof (audit wave B25-B36; B28 done in PR #78; two ProofDetail layering options still await owner decision)"
 }
