@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { sha256 } from "./util.ts";
+import { sha256, writePrivateTempFile } from "./util.ts";
 import type { GateResult, GateVerdict, Receipt, ReceiptCheck, ReceiptEdit } from "./types.ts";
 
 export function formatReceipt(turnId: string, startedAt: number, endedAt: number, stopReason: string, edits: ReceiptEdit[], checks: ReceiptCheck[]): string {
@@ -114,10 +114,9 @@ export function evaluateReceipt(text: string, opts: { dir?: string; env?: NodeJS
   const ts = classifyTS(text);
   if (info.exists) {
     const dir = opts.dir || path.join(path.dirname(info.path), "tmp");
-    const file = path.join(dir, "receipt-" + Date.now() + "-" + Math.random().toString(16).slice(2, 8) + ".txt");
+    let file: string | null = null;
     try {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, text);
+      file = writePrivateTempFile(dir, "receipt", text);
       const res = spawnSync(info.path, [file], { encoding: "utf8", timeout: 8000 });
       const out = (res.stdout || "").split("\n").map((l) => l.trim()).filter(Boolean);
       const verdict = out[0] as GateVerdict;
@@ -136,10 +135,12 @@ export function evaluateReceipt(text: string, opts: { dir?: string; env?: NodeJS
     } catch {
       // fall through to the mirror
     } finally {
-      try {
-        fs.unlinkSync(file);
-      } catch {
-        // ignore
+      if (file) {
+        try {
+          fs.unlinkSync(file);
+        } catch {
+          // ignore
+        }
       }
     }
   }

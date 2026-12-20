@@ -64,3 +64,32 @@ test("a malformed core output falls back to the TS mirror", () => {
   assert.equal(res.source, "ts");
   assert.equal(res.verdict, "VERIFIED");
 });
+
+test("gate bridge temp dir and receipt file are owner-only and the file is removed", { skip: process.platform !== "linux" }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-gate-mode-"));
+  const fake = path.join(dir, "fleet-gate");
+  fs.writeFileSync(
+    fake,
+    "#!/bin/sh\nmeta=\"$1.meta\"\n{\n  stat -c '%a' \"$1\"\n  stat -c '%a' \"$(dirname \"$1\")\"\n  cat \"$1\"\n} > \"$meta\"\necho VERIFIED\necho 'owner-only receipt'\nexit 0\n",
+  );
+  fs.chmodSync(fake, 0o755);
+  // An old gate run may have left the temp dir world-traversable; it must be tightened.
+  const tmp = path.join(dir, "tmp");
+  fs.mkdirSync(tmp, { mode: 0o755 });
+  fs.chmodSync(tmp, 0o755);
+  const text = receipt([edit(100)], [check(110, true)]);
+  try {
+    const res = evaluateReceipt(text, { dir: tmp, env: { ...process.env, FLEET_IDE_RATTLE_CORE: fake } });
+    assert.equal(res.source, "rattle");
+    assert.equal(res.verdict, "VERIFIED");
+    const meta = fs.readdirSync(tmp).filter((name) => name.endsWith(".meta"));
+    assert.equal(meta.length, 1, "fake core captured one invocation");
+    const [fileMode, dirMode, ...content] = fs.readFileSync(path.join(tmp, meta[0]), "utf8").split("\n");
+    assert.equal(fileMode, "600");
+    assert.equal(dirMode, "700");
+    assert.equal(content.join("\n").trimEnd(), text.trimEnd());
+    assert.equal(fs.readdirSync(tmp).filter((name) => /^receipt-.*\.txt$/.test(name)).length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
