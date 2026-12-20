@@ -44,7 +44,7 @@ policy kernel.
   permissions, recovery, notifications and events), `App.tsx`, tools/shell, Dialogs, server HTTP,
   store, web run-view and UI kit (expandable/morphing dialogs); the unused `Dialogs.tsx` barrel is
   gone. All TypeScript modules are at or near 300 lines (`web/src/tokens.css` stays one token
-  sheet; `server.ts` is 311 lines).
+  sheet; `server.ts` is 313 lines).
 - Split the web bundle with `React.lazy`/`Suspense`: secondary dialogs, sheet bodies and the
   active-run shell load on demand. Initial main JS 1,075.79 -> 541.56 kB raw (334.38 -> 173.33 kB
   gzip), initial JS transfer 1,076,096 -> 541,866 B, FCP median 172 -> 76 ms and load median
