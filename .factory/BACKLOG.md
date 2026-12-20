@@ -1,7 +1,8 @@
 # Backlog
 
 Prioritized: owner-visible gaps first, then reliability/security, then polish. One item per
-iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `76e5e16`.
+iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `b6ce2ee`
+(2026-12-20 audit); older items cite the main at their time.
 
 ## Owner-visible gaps
 
@@ -633,3 +634,196 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   the elapsed-time pill (52s vs 53s, 49 px); design check 2 findings at baseline; label check 2/2;
   manual 390/1440 mouse/Enter/Space/Escape/outside checks of all 6 dialogs and Tool/Reasoning/Task
   collapsibles passed. Full evidence in `ITERATION_LOG.md`. Next ready item: B18.
+
+## Audit wave 2026-12-20 (B25-B36, highest value first)
+
+Full evidence, baseline numbers, reproductions and below-cap findings are in
+`.factory/AUDIT-2026-12-20.md`. Each item below is a separate future iteration; do not mix more
+than one item in a PR. No owner decision blocks these items unless named in the item.
+
+### B25 — State load and save failures must not lose saved workspaces
+- **Status:** ready
+- **Severity:** high
+- **Why:** `Store.load()` treats any `state.json` read error as empty state
+  (`server/src/store.ts:34-41`); the next save overwrites the valid file. `saveNow()` logs a failed
+  save and leaves no retry (`store.ts:66-79`). Proven by chmod-000 state load + blocked-tmp save
+  probes in AUDIT.
+- **Smallest fix:** only `ENOENT` means empty; rethrow other read errors so startup fails visibly
+  and the file stays untouched. Keep a dirty flag and schedule a bounded retry after a failed save;
+  clear it only after a successful rename. No format/schema change.
+- **Acceptance criteria:** unreadable existing state aborts load with bytes/mode unchanged; missing
+  state still starts empty; blocked-then-unblocked save persists without another mutation.
+- **Done test:** unit tests for EACCES load and blocked-then-unblocked save pass; full baseline
+  checks stay green.
+
+### B26 — Daemon shutdown must wait for or kill the fx child
+- **Status:** ready
+- **Severity:** high
+- **Why:** `shutdown()`/`dispose()` do not await child close and exit before the unref'd 1500 ms
+  SIGKILL timer (`server/src/main.ts:19-33`, `engine-lifecycle.ts:126-132`, `acp.ts:169-192`).
+  Probe with a SIGTERM-ignoring fake fx: daemon exits in 6 ms, fx child alive +1.8 s later.
+  `probeFxVersion()` also sends only SIGTERM (`engine-fx.ts:25-50`).
+- **Smallest fix:** make shutdown/dispose await child exit with a bounded grace, then SIGKILL before
+  process exit; keep the kill timer referenced during shutdown; use the same bounded cleanup in
+  `probeFxVersion`.
+- **Acceptance criteria:** after daemon SIGTERM/SIGINT with a stubborn fx, no fx child survives;
+  normal stop remains prompt; no events after dispose.
+- **Done test:** test with a SIGTERM-ignoring fake fx asserts child gone within the bound; full
+  baseline stays green.
+
+### B27 — Approval resolution must survive close, cancel or reconnect during slow policy
+- **Status:** ready
+- **Severity:** high/medium
+- **Why:** `resolvePermission` deletes the waiter before awaiting policy and later uses `rt.conn`
+  (`server/src/engine-permissions.ts:13-16,28,32,50`). Slow policy + closeRuntime gave HTTP 500,
+  `permission.resolved count: 0`, and an unresolved `permission.request` (AUDIT).
+- **Smallest fix:** keep a resolving waiter visible until settled; capture the original connection
+  and only respond if it is still current and the turn is active; otherwise emit exactly one
+  cancelled `permission.resolved` and do not write; use one settle guard.
+- **Acceptance criteria:** close/cancel/connection exit/reconnect during slow policy returns no
+  TypeError/500, writes no file, emits one `permission.resolved`, leaves no open request.
+- **Done test:** slow-policy unit/route tests cover close, cancel, connection exit and reconnect;
+  full baseline stays green.
+
+### B28 — Gate events must stay in turn order
+- **Status:** ready
+- **Severity:** high
+- **Why:** turns emit `turn.ended` before awaiting gate classification (`server/src/engine-turn.ts:27-32,63-68`),
+  so a later turn's gate can persist first; the reducer's last gate wins (`web/src/lib/reduce.ts:125-135`).
+  Slow-gate probe gave gates B then A and final `VERIFIED` after a later `NO_CHANGES` turn (AUDIT).
+- **Smallest fix:** serialize gate classification/emission per session/runtime in turn order (chain
+  or queue prior gate work before emitting the next gate); do not change receipts or verdicts.
+- **Acceptance criteria:** slow-gate turn A + fast turn B yields gate events A then B; final reduced
+  gate is turn B's verdict; proof cards persist in turn order.
+- **Done test:** slow-gate regression test passes; full baseline stays green.
+
+### B29 — Forged receipts and hidden shell writes must not fake or hide proof
+- **Status:** ready
+- **Severity:** high
+- **Why:** raw ACP `kind` reaches the receipt line (`server/src/engine-tool-update.ts:18,59`,
+  `server/src/gate.ts:16`), so a newline injects a passing check and returns `VERIFIED` (probe:
+  forged check, no `turn.checks`). Pipeline/`||` commands return `other` before mutation scanning
+  (`shell-verdict.ts:204-208`) so `echo ... | tee file` / `false || rm` record no edit. Arbitrary
+  scripts and inline `python3 -c`/`node -e` bodies count as verify (`shell-verdict.ts:15-28`,
+  `shell-verifiers.ts:111-118`).
+- **Smallest fix:** validate/sanitize `kind`/`name` and escape every receipt field so one field is
+  one safe token; scan pipeline/`||` segments for mutation while suppressing verify; stop
+  classifying arbitrary scripts and inline interpreter bodies as checks, keeping known verifiers.
+- **Acceptance criteria:** malicious `kind` cannot add a check line or change the verdict; four
+  pipeline/`||` probes return `isMutatingCommand === true` and no verify; write-capable inline
+  commands are not checks; known verifiers and normal receipts unchanged.
+- **Done test:** focused unit tests for receipt sanitization, pipeline/`||` mutation, and inline
+  interpreter commands pass; full baseline stays green.
+
+### B30 — Workspace file I/O must reject FIFOs, write atomically, and snapshot the executed edit
+- **Status:** ready
+- **Severity:** medium/high
+- **Why:** blocking open before `isFile()` hangs the daemon on a FIFO (`server/src/util.ts:90-96`;
+  used by preview/read/write). In-place truncate+write can destroy files >2 MB with no snapshot
+  (`engine-writes.ts:20,78-94`; ENOSPC probe left 16 bytes of 3 MB). Preview-time snapshots leave
+  entries after denial and keep stale bytes if the file changes while pending
+  (`engine-request.ts:38-41`, `engine-tool-update.ts:35`, `engine-writes.ts:22-24`).
+- **Smallest fix:** reject non-regular files before blocking (non-blocking open/lstat then fstat)
+  with a normal error; replace files via same-directory temp, mode preservation, same-inode check
+  and atomic rename with temp cleanup; record/refresh snapshots from bytes read at execution for
+  approval-gated writes and avoid/remove denied or no-op snapshots.
+- **Acceptance criteria:** FIFO read/preview/write fails quickly (not timeout); failed large write
+  preserves original bytes, leaves no temp and records no edit; rejected write has no snapshot or
+  restore; external change while pending snapshots bytes immediately before the actual write.
+- **Done test:** unit/route tests for FIFO timeout, simulated write failure, denied write and
+  pending external change pass; full baseline stays green.
+
+### B31 — Phone running composer controls must not overlap
+- **Status:** ready
+- **Severity:** high
+- **Why:** at 390×844 while running, Stop overlaps the model button by 34 px (`web/src/ide/Composer.tsx:247-284`);
+  `elementFromPoint` on the model label returns Stop. Screenshots in the UX audit showed Stop
+  covering `codex / gpt-6-1...`.
+- **Smallest fix:** let the left tool row shrink/truncate or bound the model hint while running on
+  phone width, reserving space for Stop/Steer; desktop unchanged.
+- **Acceptance criteria:** at 390×844 running and pending-approval states, model and Stop/Steer hit
+  boxes do not intersect and each is fully clickable; render-check stays at baseline 2 findings.
+- **Done test:** browser measurement at 390 asserts non-overlap and hit targets; e2e and
+  render-check pass; fresh light/dark screenshots reviewed.
+
+### B32 — Modal dialogs and phone sheets must contain focus and keep content reachable
+- **Status:** ready
+- **Severity:** high/medium
+- **Why:** Base UI dialogs leak focus after 5 Tabs and lack aria-modal/inert (`web/src/components/ui/dialog.tsx:40-59`;
+  measured Settings sequence ends on background controls). FocusSheet phone drawers keep focus on
+  the trigger; 12 Tabs hit background before Close (`web/src/chrome/FocusSheet.tsx:75-95`). The 62%
+  snap hides content: expanded Proof bottom at y=958..978 outside 844, outer scroll has no range
+  (`FocusSheet.tsx:44,90-92`). Dialog close is 16×16 (`dialog.tsx:55-58`).
+- **Smallest fix:** make shared dialogs and drawers truly modal (initial focus inside, trap,
+  background inert/aria-hidden, restore on close); size the sheet scroll body to the visible snap
+  or open full/scrollable so wheel/touch scrolls content; give the dialog close a ≥24 px (prefer
+  36 px) hit box around the same icon.
+- **Acceptance criteria:** Tab cycles only inside open Settings/Palette and Sessions drawer;
+  background inert/aria-hidden; focus enters drawer on open; expanded Proof/long Files content
+  reachable by wheel/touch without handle drag; close hit box ≥24×24; render-check/e2e green.
+- **Done test:** browser assertions for focus containment/inert, phone scroll reachability and
+  close box size pass; light/dark screenshots reviewed.
+
+### B33 — Local secrets and data files need tighter boundaries
+- **Status:** ready
+- **Severity:** medium
+- **Why:** `.config/gh/hosts.yml` and root `.config/gh` are not secret (`server/src/util.ts:118-129,159-173`;
+  preview probe leaked `oauth_token: gho_example` via `server/src/diff.ts:174-182`). Data dir and
+  files are 0755/0644 under umask 022 (`store.ts:23,72-74`, `store-events.ts:197,240`,
+  `store-snapshots.ts:15-20`).
+- **Smallest fix:** add `.config/gh` to root/path secret checks; create data dir 0700 and state,
+  logs, compaction temp and snapshots 0600 (tighten existing data dir where safe); keep normal
+  workspace behavior unchanged.
+- **Acceptance criteria:** `.config/gh/hosts.yml` and root under `.config/gh` refused by preview,
+  search, ACP read/write and snapshots; under umask 022 all created data dirs/files are 0700/0600.
+- **Done test:** secret-path/root and permission tests pass; full baseline stays green.
+
+### B34 — Dropped event logs must be visible and the lesson helper must be bounded
+- **Status:** ready
+- **Severity:** medium
+- **Why:** `appendEvent()` catches all write errors and returns success while live SSE still emits
+  (`server/src/store-events.ts:154-166`, `engine-events.ts:58-73`); probe showed live events that
+  never persisted with no signal. `addLesson()` uses Node timeout SIGTERM-only and unbounded
+  output (`server/src/fleet.ts:70-82`); stubborn harness still pending at 16 s.
+- **Smallest fix:** track append failure and surface an operator-visible warning (health/state
+  flag and/or non-persisted notice event), clear on success; run the lesson helper with explicit
+  timeout + SIGKILL escalation and a capped output buffer, returning a bounded failure result.
+- **Acceptance criteria:** append failure then recovery exposes an incomplete-log signal; a
+  stubborn/noisy helper resolves within the bound, leaves no child and caps output.
+- **Done test:** blocked-append signal test and stubborn-helper timeout/output-cap test pass; full
+  baseline stays green.
+
+### B35 — Cover first-run folder picker and stop/steer end to end
+- **Status:** ready
+- **Severity:** high (test risk)
+- **Why:** e2e creates projects via `POST /api/projects` (`web/scripts/e2e.mjs:170,666`) and has 0
+  references to `FolderBrowser`, `onPickFolder`, `Open this workspace`, `steer` or `/stuck`. A
+  broken first-run picker or Stop/steer control ships silently; unit cancel tests bypass HTTP and
+  UI (`web/src/ide/Composer.tsx:178-184,272-276`, `server/src/server.ts:206-211`).
+- **Smallest fix:** add e2e checks: start plate opens FolderBrowser, picks the temp workspace,
+  clicks `Open this workspace`, asserts workspace/start state; start `/stuck`, click Stop, wait for
+  cancelled `turn.ended` and unlocked composer; send a steer while running and assert it reaches
+  the run. No product behavior change.
+- **Acceptance criteria:** new e2e checks pass and fail if `FolderBrowser`/`onPickFolder` or the
+  Stop/cancel route breaks; e2e count increases above 43.
+- **Done test:** `npm run e2e` passes with the new checks; full baseline stays green.
+
+### B36 — Fresh-checkout build page and user docs must match shipped behaviour
+- **Status:** ready
+- **Severity:** medium/low
+- **Why:** with `web/dist` absent, `serveStatic` calls `resolveWithin` before the missing-build
+  fallback (`server/src/static-serving.ts:64-68`) and returns 403 JSON instead of the setup page
+  (`buildPage.ts:1-2`, `README.md:178`, `bin/fleet-ide:78`; `CONTRIBUTING.md:17` says 404).
+  README says every changed file has a diff and can be undone (`README.md:20,150`) but shell edits
+  have no diff/snapshot/restore (`engine-tool-update.ts:64-67`, `web/src/ide/RunChanges.tsx:71,107`).
+  Docs omit required `curl` (`README.md:25`, `INSTALL.md:53-57`, `scripts/install-local.sh:8-12`);
+  README says CI runs on every push (`README.md:208`) but `ci.yml:3-6` only pushes to `main` plus
+  PRs; README/CODING_STANDARDS overstate Origin requirement (`static-serving.ts:21-24` accepts
+  missing Origin).
+- **Smallest fix:** handle missing/root static dir before `resolveWithin` and serve setup HTML for
+  `/`; correct README/CONTRIBUTING/INSTALL wording for shell edit limits, `curl`, CI triggers and
+  Origin (Host always required; Origin rejected when present). No visual redesign.
+- **Acceptance criteria:** daemon with nonexistent `FLEET_IDE_WEB` serves 200 setup HTML for `/`;
+  docs match code; doc links stay valid.
+- **Done test:** static-route test for missing dist directory, docs text assertions and link check
+  pass; full baseline stays green.

@@ -1,8 +1,11 @@
 # Project state
 
-Last updated: 2026-12-20 (after B21 slice 7 `App.tsx` prop object on PR #73; main `e311ed6` is the B21 slice 6 merge and includes B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after diagnostic audit wave PR #74; base main `b6ce2ee` is the B21 slice 7 merge and includes B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `e311ed6` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `b6ce2ee` (release tag `v0.3.0`).
+- **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
+  (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
+  Next item: B25 (state load/save failures can lose saved workspaces).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on B21 slice 7 branch (PR #73):** 215 tests (215/215 with proved gate and policy binaries
