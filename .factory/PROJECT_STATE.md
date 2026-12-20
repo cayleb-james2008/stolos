@@ -23,7 +23,9 @@ Last updated: 2026-12-20 (B02 README polish merged as PR #46 `95b10da`; before t
   with docs (B04/B04b, owner decisions D-12/D-13); all-runs proof snippets include raw receipt
   tokens (B05); vault memory reads fixed `~/Work/vault` paths and injects "(not available)" text
   when absent (B06). Search/All runs on an empty run was fixed in B01; phone run header
-  compacted to 135 px at 390×844 in B03.
+  compacted to 135 px at 390×844 in B03; background-toast e2e flake fixed in B17 (3 consecutive
+  local e2e runs green, explicit 10 s action-toast duration).
+- **Known flake:** background-toast e2e fixed in B17; CI e2e passed after fix on PR #49.
 - **Top reliability/security gaps:** project roots inside secret directories can bypass relative
   secret-path checks; gate receipt temp files use default permissions; full event-log reads and
   synchronous compaction still run on every page/search request; synchronous Rattle spawns block
