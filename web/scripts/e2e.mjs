@@ -64,6 +64,7 @@ function ok(message) {
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-e2e-"));
 const projectDir = path.join(tempRoot, "workspace-demo");
 const dataDir = path.join(tempRoot, "data");
+let pickerDir = null;
 fs.mkdirSync(path.join(projectDir, "src", "long"), { recursive: true });
 fs.writeFileSync(path.join(projectDir, "README.md"), "# E2E workspace\n");
 fs.writeFileSync(path.join(projectDir, "src", "notes.txt"), "notes from disk\n");
@@ -170,6 +171,52 @@ try {
   await page.goto(base, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Open a workspace" }).waitFor();
   ok("start plate renders");
+
+  // First-run onboarding through the real FolderBrowser: pick a fresh workspace under home,
+  // open it from the start plate, check the empty start state, then return to the start plate.
+  pickerDir = fs.mkdtempSync(path.join(os.homedir(), "fleet-e2e-picker-"));
+  const realPickerDir = fs.realpathSync(pickerDir);
+  const pickerName = path.basename(realPickerDir);
+  fs.writeFileSync(path.join(realPickerDir, "README.md"), "# Picker workspace\n");
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "Open a workspace" }).waitFor({ timeout: 8000 });
+  const pickerSection = page.locator('section[aria-label="Choose a workspace"]');
+  await pickerSection.getByRole("button", { name: pickerName, exact: true }).click({ timeout: 8000 });
+  await pickerSection.locator('span[title="' + realPickerDir + '"]').waitFor({ timeout: 8000 });
+  await pickerSection.getByRole("button", { name: "Open this workspace" }).click();
+  let pickerProject = null;
+  let pickerSession = null;
+  for (let i = 0; i < 100; i++) {
+    const s = await api("GET", "/api/state");
+    pickerProject = s.projects.find((p) => p.path === realPickerDir) || null;
+    pickerSession = pickerProject ? s.sessions.find((x) => x.projectId === pickerProject.id) || null : null;
+    if (pickerProject && pickerSession) break;
+    await sleep(100);
+  }
+  assert.ok(pickerProject, "picked workspace is stored with its real path");
+  assert.equal(pickerProject.name, pickerName, "picked workspace keeps its folder name");
+  assert.ok(pickerSession, "opening a workspace creates a new run");
+  const pickerPrompt = page.getByLabel("Prompt");
+  await pickerPrompt.waitFor({ timeout: 8000 });
+  await page.locator("aside").getByText(pickerName).first().waitFor({ timeout: 8000 });
+  assert.equal(await pickerPrompt.isEnabled(), true, "composer is ready after opening the workspace");
+  assert.equal(await page.locator(".bubble-user").count(), 0, "new run starts with an empty transcript");
+  const pickerSessionPage = await api("GET", "/api/sessions/" + pickerSession.id);
+  assert.notEqual(pickerSessionPage.session.status, "running", "new run is not running");
+  assert.equal(
+    pickerSessionPage.events.some((e) => e.type === "user.prompt"),
+    false,
+    "new run has no prompt events",
+  );
+  await api("POST", "/api/projects/" + pickerProject.id + "/remove", {});
+  fs.rmSync(realPickerDir, { recursive: true, force: true });
+  pickerDir = null;
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "Open a workspace" }).waitFor({ timeout: 8000 });
+  const stateAfterPicker = await api("GET", "/api/state");
+  assert.equal(stateAfterPicker.projects.length, 0, "picker workspace removal clears projects");
+  assert.equal(stateAfterPicker.sessions.length, 0, "picker workspace removal clears runs");
+  ok("FolderBrowser picks a workspace, opens it in a ready empty run, and returns to the start plate");
 
   const project = (await api("POST", "/api/projects", { path: projectDir })).project;
   await page.reload({ waitUntil: "networkidle" });
@@ -1111,6 +1158,92 @@ try {
     await b32Context.close().catch(() => {});
   }
 
+  // Real composer steer and Stop paths: start /stuck, steer the running turn, then Stop and
+  // wait for the cancel grace to emit a cancelled turn.ended and unlock the composer.
+  await page.locator("aside button", { hasText: project.name }).first().click();
+  await prompt.waitFor({ timeout: 8000 });
+  await page.getByRole("button", { name: "New run" }).click();
+  const steerDialog = page.getByRole("dialog");
+  await steerDialog.getByText("Start a run").waitFor();
+  const steerCreated = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/sessions",
+  );
+  await steerDialog.getByRole("button", { name: "Start run" }).click();
+  const steerSession = (await (await steerCreated).json()).session;
+  await prompt.waitFor({ timeout: 8000 });
+  await setPrompt("/stuck");
+  await prompt.press("Enter");
+  const stopButton = page.getByRole("button", { name: "Stop", exact: true });
+  const steerButton = page.getByRole("button", { name: "Steer", exact: true });
+  await stopButton.waitFor({ timeout: 8000 });
+  await steerButton.waitFor({ timeout: 8000 });
+  let stuckStarted = false;
+  for (let i = 0; i < 100; i++) {
+    const data = await api("GET", "/api/sessions/" + steerSession.id);
+    if (data.session.status === "running" && data.events.some((e) => e.type === "turn.started")) {
+      stuckStarted = true;
+      break;
+    }
+    await sleep(100);
+  }
+  assert.ok(stuckStarted, "/stuck starts a running turn in the server");
+
+  const steerText = "steer arrived from composer";
+  await setPrompt(steerText);
+  await steerButton.click();
+  let steeredEvent = null;
+  for (let i = 0; i < 100; i++) {
+    const data = await api("GET", "/api/sessions/" + steerSession.id);
+    steeredEvent = data.events.find((e) => e.type === "turn.steered" && e.data?.text === steerText) || null;
+    if (steeredEvent) break;
+    await sleep(100);
+  }
+  assert.ok(steeredEvent, "server records turn.steered with the composer text while the turn runs");
+  const steerBubble = page.locator(".bubble-user", { hasText: steerText });
+  await steerBubble.waitFor({ timeout: 8000 });
+  await steerBubble
+    .locator("xpath=ancestor::*[contains(@class,'flex-col')][1]")
+    .getByText("Steer", { exact: true })
+    .waitFor({ timeout: 8000 });
+  assert.equal(await prompt.inputValue(), "", "steer clears the composer");
+  ok("steer from the real composer reaches the active run and renders with a Steer marker");
+
+  await stopButton.click();
+  let cancelEvents = null;
+  let cancelledEvent = null;
+  for (let i = 0; i < 220; i++) {
+    const data = await api("GET", "/api/sessions/" + steerSession.id);
+    cancelEvents = data.events;
+    cancelledEvent = data.events.find((e) => e.type === "turn.ended" && e.data?.stopReason === "cancelled") || null;
+    if (cancelledEvent) break;
+    await sleep(100);
+  }
+  assert.ok(cancelEvents?.some((e) => e.type === "turn.cancel.requested"), "Stop requests a cancel");
+  assert.ok(cancelledEvent, "server emits turn.ended with stopReason cancelled after Stop");
+  await stopButton.waitFor({ state: "detached", timeout: 10000 });
+  await steerButton.waitFor({ state: "detached", timeout: 10000 });
+  const sendButton = page.getByRole("button", { name: "Send", exact: true });
+  await sendButton.waitFor({ timeout: 10000 });
+  assert.equal(await prompt.isEnabled(), true, "composer is enabled after the cancelled turn ends");
+  const afterStop = await api("GET", "/api/sessions/" + steerSession.id);
+  assert.equal(afterStop.session.status, "idle", "session is idle after the cancelled turn ends");
+  const afterStopText = "/history-tail";
+  await setPrompt(afterStopText);
+  await prompt.press("Enter");
+  await page.locator(".bubble-user", { hasText: afterStopText }).waitFor({ timeout: 8000 });
+  let resumed = false;
+  for (let i = 0; i < 100; i++) {
+    const data = await api("GET", "/api/sessions/" + steerSession.id);
+    const ended = data.events.filter((e) => e.type === "turn.ended" && e.data?.stopReason === "end_turn");
+    if (data.session.status !== "running" && ended.length >= 1) {
+      resumed = true;
+      break;
+    }
+    await sleep(100);
+  }
+  assert.ok(resumed, "a new prompt after Stop starts and finishes a normal turn");
+  ok("Stop cancels /stuck, emits a cancelled turn.ended, and unlocks the composer for a new prompt");
+
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();
@@ -1159,6 +1292,13 @@ try {
   if (!exited) {
     try {
       daemon.kill("SIGKILL");
+    } catch {
+      // ignore
+    }
+  }
+  if (pickerDir) {
+    try {
+      fs.rmSync(pickerDir, { recursive: true, force: true });
     } catch {
       // ignore
     }
