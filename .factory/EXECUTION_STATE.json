@@ -4,7 +4,7 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B02",
+  "last_completed_item": "B03",
   "last_merge_commit": "95b10dad6dbe425e01ebad6064abe635d3d3c671",
   "version": "0.3.0",
   "test_counts": {
@@ -28,5 +28,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B03"
+  "next_item": "B17"
 }
