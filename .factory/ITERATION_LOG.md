@@ -1618,3 +1618,48 @@
 - **Open decisions:** none open; D-05 to D-14 remain resolved from Cayleb's "use your defaults".
 - **Next item:** B35 — Cover first-run folder picker and stop/steer end to end (e2e never opens
   `FolderBrowser`, clicks `Open this workspace`, clicks Stop or sends steer through the real UI).
+
+## 2026-12-20 — B35 Cover first-run folder picker and stop/steer end to end
+
+- **Base/PR:** base main `85b05a0eef7504cb6a67d75fbcfad90053385256` (B34 closeout merge); branch
+  `factory/b35-e2e-picker-stop-steer`; PR #90; implementation commit `720a755`.
+- **Why:** e2e created projects directly through `POST /api/projects` and had no reference to
+  `FolderBrowser`, `onPickFolder`, `Open this workspace`, `steer` or `/stuck`, so a broken
+  first-run picker or Stop/steer control could ship green.
+- **Change:** test-only edit in `web/scripts/e2e.mjs` (1,175 -> 1,315 lines, +3 checks, 54 -> 57),
+  no product behavior change. Added a first-run check that creates a temporary non-hidden
+  workspace under the real home (cleaned in finally), reloads the empty start plate, clicks the
+  real folder button in `FolderBrowser`, waits for the selected path, clicks `Open this
+  workspace`, and asserts the stored project path/name, a new empty idle run, the workspace in
+  the sidebar, an enabled composer, then removes the project/temp dir and returns to the start
+  plate. Added a steer check that starts `/stuck` through the real composer, sends steer through
+  the real `Steer` button, and asserts server `turn.steered` with the exact text plus UI steer
+  text and `Steer` marker. Added a Stop check that clicks the real `Stop` button, waits for
+  `turn.cancel.requested` and cancelled `turn.ended` (default 15 s cancel grace; global grace
+  left unchanged so the phone checks still see `/stuck` running), asserts Stop/Steer gone, Send
+  visible, composer enabled, session idle, and a follow-up `/history-tail` prompt runs to
+  `end_turn`.
+- **Checks (branch, real output, exit 0):** `npm test` 249 tests, 249 pass, 0 fail, 0 skipped
+  with proved binaries (247 pass + 2 skipped without); `npm run typecheck` pass; `npm run build`
+  pass; `npm run roles` `role-coverage: ok`; `npm run e2e` PASSED 57 checks; isolated seeded
+  render-check on free port 44237 PASSED (product) (4 renders + 2 reduced-motion runs);
+  `npm run design:check` 2 baseline findings (Geist `web/src/index.css:9`, Geist Mono `:12`);
+  `npm --prefix web audit` 0 vulnerabilities; `git diff --check` clean; live daemon `:4780`
+  untouched and still v0.1.1.
+- **Mutation proofs (scratch copy only, rebuilt per break, all exit 1):** breaking
+  `FolderBrowser.pick()` to call `onPick(data.path + "-missing")` failed the picker check with
+  `e2e FAILED: picked workspace is stored with its real path` (first check after start plate);
+  breaking `handleStop` to return before posting `/cancel` let the steer check pass and failed
+  with `e2e FAILED: Stop requests a cancel`; breaking the running steer branch to skip posting
+  `/steer` failed with `e2e FAILED: server records turn.steered with the composer text while the
+  turn runs`. All breaks and scratch copy removed; worktree left with only the intended diff.
+- **Review:** independent read-only reviewer approved for merge, no must-fix. Evidence: picker
+  uses real home listing click, path wait and `Open this workspace` click with server/UI state
+  assertions and cleanup; steer asserts server event and UI bubble marker; Stop waits for
+  cancel-requested and cancelled `turn.ended`, then asserts unlocked composer and a real
+  follow-up turn; no Buffer `deepEqual`, large-file truncation, shared workspace, product change
+  or side effect on existing checks. Non-blocking notes: steer UI assertion uses a nearest
+  `flex-col` ancestor XPath (fails closed); server emits `turn.steered` before fake-fx steer
+  acknowledgement, matching the asked "server sees it and UI shows it" assertion.
+- **Open decisions:** none open; D-05 to D-14 remain resolved from Cayleb's "use your defaults".
+- **Next item:** B36 — Fresh-checkout build page and user docs must match shipped behaviour.
