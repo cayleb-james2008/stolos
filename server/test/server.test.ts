@@ -90,6 +90,42 @@ test("loopback host, origin and content-type guards", async () => {
   }
 });
 
+test("projects API refuses secret workspace roots and stored secret projects are not readable", async () => {
+  const { engine, store, server, port } = await boot();
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-secret-api-"));
+  const ssh = path.join(base, ".ssh");
+  fs.mkdirSync(ssh);
+  fs.writeFileSync(path.join(ssh, "id_rsa"), "private");
+  const link = path.join(base, "linked");
+  fs.symlinkSync(ssh, link);
+  const envLocal = path.join(base, ".env.local");
+  fs.mkdirSync(envLocal);
+  const headers = { host: "127.0.0.1:" + port, "content-type": "application/json" };
+  try {
+    for (const folder of [ssh, path.join(ssh, "sub"), link, envLocal]) {
+      if (folder === path.join(ssh, "sub")) fs.mkdirSync(folder, { recursive: true });
+      const res = await request(port, "POST", "/api/projects", { headers, body: JSON.stringify({ path: folder }) });
+      assert.equal(res.status, 400, "POST projects refuses " + folder);
+      assert.match(JSON.parse(res.text).error, /secret folders/i);
+    }
+    assert.equal(store.listProjects().length, 0);
+
+    // A secret project injected into state is refused by read routes as well.
+    store.addProject(base);
+    store.state.projects.push({ id: "prj_secret", path: ssh, name: ".ssh", addedAt: 9 });
+    const files = await request(port, "GET", "/api/projects/prj_secret/files", { headers: { host: headers.host } });
+    assert.equal(files.status, 404);
+    const file = await request(port, "GET", "/api/projects/prj_secret/file?path=id_rsa", { headers: { host: headers.host } });
+    assert.equal(file.status, 404);
+    const search = await request(port, "GET", "/api/projects/prj_secret/search?q=private", { headers: { host: headers.host } });
+    assert.equal(search.status, 404);
+  } finally {
+    engine.dispose();
+    server.close();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test("fs browser stays inside the home folder", async () => {
   const { engine, server, port } = await boot();
   try {
