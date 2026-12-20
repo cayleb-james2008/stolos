@@ -777,8 +777,9 @@
   command/output/input/subtitle; shell check/mutation commands; check/mutation/execute tool,
   exit-code, passed and normalized-path helpers): all matched.
 - **Review:** independent reviewer confirmed no source change, import map and documented rules
-  match the finding, existing `shared/tool-input.ts`/`shared/search-text.ts` and UI untouched;
-  only pending records, completed in this commit and rechecked safe to merge.
+  match the finding, existing `shared/tool-input.ts`/`shared/search-text.ts` and UI untouched.
+  Found two records must-fix items (CI PR label in METRICS and premature review wording in
+  this log); both fixed in the follow-up commit.
 - **Checks (real output, exit 0):** `npm test` 215/215 pass, 0 skipped; `npm run typecheck`,
   `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED; isolated seeded
   render-check (fake fx, `/compact`, free port 36063) PASSED (4 renders, 2 reduced-motion runs);
