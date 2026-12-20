@@ -642,7 +642,7 @@ Full evidence, baseline numbers, reproductions and below-cap findings are in
 than one item in a PR. No owner decision blocks these items unless named in the item.
 
 ### B25 — State load and save failures must not lose saved workspaces
-- **Status:** ready
+- **Status:** done (PR #75, iteration 2026-12-20)
 - **Severity:** high
 - **Why:** `Store.load()` treats any `state.json` read error as empty state
   (`server/src/store.ts:34-41`); the next save overwrites the valid file. `saveNow()` logs a failed
@@ -653,8 +653,15 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   clear it only after a successful rename. No format/schema change.
 - **Acceptance criteria:** unreadable existing state aborts load with bytes/mode unchanged; missing
   state still starts empty; blocked-then-unblocked save persists without another mutation.
-- **Done test:** unit tests for EACCES load and blocked-then-unblocked save pass; full baseline
-  checks stay green.
+- **Scope shipped (PR #75, 2026-12-20):** `Store.load()` only treats `ENOENT` as empty and rethrows
+  other read errors, so startup fails loudly and the existing file stays untouched.
+  `Store.saveNow()` keeps a dirty flag cleared only after a successful write+rename and retries a
+  failed save with bounded backoff (120 ms doubling to 2000 ms cap, unref timer). 3 new tests
+  (215 -> 218); README, AGENTS and CODING_STANDARDS store-safety/count text updated. No schema,
+  API or UI change; PR #54 UI untouched. Full evidence in `ITERATION_LOG.md`.
+- **Done test:** `node --test server/test/store.test.ts` 19/19; `npm test` 218/218 local (216 pass
+  + 2 skipped without Rattle binaries); reverting the load fix fails the unreadable-state test;
+  removing the retry fails the blocked-tmp test; full baseline checks in `ITERATION_LOG.md`.
 
 ### B26 — Daemon shutdown must wait for or kill the fx child
 - **Status:** ready

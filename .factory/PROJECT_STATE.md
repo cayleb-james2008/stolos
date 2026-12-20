@@ -1,23 +1,32 @@
 # Project state
 
-Last updated: 2026-12-20 (after diagnostic audit wave PR #74; base main `b6ce2ee` is the B21 slice 7 merge and includes B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B25 PR #75; base main `4470274` is the audit wave merge and includes B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `b6ce2ee` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `4470274` (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
-  Next item: B25 (state load/save failures can lose saved workspaces).
+- **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
+  `ENOENT` as empty and rethrows other read errors so startup fails loudly and leaves existing
+  `state.json` untouched; `Store.saveNow()` keeps a dirty flag cleared only after a successful
+  write+rename and retries failed saves with bounded backoff (120 ms doubling to 2000 ms cap).
+  `store.ts` 236 -> 267, `store.test.ts` 305 -> 382 (+3 tests), unit tests 215 -> 218; no schema,
+  API or UI change. Next item: B26 (daemon shutdown must wait for or kill the fx child).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on B21 slice 7 branch (PR #73):** 215 tests (215/215 with proved gate and policy binaries
-  present; 213 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
-  build, roles, e2e 43/43 after B16, seeded render-check PASSED (fake fx, `/compact`, free port
-  59777), design check baseline 2
-  findings (`overused-font` on Geist/Geist Mono, accepted), design label check 2/2, direct
-  Radix dependencies 0 (Base UI is the one primitive base; remaining `@radix-ui/*` are transitive
-  via `@assistant-ui/react` `radix-ui`, `cmdk`, `vaul`), `npm audit` 0 in `web/`. CI on
-  main green; CI takes about
-  4 minutes (verify ~30 s, browser job ~4 min).
-- **Architecture:** server `server/src/` (51 TypeScript files, 7,018 lines; HTTP `server.ts` 270
+- **Checks on B25 branch (PR #75):** 218 tests (218/218 with proved gate and policy binaries;
+  216 pass + 2 honest Rattle parity skips without binaries), typecheck, build (297 ms), roles,
+  e2e 43/43, seeded render-check PASSED (fake fx, `/compact`, free port 57931; 4 renders + 2
+  reduced-motion runs), design check baseline 2 findings (`overused-font` on Geist/Geist Mono,
+  accepted), `npm audit` 0 in `web/`; only the expected 14 files changed. CI on the PR/merge
+  tracked separately; CI takes about 4 minutes (verify ~30 s, browser job ~4 min).
+- **Checks on B21 slice 7 branch (PR #73, historical):** 215 tests (215/215 with proved gate and
+  policy binaries present; 213 pass + 2 honest Rattle parity skips in CI where no binaries
+  exist), typecheck, build, roles, e2e 43/43 after B16, seeded render-check PASSED (fake fx,
+  `/compact`, free port 59777), design check baseline 2 findings (`overused-font` on Geist/Geist
+  Mono, accepted), design label check 2/2, direct Radix dependencies 0 (Base UI is the one
+  primitive base; remaining `@radix-ui/*` are transitive via `@assistant-ui/react` `radix-ui`,
+  `cmdk`, `vaul`).
+- **Architecture:** server `server/src/` (51 TypeScript files, 7,049 lines after B25; HTTP `server.ts` 270
   after B21 slice 1 moved project file/search read routes to `routes/projects.ts` 80; engine
   facade `engine.ts` 299 plus 17 `engine-*.ts` modules (2,140 lines; 2,439 total); engine context
   types live once in server-side `engine-types.ts` 215 lines as `EngineContext` with `EngineHost`,
