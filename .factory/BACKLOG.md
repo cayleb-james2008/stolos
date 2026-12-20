@@ -249,7 +249,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   pass; independent reviewer safe to merge.
 
 ### B15 — Path TOCTOU and permission/steer robustness
-- **Status:** done (PR #60, iteration 2026-12-20); all three first-slice items landed
+- **Status:** done (PR #60, merge `eb58b3f`, iteration 2026-12-20); all three first-slice items landed
 - **Why:** File writes/reads re-checked paths then opened by path (`project-files.ts:78-83`,
   `engine-request.ts:103-140`, `engine-writes.ts:79,141-164`); pending steer/permission waiters
   lacked timeout/cleanup and malformed permission options registered waiters before validation
@@ -280,13 +280,23 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   cleanup, and symlink-swap refusal.
 
 ### B16 — Add missing behavior tests
-- **Status:** ready
-- **Why:** `server/src/method.ts` has zero tests; e2e has no Load earlier history/live-tail test;
-  `server.test.ts:130-154` lesson test asserts only 200/`{ok:true}`; web `lib` format/search/tools/
-  markdown are untested; `product-rules.mjs:428-438` silently skips `skippedCovered` controls.
-- **Scope:** Add focused unit tests for `method.ts` and web lib helpers; assert
-  `skippedCovered === 0` in product rules; add one e2e Load earlier history case.
-- **Done test:** New tests fail when behavior is removed; all suites pass.
+- **Status:** done (PR #61, iteration 2026-12-20); tests only, no production change
+- **Why:** `server/src/method.ts` had zero tests; e2e had no Load earlier history/live-tail test;
+  `server.test.ts:130-154` lesson test asserted only 200/`{ok:true}`; web `lib` format/search/tools/
+  markdown were untested; `product-rules.mjs:428-438` silently skipped `skippedCovered` controls.
+- **Scope shipped:** 9 new unit tests (202 -> 211): new `server/test/method.test.ts` (5 tests:
+  METHOD_STEPS, 12 kernel rules + conventions, readVaultMemory extraction/caps/fallback/missing
+  files/bytes, buildSystemPrompt) and new `server/test/web-lib.test.ts` (4 tests covering
+  format/search/tools/markdown through the existing Vite/Oxc toolchain in `web/node_modules`,
+  temp dir cleaned, no new dependency). Lesson route test now asserts helper output, argv and
+  600-char cap. `product-rules.mjs` A1 fails when `skippedCovered > 0` on either load. E2E gained
+  one Load earlier history + live-tail case using test-only `/history-long` and `/history-tail`
+  fake-fx commands (e2e 41 -> 43 checks). No production source changed; no bug found.
+- **Done test:** Each new test proved to fail on a temporary behavior mutation (method label/rule/
+  Now-section/cap/project line, lesson note, maskHome, search lowercase, toolSubtitle `$ `,
+  Markdown data-lang, product-rules skippedCovered, e2e loadEarlier merge). `npm test` 211/211
+  (0 skipped); 209 pass + 2 parity skips without binaries; typecheck, build, roles, e2e 43,
+  seeded render-check pass; independent reviewer safe to merge.
 
 ### B17 — Stop background-toast e2e race
 - **Status:** done (PR #49, merge `01b29e4`, iteration 2026-12-20)
@@ -361,3 +371,28 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Scope:** Based on owner decision, either implement supported inbound methods/coordinator or
   adjust docs/UI copy to scope honestly.
 - **Done test:** Tests for unknown-update notice; docs/UI match actual support.
+
+### B23 — Design guardrails for the factory
+- **Status:** ready
+- **Why:** The owner asked the factory to work from top design skills and current free UI
+  libraries, with taste around Google Antigravity, Claude Desktop and OpenCode Desktop
+  (`stolos-design-taste.md`, 2026-12-20). Stolos has no design context file or standing design
+  check, and the B12 policy label was not rendered at 390 px in a seeded run.
+- **Scope:** Add `docs/DESIGN.md` (products, audience, measured Day/Night Press tokens, 4 px
+  spacing, 1.5 px Lucide stroke, motion/reduced-motion, monospace rule, five taste rules);
+  `docs/adr/0012-design-tooling.md` (Impeccable detector/licence/version, Hallmark sloplint and
+  unslop as one-off audits, Vercel web-design-guidelines pre-ship, not-adopted list); dev-only
+  `web/scripts/design-check.mjs` running Impeccable baseline without blocking merges; design
+  duty in `.factory/QUALITY_STANDARDS.md`; verify/fix B12 policy label at 390 px without wrapping
+  the ChatHeader meta row and add a seeded screenshot check if safe. No UI redesign.
+- **Done test:** Docs link check clean; design check runs and baseline recorded; render-check and
+  e2e pass; screenshots unchanged apart from the label if it needed a fix.
+
+### B24 — Migrate remaining Radix primitives to Base UI
+- **Status:** ready (after B23)
+- **Why:** One primitive base rule: `web/package.json` still has three Radix packages while
+  `@base-ui/react` is already a dependency and the shadcn default.
+- **Scope:** Migrate the remaining Radix primitives (collapsible, dialog, use-controllable-state)
+  to Base UI with no visual change; no new component library.
+- **Done test:** Grep shows no `@radix-ui` imports in `web/src`, screenshots pixel-identical at
+  1440/390 light/dark, tests, e2e and render-check pass.
