@@ -110,8 +110,8 @@ flowchart LR
 - **Front end (`web/`)** — React 19, Vite and Tailwind 4, with a strict TypeScript build. It talks only to the loopback daemon; it never runs native binaries.
 - **Daemon (`server/src/`)** — Node 26 runs TypeScript directly. It serves the built screen, the JSON API and the Server-Sent Events stream, guards the loopback `Host`/`Origin` and content type, and stores state under `~/.local/share/fleet-ide/`.
 - **Engine (`server/src/acp.ts`, `engine*.ts`)** — starts, resumes and stops `fx acp`, streams agent updates as events with a monotonic sequence number, handles permissions and writes, takes snapshots, recovers interrupted turns and evicts idle engines after 15 minutes (`FLEET_IDE_IDLE_MS`, `0` disables).
-- **Rattle kernels (`core/rattle/`)** — the gate (`core/rattle/src/main.rt`) and the permission policy kernel (`core/rattle/policy/policy.rt`) are written in [Rattle](https://github.com/anthropics/rattle), a research-preview language and toolchain with proof support. They are optional: `npm run core:prove` builds both through Rattle's Bazel proof rules into local, git-ignored binaries at `core/build/fleet-gate` and `core/build/fleet-policy`.
-- **TypeScript mirrors (`server/src/gate.ts`, `server/src/policy.ts`)** — executable references and fallback. If a Rattle binary is missing or returns an invalid result, the mirror decides and the result is labelled `ts` (shown as *mirror*). A result is labelled `rattle` only when the binary actually ran. Parity tests (`server/test/gate-core.test.ts`, `server/test/policy-core.test.ts`) check that both agree.
+- **Rattle kernels (`core/rattle/`)** — the gate (`core/rattle/src/main.rt`) and the permission policy kernel (`core/rattle/policy/policy.rt`) are written in [Rattle](https://github.com/anthropics/rattle), a research-preview language and toolchain with proof support. They are optional: `npm run core:prove` builds both through Rattle's Bazel proof rules into local, git-ignored binaries at `core/build/fleet-gate` and `core/build/fleet-policy`. Runtime calls run asynchronously (`server/src/kernel-spawn.ts`) with 5 s policy / 8 s gate timeouts, so a slow kernel cannot block HTTP or SSE.
+- **TypeScript mirrors (`server/src/gate.ts`, `server/src/policy.ts`)** — executable references and fallback. If a Rattle binary is missing or returns an invalid result, the mirror decides and the result is labelled `ts` (shown as *mirror*). A result is labelled `rattle` only when the binary actually ran. Parity tests (`server/test/gate-core.test.ts`, `server/test/policy-core.test.ts`) check that both agree; runtime uses `evaluateReceiptAsync()` / `evaluatePermissionAsync()`, while synchronous helpers remain only for parity/unit tests.
 
 ### What is verified and what is not
 
@@ -162,8 +162,9 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 | `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin and JSON content-type guards. |
 | `server/src/engine.ts`, `engine-*.ts` | Session runtime split into 18 modules: starts and resumes the engine, streams ACP events, handles prompts, cancel, permissions, config, receipts, recovery and idle eviction. |
 | `server/src/acp.ts` | JSON-RPC 2.0 ACP client for the `fx acp` child process (newline-delimited JSON over stdio). |
-| `server/src/gate.ts` | Receipt formatter and parser, TypeScript mirror classifier, and bridge to `core/build/fleet-gate`. |
-| `server/src/policy.ts` | Permission policy mirror, bounded request serialiser, bridge to `core/build/fleet-policy` and `/api/health` policy info. |
+| `server/src/gate.ts` | Receipt formatter and parser, TypeScript mirror classifier, async bridge (`evaluateReceiptAsync()`, 8 s timeout) to `core/build/fleet-gate`, and a synchronous helper for parity tests. |
+| `server/src/policy.ts` | Permission policy mirror, bounded request serialiser, async bridge (`evaluatePermissionAsync()`, 5 s timeout) to `core/build/fleet-policy`, synchronous helper for parity tests and `/api/health` policy info. |
+| `server/src/kernel-spawn.ts` | Shared async spawn runner for Rattle bridges: 1 MB stdout cap, timeout bounds and SIGTERM/SIGKILL cleanup, so evaluation never blocks the daemon loop. |
 | `server/src/run-search.ts` | Bounded synchronous search across every run's title and stored events. |
 | `server/src/session-paging-http.ts` | Validation and response helpers for paged session replay routes. |
 | `server/src/tools.ts` | Tool classification: mutation vs execute, exit codes, permission options. |

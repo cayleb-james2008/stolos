@@ -63,6 +63,24 @@ still carried Apache-2.0 text, and 17 of 35 web dependencies were never imported
 - The live daemon on :4780 still runs the pre-iter build until the owner approves a
   restart; publishing code never restarts it (ADR 0006 boundary unchanged).
 
+### Updated (2026-12-20): implemented since this ADR
+
+The bullets above are the 2026-12-19 status and stay as history. Since then:
+
+- **Whole-log paging shipped in v0.3.0:** replay loads the newest 300 compacted events first and
+  **Load earlier history** fetches older pages through `GET /api/sessions/:id/events`
+  (`server/src/session-paging-http.ts`, e2e coverage). Tail-scan restart recovery still waits;
+  `recoverInterrupted()` still reads the stored session events.
+- **Web bundle code-splitting shipped in v0.3.0:** `React.lazy`/`Suspense` load secondary dialogs,
+  sheet bodies and the active-run shell on demand (initial main JS ~1,076 -> ~542 kB raw; see
+  CHANGELOG 0.3.0). The main chunk still has the >500 kB warning; further splitting still waits
+  on measured need.
+- **Large-module splits shipped in v0.3.0:** the engine is `engine.ts` plus 17 `engine-*.ts`
+  modules, with App/Dialogs/tools/server/store splits (see CHANGELOG 0.3.0). `server.ts` is 318
+  lines and `tokens.css` stays one token sheet.
+- **Live daemon:** the :4780 note remains true; the owner's daemon is not restarted or rebuilt
+  by factory work.
+
 ## Cold-review follow-up (same release)
 
 A fresh-context review of the iter diff reproduced two pre-existing mediums, fixed

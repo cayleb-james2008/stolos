@@ -1,7 +1,7 @@
 # ADR 0009 — Rattle backend boundaries and the Fleet engine target
 
 - Date: 2026-12-19
-- Status: accepted (roadmap; only the existing gate is adopted now)
+- Status: accepted (roadmap; proof gate and first `fleet-policy` v1 permission slice adopted; other modules wait)
 
 ## Context
 
@@ -20,10 +20,12 @@ on 12 cores / 32 GiB).
 Today the proof gate and the first policy slice are in Rattle: `core/rattle/src/main.rt`
 (178 lines) reads a receipt file and prints the verdict/summary; `core/rattle/policy/policy.rt`
 (236 lines) decides permission options from a canonical request file; `server/src/gate.ts` and
-`server/src/policy.ts` run the binaries, label valid results `source: "rattle"` with their hashes
-and otherwise fall back to the TS mirrors (`source: "ts"`); `server/test/gate-core.test.ts` and
-`server/test/policy-core.test.ts` check parity; CI has no Rattle binaries and never claims
-`rattle`. The rest of the backend (HTTP/SSE daemon, ACP client, engine, store, snapshots,
+`server/src/policy.ts` run the binaries through async spawn (`server/src/kernel-spawn.ts`, 5 s
+policy / 8 s gate timeouts; synchronous evaluators remain only for parity/unit tests), label
+valid results `source: "rattle"` with their hashes and otherwise fall back to the TS mirrors
+(`source: "ts"`); `server/test/gate-core.test.ts`, `server/test/policy-core.test.ts` and
+`server/test/bridge-async.test.ts` cover parity, fallback and non-blocking runtime behavior; CI
+has no Rattle binaries and never claims `rattle`. The rest of the backend (HTTP/SSE daemon, ACP client, engine, store, snapshots,
 search, other policy helpers) is TypeScript. Rattle remains a research preview, not production
 ready.
 
@@ -56,10 +58,10 @@ ready.
 ## Consequences
 
 - The repo stays runnable on any machine with Node 26 and no Rattle toolchain; CI stays green
-  and tests the mirror/fallback; the proved gate is used first where present on the author's
-  machine.
+  and tests the mirror/fallback; the proved gate and `fleet-policy` v1 are used first where
+  present on the author's machine, with the TS mirrors as fallback otherwise.
 - Backend expansion in Rattle is planned and reviewable rather than ad hoc, and the trust story
-  remains honest: proved gate verdict vs trusted compiler/checker/stdlib vs tested parity.
+  remains honest: proved kernel verdicts/decisions vs trusted compiler/checker/stdlib vs tested parity.
 - Backend pieces that need networking, streaming, process supervision, atomic storage or
   portability wait. Rattle is a research preview with no maintenance/security audit and a
   long x86-64-only proof build; putting fragile or security-sensitive I/O there now would lower
