@@ -409,5 +409,40 @@
 - **Checks (final code commit `9c90605`, implementer and independent test runner, exit 0):**
   focused 75/75; `npm test` 202/202 (0 skipped, ~8.2 s); with nonexistent core/policy binaries
   200 pass + 2 expected parity skips; typecheck, build, roles pass; e2e 41 checks; isolated seeded
-  render-check (ports 5311/5312) PASSED (product).
+  render-check (ports 5311/5312) PASSED (product). Records commit `49f7496` adds the B15 record,
+  counts and backlog entry.
+- **PR/CI:** PR #60 merged as `eb58b3fc4b93da371955abe0acdb53126d7a3d1d`; verify passed, browser e2e
+  job passed.
 - **Next item:** B16 — Add missing behavior tests.
+
+## 2026-12-20 — B16 Add missing behavior tests
+
+- **Why:** `server/src/method.ts` had no tests, web lib helpers were untested, the lesson route
+  test asserted only status/body, product-rules silently skipped covered controls, and e2e had no
+  Load earlier history/live-tail case.
+- **Change (tests only, no production source change, no bug found):** new
+  `server/test/method.test.ts` (5 tests: steps, kernel rules/conventions, readVaultMemory, caps,
+  buildSystemPrompt with temp FLEET_IDE_VAULT); new `server/test/web-lib.test.ts` (4 tests:
+  format/search/tools/markdown via existing Vite/Oxc toolchain in `web/node_modules`, temp dir
+  cleaned, no new dependency); `server.test.ts` lesson test asserts helper stdout, argv and
+  600-char cap; `web/scripts/product-rules.mjs` A1 now fails when `skippedCovered > 0` on either
+  load; `web/scripts/e2e.mjs` new Load earlier history + live-tail case with test-only
+  `/history-long` and `/history-tail` fake-fx commands (e2e 41 -> 43).
+- **Mutation proofs (temporary edits restored):** label change, kernel rule 12 change, `## Now`
+  disabled, decision cap widened and project line removed each failed the matching method test;
+  empty lesson note failed lesson test; unmodified maskHome, removed search lowercase, removed
+  toolSubtitle `$ ` and removed Markdown data-lang each failed web-lib tests; simulated
+  skippedCovered=1 failed product-rules A1; loadEarlier merge replaced with current events failed
+  e2e waiting for history message 1.
+- **Implementer:** one implementer subagent, branch `factory/b16-missing-behavior-tests`, commit
+  `cc68650`, PR #61, base `eb58b3f`.
+- **Review:** independent read-only reviewer safe to merge, no must-fix. Non-blocking notes:
+  web-lib test loader imports Vite internal dist path (fine at current version); e2e readiness
+  uses a bounded 100 ms poll loop; e2e live-tail text uses `.last()` because header activity also
+  shows latest text.
+- **Checks (final code commit `cc68650`, implementer and independent test runner, exit 0):**
+  focused 23/23; `npm test` 211/211 (0 skipped, ~8.2 s); with nonexistent core/policy binaries
+  209 pass + 2 expected parity skips; typecheck, build, roles pass; e2e 43 checks, 3 consecutive
+  local runs; isolated seeded render-check (ports 36291/5320) PASSED (product); product-rules A
+  baseline 1 of 1 controls tested, 0 covered.
+- **Next item:** B23 — Design guardrails for the factory.
