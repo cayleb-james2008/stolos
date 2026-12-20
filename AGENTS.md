@@ -26,6 +26,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 
 - `npm --prefix web ci` — install web dependencies (server has none)
 - `npm test` — node:test suite (211 tests; Rattle parity skips honestly when binaries are absent)
+- `npm run design:check` / `npm run design:label-check` — dev-only Impeccable baseline report and 390px policy-label check (not CI gates; see `docs/DESIGN.md`)
 - `npm run typecheck` — web + server strict TypeScript
 - `npm run build` — Vite build to `web/dist`
 - `npm run roles` — house library role coverage

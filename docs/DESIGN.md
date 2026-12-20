@@ -80,12 +80,16 @@ literals in screen code. One easing: `cubic-bezier(0.23, 1, 0.32, 1)` (`--ease-h
 | `--dur-enter` | 220ms | drawer/modal entrance (opacity plus 4–6px translate) |
 | `--dur-sheet` | 220ms | sheet/drawer travel |
 
-- Motion is caused by an action, never ambient decoration: no bounce, no looping shimmer, no
-  decorative SVG motion. Keyboard-triggered or frequent changes are instant.
+- Motion is caused by an action, never ambient decoration: no bounce, no decorative looping
+  shimmer or gradient text, no decorative SVG motion. Keyboard-triggered or frequent changes
+  are instant. The one live-state exception is `TextShimmer` on the running activity label in
+  `ChatHeader`: its `--ink-2`/`--ink` highlight loop stands for live work, never for a title or
+  body line.
 - **Reduced motion:** `web/src/index.css` cuts all animation/transition durations to 0.01ms,
   animation iterations to 1 and scroll-behavior to auto under `prefers-reduced-motion: reduce`,
-  and separately cuts Vaul drawer/overlay animations and transitions. Render-check runs two
-  reduced-motion passes and confirms nothing is still moving 50ms after an action.
+  and separately cuts Vaul drawer/overlay animations and transitions. `TextShimmer` also checks
+  `useReducedMotion()` in JS and renders plain `--ink-2` text with no gradient or travel. Render-check
+  runs two reduced-motion passes and confirms nothing is still moving 50ms after an action.
 
 ## Taste rules
 
@@ -96,7 +100,8 @@ literals in screen code. One easing: `cubic-bezier(0.23, 1, 0.32, 1)` (`--ease-h
 3. **The composer is the centre of gravity.** Attachments and key hints stay close to the prompt;
    the transcript and proof support it instead of competing with it.
 4. **Dense but grouped, never decorated.** Clear headers and flat dividers instead of nested
-   panels; no glow, no gradient text, no decorative motion.
+   panels; no glow, no decorative gradient text (the live `TextShimmer` running label is the
+   single exception above), no decorative motion.
 5. **Colour and monospace mean something.** Colour only for state and proof (focus, verified,
    needs check, failed, running, waiting); monospace only for paths, commands, models, counts and
    proof stamps.
