@@ -140,6 +140,18 @@ export function isSecretWriteBlocked(projectRoot: string, resolvedAbs: string, r
   return false;
 }
 
+/** Create a temp request file the bridge binaries can read without exposing it to other users.
+ *  The dir is tightened to owner-only even when it already existed, and the file is created
+ *  exclusively at 0600 then chmodded so a narrow/wide umask or old file cannot change the mode. */
+export function writePrivateTempFile(dir: string, prefix: string, content: string): string {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(dir, 0o700);
+  const file = path.join(dir, prefix + "-" + Date.now() + "-" + crypto.randomBytes(3).toString("hex") + ".txt");
+  fs.writeFileSync(file, content, { mode: 0o600, flag: "wx" });
+  fs.chmodSync(file, 0o600);
+  return file;
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }

@@ -108,7 +108,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 ## Reliability and security
 
 ### B08 — Refuse project roots inside secret directories
-- **Status:** done (PR #52, iteration 2026-12-20)
+- **Status:** done (PR #52, merge `e19d189`, iteration 2026-12-20)
 - **Why:** Secret-directory check was relative to a project root; a root that was itself `~/.ssh`,
   `~/.git` or an `.env*` directory could bypass it (`server/src/server.ts`, `server/src/store.ts`,
   `server/src/util.ts`).
@@ -127,12 +127,21 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   and re-reviewed safe.
 
 ### B09 — User-only temp permissions for gate receipts
-- **Status:** doing (assigned next in this factory turn)
-- **Why:** `evaluateReceipt` creates temp files with default mode (`server/src/gate.ts:116-121`),
-  exposing paths/commands; policy bridge uses `0700`/`0600` (`server/src/policy.ts:89-90`).
-- **Scope:** Use user-only temp dir/file perms for the gate bridge, matching policy.
-- **Done test:** Unit test checks mode bits of temp files/dirs (or implementation asserts 0600/0700
-  on a probe) and gate parity suite still passes.
+- **Status:** done (PR #53, iteration 2026-12-20)
+- **Why:** `evaluateReceipt` created its temp dir/file with default mode (`server/src/gate.ts`),
+  exposing paths/commands; policy bridge already used `0700`/`0600` (`server/src/policy.ts`).
+- **Scope shipped:** New shared `writePrivateTempFile(dir, prefix, content)` in `server/src/util.ts`
+  (no duplicated logic): creates/tightens the temp dir to `0700` (including pre-existing dirs from
+  older runs), creates the unique temp file exclusively (`wx`) with `0600`, then chmods the file
+  `0600` before the core spawns. Both `gate.ts` and `policy.ts` use it; gate cleanup and TS fallback
+  labels are unchanged. Tests in `server/test/gate.test.ts` (Linux-gated) use a fake core to
+  capture live dir/file mode bits (`700`/`600`) during the spawn, pre-existing `0755` dir
+  tightening, receipt content and temp-file removal. Gate/policy parity suites still pass.
+- **Residual note:** `chmodSync(dir)` follows a directory symlink if an attacker could create the
+  owner-controlled temp dir path first; paths live under owner-controlled core/store dirs and the
+  temp file uses exclusive `wx` creation. No settings, UI or user-visible copy changed.
+- **Done test:** `npm test` 172/172 (0 skipped); typecheck, build, roles, e2e 41, seeded
+  render-check pass; security reviewer safe to merge.
 
 ### B10 — Bound daemon sync log reads and search cost
 - **Status:** ready (verify paged replay/compaction cache once new paging client is in browsers)
