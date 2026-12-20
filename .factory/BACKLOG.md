@@ -405,10 +405,21 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   fixed in DESIGN.md and rechecked safe to merge.
 
 ### B24 — Migrate remaining Radix primitives to Base UI
-- **Status:** ready (next after B23)
-- **Why:** One primitive base rule: `web/package.json` still has three Radix packages while
+- **Status:** done (PR #63, iteration 2026-12-20); one direct primitive base (Base UI)
+- **Why:** One primitive base rule: `web/package.json` still had three Radix packages while
   `@base-ui/react` is already a dependency and the shadcn default.
-- **Scope:** Migrate the remaining Radix primitives (collapsible, dialog, use-controllable-state)
-  to Base UI with no visual change; no new component library.
-- **Done test:** Grep shows no `@radix-ui` imports in `web/src`, screenshots pixel-identical at
-  1440/390 light/dark, tests, e2e and render-check pass.
+- **Scope shipped:** Collapsible wrapper uses Base UI `Root`/`Trigger`/`Panel`; Dialog wrapper
+  uses Base UI `Root`/`Trigger`/`Portal`/`Backdrop`/`Popup`/`Title`/`Description`/`Close`,
+  keeping exports, `DialogProps`, markup/classes (including title/description defaults) and
+  single-boolean `onOpenChange`. `reasoning.tsx` uses a local `useControllableState` modeled on
+  Base UI's controlled-state contract; `task.tsx`/`tool.tsx` chevrons key off Base UI
+  `data-panel-open`. Removed the three direct Radix packages from `web/package.json` and lockfile;
+  remaining Radix packages in the lock are transitive via `@assistant-ui/react` (`radix-ui`),
+  `cmdk` and `vaul`. Removed the Radix guard regex from `web/scripts/role-coverage.mjs`; Base UI
+  guard stays. ADR 0012 records one base dated 2026-12-20 and the removed packages.
+- **Done test:** `grep -rn "@radix-ui" web/src server web/scripts` empty; 211/211 tests,
+  typecheck, build, roles, e2e 43 checks, seeded render-check passed; committed `docs/images`
+  unchanged; comparison render-check 3/4 page screenshots byte-identical and one differed only in
+  the elapsed-time pill (52s vs 53s, 49 px); design check 2 findings at baseline; label check 2/2;
+  manual 390/1440 mouse/Enter/Space/Escape/outside checks of all 6 dialogs and Tool/Reasoning/Task
+  collapsibles passed. Full evidence in `ITERATION_LOG.md`. Next ready item: B18.
