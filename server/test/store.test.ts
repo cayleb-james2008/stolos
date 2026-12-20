@@ -279,6 +279,83 @@ test("maxEventSeq reads the last persisted seq across session logs", () => {
   assert.equal(store.maxEventSeq(), 42);
 });
 
+test("unreadable existing state aborts load and leaves bytes and mode untouched", () => {
+  const dir = tempDir("fleet-store-");
+  const statePath = path.join(dir, "state.json");
+  const contents = JSON.stringify({
+    version: 1,
+    projects: [{ id: "prj_keep", path: "/tmp/keep", name: "keep", addedAt: 1 }],
+    sessions: [],
+  });
+  fs.writeFileSync(statePath, contents);
+  fs.chmodSync(statePath, 0o600);
+  fs.chmodSync(statePath, 0o000);
+  let stat: fs.Stats | null = null;
+  try {
+    const store = new Store(dir);
+    assert.throws(
+      () => store.load(),
+      (err: Error & { code?: string }) => err.code === "EACCES",
+    );
+    stat = fs.statSync(statePath);
+  } finally {
+    fs.chmodSync(statePath, 0o600);
+  }
+  assert.equal(fs.readFileSync(statePath, "utf8"), contents);
+  assert.equal((stat?.mode ?? 0) & 0o777, 0o000, "mode was unchanged while load rejected");
+});
+
+test("missing state file starts empty without creating a state file", () => {
+  const dir = tempDir("fleet-store-");
+  const store = new Store(dir);
+  store.load();
+  assert.deepEqual(store.listProjects(), []);
+  assert.deepEqual(store.listSessions(), []);
+  assert.equal(fs.existsSync(path.join(dir, "state.json")), false);
+});
+
+test("a failed state save retries automatically after the tmp blocker clears", async () => {
+  const dir = tempDir("fleet-store-");
+  const store = new Store(dir);
+  const first = store.addProject(tempDir("fleet-proj-"));
+  store.saveNow();
+  const tmp = store.statePath + ".tmp";
+  fs.mkdirSync(tmp);
+  const failures: string[] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => {
+    failures.push(args.map(String).join(" "));
+  };
+  try {
+    const second = store.addProject(tempDir("fleet-proj-"));
+    const failDeadline = Date.now() + 2000;
+    while (failures.length === 0 && Date.now() < failDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(
+      failures.some((line) => line.includes("state save failed")),
+      "first save attempt failed while tmp was blocked",
+    );
+    fs.rmSync(tmp, { recursive: true, force: true });
+    const deadline = Date.now() + 1500;
+    let ids: string[] = [];
+    while (Date.now() < deadline) {
+      try {
+        const raw = JSON.parse(fs.readFileSync(store.statePath, "utf8")) as { projects: { id: string }[] };
+        ids = raw.projects.map((p) => p.id);
+      } catch {
+        ids = [];
+      }
+      if (ids.length === 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.deepEqual([...ids].sort(), [first.id, second.id].sort(), "state persisted by retry without another mutation");
+  } finally {
+    console.error = originalError;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("a failed state save is logged instead of killing the daemon from the save timer", async () => {
   const dir = tempDir("fleet-store-");
   const store = new Store(dir);

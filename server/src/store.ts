@@ -9,11 +9,16 @@ import { EventLog, compactEvents } from "./store-events.ts";
 
 export { compactEvents };
 
+const SAVE_DEBOUNCE_MS = 120;
+const SAVE_RETRY_MAX_MS = 2000;
+
 export class Store {
   readonly dir: string;
   readonly statePath: string;
   state: State = structuredClone(EMPTY_STATE);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private dirty = false;
+  private saveRetryMs = SAVE_DEBOUNCE_MS;
   private logs: EventLog;
 
   constructor(dir?: string) {
@@ -35,7 +40,10 @@ export class Store {
     let text: string | null = null;
     try {
       text = fs.readFileSync(this.statePath, "utf8");
-    } catch {
+    } catch (err) {
+      // Only a missing state file means empty state. A permission or I/O error must stop
+      // startup so an empty state cannot be saved over the owner's existing file.
+      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
       text = null;
     }
     this.state = structuredClone(EMPTY_STATE);
@@ -61,6 +69,8 @@ export class Store {
     for (const s of this.state.sessions) {
       if (s.status === "running") s.status = "idle";
     }
+    this.dirty = false;
+    this.saveRetryMs = SAVE_DEBOUNCE_MS;
   }
 
   saveNow(): void {
@@ -68,20 +78,41 @@ export class Store {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
+    this.dirty = true;
     try {
       const tmp = this.statePath + ".tmp";
       fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2));
       fs.renameSync(tmp, this.statePath);
+      this.dirty = false;
+      this.saveRetryMs = SAVE_DEBOUNCE_MS;
     } catch (err) {
       // A transient fs error (disk full, read-only data dir) must not kill the daemon from the
-      // save timer; in-memory state is kept and the next save retries.
+      // save timer; in-memory state stays dirty and retries with bounded backoff.
       console.error("[fleet-ide] state save failed: " + String((err as Error).message || err));
+      this.scheduleRetry();
     }
   }
 
+  private scheduleRetry(): void {
+    if (!this.dirty || this.saveTimer) return;
+    const delay = this.saveRetryMs;
+    this.saveRetryMs = Math.min(this.saveRetryMs * 2, SAVE_RETRY_MAX_MS);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.saveNow();
+    }, delay);
+    this.saveTimer.unref?.();
+  }
+
   scheduleSave(): void {
+    this.dirty = true;
     if (this.saveTimer) return;
-    this.saveTimer = setTimeout(() => this.saveNow(), 120);
+    this.saveRetryMs = SAVE_DEBOUNCE_MS;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.saveNow();
+    }, SAVE_DEBOUNCE_MS);
+    this.saveTimer.unref?.();
   }
 
   listProjects(): ProjectRec[] {
