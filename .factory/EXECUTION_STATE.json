@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B36 (fresh-checkout setup page and docs match shipped behaviour; PR #92)",
-  "last_merge_commit": "527914a4b1ef7d765bbe2130dc5c560adf053af3",
+  "last_completed_item": "B36 (fresh-checkout setup page and docs match shipped behaviour; PR #92, merge d1a3f19)",
+  "last_merge_commit": "d1a3f1962045cdbc9f01b6cc1d55226344fab428",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 251,

@@ -988,7 +988,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   removed and worktree clean except the intended diff.
 
 ### B36 — Fresh-checkout build page and user docs must match shipped behaviour
-- **Status:** done (PR #92, iteration 2026-12-20)
+- **Status:** done (PR #92, merge `d1a3f1962045cdbc9f01b6cc1d55226344fab428`, iteration 2026-12-20)
 - **Severity:** medium/low
 - **Why:** with `web/dist` absent, `serveStatic` calls `resolveWithin` before the missing-build
   fallback (`server/src/static-serving.ts:64-68`) and returns 403 JSON instead of the setup page
