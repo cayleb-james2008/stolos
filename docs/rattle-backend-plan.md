@@ -1,6 +1,6 @@
 # Rattle backend plan
 
-Status: proposed and partially adopted (2026-12-19). Decision record:
+Status: proposed and partially adopted (updated 2026-12-20). Decision record:
 [ADR 0009](adr/0009-rattle-backend-and-fleet-engine.md). Current Rattle source contract:
 [`core/rattle/README.md`](../core/rattle/README.md).
 
@@ -28,7 +28,7 @@ The proof gate and the first policy slice (permission decisions) are written in 
 | `server/test/gate-core.test.ts` | Parity table (7 cases) against the built core; skips honestly when the binary is absent. `server/test/gate.test.ts` pins the TS reference. |
 | `scripts/build-rattle-core.sh` | Fast **unproved** build (`--unproved`) of `fleet-gate` and `fleet-policy` with the bundled compiler/artifacts in git-ignored `core/rattle-build/`. |
 | `scripts/build-rattle-core-proved.sh` | Bazel proof build in git-ignored `core/rattle-proved-build/`; builds `//:fleet_gate` and `//policy:fleet_policy`, verifies parity with both TS mirrors before installing `core/build/fleet-gate` + `fleet-gate.theorem` and `core/build/fleet-policy` + `fleet-policy.theorem` (previous binaries kept as `.prev`). |
-| `docs/adr/0001`, `0005`, `0006` and `README.md` | Record the gate's proof scope and trust limits. Rattle's MIR proof covers the gate program and theorem chain; the self-hosted compiler, AnTT checker implementation and unproved stdlib modules stay trusted. Parity is tested, not proved. |
+| `docs/adr/0001`, `0005`, `0006` and `README.md` | Record the gate's proof scope and trust limits. Rattle's MIR proof covers the gate and policy programs and theorem chain; the self-hosted compiler, AnTT checker implementation and unproved stdlib modules stay trusted. Parity is tested, not proved. |
 | CI | Does not have the Rattle toolchain or binary. It runs the TS mirror suites and skips core parity; CI never claims `rattle`. |
 
 What the front end uses today: the React screen calls the TypeScript loopback daemon over HTTP
@@ -42,7 +42,7 @@ JSON plus the `/api/events` SSE stream (`server/src/server.ts`). Turn gates are 
 | --- | ---: | --- | --- |
 | `core/rattle/src/main.rt` | 178 | Pure receipt classifier | **Already Rattle (proved)** |
 | `core/rattle/policy/policy.rt` | 236 | Pure permission option decision | **Rattle (proved, v1 slice)** |
-| `server/src/policy.ts` | 103 | Policy request bounds/bridge/fallback + TS mirror export | Adapter; stays TS |
+| `server/src/policy.ts` | 106 | Policy request bounds/bridge/fallback + TS mirror export | Adapter; stays TS |
 | `server/src/gate.ts` | 147 | Receipt format/parse/classify + binary bridge | Split: classifier already in Rattle; bridge stays TS |
 | `server/src/tools.ts` | 1176 | Pure policy/classification helpers (mutating/check-tool rules, exit codes, permission decisions, prompt image validation, capability sanitising) | Permission decision now mirrored by `fleet-policy`; other rules are the next slice |
 | `server/src/util.ts` | 129 | Path confinement, secret-path guards, home expansion, hashing | Split: lexical guards are pure; `realpath`/fs stays TS |

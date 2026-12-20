@@ -49,7 +49,7 @@ This folder holds the runtime code written in Rattle: the proof-gate classifier 
   bootstrapped compiler/AnTT + Bazel 9. It checks parity of both candidates with the TS mirrors
   before installing `core/build/fleet-gate` + `core/build/fleet-policy` and writing their
   `.theorem` artifacts; previous binaries are kept as `.prev`.
-- What the theorem covers: Rattle's MIR proof verdict for the gate program and the
+- What the theorem covers: Rattle's MIR proof verdict for the gate and policy programs and the
   logic/stdlib/backend theorem chain. Rattle's README leaves the self-hosted compiler, the AnTT
   checker implementation and explicitly unproved stdlib modules trusted. Parity with the
   TypeScript mirror is tested, not formally proved.

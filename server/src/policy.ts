@@ -48,6 +48,9 @@ export function serializePolicyRequest(options: PermissionOption[], optionId: st
     const kind = String(opt.kind ?? "");
     const name = String(opt.name ?? "");
     if (!fieldOk(id) || !fieldOk(kind) || !fieldOk(name)) return null;
+    // JS `\s` is wider than the Rattle parser's space/tab trim; fall back when an empty-kind option id
+    // starts with such whitespace so the fallback-label path stays in parity.
+    if (!kind && (/^[^\S \t]/.test(id) || /^[^\S \t]/.test(name))) return null;
     lines.push("option\t" + id + "\t" + kind + "\t" + name);
   }
   if (optionId === null || optionId === undefined || optionId === "") {
