@@ -26,10 +26,13 @@ Last updated: 2026-12-20 (after B27 PR #77; base main `425b10e` is the B26 merge
   New `permission-race.test.ts` adds 4 tests (222 -> 226 tests, 30 files); `engine-permissions.ts`
   61 -> 153, `engine-runtime.ts` 188 -> 187, `engine-lifecycle.ts` 140 -> 145,
   `engine-operations.ts` 229 -> 235, server TS 7,093 -> 7,195 lines; no schema/API/UI change.
-  Checks on B27 branch (PR #77): pending independent test runner.
+  Checks on B27 branch (PR #77): 226 tests (226/226 with proved gate and policy binaries; 224
+  pass + 2 honest Rattle parity skips without binaries), focused permission-race 4/4, typecheck,
+  build (283 ms), roles, e2e 43/43, seeded render-check PASSED (fake fx, `/compact`, free port
+  55759; 4 renders + 2 reduced-motion runs), design check baseline 2 findings, `npm audit` 0 in
+  `web/`; mutation reverts failed all 4 new tests; only expected 17 files changed.
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on B27 branch (PR #77):** pending independent test runner.
 - **Checks on B26 branch (PR #76, historical):** 222 tests (222/222 with proved gate and policy binaries;
   220 pass + 2 honest Rattle parity skips without binaries), focused shutdown 4/4, typecheck,
   build (320 ms), roles, e2e 43/43, seeded render-check PASSED (fake fx, `/compact`, free port

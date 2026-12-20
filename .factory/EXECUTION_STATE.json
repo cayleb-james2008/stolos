@@ -5,7 +5,7 @@
   "control_owner": "owner-assistant",
   "current_item": null,
   "last_completed_item": "B27 (approval resolution survives close, cancel, connection exit and reconnect during slow policy; PR #77)",
-  "last_merge_commit": "PENDING_B27_MERGE",
+  "last_merge_commit": "425b10e6b5f90dbb1aceb796ea10ceb9d097a999",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 226,
