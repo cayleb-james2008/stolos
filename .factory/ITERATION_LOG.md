@@ -1552,8 +1552,8 @@
 ## 2026-12-20 — B34 Dropped event logs must be visible and the lesson helper must be bounded
 
 - **Base/PR:** base main `e3cfe23174bf22e459b0663963f6e79938da8c3c` (B33 closeout merge); branch
-  `factory/b34-event-log-lessons`; PR #88; commit `b5c9f81` plus this records commit (merge hash
-  recorded in the follow-up records closeout PR).
+  `factory/b34-event-log-lessons`; PR #88 merged as `e3936cc31425b42777e511ac669e68ea6abee629`;
+  commits `b5c9f81`, `40c53ba` (merge-hash closeout in the follow-up records PR).
 - **Why:** `appendEvent()` caught every write error, wrote stderr only and returned success while
   `Engine.emit()` still broadcast live, so prompts/tool output/proof could vanish on reload with
   no warning. `addLesson()` used Node's SIGTERM-only spawn timeout and accumulated stdout+stderr
