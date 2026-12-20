@@ -39,10 +39,12 @@ without a new explicit owner message.
 - **D-12 Permission-mode guarantees — resolved.** Stolos does not add its own shell gate. Fix
   the misleading copy: Settings and README must say that full access skips file edit approvals,
   and that shell command approval follows the `fx` permission requests and Stolos policy. No
-  behaviour change.
+  behaviour change. Implemented as O-12 in B04b (PR #94, merge
+  `4f049dd207b34fa5b73a8bd45678d1f2ef3bee26`).
 - **D-13 Theme naming — resolved.** Day Press and Night Press are the canonical names. Update
   the Settings UI labels (and any other user-facing "Paper / Night" text) to Day Press / Night
-  Press. The look stays the same.
+  Press. The look stays the same. Implemented as O-13 in B04b (PR #94, merge
+  `4f049dd207b34fa5b73a8bd45678d1f2ef3bee26`).
 - **D-14 Public visibility and metadata — resolved.** Repo stays public with issues on. No
   homepage, no discussions, no promotion push now. Keep the current description and topics.
 - **B21 ProofDetail layering pair — resolved: Option 2.** Keep `web/src/ide/ProofDetail.tsx` in
