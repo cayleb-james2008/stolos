@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { coreInfo } from "./gate.ts";
+import { policyInfo } from "./policy.ts";
 import { listSkills } from "./fleet.ts";
 import { APP_VERSION, type Engine } from "./engine.ts";
 import { normalizePromptImages } from "./tools.ts";
@@ -45,6 +46,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
           name: "fleet-ide",
           version: APP_VERSION,
           core: coreInfo(),
+          policy: policyInfo(),
           fx: { path: engine.fxPath, ready: engine.fxReady() },
         });
       }
