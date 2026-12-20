@@ -61,14 +61,28 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   seeded render-check pass.
 
 ### B04b — Settings copy: theme names and permission-mode wording
-- **Status:** ready (D-12 and D-13 resolved 2026-12-20; Cayleb said "use your defaults")
-- **Why:** Settings says "Paper / Night" (`web/src/ide/dialogs/SettingsDialog.tsx:141-145,171`)
-  while docs say Day Press / Night Press; says "Full access never asks" (`:206-208`) although only
-  client `fs/write_text_file` auto-approval is enforced in Stolos
-  (`server/src/engine-request.ts:133-137`) and shell approval depends on fx permission requests.
-- **Scope:** One copy/label pass in Settings and README once D-12/D-13 are decided. No behavior
-  change.
-- **Done test:** Render/settings e2e text assertions pass; README says the same; links valid.
+- **Status:** done (PR #94, merge `4f049dd207b34fa5b73a8bd45678d1f2ef3bee26`, iteration 2026-12-20)
+- **Why:** The app told users two wrong things: a theme name docs did not use ("Paper / Night"
+  while docs say Day Press / Night Press), and a permission mode claiming "Full access never
+  asks" while Stolos only auto-approves client `fs/write_text_file` writes (in `auto` and
+  `full-access`) and shell approval depends on fx permission requests and Stolos policy
+  (`server/src/engine-request.ts:133-137`, `server/src/engine-connection.ts:39`).
+- **Scope shipped:** Copy-only pass in `web/src/ide/dialogs/SettingsDialog.tsx`, `README.md` and
+  `docs/adr/0002-flat-night-press-visual-system.md`. Theme labels are System / Day Press / Night
+  Press; the description names Day Press and Night Press; internal `system`/`light`/`dark` ids
+  and `fleet-ide-theme` storage key are unchanged. Settings and README use the same permission
+  sentence: Ask asks before file edits made through Stolos; Auto and Full access skip those file
+  edit approvals; shell command approval follows the `fx` permission requests and Stolos policy.
+  No behavior or default change; PR #54 look unchanged. Implements O-12 (permission-mode wording,
+  D-12) and O-13 (theme naming, D-13).
+- **Done test:** e2e 59 checks adds rendered Settings Day Press / Night Press label and copy
+  assertions, exact permission-mode copy, light/dark apply and reload persistence;
+  `server/test/docs-claims.test.ts` pins README/Settings theme and permission copy plus the ADR
+  0002 theme names (unit total stays 251). Revert proofs: old theme copy fails e2e `Settings
+  names Day Press and Night Press`; old permission copy fails e2e `Settings uses the agreed
+  permission-mode copy`; old Settings copies and old ADR line fail `docs-claims.test.ts`.
+  `npm test` 251/251 with proved binaries, typecheck, build, roles, e2e 59/59, seeded
+  render-check PASSED, design baseline 2 findings, links 39 files/40 links/0 broken.
 
 ### B05 — Readable all-runs proof snippets
 - **Status:** done (PR #51, merge `25bd7c5`, iteration 2026-12-20)
