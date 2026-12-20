@@ -6,6 +6,7 @@ import path from "node:path";
 import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
 import { isOpenToolStatus } from "../src/tool-recovery.ts";
+import { parseReceipt } from "../src/gate.ts";
 import type { FleetEvent, GateResult, ToolState } from "../src/types.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
@@ -246,5 +247,22 @@ test("daemon restart recovery marks open persisted tools failed and leaves finis
     assert.equal(staleEvents.some((e) => e.type === "session.updated"), false);
   } finally {
     engine.dispose();
+  }
+});
+
+test("a malicious ACP tool kind is sanitized and cannot forge a check in the receipt", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/forged-kind");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    const g = (gate.data as GateData).result;
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.deepEqual(parseReceipt(g.receiptText || "").checks, []);
+    assert.ok(!String(g.receiptText).split("\n").some((line) => line.startsWith("check 999999")));
+    const tool = latestTools(t.engine.eventsFor(session.id))[0];
+    assert.equal(tool.kind, "edit");
+  } finally {
+    t.engine.dispose();
   }
 });

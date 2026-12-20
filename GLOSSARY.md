@@ -10,7 +10,8 @@
 - **Engine** — the `fx acp` child process (Agent Client Protocol over stdio) that runs the model
   and tools. Fleet can attach, detach and resume a session.
 - **Receipt** — the plain-text record of a turn: edits, checks, start/end times and stop reason in
-  `fleet-gate-receipt v1` format.
+  `fleet-gate-receipt v1` format. Each field is escaped to one safe token so a field value cannot
+  add a line or another receipt field.
 - **Gate** — the classifier that reads a receipt and returns a verdict. **Mirror** means the
   TypeScript implementation in `server/src/gate.ts`; **Rattle core** means the standalone binary
   at `core/build/fleet-gate`, built from `core/rattle/src/main.rt` and used first when present.
@@ -27,10 +28,11 @@
 - **Fleet coordinator (planned)** — the `/fleet` planning kernel that turns a goal, owner
   tastes, available skills/agents and budgets into a validated agent/skill/check plan. The
   Rattle version is a future phase; actual subagent turns stay in the TypeScript/fx engine.
-- **Check** — an execute tool running a verification command (test, build, lint, typecheck,
-  script or assertion). Read-only inspection (`cat`, `ls`, `grep`, `git status`, `git diff`),
-  navigation and file-mutating commands are not checks; a shell command that writes files is
-  recorded as a `shell` edit.
+- **Check** — an execute tool running a known verification command (test, build, lint,
+  typecheck or assertion tool). Read-only inspection (`cat`, `ls`, `grep`, `git status`,
+  `git diff`), navigation, arbitrary scripts, inline interpreter bodies and file-mutating
+  commands are not checks; a shell command that writes files is recorded as a `shell` edit, and
+  pipeline/`||` writes are scanned but never count as checks.
 - **Verdicts** — `VERIFIED` (a check passed after the last edit), `NEEDS_CHECK` (edits after the
   last passing check or no check), `FAILED` (last check failed), `NO_CHANGES` (no edits; a
   write that leaves a file byte-identical is not an edit).

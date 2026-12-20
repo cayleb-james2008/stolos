@@ -68,6 +68,24 @@ export function permissionDecision(options: PermissionOption[], optionId: string
   return { allowed, always: allowed && /always/i.test(label) };
 }
 
+const ACP_TOOL_KINDS = new Set(["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]);
+
+/** Validate an ACP tool kind and keep only its first safe token. Unknown or malformed kinds become "other". */
+export function sanitizeToolKind(raw: unknown): string {
+  if (typeof raw !== "string") return "other";
+  const first = raw.slice(0, 256).trim().split(/\s+/)[0] || "";
+  const token = (first.match(/^[A-Za-z0-9_]+/) || [""])[0];
+  return ACP_TOOL_KINDS.has(token) ? token : "other";
+}
+
+/** Keep a tool name as one safe token: no whitespace, controls or injection characters. */
+export function sanitizeToolName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const first = raw.slice(0, 512).trim().split(/\s+/)[0] || "";
+  const token = (first.match(/^[A-Za-z0-9_.:/-]+/) || [""])[0];
+  return token.slice(0, 120);
+}
+
 export function isMutationTool(tool: ToolState): boolean {
   const kind = String(tool.kind || "");
   if (["edit", "delete", "move"].includes(kind)) return true;
