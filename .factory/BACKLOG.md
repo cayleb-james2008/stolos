@@ -385,12 +385,13 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
-- **Status:** doing (slice 1 done PR #67, iteration 2026-12-20; slice 2 tool-input parsing dedupe remains)
+- **Status:** doing (slices 1-2 done PR #67 and PR #68, iteration 2026-12-20; remaining slices listed below)
 - **Why:** `server.ts` had 318 lines with inline routes >300-line rule (now 270 after slice 1);
-  `tools.ts` imports `shell.ts` mid-file (`:61`) and mixes concerns; duplicated tool-input parsing
-  (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`) and search heuristics (`web/src/lib/search.ts`
-  vs `run-search.ts`); engine context types redeclared across 12 modules; layer blur between
-  `ide/` and `components/fleet/`; `App.tsx` 53-field prop object.
+  `tools.ts` imports `shell.ts` mid-file (`:61`) and mixes concerns; tool-input parsing was
+  duplicated (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`, shared in slice 2) and search
+  heuristics still duplicate (`web/src/lib/search.ts` vs `run-search.ts`); engine context types
+  redeclared across 12 modules; layer blur between `ide/` and `components/fleet/`; `App.tsx`
+  53-field prop object.
 - **Scope shipped (slice 1):** Moved the three project read routes
   (`GET /api/projects/:id/files`, `/file`, `/search`) from `server/src/server.ts` into
   `server/src/routes/projects.ts` (80 lines) with one entry function
@@ -400,13 +401,24 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   not-found cases. Docs line counts updated in README, `.factory/ARCHITECTURE.md`,
   `docs/rattle-backend-plan.md` and ADR 0007's current note; `docs/ARCHITECTURE.md` does not
   exist. No new cycles.
-- **Remaining slices:** next slice deduplicates tool-input parsing (`diff.ts:103-126` vs
-  `web/src/lib/tools.ts:3-29`); then search heuristics, `tools.ts`/`shell.ts` placement, engine
-  context types, `ide/`/`components/fleet/` layering and `App.tsx` prop object. Behavior and API
-  unchanged in each slice.
-- **Done test:** `npm test` 212/212, typecheck, build, roles, e2e 43 checks, seeded render-check
+- **Scope shipped (slice 2):** New neutral `shared/tool-input.ts` (19 lines) with the common
+  path/command key lists, first-string key lookup with caller empty-string policy and array
+  `String()` join. `server/src/diff.ts` (207 lines) and `web/src/lib/tools.ts` (68 lines) keep
+  their real policy wrappers: server skips empty strings, accepts raw command strings, supports
+  `input`/`argv`/`commands`, rejects arrays and returns `null` for missing paths; web returns the
+  first string including empty, has no raw-string command/`input`/`argv`/`commands`, treats array
+  objects as records and returns `""` for missing paths. No tool name/argument/default/error text,
+  dependency or behavior change. No shared module existed before; server and web do not import
+  each other, so only the identical lookup/join moved to the neutral module. A wider shared layer
+  or different shared home needs an owner decision. Tests 212 -> 214 pin both sides and all
+  documented differences; 33 cases x 4 functions = 132 base-vs-branch comparisons matched.
+- **Remaining slices:** search heuristics (`web/src/lib/search.ts` vs `run-search.ts`), then
+  `tools.ts`/`shell.ts` placement, engine context types, `ide/`/`components/fleet/` layering and
+  `App.tsx` prop object. Behavior and API unchanged in each slice.
+- **Done test:** `npm test` 214/214, typecheck, build, roles, e2e 43 checks, seeded render-check
   PASSED, `design:check` 2 baseline findings; line counts and ARCHITECTURE.md updated; no new
-  cycles. Slice 1 also verified with route parity and independent line-by-line review.
+  cycles. Slice 1 verified with route parity; slice 2 verified with parser parity and independent
+  case-by-case review.
 
 ### B22 — Unimplemented ACP/feature honesty
 - **Status:** blocked-owner (D-05/D-06)

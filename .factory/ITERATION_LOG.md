@@ -666,3 +666,42 @@
 - **Open decisions:** unchanged (D-05 to D-14).
 - **Next slice:** B21 slice 2 — deduplicate tool-input parsing (`diff.ts:103-126` vs
   `web/src/lib/tools.ts:3-29`), then the remaining structural items listed in B21.
+
+## 2026-12-20 — B21 slice 2: deduplicate tool-input parsing
+- **Base/PR:** base `1b107db` (after slice 1 merge); branch `factory/b21-tool-parse-slice2`;
+  PR #68; commit `2c27e93` plus this records commit. Slice 2 only; no search-heuristic work.
+- **Why:** `server/src/diff.ts` and `web/src/lib/tools.ts` both extracted path/command from tool
+  input, but with real behavior differences. Sharing the whole parser would have changed
+  behavior; the identical part was the key-order string lookup and array `String()` join.
+- **Change:** New neutral `shared/tool-input.ts` (19 lines) exports `TOOL_PATH_KEYS`,
+  `TOOL_COMMAND_KEYS`, `firstStringField(record, keys, skipEmpty)` and
+  `joinStringArray(value, separator)`. `server/src/diff.ts` (207 lines) keeps server policy:
+  skip empty strings, accept raw command strings, support `input` plus `argv`/`commands` arrays,
+  reject arrays, return `null` for missing paths, path key order.
+  `web/src/lib/tools.ts` (68 lines) keeps web policy: first string including empty, no raw
+  command strings or `input`/`argv`/`commands`, array objects treated as records, return `""`
+  for missing paths. No tool names, argument shapes, defaults, error text, dependency or
+  behavior changed. No shared module existed before; server and web do not import each other,
+  so only the identical lookup/join moved to the new neutral module. A wider shared layer or
+  different shared home needs an owner decision. Docs/current counts updated: README, AGENTS,
+  `.factory/ARCHITECTURE.md`, `QUALITY_STANDARDS.md`, `REQUIREMENTS.md`, `METRICS.md`; test
+  counts 212 -> 214, `diff.ts` 207, web `lib/tools.ts` 68, shared 19, server 51 files/7,046 lines.
+- **Tests/parity:** `server/test/web-lib.test.ts` adds a 30-case side-by-side table covering
+  malformed input, missing/extra fields, type mismatches, empty strings, raw command strings, key
+  order, arrays, `input`/`argv`/`commands` and return types; `server/test/diff.test.ts` adds
+  direct server-rule checks. Temp base-vs-branch script imported base `1b107db` and branch
+  server/web parsers and compared **33 cases x 4 functions = 132 comparisons: all matched**.
+- **Review:** independent reviewer compared old and new behavior case by case, shared module
+  contents, layer/tsconfig/Vite/role checks, no new dependency or tool changes, and current docs
+  counts. Found no behavior drift; only pending records, completed in this commit and rechecked
+  safe to merge.
+- **Checks (real output, exit 0):** `npm test` 214/214 pass, 0 skipped; `npm run typecheck`,
+  `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED; isolated seeded
+  render-check (fake fx, `/compact`, free port 40511) PASSED (4 renders, 2 reduced-motion runs);
+  `npm run design:check` 2 findings at baseline; `git diff --check` clean; `core:prove`/parity not
+  needed (no Rattle sources/mirrors changed); `CHANGELOG.md` not changed (no behavior or
+  user-visible text change).
+- **Open decisions:** unchanged (D-05 to D-14). A wider shared server/web layer or a different
+  shared home needs an owner decision if wanted later.
+- **Next slice:** B21 slice 3 — search heuristics dedupe (`web/src/lib/search.ts` vs
+  `run-search.ts`), then the remaining B21 items.

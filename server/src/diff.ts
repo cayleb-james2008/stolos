@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { TOOL_COMMAND_KEYS, TOOL_PATH_KEYS, firstStringField, joinStringArray } from "../../shared/tool-input.ts";
 import { isSecretWorkspacePath, resolveWithin } from "./util.ts";
 import type { DiffLine, DiffPreview, ToolState } from "./types.ts";
 
@@ -100,28 +101,25 @@ function str(v: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
 
+const COMMAND_KEYS = [...TOOL_COMMAND_KEYS, "input"] as const;
+
 export function toolPaths(rawInput: unknown): string | null {
   const r = asRecord(rawInput);
   if (!r) return null;
-  for (const k of ["path", "file_path", "filePath", "target", "file", "filename"]) {
-    const v = str(r[k]);
-    if (v) return v;
-  }
-  return null;
+  return firstStringField(r, TOOL_PATH_KEYS, true) ?? null;
 }
 
 export function toolCommand(rawInput: unknown): string {
   if (typeof rawInput === "string") return rawInput;
   const r = asRecord(rawInput);
   if (!r) return "";
-  for (const k of ["command", "cmd", "script", "command_line", "input"]) {
-    const v = str(r[k]);
-    if (v) return v;
-  }
-  if (Array.isArray(r.command)) return (r.command as unknown[]).map(String).join(" ");
-  if (Array.isArray(r.argv)) return (r.argv as unknown[]).map(String).join(" ");
-  if (Array.isArray(r.commands)) return (r.commands as unknown[]).map(String).join(" && ");
-  return "";
+  return (
+    firstStringField(r, COMMAND_KEYS, true) ??
+    joinStringArray(r.command, " ") ??
+    joinStringArray(r.argv, " ") ??
+    joinStringArray(r.commands, " && ") ??
+    ""
+  );
 }
 
 /** Guess the post-edit content from a tool input. Returns null when the input isn't a recognized edit. */

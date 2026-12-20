@@ -117,7 +117,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (210 pass, 2 skipped of 212). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (212 pass, 2 skipped of 214). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -173,6 +173,7 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 | `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills` and appends lessons to the vault. |
 | `server/src/store.ts` | JSON store and event logs under `~/.local/share/fleet-ide/`. |
 | `server/src/search.ts`, `diff.ts`, `util.ts` | Bounded workspace search, edit previews, path confinement and secret-path guards. |
+| `shared/tool-input.ts` | Shared tool-input string key lookup and array join for server tool helpers and web tool labels; each side keeps its own policy wrapper. |
 | `server/src/buildPage.ts`, `types.ts` | Instructions page served before `web/dist` is built; shared event and record types. |
 | `web/` | React 19 + Vite + Tailwind 4 screen on `@assistant-ui/react`, with adapted AI Elements parts and the house libraries listed in `web/STACK.lock.md`. |
 | `web/scripts/` | Browser end-to-end suite (`e2e.mjs`), render check, role coverage and product rules. |
@@ -194,7 +195,7 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (212 tests)
+npm test                    # server unit tests, node --test (214 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
