@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B32 PR #84; merge hash recorded in the follow-up records closeout PR; base main `8f41c238bb0ef37acc1a947502f5836ce3511563` is the B31 closeout merge and includes B31 merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B32 PR #84 merged as `5a5bb46b487d95853c064fb8843ce46ecc998b93`; base main `8f41c238bb0ef37acc1a947502f5836ce3511563` is the B31 closeout merge and includes B31 merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `8f41c238bb0ef37acc1a947502f5836ce3511563` before the B32 merge (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `5a5bb46b487d95853c064fb8843ce46ecc998b93` (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -96,7 +96,7 @@ Last updated: 2026-12-20 (after B32 PR #84; merge hash recorded in the follow-up
   (239 pass + 2 skipped without), typecheck, build, roles, e2e 48/48, seeded render-check
   PASSED on port 34605, design check baseline 2 findings, `npm audit` 0; independent reviewer
   safe to merge, no must-fix; test runner repeated the full set green. Live daemon untouched.
-- **B32 (2026-12-20, PR #84):** modal dialogs and phone sheets now contain focus and keep content
+- **B32 (2026-12-20, PR #84, merge `5a5bb46b487d95853c064fb8843ce46ecc998b93`):** modal dialogs and phone sheets now contain focus and keep content
   reachable. New `web/src/lib/modal-focus.ts` (164 lines) saves the opener, focuses inside on
   open, traps Tab/Shift+Tab and stray focus, marks `#root` inert + `aria-hidden` while open,
   restores both on close and returns focus to the opener or remaining top layer.

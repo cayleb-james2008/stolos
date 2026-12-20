@@ -5,7 +5,7 @@
   "control_owner": "owner-assistant",
   "current_item": null,
   "last_completed_item": "B32 (modal dialogs and phone sheets contain focus and keep content reachable; PR #84)",
-  "last_merge_commit": "71e1606512bd8895a5a37f20f02d7a2dc37391e8",
+  "last_merge_commit": "5a5bb46b487d95853c064fb8843ce46ecc998b93",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 241,
