@@ -28,9 +28,11 @@ without a new explicit owner message.
   When a file is absent, omit the text entirely; no "(decisions.md not available)" placeholder.
   Document it in README requirements (and INSTALL); configured invalid/unsafe/unreadable paths fail
   visibly at point of use and the unbacked project-note instruction is removed.
-- **D-08 Real `fx` login probing — resolved.** Stolos does not probe login. Copy states that
-  login belongs to `fx` and a logged-out `fx` fails when a run starts. Allow an optional local
-  real-fx smoke script, not run in CI.
+- **D-08 Real `fx` login probing — resolved; implemented in B07 (PR #98, merge
+  `e11267bbc1d4b563bf6b19de5f1a28658def1526`).** Stolos does not probe login. Copy states that
+  Stolos checks the `fx` binary exists and is executable, login belongs to `fx`, and a logged-out
+  `fx` fails with the `fx` login error when a run starts. Optional local real-fx smoke script
+  documented and run once locally (fx 0.0.21, 2026-12-20, passed), never in CI.
 - **D-09 Rattle platform and distribution — resolved.** Build kernels locally only (x86-64
   Linux). Do not publish prebuilt binaries as release assets. Keep optional parity in CI that
   skips when binaries are missing.
@@ -60,7 +62,7 @@ without a new explicit owner message.
 
 ## Items unblocked by these decisions
 
-- B04b (D-12, D-13) and B06 (D-07) are done; B07 (D-08) and B22 (D-05, D-06) remain `ready` in `BACKLOG.md`.
+- B04b (D-12, D-13), B06 (D-07) and B07 (D-08) are done; B22 (D-05, D-06) remains `ready` in `BACKLOG.md`.
 - The B21 ProofDetail option is chosen (Option 2) and ready to implement.
 
 ## Historical open-decision notes (kept as context before resolution)
