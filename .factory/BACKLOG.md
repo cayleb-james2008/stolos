@@ -958,7 +958,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   termination tests (SIGKILL downgraded to SIGTERM).
 
 ### B35 — Cover first-run folder picker and stop/steer end to end
-- **Status:** done (PR #90, iteration 2026-12-20)
+- **Status:** done (PR #90, merge `527914a4b1ef7d765bbe2130dc5c560adf053af3`, iteration 2026-12-20)
 - **Severity:** high (test risk)
 - **Why:** e2e creates projects via `POST /api/projects` (`web/scripts/e2e.mjs:170,666`) and has 0
   references to `FolderBrowser`, `onPickFolder`, `Open this workspace`, `steer` or `/stuck`. A
