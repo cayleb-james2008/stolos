@@ -385,7 +385,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
-- **Status:** doing (slices 1-6 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, PR #71 engine context types, and PR #72 web layering; remaining slice listed below)
+- **Status:** doing (slices 1-7 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, PR #71 engine context types, PR #72 web layering, and PR #73 `App.tsx` prop object; core B21 scope complete; the two ProofDetail layering options await the owner)
 - **Why:** `server.ts` had 318 lines with inline routes >300-line rule (now 270 after slice 1);
   `tools.ts` imports `shell.ts` mid-file (`:82`) and mixes concerns; tool-input parsing was
   duplicated (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`, shared in slice 2) and search
@@ -482,8 +482,84 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   2. **Keep ProofDetail in `ide/` and invert the dependency:** pass a proof-sheet renderer from
      `ide/Transcript` through `FleetThread` into `FleetCtx`/`TurnProof` (or as a prop). Tradeoff:
      changes public component props/context across several files and needs API/review updates.
-- **Remaining slice:** `App.tsx` prop object (plus the two ProofDetail layering options above if
-  the owner wants that edge removed). Behavior and API unchanged in each slice.
+- **Scope shipped (slice 7 — `App.tsx` 53-field prop object):** Inventoried all 53 fields of
+  `AppScreenProps` at base `e311ed6`: 21 local state/setters, 22 hook outputs, 10 derived values,
+  0 constants. Preference analysis: (a) no field group is always used together by every
+  consuming child; (b) applies to `useAppTheme()`, which returns typed
+  `AppTheme = { themeMode, setThemeMode, theme }` and which `App.tsx` only unpacked to pass
+  straight down. `App.tsx` now keeps `const appTheme = useAppTheme();` and passes
+  `appTheme={appTheme}` to `AppScreen`; `AppScreenProps` replaces `themeMode`, `theme` and
+  `setThemeMode` with `appTheme: AppTheme`, then unpacks the bundle locally so `AppDialogs` and
+  `Toaster` keep their exact props. No behavior, visual, API, dependency, state library, store or
+  context change; no type widened or loosened. Prop counts: `AppScreenProps` **53 -> 51**;
+  `AppScreen` passthrough in `App.tsx` **53 -> 51**; all 10 leaf children unchanged
+  (`AppDialogs` 29, `Sidebar` 13, `TopBar` 12, `ChatHeader` 5, `RightRail` 4, `StartPlate` 3,
+  `Transcript` 7, `PermissionCard` 4, `Composer` 14 from `ComposerProps`). Lines: `App.tsx`
+  302 -> 300, `AppScreen.tsx` 272 -> 269; web `src/` 10,909 -> 10,904.
+- **Slice 7 inventory (base `e311ed6`; child consumers are the leaf children `AppScreen` renders):**
+
+  | # | Prop | Consumer(s) via `AppScreen` | Origin |
+  | --- | --- | --- | --- |
+  | 1 | `state` | Sidebar, TopBar, ChatHeader, RightRail, StartPlate, AppDialogs | Local state (`useState<AppState \| null>`; `/api/state`, SSE, open, lifecycle) |
+  | 2 | `disconnected` | Sidebar, TopBar | Local state (`useState(false)`; `subscribeAppEvents` setDisconnected) |
+  | 3 | `activeSessionId` | Sidebar, TopBar | Local state (`useState<string \| null>`; open, events, lifecycle) |
+  | 4 | `activeProjectId` | Sidebar, TopBar, AppDialogs | Derived (`activeSession?.projectId \|\| fallbackProjectId`; `fallbackProjectId` local state) |
+  | 5 | `activeSession` | ChatHeader (`session`), AppDialogs, active branch | Derived (`state.sessions.find(id === activeSessionId)`) |
+  | 6 | `activeProject` | ChatHeader (`project`) | Derived (`state.projects.find(id === activeProjectId)`) |
+  | 7 | `transcript` | ChatHeader, Transcript, RightRail, AppDialogs | Local state (`useState(emptyTranscript)`; open, load, events, actions) |
+  | 8 | `hasEarlier` | Transcript | Hook (`useSessionOpen`) |
+  | 9 | `loadingEarlier` | Transcript | Hook (`useSessionOpen`) |
+  | 10 | `onLoadEarlier` | Transcript | Derived wrapper `() => void loadEarlier()` (hook `useSessionOpen`) |
+  | 11 | `perm` | PermissionCard (`req`) | Derived (`activePermission(transcript)`) |
+  | 12 | `busyPerm` | PermissionCard (`busy`) | Local state (set in `useRunActions.handlePermission`) |
+  | 13 | `draft` | Composer (`value`) | Local state (`useState("")`; open, events, composer, actions) |
+  | 14 | `draftImages` | Composer (`images`) | Local state (`useState([])`; open, lifecycle, composer, actions) |
+  | 15 | `busySend` | Composer (`busy`) | Local state (set in `useRunActions.sendText`) |
+  | 16 | `modelLabel` | Composer (`modelHint`) | Derived `useMemo(modelLabelFor(transcript.configOptions, activeSession))` |
+  | 17 | `composerCommands` | Composer (`commands`) | Derived `useMemo(composerCommandsFor(transcript.commands))` |
+  | 18 | `themeMode` | AppDialogs SettingsDialog (`themeMode`) | Hook `useAppTheme` (now inside `appTheme`) |
+  | 19 | `theme` | Toaster (`theme`) | Hook `useAppTheme` resolved theme (now inside `appTheme`) |
+  | 20 | `paletteOpen` | AppDialogs PaletteDialog | Local state (`useState(false)`; keyboard Cmd/Ctrl+K toggles) |
+  | 21 | `workspaceOpen` | AppDialogs WorkspaceDialog | Local state (`useState(false)`; palette, lifecycle setters) |
+  | 22 | `newRunOpen` | AppDialogs NewRunDialog | Local state (`useState(false)`; palette, lifecycle setters) |
+  | 23 | `settingsOpen` | AppDialogs SettingsDialog | Local state (`useState(false)`; palette, actions setters) |
+  | 24 | `retroOpen` | AppDialogs RetroDialog | Local state (`useState(false)`; palette, settings setters) |
+  | 25 | `manageSession` | AppDialogs RunManageDialog (`session`) | Derived (`state.sessions.find(id === manageSessionId)`) |
+  | 26 | `manageProject` | AppDialogs RunManageDialog (`project`) | Derived (`state.projects.find(id === manageSession.projectId)`) |
+  | 27 | `commands` | AppDialogs PaletteDialog | Derived `useMemo(buildPaletteCommands(...))` |
+  | 28 | `setPaletteOpen` | Sidebar, TopBar, Composer (`onOpenPalette`), AppDialogs PaletteDialog | Local state setter |
+  | 29 | `setWorkspaceOpen` | Sidebar, TopBar (`onOpenWorkspaces`), AppDialogs WorkspaceDialog | Local state setter |
+  | 30 | `setNewRunOpen` | Sidebar, TopBar (`onNewRun`), AppDialogs NewRunDialog | Local state setter |
+  | 31 | `setSettingsOpen` | Sidebar, TopBar (`onOpenSettings`), AppDialogs SettingsDialog | Local state setter (also closes Settings when opening Retro) |
+  | 32 | `setRetroOpen` | Sidebar, TopBar (`onOpenRetro`), AppDialogs SettingsDialog, RetroDialog | Local state setter |
+  | 33 | `setManageSessionId` | Sidebar, TopBar (`onManageSession`), AppDialogs RunManageDialog | Local state setter |
+  | 34 | `setDraft` | Composer (`onChange`) | Local state setter |
+  | 35 | `setDraftImages` | Composer (`onAddImages`, `onRemoveImage`) | Local state setter |
+  | 36 | `openSessionUi` | Sidebar, TopBar, ChatHeader (`onOpenSession`) | Hook `useSessionOpen` (also palette and events in `App`) |
+  | 37 | `handleSelectProject` | Sidebar, TopBar (`onSelectProject`), AppDialogs WorkspaceDialog | Hook `useSessionLifecycle` (also palette in `App`) |
+  | 38 | `handlePickFolder` | StartPlate (`onPickFolder`), AppDialogs WorkspaceDialog | Hook `useSessionLifecycle` |
+  | 39 | `handleNewSession` | AppDialogs NewRunDialog (`onStart`) | Hook `useSessionLifecycle` |
+  | 40 | `handleRemoveProject` | AppDialogs WorkspaceDialog | Hook `useSessionLifecycle` |
+  | 41 | `handleRenameSession` | AppDialogs RunManageDialog (`onRename`) | Hook `useSessionLifecycle` (also `useRunActions` dependency) |
+  | 42 | `handleRemoveSession` | AppDialogs RunManageDialog (`onRemove`) | Hook `useSessionLifecycle` |
+  | 43 | `handleOpenProject` | StartPlate (`onOpenProject`) | Hook `useSessionLifecycle` |
+  | 44 | `handleStop` | Transcript (`onStop`), Composer (`onStop`) | Hook `useRunActions` (also palette in `App`) |
+  | 45 | `sendText` | Transcript (`onSendText`, `onSuggestion`) | Hook `useRunActions` |
+  | 46 | `handlePermission` | PermissionCard (`onDecide`) | Hook `useRunActions` |
+  | 47 | `handleSend` | Composer (`onSend`) | Hook `useRunActions` |
+  | 48 | `handleComposerCommand` | Composer (`onCommand`) | Hook `useRunActions` |
+  | 49 | `handleCompact` | RightRail (`onCompact`) | Hook `useRunActions` (also palette in `App`) |
+  | 50 | `handleSetConfig` | AppDialogs SettingsDialog (`onSetConfig`) | Hook `useRunActions` (also palette in `App`) |
+  | 51 | `handleRetro` | AppDialogs RetroDialog (`onSubmit`) | Hook `useRunActions` |
+  | 52 | `insertSkill` | AppDialogs SettingsDialog (`onInsertSkill`) | Hook `useRunActions` (also palette in `App`) |
+  | 53 | `setThemeMode` | AppDialogs SettingsDialog (`onThemeMode`) | Hook `useAppTheme` (now inside `appTheme`) |
+
+- **State-view rule (explicit after slice 7):** keep `AppScreen` on one flat typed prop object; group
+  only a field set that an existing typed hook returns as one bundle and `App.tsx` only forwards
+  (today `appTheme: AppTheme` from `useAppTheme`). Do not add a global store, catch-all context or
+  catch-all prop object, and do not change leaf child props. Recorded in ARCHITECTURE.md.
+- **Remaining slice:** none in the core B21 scope (slices 1-7 done). The two ProofDetail layering
+  options above remain for the owner's decision; behavior and API are unchanged in each slice.
 - **Done test:** `npm test` 215/215, typecheck, build, roles, e2e 43 checks, seeded render-check
   PASSED, `design:check` 2 baseline findings; line counts and ARCHITECTURE.md updated; no new
   cycles. Slice 1 verified with route parity; slices 2 and 3 verified with parser/search parity and
@@ -491,7 +567,10 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   153 base-vs-branch helper comparisons; slice 5 verified with a base-vs-branch type-equality
   fixture across all 14 old type declarations plus the `engineState` view and independent
   field-by-field review; slice 6 verified with base-vs-branch import/export parity (7 -> 4 edges,
-  identical `Marks` bytes/exports, no old import paths) and independent reviewer check.
+  identical `Marks` bytes/exports, no old import paths) and independent reviewer check; slice 7
+  verified with base-vs-branch prop/export parity (`AppScreenProps` 53 -> 51, all 98 web module
+  export sets and all 10 leaf prop sets unchanged, hook bundle passed once) and independent
+  reviewer check.
 
 ### B22 — Unimplemented ACP/feature honesty
 - **Status:** blocked-owner (D-05/D-06)
