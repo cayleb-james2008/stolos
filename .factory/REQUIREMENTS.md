@@ -43,7 +43,7 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
   `server/src/run-search.ts`, `server/src/session-paging-http.ts`,
   `server/src/engine-events.ts:60-104`, `web/src/ide/useSessionOpen.ts`, tests
   `server/test/run-search.test.ts`, `server/test/session-paging.test.ts`. Done test: `npm test`
-  passes (245/245 local with proved binaries after B33; `gate-order`, `permission-race`, `daemon-shutdown`, `store`, `run-search`, `session-paging`, `store-read-cache`, `event-stream`, `policy-events`, gate/policy fallback, launcher, file-race, private-data, method and web-lib tests included)
+  passes (249/249 local with proved binaries after B34; `gate-order`, `permission-race`, `daemon-shutdown`, `store`, `run-search`, `session-paging`, `store-read-cache`, `event-stream`, `policy-events`, gate/policy fallback, launcher, file-race, private-data, event-log-health, lesson-helper, method and web-lib tests included)
   and the e2e All-runs assertion passes.
 - **R7 Fleet Method and memory.** Each turn gets the 12-rule Fleet Method kernel and vault
   decisions/lessons. Evidence: `server/src/method.ts:38-82`. Done test: currently no direct unit
@@ -53,9 +53,11 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
   `core/rattle/policy/policy.rt`, `server/src/policy.ts`, `server/test/policy-core.test.ts`.
   Done test: 16-case parity table passes when the binary exists; fallback test passes.
 - **R9 Honest UI state.** Missing/failed daemon shows reconnect banner and blocks composer;
-  background approval/finish shows toast with Open run; drafts/images survive reopen/reconnect.
-  Evidence: `web/src/ide/appEvents.ts`, `web/src/ide/AppScreen.tsx`, e2e checks. Done test: e2e
-  daemon kill/reconnect and toast checks pass.
+  background approval/finish shows toast with Open run; drafts/images survive reopen/reconnect;
+  a session log append failure shows a live warning notice and `/api/health` plus `/api/state`
+  report `logs.incomplete` until the next successful append. Evidence: `web/src/ide/appEvents.ts`,
+  `web/src/ide/AppScreen.tsx`, `server/src/engine-events.ts:62-93`, e2e checks, event-log-health
+  test. Done test: e2e daemon kill/reconnect and toast checks pass; event-log-health passes.
 
 ## Non-functional requirements
 
@@ -66,12 +68,16 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
   `web/JOB.md`, `web/scripts/render-check.mjs`). Done test: `npm run roles` and render-check pass.
 - **N3 Honesty:** no `source: "rattle"` unless the binary ran; Rattle labelled a research preview;
   docs and README match code. Done test: review + parity/fallback tests + link check.
-- **N4 Bounded inputs:** request bodies, search budgets, paging limits, image sizes and path
-  lengths are bounded. Evidence: `server/src/http-io.ts:34-56`, `run-search.ts:24-30`,
-  `tools.ts:76-102`. Done test: bounds unit tests pass; remaining daemon-memory gap tracked.
+- **N4 Bounded inputs:** request bodies, search budgets, paging limits, image sizes, path
+  lengths and lesson helper time/output are bounded. Evidence: `server/src/http-io.ts:34-56`,
+  `run-search.ts:24-30`, `tools.ts:76-102`, `fleet.ts:69-170`. Done test: bounds unit tests and
+  lesson-helper bounded timeout/output-cap tests pass; remaining daemon-memory gap tracked.
 - **N5 Reliability:** atomic state and workspace file writes (same-directory temp, mode and
   same-inode check, rename, cleanup), non-blocking regular-file reads (FIFOs rejected), corrupt
-  state quarantined, interrupted turns recovered with `connection_lost`/failed tools, idle
-  eviction, detach safe. Evidence: `store.ts`, `engine-writes.ts`, `util.ts`,
-  `engine-recovery.ts`, `engine-lifecycle.ts`, `server/test/engine.test.ts`,
-  `server/test/file-race.test.ts`. Done test: engine and file-race tests pass.
+  state quarantined, dropped event-log appends surfaced with warning/health/state flag and
+  recovery notice, interrupted turns recovered with `connection_lost`/failed tools, idle
+  eviction, detach safe. Evidence: `store.ts`, `store-events.ts`, `engine-events.ts`,
+  `engine-writes.ts`, `util.ts`, `engine-recovery.ts`, `engine-lifecycle.ts`,
+  `server/test/engine.test.ts`, `server/test/file-race.test.ts`,
+  `server/test/event-log-health.test.ts`. Done test: engine, file-race and event-log-health tests
+  pass.

@@ -5,9 +5,10 @@ import { ensurePrivateDir, expandHome, isSecretWorkspaceRoot, sha256, uid, write
 import type { FleetEvent, ProjectRec, SessionRec, SnapshotMeta, SnapshotRec, State } from "./types.ts";
 import { EMPTY_STATE, isValidState, nameFor } from "./store-schema.ts";
 import { SAFE_ID, deleteSnapshotFile, getSnapshotFile, listSnapshotFiles, saveSnapshotFile, snapshotPathFor, snapshotsDirFor } from "./store-snapshots.ts";
-import { EventLog, compactEvents } from "./store-events.ts";
+import { EventLog, compactEvents, type AppendResult, type LogStatus } from "./store-events.ts";
 
 export { compactEvents };
+export type { AppendResult, LogStatus };
 
 const SAVE_DEBOUNCE_MS = 120;
 const SAVE_RETRY_MAX_MS = 2000;
@@ -220,8 +221,13 @@ export class Store {
     return path.join(this.dir, "logs", "fx-" + sessionId + ".log");
   }
 
-  appendEvent(ev: FleetEvent): void {
-    this.logs.appendEvent(ev);
+  appendEvent(ev: FleetEvent): AppendResult {
+    return this.logs.appendEvent(ev);
+  }
+
+  /** Current append failure state (incomplete/droppedEvents/error), cleared by a successful append. */
+  logStatus(): LogStatus {
+    return this.logs.logStatus();
   }
 
   /** Rewrite a session log with consecutive deltas/tool updates merged; returns true if it shrank. */

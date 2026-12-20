@@ -50,6 +50,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
           core: coreInfo(),
           policy: policyInfo(),
           fx: { path: engine.fxPath, ready: engine.fxReady() },
+          logs: store.logStatus(),
         });
       }
       if (pathname === "/api/state" && method === "GET") {

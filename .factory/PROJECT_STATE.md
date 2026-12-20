@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B33 PR #86 merged as `e9e0d4a5dc68f3a4ba7323ce78afc7584b695eee`; base main `aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd` is the B32 closeout merge and includes B32 merge `5a5bb46b487d95853c064fb8843ce46ecc998b93`; base main `8f41c238bb0ef37acc1a947502f5836ce3511563` is the B31 closeout merge and includes B31 merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B34 PR #88; merge hash recorded in the follow-up records closeout PR; base main `e3cfe23174bf22e459b0663963f6e79938da8c3c` is the B33 closeout merge and includes B33 merge `e9e0d4a5dc68f3a4ba7323ce78afc7584b695eee`; base main `aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd` is the B32 closeout merge and includes B32 merge `5a5bb46b487d95853c064fb8843ce46ecc998b93`; base main `8f41c238bb0ef37acc1a947502f5836ce3511563` is the B31 closeout merge and includes B31 merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `e9e0d4a5dc68f3a4ba7323ce78afc7584b695eee` after the B33 merge (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `e3cfe23174bf22e459b0663963f6e79938da8c3c` before the B34 merge (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -141,6 +141,29 @@ Last updated: 2026-12-20 (after B33 PR #86 merged as `e9e0d4a5dc68f3a4ba7323ce78
   typecheck, build, roles, e2e 54/54, seeded render-check PASSED on free port 44135, design
   check baseline 2 findings, `npm audit` 0; independent reviewer SAFE TO MERGE, no must-fix;
   test runner repeated the full set green. Live daemon untouched (v0.1.1).
+- **B34 (2026-12-20, PR #88):** dropped session log writes are visible and the lesson helper is
+  bounded. `store-events.ts` (444 -> 476) returns a structured append result, adds `logStatus()`
+  with `incomplete`/`droppedEvents`/`error`, and clears the failure state on the next successful
+  append; `store.ts` (276 -> 282) exposes it. `engine-events.ts` (105 -> 133) still broadcasts
+  live events, emits one non-persisted warning `notice` on the first failed append of an episode,
+  and on recovery persists a warning notice with the missed count; `server.ts` (270 -> 271) and
+  `engine-state.ts` (20 -> 21) expose `logs` in `/api/health` and `/api/state`. `fleet.ts`
+  (83 -> 172) runs `addLesson` with an explicit 15 s timeout, SIGTERM then SIGKILL after 100 ms,
+  a shared 1 MB stdout+stderr cap, a 250 ms hard-close safety net and bounded failure output.
+  Measured: with the `sessions` path blocked, live events still show and one warning notice
+  appears while health/state report `incomplete: true`, `droppedEvents: 2` and the error; disk
+  lacks both dropped events. After restore, the next emit persists, the flag clears to
+  `{ incomplete: false, droppedEvents: 0, error: null }`, and a persisted recovery notice reports
+  `2 earlier events were not saved`. Default stubborn helper resolved in 15,120 ms with no live
+  child; noisy helper over the test cap resolved promptly with capped failure output and no
+  live child. New `event-log-health.test.ts` and `lesson-helper.test.ts` (99 lines each, +4
+  tests); unit tests 245 -> 249 (32 -> 34 files), server TS 7,500 -> 7,657 lines (51 files),
+  engine split 2,689 -> 2,718 total (2,446 module), web/e2e unchanged. Mutation reverts fail the
+  event-log test 1/1, timeout test 1/3, noisy test 1/3 and SIGKILL-downgrade tests 2/3. Checks
+  on B34 branch (PR #88): `npm test` 249/249 with proved binaries (247 pass + 2 skipped without),
+  typecheck, build, roles, e2e 54/54, seeded render-check PASSED on free port 44137, design
+  check baseline 2 findings, `npm audit` 0; independent reviewer SAFE TO MERGE, no must-fix;
+  test runner repeated the full set green. Live daemon untouched (v0.1.1).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on B26 branch (PR #76, historical):** 222 tests (222/222 with proved gate and policy binaries;
@@ -163,9 +186,8 @@ Last updated: 2026-12-20 (after B33 PR #86 merged as `e9e0d4a5dc68f3a4ba7323ce78
   Mono, accepted), design label check 2/2, direct Radix dependencies 0 (Base UI is the one
   primitive base; remaining `@radix-ui/*` are transitive via `@assistant-ui/react` `radix-ui`,
   `cmdk`, `vaul`).
-- **Architecture:** server `server/src/` (51 TypeScript files, 7,500 lines after B33; 7,435 after B30; HTTP `server.ts` 270
-  after B21 slice 1 moved project file/search read routes to `routes/projects.ts` 80; engine
-  facade `engine.ts` 272 plus 17 `engine-*.ts` modules (2,414 lines; 2,686 total); engine context
+- **Architecture:** server `server/src/` (51 TypeScript files, 7,657 lines after B34; 7,500 after B33; 7,435 after B30; HTTP `server.ts` 271 after B34, 270 after B21 slice 1 moved project file/search read routes to `routes/projects.ts` 80; engine
+  facade `engine.ts` 272 plus 17 `engine-*.ts` modules (2,446 lines; 2,718 total after B34); engine context
   types live once in server-side `engine-types.ts` 209 lines as `EngineContext` with `EngineHost`,
   `EngineEmit`, the 12 `*Ctx` `Pick` aliases across 11 engine modules and `EngineStateCtx` (B21 slice 5), and
   `engine-context.ts` is 178 lines), store/events,
@@ -203,7 +225,10 @@ Last updated: 2026-12-20 (after B33 PR #86 merged as `e9e0d4a5dc68f3a4ba7323ce78
   policy label at 390px, and the phone meta row stays one line when the label is present. Fixed
   in B16: missing behavior tests cover method prompt/vault memory, web
   lib helpers, lesson side effects, product-rules skipped controls and e2e Load earlier history /
-  live tail. Fixed in B15: permission options validated before waiter registration,
+  live tail. Fixed in B34: session log append failures set `logs.incomplete` in
+  `/api/health` and `/api/state`, emit a live warning notice and persist a recovery warning on
+  the next successful append; the lesson helper is bounded at 15 s with SIGTERM/SIGKILL
+  escalation and a 1 MB output cap. Fixed in B15: permission options validated before waiter registration,
   steer waiters time out (15 s default) and clean up on timeout/cancel/close, and fs reads/writes
   open with `O_NOFOLLOW` and refuse final-component symlink swaps. Fixed in B14: launcher records
   and stops nohup pids after validating they are our daemon, falls
@@ -231,7 +256,7 @@ Last updated: 2026-12-20 (after B33 PR #86 merged as `e9e0d4a5dc68f3a4ba7323ce78
 
 | Surface | State |
 | --- | --- |
-| Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps; `.config/gh` secret and data dirs/files 0700/0600 after B33 |
+| Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps; `.config/gh` secret and data dirs/files 0700/0600 after B33; dropped log appends shown by live warning and `logs.incomplete` in health/state, recovery notice persisted, lesson helper bounded after B34 |
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy source label shown in ChatHeader when a permission decision carries source/hash (B12/B23) |
 | Web run view | Working incl. paging/search/dialogs (Base UI primitives after B24); modal dialogs and phone drawer trap focus, restore focus, inert root and scroll all content at the 62% snap (B32); phone header compact at 135 px/390 px (B03); phone running composer controls do not overlap at 390 px with 44 px targets (B31); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
