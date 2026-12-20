@@ -363,7 +363,51 @@
 - **Review:** independent read-only reviewer safe to merge, no must-fix. Minor notes: pid reuse
   window between check and signal; environ unreadable falls back to cmdline match; pid file holds
   only pid and is not mode-restricted.
-- **Checks (final commit `4fa8ec4`, implementer and independent test runner, exit 0):** `npm test`
+- **Checks (final commit `94ebf5c`, implementer and independent test runner, exit 0):** `npm test`
   193/193 (0 skipped, ~8.3 s); typecheck, build, roles pass; e2e 41 checks; isolated seeded
-  render-check (ports 5231/5302) PASSED (product).
+  render-check (ports 5231/5302) PASSED (product). Records commit `94ebf5c` updates counts,
+  backlog, README/AGENTS and `.factory/` state.
+- **PR/CI:** PR #59 merged as `eea2495aaec97b0cc20592101442bbe9305539e4`; verify passed in 37 s,
+  browser e2e job passed in about 4 min.
 - **Next item:** B15 — Path TOCTOU and permission/steer robustness (first slice).
+
+## 2026-12-20 — B15 Path TOCTOU, permission options and steer cleanup
+
+- **Why:** Malformed permission options registered a waiter before validation, so the request
+  could hang; steer requests had no timeout or waiter cleanup on timeout/cancel/close; file
+  reads/writes re-checked paths and then opened by path, allowing a final-component symlink
+  swap (TOCTOU).
+- **Change (all three slice items landed):**
+  1. `validatePermissionOptions` (`server/src/tools.ts`) validates options before waiter/card
+     creation in `engine-request.ts` (non-empty array max 64, plain objects, unique non-empty
+     string `optionId`, valid `kind`/`name`). Malformed requests get JSON-RPC `-32602 invalid
+     permission options: ...`; no waiter, no permission events, no session attention, tool state
+     untouched.
+  2. Steer requests use `AbortController` entries in `Runtime.steers`, default 15 s timeout
+     (`Engine` `steerTimeoutMs` / `FLEET_IDE_STEER_TIMEOUT_MS`), and are removed/aborted on
+     timeout, cancel, turn end, connection exit, close and dispose. Timeout emits `Steer timed
+     out after <N>ms — send it as a new prompt.`; aborted steers emit no stale notice.
+     `AcpConn.request` accepts an optional `AbortSignal`, rejects aborted calls with `-32800`,
+     and cleans pending entries/timers on abort, timeout, response, stdin failure and close.
+  3. `O_NOFOLLOW` + fd-based helpers (`server/src/util.ts`) map `ELOOP` to `Symbolic link
+     refused` (status 400). `project-files.ts`, `fs/read_text_file`, `performFsWrite` (fd
+     snapshot read, `O_NOFOLLOW`, `O_EXCL` for new files, same dev/ino check before snapshot or
+     write) and snapshot restore use them. Final-component symlink swaps between check and open
+     are refused; parent-directory swaps still rely on `resolveWithin`; process-group kill
+     remains a separate later item.
+- **Tests:** 9 new tests (193 -> 202): `tools.test.ts` option validation, `engine.test.ts`
+  malformed permission request (no waiter/events, idle), steer timeout/cancel/close cleanup, fs
+  read swap refusal, and new `file-race.test.ts` deterministic swaps before `readProjectFile`
+  open, before `performFsWrite` write open, and new-file creation; fake fx gained
+  `/permission-malformed`, `/fs-read` and hanging steer handling.
+- **Implementer:** one implementer subagent, branch `factory/b15-toctou-slice`, commit `9c90605`,
+  PR #60, base `eea2495`.
+- **Review:** independent read-only reviewer safe to merge, no must-fix. Non-blocking notes:
+  parent-directory symlink swaps remain check-based; new-file swap refuses via `EEXIST` on
+  Linux; restore delete branch unlinks path (does not follow symlinks); malformed-options test
+  checks no events/attention rather than inspecting the private map directly.
+- **Checks (final code commit `9c90605`, implementer and independent test runner, exit 0):**
+  focused 75/75; `npm test` 202/202 (0 skipped, ~8.2 s); with nonexistent core/policy binaries
+  200 pass + 2 expected parity skips; typecheck, build, roles pass; e2e 41 checks; isolated seeded
+  render-check (ports 5311/5312) PASSED (product).
+- **Next item:** B16 — Add missing behavior tests.

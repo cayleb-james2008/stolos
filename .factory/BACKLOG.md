@@ -228,7 +228,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   reviewer safe to merge.
 
 ### B14 — Fix launcher stop fallback
-- **Status:** done (PR #59, iteration 2026-12-20)
+- **Status:** done (PR #59, merge `eea2495`, iteration 2026-12-20)
 - **Why:** `ensure_server` falls back to `nohup` when `systemd-run` is absent (`bin/fleet-ide:41-47`)
   but `stop` only calls `systemctl --user stop` and then fails "daemon is still running"
   (`bin/fleet-ide:68-76`); systemd-run failure is swallowed with `|| true` (`:41-44`).
@@ -249,15 +249,35 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   pass; independent reviewer safe to merge.
 
 ### B15 — Path TOCTOU and permission/steer robustness
-- **Status:** ready (split if too large; prefer smallest slice first)
-- **Why:** File writes/reads re-check paths then open by path (`server/src/project-files.ts:78-83`,
+- **Status:** done (PR #60, iteration 2026-12-20); all three first-slice items landed
+- **Why:** File writes/reads re-checked paths then opened by path (`project-files.ts:78-83`,
   `engine-request.ts:103-140`, `engine-writes.ts:79,141-164`); pending steer/permission waiters
-  lack timeout/cleanup and malformed options resolve before validation
+  lacked timeout/cleanup and malformed permission options registered waiters before validation
   (`engine-operations.ts:88-100`, `acp.ts:78`, `engine-permissions.ts:33-34`, `tools.ts:38-40`).
-  Process-group kill leaves fx grandchildren (`acp.ts:151-170`).
-- **Scope:** First slice: validate permission options before taking waiter; clean steer waiter on
-  timeout/close; open with `O_NOFOLLOW` where available. Separate item for process group kill.
-- **Done test:** Unit tests for malformed options, steer timeout, symlink swap refusal; e2e passes.
+- **Scope shipped:**
+  1. `validatePermissionOptions` (`tools.ts`) checks options before `engine-request.ts` touches
+     tool state or `rt.permissions`. Malformed options get JSON-RPC `-32602 invalid permission
+     options: ...`, with no waiter, no `permission.request`/`permission.resolved`, and no
+     session attention.
+  2. Steer requests are tracked as `AbortController`s in `Runtime.steers` and time out after
+     15 s (`Engine` option `steerTimeoutMs` / `FLEET_IDE_STEER_TIMEOUT_MS`). Timeout emits
+     `Steer timed out after <N>ms — send it as a new prompt.` and waiters are always removed;
+     cancel, turn end, connection exit, close and dispose abort/delete pending steers with no
+     stale notice. `AcpConn.request` accepts an abort signal and removes pending entries/timers
+     on abort, timeout, response and close.
+  3. `util.ts` adds `O_NOFOLLOW` where supported, `ELOOP` refusal (`Symbolic link refused`,
+     status 400), and fd-based `fstat`/read helpers. `readProjectFile`, `fs/read_text_file`,
+     `performFsWrite` (fd snapshot read, `O_NOFOLLOW`, `O_EXCL` for new files, same dev/ino
+     check before snapshot/truncate/write) and snapshot restore use them. A final-component
+     symlink swap between check and open is refused without touching the outside target, with
+     no snapshot or edit recorded. Parent-directory symlink swaps remain bounded by
+     `resolveWithin` checks; process-group kill leaving fx grandchildren is still a separate
+     later item.
+- **Done test:** `npm test` 202/202 (0 skipped); with nonexistent core/policy binaries 200
+  pass + 2 expected parity skips; typecheck, build, roles, e2e 41, seeded render-check pass;
+  independent reviewer safe to merge. 9 new tests in `tools.test.ts`, `engine.test.ts` and new
+  `file-race.test.ts` cover malformed options (no waiter/events), steer timeout/cancel/close
+  cleanup, and symlink-swap refusal.
 
 ### B16 — Add missing behavior tests
 - **Status:** ready
