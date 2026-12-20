@@ -25,39 +25,46 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   desktop+phone visual grid, FAQ/security/changelog/contributing).
 - **Scope:** Rewrite README top for one-read comprehension; define or drop internal words; add
   committed real screenshots (desktop and phone, light and dark, sanitized) and 2–3 simple
-  diagrams (flow, proof gate, Rattle boundary); polish GitHub metadata (description, homepage,
-  social preview, empty wiki) and PR template. Docs links must stay valid.
+  diagrams (flow, proof gate, Rattle boundary) under `docs/assets/` or similar. GitHub metadata,
+  wiki, templates and social preview are B20. Docs links must stay valid.
 - **Done test:** README has bold one-sentence value, install command near top, defined terms,
-  ≥4 real screenshots (desktop/phone × light/dark) and diagrams committed under `docs/assets/` or
-  similar; 0 broken links; render-check/e2e unaffected; independent review checks images contain
-  no private paths and match the UI.
+  ≥4 real screenshots (desktop/phone × light/dark) and diagrams committed; 0 broken links;
+  render-check/e2e unaffected; independent review checks images contain no private paths and
+  match the UI.
 
 ### B03 — Phone run header compact
 - **Status:** ready
 - **Why:** At 390×844 the top bar plus run header take 339 px (~40% of the viewport): proof card
   and meta always render on phone (`web/src/ide/ChatHeader.tsx:98,195-229`). Seen in
-  `audit-shots/run-phone-light.png` / `run-phone-dark.png`.
+  2026-12-20 audit capture (phone screenshots; they will be committed under `docs/assets/` in
+  B02).
 - **Scope:** Compact the header at phone width (collapse proof card/meta behind the existing proof
   sheet trigger); keep desktop unchanged.
 - **Done test:** Render-check at 390×844 asserts transcript starts in the first fold; screenshots
   phone light/dark; e2e unchanged.
 
-### B04 — Settings honesty: theme names, daemon port, permission copy
+### B04 — Settings shows the real daemon port
 - **Status:** ready
+- **Why:** Settings shows hardcoded `127.0.0.1:4780` (`web/src/ide/dialogs/SettingsDialog.tsx:188`)
+  even when `FLEET_IDE_PORT` is different.
+- **Scope:** Show the actual bound host:port from runtime config/health; no copy or theme changes.
+- **Done test:** Unit/render test with a non-default port shows that port; e2e passes.
+
+### B04b — Settings copy: theme names and permission-mode wording
+- **Status:** blocked-owner (D-12, D-13)
 - **Why:** Settings says "Paper / Night" (`web/src/ide/dialogs/SettingsDialog.tsx:141-145,171`)
-  while docs say Day Press / Night Press; shows hardcoded `127.0.0.1:4780` (`:188`) even on
-  another `FLEET_IDE_PORT`; says "Full access never asks" (`:206-208`) although only client
-  `fs/write_text_file` auto-approval is enforced in Stolos (`server/src/engine-request.ts:133-137`)
-  and shell approval depends on fx permission requests.
-- **Scope:** One copy/label pass in Settings and README to match named themes, actual bound port,
-  and delegated vs enforced permission behavior. No behavior change.
+  while docs say Day Press / Night Press; says "Full access never asks" (`:206-208`) although only
+  client `fs/write_text_file` auto-approval is enforced in Stolos
+  (`server/src/engine-request.ts:133-137`) and shell approval depends on fx permission requests.
+- **Scope:** One copy/label pass in Settings and README once D-12/D-13 are decided. No behavior
+  change.
 - **Done test:** Render/settings e2e text assertions pass; README says the same; links valid.
 
 ### B05 — Readable all-runs proof snippets
 - **Status:** ready
 - **Why:** Cross-run search snippets include raw receipt tokens (`end_turn`, `edit`, `check`),
   because `receiptText` is joined into searchable text (`server/src/run-search.ts:148`). Seen in
-  `audit-shots/search-all-runs-desktop-light.png`.
+  2026-12-20 audit capture (`search-all-runs-desktop-light.png`, to be committed in B02).
 - **Scope:** Exclude raw receipt tokens from displayed snippets or map them to plain words in the
   web search UI; keep search matching semantics. Update `server/test/run-search.test.ts`.
 - **Done test:** Unit test proves a receipt keyword hit still matches but snippet is plain prose;
@@ -208,7 +215,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   (`.github/pull_request_template.md:1-14`), no issue-template config, no screenshots.
 - **Scope:** Fill homepage, disable empty wiki, add social preview/OG image, expand PR template
   (docs/changelog/version/render-check/could-not-run), optional issue config. Coordinates with
-  B02; do not duplicate.
+  B02.
 - **Done test:** `gh repo view` fields set; PR template lists full checks; asset committed.
 
 ### B21 — Structural cleanup after features
