@@ -1,0 +1,71 @@
+# Architecture
+
+Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
+ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16`.
+
+## Module map
+
+| Area | Paths | Notes |
+| --- | --- | --- |
+| Entry/launcher | `server/src/main.ts` (40), `bin/fleet-ide` (90), `shell/fleet_ide_window.py` (128) | Daemon start, systemd/nohup launcher, GTK/WebKit window |
+| HTTP/SSE | `server/src/server.ts` (313), `http-io.ts`, `static-serving.ts`, `event-stream.ts`, `session-paging-http.ts` | Loopback guards, JSON API, static `web/dist`, SSE, paging helpers; 20+ inline routes |
+| Engine/ACP | `server/src/acp.ts` (174), `engine.ts` (291) + 17 `engine-*.ts` (2,077 total) | fx ACP child over stdio; turns, permissions, writes, recovery, notifications, requests, context relay |
+| Store | `store.ts` (221), `store-events.ts` (271), `store-snapshots.ts`, `store-schema.ts` | JSON state, event logs + compaction, snapshots, atomic writes |
+| Proof/policy | `gate.ts` (147), `policy.ts` (106), `tools.ts` (200), `shell*.ts` (~995 across 5 files) | TS mirrors + Rattle binary bridges; shell command classification still pure TS |
+| Search/files | `search.ts` (116), `run-search.ts` (236), `project-files.ts`, `diff.ts` (209), `util.ts` (129) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards |
+| Fleet/memory | `method.ts` (80), `fleet.ts` (83) | Fleet Method prompt, skills discovery, lessons helper |
+| Rattle | `core/rattle/src/main.rt` (178), `core/rattle/policy/policy.rt` (236) | Proved gate and permission kernel; built by `scripts/build-rattle-core-proved.sh` |
+| Web app | `web/src/App.tsx` (302), `ide/AppScreen.tsx` (314), `ide/*`, `components/fleet/*`, `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App |
+| Tokens/styles | `web/src/tokens.css` (527), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
+| Checks | `web/scripts/e2e.mjs` (668), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (264) | Browser e2e, render/spacing/contrast rules, role/dead-file gate |
+| Tests | `server/test/*.test.ts` (22 files, 168 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites |
+
+## Data flow
+
+1. Browser (`web/dist`) calls loopback JSON API and `/api/events` SSE; no direct binary calls.
+2. `server.ts` guards Host/Origin/content-type, routes to engine/store/file helpers.
+3. Engine opens or resumes `fx acp --permission-mode <mode>` over stdio (`acp.ts`); streams ACP
+   updates as Fleet events with monotonic `seq`; writes events to `store-events` atomically.
+4. Permission requests wait in `engine-permissions`; `fleet-policy` (or TS mirror) decides
+   allow/always; fs writes are confined and secret-blocked in `engine-writes`/`engine-request`.
+5. Turn end writes a receipt (`gate.ts`), classifies via `fleet-gate` or TS mirror, emits `gate`
+   with `source` + hash; UI shows proof cards/sheets and replay reconstructs from events
+   (`web/src/lib/reduce.ts`).
+
+## Rattle boundary (today)
+
+- **In Rattle (proved locally):** receipt verdict (`core/rattle/src/main.rt`), permission option
+  decision (`core/rattle/policy/policy.rt`, canonical tab/line protocol).
+- **Adapters in TS:** binary path resolution, temp files, spawn/timeout, hashing, fallback labels
+  (`gate.ts`, `policy.ts`), runtime wiring (`engine-permissions.ts`).
+- **Still TS though pure and planned for Rattle:** secret-path lexical rules (`util.ts:75-112`),
+  tool mutation/execute/check classification (`tools.ts:50-72`), image bounds (`tools.ts:76-104`),
+  shell classifier (~995 lines in `shell-*.ts`), receipt format/parse (`gate.ts:7-91`), recovery
+  helpers (`tool-recovery.ts`), compaction merge (`store-events.ts:6-57`), diff (`diff.ts`),
+  run search (`run-search.ts`). See `docs/rattle-backend-plan.md:108-111`.
+
+## Coupling and known structural debt
+
+- Engine split uses a relay hub: `engine-context.ts:1-24` imports 8 engine modules and builds
+  seven context objects; `EngineHost` declares 19 callbacks (`engine.ts:26-57`); 12 modules
+  redeclare overlapping context types (e.g. `engine-request.ts:11-31`). No import cycles found.
+- `server.ts` is 313 lines with inline routes; `tools.ts` imports `shell.ts` mid-file (`:61`) and
+  is a grab bag; `shell.ts` is a 3-line re-export barrel.
+- `web/src` crosses layers both ways (`components/fleet/*` imports `@/ide/Marks`, `ide/*` imports
+  `@/components/fleet/*`); `App.tsx` passes a 53-field prop object to `AppScreen`
+  (`AppScreen.tsx:24-78`).
+- Server/web duplicate tool-input key extraction (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`)
+  and search snippet/kind logic (`web/src/lib/search.ts` vs `run-search.ts`), with slightly
+  different key sets; API types are mirrored manually (`server/src/types.ts` vs
+  `web/src/lib/types.ts`).
+- Hot paths still read/compact full event logs synchronously (`engine-events.ts:77-83`,
+  `store-events.ts:171-201`, `run-search.ts:158-236`); Rattle bridge calls use `spawnSync`
+  (`policy.ts:91` up to 5 s, `gate.ts:121` up to 8 s).
+
+## Invariants
+
+- Loopback guard, JSON content-type for mutations, path confinement, secret refusals.
+- State only in `~/.local/share/fleet-ide/`; atomic state/event writes; corrupt state quarantined.
+- Event seq monotonic; paged replay dedupes by seq and replays meta + page + live tail.
+- Source labels honest: `rattle` only when the binary ran and returned a valid result.
+- Main protected: branches + PR + green CI; Kairos tokens/motion only.

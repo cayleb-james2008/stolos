@@ -1,0 +1,46 @@
+# Metrics
+
+Measured at main `76e5e16` (v0.3.0) during the 2026-12-20 audit unless noted. Re-measure after
+changes that affect them; do not estimate.
+
+## Product and checks
+
+| Metric | Value | Source |
+| --- | --- | --- |
+| Version / tag | 0.3.0 / `v0.3.0` | `package.json`, release |
+| node:test suite | 168 tests (memory: all pass with proved binaries installed; README 168 tests) | `npm test` |
+| CI test run | 166 pass + 2 skipped (no Rattle binaries) | CI run 50562296523 log, `gate-core.test.ts:35`, `policy-core.test.ts:43` |
+| Browser e2e | 38/38 checks, 2 runs in audit | `npm run e2e`, `web/scripts/e2e.mjs` |
+| Render-check | PASSED (`/compact` seeded run, 4 renders + 2 reduced-motion runs) | audit run, `web/scripts/render-check.mjs` |
+| Dependency audit | 0 vulnerabilities (`web/`) | `npm --prefix web audit` |
+| CI wall time on main | ~4m05s total (verify ~29s; browser job ~4m05s: Chromium install ~20s, e2e ~1m23s, render-check ~1m58s) | GitHub Actions run 50562296523 |
+| Docs links | 18 relative markdown links across 25 files, 0 broken | link check in audit |
+| Open issues / stars / forks | 0 / 0 / 0 | `gh api repos/cayleb-james2008/stolos` |
+
+## Code size (lines unless noted)
+
+| Area | Value |
+| --- | --- |
+| Server | 49 TypeScript files, 6,351 lines |
+| Largest server files | `server.ts` 313, `engine.ts` 291, `shell-verifiers.ts` 279, `store-events.ts` 271, `shell-verdict.ts` 250, `shell-parse.ts` 240, `run-search.ts` 236 |
+| Engine split | `engine.ts` 291 + 17 `engine-*.ts` modules (2,077 lines total) |
+| Web | ~10,871 lines; `AppScreen.tsx` 314, `App.tsx` 302, `SettingsDialog.tsx` 297, `tokens.css` 527 |
+| Shell classification in TS | ~995 lines across `shell*.ts` (not yet in Rattle) |
+| Rattle kernels | gate `core/rattle/src/main.rt` 178 lines; policy `core/rattle/policy/policy.rt` 236 lines |
+| Tests | 22 `server/test/*.test.ts` files |
+
+## Audit captures
+
+- 19 screenshots in scratch audit folder (`run-desktop-light/dark`, `run-phone-light/dark`,
+  proof, search, settings, files, dialogs, start, permission card; desktop 1440×900, phone
+  390×844).
+- Front-end audit: no console errors, no failed HTTP requests, no horizontal overflow at captured
+  widths, minimum text size 12 px; phone run header measured 339 px of 844 px (top bar 48 +
+  header 291).
+
+## Rattle proofs (local, x86-64 Linux)
+
+- Gate: Bazel-proved binary `5d251fdc…`, theorem `87cc3773…`; policy: proved binary `cfdb2eed…`,
+  theorem `da08432e…`. Theorem covers MIR proof of the programs plus logic/stdlib/backend chain;
+  compiler, AnTT checker and unproved stdlib are trusted; TS parity is tested, not proved.
+  Re-run `npm run core:prove` to refresh hashes.
