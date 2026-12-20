@@ -164,7 +164,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   render-check pass; independent reviewer safe to merge.
 
 ### B11 — Bound SSE buffering and daemon memory on slow clients
-- **Status:** done (PR #56, iteration 2026-12-20)
+- **Status:** done (PR #56, merge `f92d51a`, iteration 2026-12-20)
 - **Why:** Per-client SSE queues had no cap (`server/src/event-stream.ts`); a slow client could
   grow daemon memory without limit.
 - **Scope shipped:** `MAX_SSE_BUFFERED_BYTES = 1_000_000` per client; every event and ping frame
@@ -188,13 +188,27 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   reconnect), seeded render-check pass; independent reviewer safe to merge.
 
 ### B12 — Expose policy source/hash in runtime events
-- **Status:** ready
-- **Why:** `evaluatePermission` returns `source`/`policyHash` (`server/src/policy.ts:9,93,105`),
-  but `engine-permissions.ts:34` keeps only allowed/always and `permission.resolved` events omit
-  them (`server/src/engine-permissions.ts:56,72`); plan exit asks health/docs to expose source.
-- **Scope:** Carry `source` and `policyHash` into permission-resolved events and UI/replay as a
-  small label; update types and tests.
-- **Done test:** Unit test asserts event fields for binary and mirror; e2e/replay unchanged.
+- **Status:** done (PR #57, iteration 2026-12-20)
+- **Why:** `evaluatePermission` returned `source`/`policyHash` (`server/src/policy.ts`), but
+  `engine-permissions.ts` emitted `permission.resolved` without them, so runtime events and replay
+  could not show whether the Rattle policy kernel or the TypeScript mirror decided.
+- **Scope shipped:** both evaluated `permission.resolved` paths (fs write and normal option) now
+  carry `source` and optional `policyHash` from `evaluatePermission`; cancel/recovery/teardown
+  events still omit them. Types on server/web make the fields optional so old stored events parse
+  and replay unchanged (missing fields leave `lastPolicy` null and show no label). Transcript
+  replay keeps the latest valid policy decision. `ChatHeader.tsx` shows one small label in the
+  existing wrapping meta row: `Policy: Rattle core · <first 8 hex>` (full hash in title) or
+  `Policy: mirror`; no label for legacy events. No new panel, no layout churn, PR #54 unslop
+  tokens/spacing/icons/copy kept.
+- **Tests:** new `server/test/policy-events.test.ts` uses a fake policy kernel script via
+  `FLEET_IDE_RATTLE_POLICY` to assert `source: "rattle"` and a 16-hex `policyHash` on both
+  fs-write and shell paths, and a missing binary to assert `source: "ts"` with no `policyHash`;
+  `server/test/reduce.test.ts` covers legacy/malformed events and both new labels in replay.
+  Tests pass with or without local Rattle binaries; `npm test` 180/180 (0 skipped).
+- **Caveat:** seeded render-check has no permission decision, so the label itself was verified by
+  code inspection of the wrapping/truncating meta row, not rendered at 390 px in that check.
+- **Done test:** `npm test` 180/180 (0 skipped); typecheck, build, roles, e2e 41, seeded
+  render-check pass; independent reviewer safe to merge.
 
 ### B13 — Complete Rattle fallback and timeout tests
 - **Status:** ready
