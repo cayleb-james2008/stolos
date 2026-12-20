@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B35 (cover first-run folder picker and stop/steer end to end; PR #90)",
-  "last_merge_commit": "e3936cc31425b42777e511ac669e68ea6abee629",
+  "last_completed_item": "B35 (cover first-run folder picker and stop/steer end to end; PR #90, merge 527914a)",
+  "last_merge_commit": "527914a4b1ef7d765bbe2130dc5c560adf053af3",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 249,
