@@ -1,6 +1,6 @@
 import { closeOfflineSession as closeOffline } from "./engine-recovery.ts";
 import { cancelPendingSteers, clearCancel, clearIdle } from "./engine-runtime.ts";
-import { finishFsWriteTool } from "./engine-writes.ts";
+import { settlePermission } from "./engine-permissions.ts";
 import type { LifecycleCtx } from "./engine-types.ts";
 
 async function closeOfflineSession(ctx: LifecycleCtx, rec: Parameters<typeof closeOffline>[2]): Promise<void> {
@@ -63,17 +63,18 @@ async function closeRuntimeInner(
       // ignore
     }
   }
-  for (const [requestId, w] of rt.permissions) {
-    try {
-      if (w.fsWrite) {
-        rt.conn?.respondError(w.rpcId, -32003, "Write cancelled");
-        finishFsWriteTool(ctx, rt, w, "failed", "Write cancelled");
-      } else rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
-    } catch {
-      // ignore
-    }
-    rt.permissions.delete(requestId);
-    ctx.emit(sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
+  const permissionConn = rt.conn;
+  for (const requestId of [...rt.permissions.keys()]) {
+    settlePermission(ctx, rt, requestId, {
+      conn: permissionConn,
+      cancelled: true,
+      optionId: null,
+      fsFailedText: "Write cancelled",
+      onLive: (liveConn, w) => {
+        if (w.fsWrite) liveConn.respondError(w.rpcId, -32003, "Write cancelled");
+        else liveConn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+      },
+    });
   }
   let closedOnWire = false;
   if (rt.conn && !rt.conn.exited) {
@@ -116,13 +117,17 @@ export async function dispose(ctx: LifecycleCtx): Promise<void> {
     clearIdle(rt);
     clearCancel(rt);
     rt.detaching = true;
-    for (const [, w] of rt.permissions) {
-      try {
-        if (w.fsWrite) rt.conn?.respondError(w.rpcId, -32003, "Write cancelled");
-        else rt.conn?.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
-      } catch {
-        // ignore
-      }
+    const permissionConn = rt.conn;
+    for (const requestId of [...rt.permissions.keys()]) {
+      settlePermission(ctx, rt, requestId, {
+        conn: permissionConn,
+        cancelled: true,
+        optionId: null,
+        onLive: (liveConn, w) => {
+          if (w.fsWrite) liveConn.respondError(w.rpcId, -32003, "Write cancelled");
+          else liveConn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+        },
+      });
     }
     const conn = rt.conn;
     rt.conn = null;

@@ -109,7 +109,7 @@ flowchart LR
 
 - **Front end (`web/`)** — React 19, Vite and Tailwind 4, with a strict TypeScript build. It talks only to the loopback daemon; it never runs native binaries.
 - **Daemon (`server/src/`)** — Node 26 runs TypeScript directly. It serves the built screen, the JSON API and the Server-Sent Events stream, guards the loopback `Host`/`Origin` and content type, and stores state under `~/.local/share/fleet-ide/`.
-- **Engine (`server/src/acp.ts`, `engine*.ts`)** — starts, resumes and stops `fx acp`, streams agent updates as events with a monotonic sequence number, handles permissions and writes, takes snapshots, recovers interrupted turns and evicts idle engines after 15 minutes (`FLEET_IDE_IDLE_MS`, `0` disables).
+- **Engine (`server/src/acp.ts`, `engine*.ts`)** — starts, resumes and stops `fx acp`, streams agent updates as events with a monotonic sequence number, handles permissions (a pending approval stays visible to cleanup until it settles and only answers its original live connection and active turn) and writes, takes snapshots, recovers interrupted turns and evicts idle engines after 15 minutes (`FLEET_IDE_IDLE_MS`, `0` disables).
 - **Rattle kernels (`core/rattle/`)** — the gate (`core/rattle/src/main.rt`) and the permission policy kernel (`core/rattle/policy/policy.rt`) are written in [Rattle](https://github.com/anthropics/rattle), a research-preview language and toolchain with proof support. They are optional: `npm run core:prove` builds both through Rattle's Bazel proof rules into local, git-ignored binaries at `core/build/fleet-gate` and `core/build/fleet-policy`. Runtime calls run asynchronously (`server/src/kernel-spawn.ts`) with 5 s policy / 8 s gate timeouts, so a slow kernel cannot block HTTP or SSE.
 - **TypeScript mirrors (`server/src/gate.ts`, `server/src/policy.ts`)** — executable references and fallback. If a Rattle binary is missing or returns an invalid result, the mirror decides and the result is labelled `ts` (shown as *mirror*). A result is labelled `rattle` only when the binary actually ran. Parity tests (`server/test/gate-core.test.ts`, `server/test/policy-core.test.ts`) check that both agree; runtime uses `evaluateReceiptAsync()` / `evaluatePermissionAsync()`, while synchronous helpers remain only for parity/unit tests.
 
@@ -117,7 +117,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (220 pass, 2 skipped of 222). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (224 pass, 2 skipped of 226). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -150,7 +150,7 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 - **Review and undo.** The **Changes** sheet lists every changed file with the approved diff. The previous bytes are snapshotted before an edit (files up to 2 MB) and can be restored from the same sheet.
 - **Files and search.** The workspace path opens a read-only file browser with text preview (512 KB cap, binary-safe) and content search. **Search** in the run header finds text in the current run, or switch to **All runs** to search every run's title, messages, tool output and proofs; results group by run and open the selected one.
 - **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and drop, sent to the engine as ACP image blocks and replayed after reload.
-- **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back.
+- **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. A slow approval check settles once even if the run is closed, cancelled, disconnected or reconnected meanwhile, and it never writes after the approval is no longer valid. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back.
 - **Long runs.** Large session logs are compacted atomically when a turn ends. Replay loads the newest 300 compacted events first and **Load earlier history** fetches older pages; early slash commands and latest usage, config and proof metadata travel with the page.
 - **Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus vault decisions and lessons. A lesson can be recorded at any time from the sidebar or command palette. Typing `/` in the composer lists the engine's slash commands.
 
@@ -196,7 +196,7 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (222 tests)
+npm test                    # server unit tests, node --test (226 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
