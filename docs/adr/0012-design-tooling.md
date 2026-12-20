@@ -34,9 +34,14 @@ baseline is known and deliberately lowered.
   first use. If it cannot run, use the written checklist in DESIGN.md: critique the changed screen
   at 390×844 and 1440×900 in light and dark, check hover/press/focus states, compare contrast with
   the recorded tokens, run render-check, and confirm no new library was added.
-- **One primitive base:** `@base-ui/react` is already a dependency and the shadcn default. The
-  remaining Radix packages (`collapsible`, `dialog`, `use-controllable-state`) migrate to Base UI
-  in backlog item B24. Do not add a second primitive base.
+- **One primitive base:** `@base-ui/react` is the one primitive base (and the shadcn default).
+  On 2026-12-20 the last three direct Radix packages were migrated to Base UI and removed from
+  `web/package.json`: `@radix-ui/react-collapsible` -> `@base-ui/react/collapsible`,
+  `@radix-ui/react-dialog` -> `@base-ui/react/dialog`, and
+  `@radix-ui/react-use-controllable-state` -> a local `useControllableState` helper modeled on the
+  Base UI controlled-state contract (`web/src/lib/use-controllable-state.ts`). Any `@radix-ui/*`
+  packages remaining in the lockfile are transitive dependencies of other libraries, not direct
+  dependencies of Stolos. Do not add a second primitive base.
 - **One visual kit:** Lucide icons at a 1.5px stroke (`lucide-react`), Motion (`motion`) as the
   only animation library with reduced-motion variants, and the existing Tailwind v4 + tokens.css
   system. No new component library, primitive library or CSS framework without an owner decision.
@@ -51,8 +56,9 @@ baseline is known and deliberately lowered.
   (MIT one-file components): their showcase motion and decorative effects would fight the quiet
   workbench. Motion already covers the small action-caused transitions the app uses.
 - **More CSS frameworks or component registries** (for example adding another shadcn registry or
-  utility layer wholesale): the product has Base UI, Radix-in-transition, Tailwind v4 and local
-  components; adding another system increases bundle, styling conflicts and review surface.
+  utility layer wholesale): the product has Base UI, Tailwind v4 and local components; adding
+  another system increases bundle, styling conflicts and review surface.
+  The three direct Radix packages were removed in B24; Base UI is the only direct primitive base.
 - **Auto-rewrite/LLM design agents in CI:** Impeccable detect is deterministic and read-only; a
   tool that edits UI automatically or gates merges before a baseline is not used.
 
