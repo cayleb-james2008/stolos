@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import type { AppState, ProjectRec } from "@/lib/types";
 import { maskHome, resolveHome } from "@/lib/format";
-import { CrownMark } from "./Marks";
+import { CrownMark } from "@/components/Marks";
 import { FolderBrowser } from "./FolderBrowser";
 
 type Props = {

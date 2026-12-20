@@ -42,7 +42,7 @@ const FILES = {
   // registered so the walk counts them as known parts, not library strengths.
   "ai-elements/task": null, "ai-elements/confirmation": null, "ai-elements/prompt-input": null,
   "ai-elements/reasoning": null, "ai-elements/shimmer": null, "ai-elements/tool": null,
-  "fleet/DiffView": null, "fleet/FleetThread": null, "fleet/TurnProof": null,
+  "fleet/DiffView": null, "fleet/FleetThread": null, "fleet/TurnProof": null, "Marks": null,
 };
 // A package -> library, and which of its exports are parts (the rest, such as MotionConfig, are plumbing).
 const PKGS = {
