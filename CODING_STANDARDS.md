@@ -61,7 +61,9 @@ rest are judgement calls.
   stop; normal stops must stay prompt. `probeFxVersion()` uses the same referenced SIGKILL
   escalation after its 2500 ms timeout. `dispose()` must write no events after shutdown (guarded
   in `emit`/`broadcast` and the await paths). Gate events carry `turnId` alongside the result so
-  the transcript can keep one proof per turn.
+  the transcript can keep one proof per turn. Serialize gate classification and emission per
+  session in turn finish order (a per-Engine promise queue), even when an earlier kernel call is
+  slow; keep receipts and verdicts unchanged and do not rely on the reducer to fix event order.
 - Unfinished tool steps become honest failures on every turn-stop path (`finishTurn`,
   `finishBrokenTurn`, engine exit/close, cancel grace) and on restart recovery
   (`server/src/tool-recovery.ts`); keep receipts and gate verdicts unchanged and never double-fail
