@@ -1,12 +1,12 @@
 # Project state
 
-Last updated: 2026-12-20 (after B09 gate temp permissions, merge pending; B08 merge `e19d189`, B05 `25bd7c5`, B04 `066f54a`).
+Last updated: 2026-12-20 (after B10 event-log cache, merge pending; main `664751e` includes PR #54 unslop UI and B09 merge `aaf0544`; B08 merge `e19d189`).
 
-- **Version:** 0.3.0, main `e19d189` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `664751e` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on merged main:** 172 tests after B09 (172/172 with proved gate and policy binaries
-  present; 170 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
+- **Checks on merged main:** 176 tests after B10 (176/176 with proved gate and policy binaries
+  present; 174 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
   build, roles, e2e 41/41 after B05, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on
   main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
@@ -27,12 +27,12 @@ Last updated: 2026-12-20 (after B09 gate temp permissions, merge pending; B08 me
   Settings real host:port (B04), secret workspace roots refused (B08; residual bypasses B15 TOCTOU
   and finite block list).
 - **Known flake:** background-toast e2e fixed in B17; CI e2e passed after fix on PR #49.
-- **Top reliability/security gaps:** full event-log reads and synchronous compaction still run on
-  every page/search request (B10, next); synchronous Rattle spawns block the daemon up to 5–8 s;
-  SSE has no backpressure; `fleet-ide stop` cannot stop a nohup fallback daemon; policy source
-  label is dropped from runtime events; some fallback/timeout tests are missing; existing path
-  TOCTOU (B15) remains. Fixed in B09: gate bridge temp dir/files are owner-only (0700/0600) via a
-  shared helper used by gate and policy.
+- **Top reliability/security gaps:** SSE buffering has no cap for slow clients (B11, next);
+  synchronous Rattle spawns block the daemon up to 5–8 s; `fleet-ide stop` cannot stop a nohup
+  fallback daemon; policy source label is dropped from runtime events; some fallback/timeout tests
+  are missing; existing path TOCTOU (B15) remains. Fixed in B10: compacted event log cached by
+  file stamp with bounded caches and chunked tail reads for search. Fixed in B09: gate temp
+  dir/files are owner-only (0700/0600). PR #54 unslop UI pass is on main and must not be reverted.
 - **Rattle status:** gate + policy permission slice are Bazel-proved locally (gate binary
   `5d251fdc…`, theorem `87cc3773…`; policy binary `cfdb2eed…`, theorem `da08432e…`). Theorem
   covers the MIR proof of the programs plus logic/stdlib/backend chain; compiler, AnTT checker and
