@@ -211,7 +211,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   render-check pass; independent reviewer safe to merge.
 
 ### B13 — Complete Rattle fallback and timeout tests
-- **Status:** done (PR #58, iteration 2026-12-20)
+- **Status:** done (PR #58, merge `45afdb5`, iteration 2026-12-20)
 - **Why:** Parity tables covered verdicts but not timeout, non-zero exit, malformed stdout or
   malformed request for both kernels (`server/test/policy-core.test.ts`,
   `server/test/gate-core.test.ts`).
@@ -228,13 +228,25 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   reviewer safe to merge.
 
 ### B14 — Fix launcher stop fallback
-- **Status:** ready
+- **Status:** done (PR #59, iteration 2026-12-20)
 - **Why:** `ensure_server` falls back to `nohup` when `systemd-run` is absent (`bin/fleet-ide:41-47`)
   but `stop` only calls `systemctl --user stop` and then fails "daemon is still running"
   (`bin/fleet-ide:68-76`); systemd-run failure is swallowed with `|| true` (`:41-44`).
-- **Scope:** Record/identify nohup daemon (pid file) and stop it via TERM with timeout; fall back
-  from failed systemd-run. No live daemon restart during tests.
-- **Done test:** Script test with stubbed `systemctl`/`systemd-run` covers start/stop both paths.
+- **Scope shipped:** `bin/fleet-ide` records nohup pids in
+  `${XDG_STATE_HOME:-$HOME/.local/state}/fleet-ide.pid`, reports a failed `systemd-run` and falls
+  back explicitly to nohup (`fleet-ide: systemd-run failed; falling back to nohup` on stderr), and
+  `stop` validates the pid is our daemon (`/proc/<pid>/cmdline` contains
+  `<repo>/server/src/main.ts` and readable `FLEET_IDE_PORT` matches), sends SIGTERM, waits up to
+  5 s (`FLEET_IDE_STOP_TIMEOUT`), then SIGKILL only if still alive, removes the pid file, cleans
+  dead/malformed pids, refuses to signal a live stranger, still calls systemctl stop and verifies
+  health is down. `status` prints health JSON then `fleet-ide: mode systemd (unit fleet-ide)`,
+  `fleet-ide: mode nohup (pid N)`, or `fleet-ide: mode unknown (started outside fleet-ide)`.
+  `stop` prints `fleet-ide daemon stopped` or `fleet-ide: daemon is still running on <URL>`.
+- **Done test:** 5 launcher tests added (188 -> 193) with temp HOME/state, private ports,
+  stubbed curl/systemctl/systemd-run and fake node with TERM trap: both start/stop paths, stale
+  pid, failed systemd-run fallback, live stranger refusal and still-running refusal. No live
+  daemon or 4780 touched. `npm test` 193/193; typecheck, build, roles, e2e 41, seeded render-check
+  pass; independent reviewer safe to merge.
 
 ### B15 — Path TOCTOU and permission/steer robustness
 - **Status:** ready (split if too large; prefer smallest slice first)
