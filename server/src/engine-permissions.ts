@@ -1,4 +1,4 @@
-import { permissionDecision } from "./tools.ts";
+import { evaluatePermission } from "./policy.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import { isSecretWriteBlocked, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
@@ -31,7 +31,7 @@ export function resolvePermission(
   const w = rt.permissions.get(requestId);
   if (!w) throw new Error("No pending permission request: " + requestId);
   rt.permissions.delete(requestId);
-  const decision = permissionDecision(w.options, optionId);
+  const decision = evaluatePermission(w.options, optionId);
   if (w.fsWrite) {
     if (decision.allowed) {
       const rec = ctx.store.getSession(sessionId);

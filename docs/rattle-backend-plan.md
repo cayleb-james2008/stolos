@@ -16,15 +16,18 @@ keep a TypeScript mirror and honest labels, and state plainly what still waits.
 
 ## 2. What is in Rattle today
 
-Only the proof gate is written in Rattle.
+The proof gate and the first policy slice (permission decisions) are written in Rattle.
 
 | Item | Current state |
 | --- | --- |
 | `core/rattle/src/main.rt` | 178 lines. Reads `argv[1]` receipt file, parses `edit`/`check` lines, prints verdict line 1 and summary line 2, exits 0 on a decision. |
+| `core/rattle/policy/policy.rt` | Permission policy kernel (`fleet-policy` v1). Reads `argv[1]` canonical request file (`option`/`choice`/`none` tab-separated lines), prints `allow`/`deny` then `always`/`once`, exits 0 on a decision and 2 on malformed input. |
+| `server/src/policy.ts` | TS mirror (`classifyPermissionTS` = `permissionDecision` in `tools.ts`), request serialiser with 64-option/512-char/32 KB bounds, binary bridge `evaluatePermission()`, and `policyInfo()` for `/api/health`. Falls back labelled `source: "ts"` when the binary is missing/invalid or fields cannot be encoded. Used by `engine-permissions.ts`. |
+| `server/test/policy-core.test.ts` | Permission parity table (16 cases) against the built core; skips honestly when absent. Covers fallback labels and unencodable input. |
 | `server/src/gate.ts` | Executable reference and TS mirror (`classifyTS`, `formatReceipt`, `parseReceipt`). `evaluateReceipt()` spawns `core/build/fleet-gate` with the receipt file, accepts a valid verdict, and labels it `source: "rattle"` with the core hash; otherwise falls back to the TS mirror with `source: "ts"`. |
 | `server/test/gate-core.test.ts` | Parity table (7 cases) against the built core; skips honestly when the binary is absent. `server/test/gate.test.ts` pins the TS reference. |
-| `scripts/build-rattle-core.sh` | Fast **unproved** build (`--unproved`) with the bundled compiler/artifacts in git-ignored `core/rattle-build/`. |
-| `scripts/build-rattle-core-proved.sh` | Bazel proof build in git-ignored `core/rattle-proved-build/`; verifies parity with the TS mirror before installing `core/build/fleet-gate` + `fleet-gate.theorem` (previous binary kept as `.prev`). |
+| `scripts/build-rattle-core.sh` | Fast **unproved** build (`--unproved`) of `fleet-gate` and `fleet-policy` with the bundled compiler/artifacts in git-ignored `core/rattle-build/`. |
+| `scripts/build-rattle-core-proved.sh` | Bazel proof build in git-ignored `core/rattle-proved-build/`; builds `//:fleet_gate` and `//policy:fleet_policy`, verifies parity with both TS mirrors before installing `core/build/fleet-gate` + `fleet-gate.theorem` and `core/build/fleet-policy` + `fleet-policy.theorem` (previous binaries kept as `.prev`). |
 | `docs/adr/0001`, `0005`, `0006` and `README.md` | Record the gate's proof scope and trust limits. Rattle's MIR proof covers the gate program and theorem chain; the self-hosted compiler, AnTT checker implementation and unproved stdlib modules stay trusted. Parity is tested, not proved. |
 | CI | Does not have the Rattle toolchain or binary. It runs the TS mirror suites and skips core parity; CI never claims `rattle`. |
 
@@ -38,8 +41,10 @@ JSON plus the `/api/events` SSE stream (`server/src/server.ts`). Turn gates are 
 | Module | Lines | Nature | Rattle fit today |
 | --- | ---: | --- | --- |
 | `core/rattle/src/main.rt` | 178 | Pure receipt classifier | **Already Rattle (proved)** |
+| `core/rattle/policy/policy.rt` | 236 | Pure permission option decision | **Rattle (proved, v1 slice)** |
+| `server/src/policy.ts` | 103 | Policy request bounds/bridge/fallback + TS mirror export | Adapter; stays TS |
 | `server/src/gate.ts` | 147 | Receipt format/parse/classify + binary bridge | Split: classifier already in Rattle; bridge stays TS |
-| `server/src/tools.ts` | 1176 | Pure policy/classification helpers (mutating/check-tool rules, exit codes, permission decisions, prompt image validation, capability sanitising) | Strong first migration candidate |
+| `server/src/tools.ts` | 1176 | Pure policy/classification helpers (mutating/check-tool rules, exit codes, permission decisions, prompt image validation, capability sanitising) | Permission decision now mirrored by `fleet-policy`; other rules are the next slice |
 | `server/src/util.ts` | 129 | Path confinement, secret-path guards, home expansion, hashing | Split: lexical guards are pure; `realpath`/fs stays TS |
 | `server/src/diff.ts` | 209 | Line diff, previews from files/tools | Diff algorithm pure; fs reading stays TS |
 | `server/src/tool-recovery.ts` | 25 | Pure open-tool failure helpers | Easy pure kernel later; low value alone |
@@ -150,7 +155,12 @@ checks, user edits), and only then let the owner opt in.
 - Exit: docs reviewed; existing `gate-core.test.ts` parity still passes where the binary exists
   and skips honestly in CI; no source labels change.
 
-### Phase 1 — `fleet-policy` pure kernel
+### Phase 1 — `fleet-policy` pure kernel (v1 permission slice adopted 2026-12-20)
+
+Adopted slice: permission option decisions in `core/rattle/policy/policy.rt` with the canonical line
+protocol, TS mirror, parity table, fallback label and `/api/health` `policy` info; proved through
+`npm run core:prove` together with the gate. Remaining Phase 1 items (secret-path,
+check-tool classification, image bounds; measured worker/overhead tuning) wait for later slices.
 
 1. Choose a small bounded slice of `server/src/tools.ts` + lexical `server/src/util.ts` rules
    (secret-path classification, permission decision, check-tool classification).
