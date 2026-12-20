@@ -1,20 +1,8 @@
 import type { AcpConn } from "./acp.ts";
 import type { ConfigOption, SessionRec } from "./types.ts";
 import { failOpenTool, isOpenToolStatus } from "./tool-recovery.ts";
-import type { Store } from "./store.ts";
-import type { Runtime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
+import type { Runtime, RuntimeCtx } from "./engine-types.ts";
 import { finishFsWriteTool } from "./engine-writes.ts";
-
-export type RuntimeCtx = {
-  store: Store;
-  isDisposed: () => boolean;
-  idleMs: number;
-  cancelGraceMs: number;
-  emit: EngineEmit;
-  isCurrentRuntime: (rt: Runtime) => boolean;
-  finishBrokenTurn: (rt: Runtime, stopReason: string, status: SessionRec["status"]) => void;
-};
 
 export function newRuntime(rec: SessionRec): Runtime {
   return {
@@ -58,7 +46,7 @@ export function clearCancel(rt: Runtime): void {
 }
 
 /** Mark tool steps that were still pending/in_progress when their turn stopped as failed. */
-export function failOpenTools(ctx: { emit: EngineEmit }, rt: Runtime, reason: string): void {
+export function failOpenTools(ctx: Pick<RuntimeCtx, "emit">, rt: Runtime, reason: string): void {
   for (const [toolCallId, tool] of [...rt.tools]) {
     if (!isOpenToolStatus(tool.status)) continue;
     const failed = failOpenTool(tool, reason);
@@ -76,7 +64,7 @@ export function cancelPendingSteers(rt: Runtime): void {
 }
 
 /** Answer any permission still waiting when a turn ends so no stale card blocks the runtime. */
-export function resolvePendingPermissions(ctx: { emit: EngineEmit }, rt: Runtime): void {
+export function resolvePendingPermissions(ctx: Pick<RuntimeCtx, "emit">, rt: Runtime): void {
   for (const [requestId, w] of rt.permissions) {
     try {
       if (rt.conn && !rt.conn.exited) {
@@ -156,7 +144,7 @@ export function evictIdle(ctx: RuntimeCtx, rt: Runtime, conn: AcpConn): void {
 }
 
 export function applyConfig(
-  ctx: { store: Store; isDisposed: () => boolean; emit: EngineEmit },
+  ctx: Pick<RuntimeCtx, "store" | "isDisposed" | "emit">,
   rt: Runtime,
   res: any,
   emit: boolean,

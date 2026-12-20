@@ -1,29 +1,9 @@
 import { addLesson } from "./fleet.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
 import { normalizePromptImages } from "./tools.ts";
-import type { PermissionWaiter } from "./tools.ts";
 import { oneLine, uid } from "./util.ts";
-import type { Store } from "./store.ts";
 import type { ConfigOption, PromptImage, SessionRec } from "./types.ts";
-import type { Runtime, TurnRuntime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
-
-export type OperationsCtx = {
-  store: Store;
-  emit: EngineEmit;
-  isDisposed: () => boolean;
-  tick: () => number;
-  ensureRuntime: (sessionId: string) => Promise<Runtime>;
-  getRuntime: (sessionId: string) => Runtime | undefined;
-  steerTimeoutMs: number;
-  clearIdle: (rt: Runtime) => void;
-  clearCancel: (rt: Runtime) => void;
-  scheduleIdle: (rt: Runtime) => void;
-  applyConfig: (rt: Runtime, res: any, emit: boolean) => void;
-  finishTurn: (rt: Runtime, turn: TurnRuntime, result: any, err: Error | null) => void;
-  finishFsWriteTool: (rt: Runtime, w: PermissionWaiter, status: "completed" | "failed", text: string) => void;
-  armCancelGrace: (rt: Runtime) => void;
-};
+import type { OperationsCtx, Runtime, TurnRuntime } from "./engine-types.ts";
 
 export async function prompt(
   ctx: OperationsCtx,
