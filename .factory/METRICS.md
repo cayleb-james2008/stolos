@@ -10,7 +10,7 @@ Re-measure after changes that affect them; do not estimate.
 | --- | --- | --- |
 | Version / tag | 0.3.0 / `v0.3.0` | `package.json`, release |
 | node:test suite | 215/215 pass local with proved binaries after B21 slice 5, unchanged from slice 3 (was 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 213 pass + 2 skipped in CI where no binaries exist | `npm test` |
-| CI test run | 213 pass + 2 skipped (215 total, no Rattle binaries) | expected from `gate-core.test.ts:35`, `policy-core.test.ts:43`; CI on PR #71 (215 test files unchanged from PR #70) |
+| CI test run | 213 pass + 2 skipped (215 total, no Rattle binaries) | expected from `gate-core.test.ts:35`, `policy-core.test.ts:43`; CI on PR #71 (215 tests, 28 test files, unchanged from PR #70) |
 | Browser e2e | 43 checks after B16 (Load earlier history / live tail); 41 after B05 (plain proof snippets); 40 after B04 (real Settings host:port); 39 after B01; 3 consecutive green local runs after B16 | `npm run e2e`, `web/scripts/e2e.mjs` |
 | Render-check | PASSED (`/compact` seeded run, 4 renders + 2 reduced-motion runs) | audit run, `web/scripts/render-check.mjs` |
 | Design check (dev-only) | 2 findings baseline after B23, both `overused-font` warnings on Geist (`web/src/index.css:9`) and Geist Mono (`:12`); Impeccable 4.13.16, 63 rules, not a CI gate | `npm run design:check` |
@@ -30,7 +30,7 @@ Re-measure after changes that affect them; do not estimate.
 | Server | 51 TypeScript files, 7,018 lines (after B21 slice 5; 7,042 after slice 3) |
 | Largest server files | `store-events.ts` 437, `engine.ts` 299, `run-search.ts` 292, `shell-verifiers.ts` 279, `server.ts` 270, `shell-verdict.ts` 250, `engine-operations.ts` 229, `tools.ts` 221, `engine-types.ts` 215, `engine-request.ts` 213 |
 | Engine split | `engine.ts` 299 + 17 `engine-*.ts` modules (2,140 lines; 2,439 total) |
-| Engine context types | `engine-types.ts` 215 lines: `EngineContext`, `EngineHost`, `EngineEmit`, 12 module `*Ctx` `Pick` views, `EngineStateCtx`; `engine-context.ts` 175 (`EngineHost` moved out); 12 local declarations deleted (B21 slice 5) |
+| Engine context types | `engine-types.ts` 215 lines: `EngineContext`, `EngineHost`, `EngineEmit`, 12 `*Ctx` `Pick` aliases across 11 engine modules, `EngineStateCtx`; `engine-context.ts` 175 (`EngineHost` moved out); 12 local declarations deleted (B21 slice 5) |
 | Server route split | `server.ts` 270 lines + `routes/projects.ts` 80 lines after B21 slice 1 (three project read routes); remaining API routes inline |
 | Tool-input parsing | `shared/tool-input.ts` 19 lines (common string key lookup + array join); policy wrappers in `server/src/diff.ts` 207 and `web/src/lib/tools.ts` 68 keep their differences (B21 slice 2) |
 | Search snippets | `shared/search-text.ts` 13 lines (whitespace flatten + 48/150 lowercase snippet window); policy wrappers in `server/src/run-search.ts` 292 and `web/src/lib/search.ts` 36 keep their differences (B21 slice 3) |

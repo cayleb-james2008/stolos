@@ -439,10 +439,10 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   `web/src/lib/tools.ts` and server shell/tools helpers matched.
 - **Scope shipped (slice 5 — engine context types):** Defined the server-side engine context
   field set once in `server/src/engine-types.ts` (215 lines) as `EngineContext`, with
-  `EngineHost`, `EngineEmit`, the 12 module `*Ctx` views and the `engineState` parameter view as
-  documented `Pick`/explicit-field aliases; `EngineStateCtx` holds `fxVersion`/`fxReady`, and
-  `LifecycleCtx` keeps its narrower `finishBrokenTurn` status `"idle" | "error"`. All 12 module
-  copies plus `EngineHost` (`engine-context.ts:26`) and `EngineEmit` (`engine-recovery.ts:8`)
+  `EngineHost`, `EngineEmit`, the 12 `*Ctx` aliases across 11 engine modules and the `engineState`
+  parameter view as documented `Pick`/explicit-field aliases; `EngineStateCtx` holds `fxVersion`/`fxReady`, and
+  `LifecycleCtx` keeps its narrower `finishBrokenTurn` status `"idle" | "error"`. All 12 local
+  Ctx copies plus `EngineHost` (`engine-context.ts:26`) and `EngineEmit` (`engine-recovery.ts:8`)
   were deleted and their modules now import the single definition; inline `{ emit }` and
   `{ store, isDisposed, emit }` helper views became `Pick`s. `EngineHost.onConnExit` narrows
   `conn` from `any` to `AcpConn`; all callers already pass `AcpConn`. Type-only change: no runtime,

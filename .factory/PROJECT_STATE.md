@@ -18,7 +18,7 @@ Last updated: 2026-12-20 (after B21 slice 5 engine context types on PR #71; main
   after B21 slice 1 moved project file/search read routes to `routes/projects.ts` 80; engine
   facade `engine.ts` 299 plus 17 `engine-*.ts` modules (2,140 lines; 2,439 total); engine context
   types live once in server-side `engine-types.ts` 215 lines as `EngineContext` with `EngineHost`,
-  `EngineEmit`, the 12 module `*Ctx` `Pick` views and `EngineStateCtx` (B21 slice 5), and
+  `EngineEmit`, the 12 `*Ctx` `Pick` aliases across 11 engine modules and `EngineStateCtx` (B21 slice 5), and
   `engine-context.ts` is 175 lines), store/events,
   gate/policy bridges, shell classifier, run search, paging); `shared/tool-input.ts` 19 lines
   holds the common tool-input lookup/join used by server `diff.ts` 207 and web `lib/tools.ts` 68,

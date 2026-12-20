@@ -830,8 +830,17 @@
   equal to its old copy and still `"idle" | "error"`; the only modified field is
   `EngineHost.onConnExit` `any -> AcpConn` (narrowed, asserted). No field was lost, widened, made
   optional or renamed.
-- **Review:** independent field-by-field review pending at first commit; this entry is updated
-  after review and rechecked before merge.
+- **Review:** independent reviewer compared every old declaration from base `f026f6c` against the
+  branch field by field: all 12 Ctx types, `EngineEmit`, `EngineStateCtx` and the other 23
+  `EngineHost` fields match exactly (names, types, optionality); only `EngineHost.onConnExit`
+  narrows `any -> AcpConn`; `LifecycleCtx.finishBrokenTurn` keeps `"idle" | "error"`; no field
+  was lost, widened, made optional or renamed; no duplicate local context declarations or inline
+  `ctx: {` views remain. Reviewer also confirmed server-side home, no `shared/`/`web/`/manifest
+  changes and clean typecheck, engine tests (57/57) and type-parity fixture. Found three records/PR
+  wording items (this review line, test-count wording in METRICS, PR commit list); all fixed in
+  the follow-up commit before merge. Independent test runner reran `npm test` 215/215,
+  typecheck, build, roles and `design:check` baseline (all exit 0) and confirmed the diff touches
+  only `server/src/engine*.ts`/`engine.ts` and `.factory` records.
 - **Checks (real output, exit 0):** `npm test` 215/215 pass, 0 skipped (engine suite 57/57);
   `npm run typecheck`, `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED;
   isolated seeded render-check (fake fx, demo + `/compact` run, free port 40839) PASSED (4 renders,
