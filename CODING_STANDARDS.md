@@ -141,26 +141,29 @@ rest are judgement calls.
 - The TypeScript gate is the reference contract. `core/rattle/src/main.rt` reads the receipt path
   from argv[1], prints the verdict word on the first stdout line followed by a summary, and exits
   0; `server/test/gate-core.test.ts` holds it to the same verdict table.
-- The installed core comes from `npm run core:prove` (`scripts/build-rattle-core-proved.sh`):
+- The installed kernels come from `npm run core:prove` (`scripts/build-rattle-core-proved.sh`):
   Rattle's Bazel proof rules (`rattle_binary`, deps `@rattle//library/std`) check the MIR
   verdict and logic/stdlib/backend theorem chain in the fixed, git-ignored
-  `core/rattle-proved-build/` workspace, producing `bazel-bin/fleet_gate` and its theorem. The
-  candidate is checked against the TypeScript mirror first
-  (`FLEET_IDE_RATTLE_CORE=<candidate> node --test server/test/gate-core.test.ts`) and installed
-  only if it passes, as `core/build/fleet-gate` + `core/build/fleet-gate.theorem` (previous
-  binary kept as `fleet-gate.prev`). Never commit a binary or a mock under `core/build/`.
-  Label it "Bazel-proved Rattle verdict", not a theorem about the CLI executable: Rattle's README
-  leaves the self-hosted compiler, the AnTT checker implementation and explicitly unproved stdlib
-  modules trusted, and parity with the TS mirror is tested, not proved. When the binary is absent
-  the server/UI say `mirror`.
-- `npm run core:build` still exists for the fast `--unproved` CLI build with the bundled
-  compiler; anything built that way is "Rattle-built core" without the proof verdict.
+  `core/rattle-proved-build/` workspace, producing `//:fleet_gate` and `//policy:fleet_policy`
+  with their theorems. Both candidates are checked against the TypeScript mirrors first
+  (`FLEET_IDE_RATTLE_CORE=<candidate> FLEET_IDE_RATTLE_POLICY=<candidate> node --test
+  server/test/gate-core.test.ts server/test/policy-core.test.ts`) and installed only if they
+  pass, as `core/build/fleet-gate` + `core/build/fleet-gate.theorem` and
+  `core/build/fleet-policy` + `core/build/fleet-policy.theorem` (previous binaries kept as
+  `.prev`). Never commit a binary or a mock under `core/build/`. Label it "Bazel-proved Rattle
+  verdict", not a theorem about the CLI executable: Rattle's README leaves the self-hosted
+  compiler, the AnTT checker implementation and explicitly unproved stdlib modules trusted, and
+  parity with the TS mirrors is tested, not proved. When a binary is absent the server/UI say
+  `mirror`/`ts`.
+- `npm run core:build` still exists for the fast `--unproved` CLI build of both kernels with the
+  bundled compiler; anything built that way is "Rattle-built core" without the proof verdict.
 - Policy decisions use `server/src/policy.ts` mirroring `core/rattle/policy/policy.rt`; keep
   request fields bounded and fall back to the TS mirror when a binary is missing, invalid or
   input cannot be encoded losslessly.
 - Backend migration follows `docs/rattle-backend-plan.md` and ADR 0009. Rattle owns pure
-  decisions first (gate now; policy, receipt/recovery and Fleet coordinator kernels only after
-  their phase exits). Add a bounded interface, TS mirror parity table, fallback test and honest
+  decisions first: `fleet-gate` and the `fleet-policy` v1 permission slice are adopted;
+  remaining policy rules, receipt/recovery and Fleet coordinator kernels wait for their phase
+  exits. Rattle is a research preview, not production ready. Add a bounded interface, TS mirror parity table, fallback test and honest
   source label for every new module; keep HTTP/SSE, ACP, process supervision and atomic
   persistence in the TypeScript daemon until the plan's waits clear. No new unproved default and
   no `.rt` binary call from the browser.

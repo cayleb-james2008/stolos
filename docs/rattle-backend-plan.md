@@ -50,7 +50,7 @@ JSON plus the `/api/events` SSE stream (`server/src/server.ts`). Turn gates are 
 | `server/src/tool-recovery.ts` | 25 | Pure open-tool failure helpers | Easy pure kernel later; low value alone |
 | `server/src/store.ts` | 221 | JSON persistence, event logs, compaction, snapshots | I/O-heavy; pure compaction helper could move later |
 | `server/src/engine.ts` | 291 | Turn runtime facade; split modules live in `server/src/engine-*.ts` (17 files, 2,077 lines: state, types, fx, permissions, turn, notifications, sessions, recovery, tool updates, events, lifecycle, connection, writes, runtime, context, request, operations) | Mostly orchestration/I/O; stays TS adapter for now |
-| `server/src/server.ts` | 311 | Loopback HTTP, SSE, static files, route guards, API routes | Networking/streaming; stays TS adapter |
+| `server/src/server.ts` | 313 | Loopback HTTP, SSE, static files, route guards, API routes | Networking/streaming; stays TS adapter |
 | `server/src/run-search.ts` | 236 | Bounded synchronous search across runs (title + selected events) | Pure text scan; possible later policy/search kernel, stays TS now |
 | `server/src/session-paging-http.ts` | 44 | Session replay page query parsing and paging metadata helpers | HTTP glue; stays TS |
 | `server/src/store-events.ts` | 271 | Event log append, compaction and seq helpers | I/O-heavy; pure compaction helper could move later |
@@ -71,7 +71,7 @@ TypeScript daemon adapter (server/)
   ├─ ACP/fx child process, process supervision, timers
   ├─ store, snapshots, file/secret OS checks
   ├─ gate bridge ───────────────► fleet-gate       (Rattle, proved; today)
-  ├─ policy bridge (future) ────► fleet-policy     (Rattle phase 1)
+  ├─ policy bridge ─────────────► fleet-policy     (Rattle, proved v1 permission slice; phase 1 later slices wait)
   ├─ receipt/recovery (future) ─► fleet-receipt    (Rattle phase 2)
   └─ /fleet coordinator bridge ─► fleet-coordinator (Rattle phase 3, shadow → opt-in)
 ```
