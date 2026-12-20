@@ -48,4 +48,24 @@ test("user docs match the setup page, shell edit limits, curl, CI triggers and O
   assert.match(contributing, /serves a setup page at `\/` that says the web screen is not built yet/);
   assert.match(contributing, /serves a setup page without it/);
   assert.doesNotMatch(contributing, /daemon 404s without it/);
+
+  // Settings and README agree on the canonical theme names and permission-mode wording.
+  const settings = flat(readDoc("web/src/ide/dialogs/SettingsDialog.tsx"));
+  const themeCopy = "System is the default and follows your desktop scheme. Day Press is the light theme; Night Press is the dark one.";
+  const permissionCopy =
+    "Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.";
+  assert.match(settings, /label: "Day Press"/);
+  assert.match(settings, /label: "Night Press"/);
+  assert.ok(settings.includes(themeCopy), "Settings uses the canonical Day Press / Night Press theme copy");
+  assert.ok(readme.includes(themeCopy), "README uses the canonical Day Press / Night Press theme copy");
+  assert.ok(settings.includes(permissionCopy), "Settings uses the agreed permission-mode copy");
+  assert.ok(readme.includes(permissionCopy), "README uses the agreed permission-mode copy");
+  assert.doesNotMatch(settings, /Paper is the light theme|Night is the dark one|Full access never asks|Auto only asks when the engine flags risk/);
+  assert.doesNotMatch(settings, /label: "Paper"|label: "Night"/);
+  assert.doesNotMatch(readme, /Full access never asks|Auto only asks when the engine flags risk|only after they approve each change|You see and approve each action/);
+
+  // The visual-system ADR names the same Settings theme choices.
+  const adr2 = flat(readDoc("docs/adr/0002-flat-night-press-visual-system.md"));
+  assert.match(adr2, /Settings dialog switches System \/ Day Press \/ Night Press\./);
+  assert.doesNotMatch(adr2, /System \/ Paper \/ Night/);
 });

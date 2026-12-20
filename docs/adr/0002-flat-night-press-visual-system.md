@@ -26,7 +26,7 @@ color scheme, and asked to run the `unslop` skill over the screen.
   matrix and the diff preview.
 - **Themes**: Dark "Night Press" (graphite #0c0c0d canvas, ember #ff8a5c accent) and Light "Day
   Press" (warm paper #f4f3ef canvas, ember #b23a0a accent). Default follows the system; the
-  Settings dialog switches System / Paper / Night. Palette values live in `web/src/tokens.css`.
+  Settings dialog switches System / Day Press / Night Press. Palette values live in `web/src/tokens.css`.
 
 ## Consequences
 
