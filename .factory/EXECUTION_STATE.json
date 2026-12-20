@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B21 slice 6 (ide/components/fleet layering; shared Marks moved to components)",
-  "last_merge_commit": "7f88d4f6e656dc9a0e85a29f32a7f7db287d5805",
+  "last_completed_item": "B21 slice 7 (App.tsx prop object; useAppTheme bundle passed as typed appTheme)",
+  "last_merge_commit": "e311ed60d5fb816e1ecbc84279409e07f1ae556b",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 215,
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B21 remaining slice (App.tsx prop object; ProofDetail layering options recorded in BACKLOG B21)"
+  "next_item": "none for B21 core scope (slices 1-7 complete); two ProofDetail layering options await owner decision"
 }

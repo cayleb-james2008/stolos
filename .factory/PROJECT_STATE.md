@@ -1,14 +1,14 @@
 # Project state
 
-Last updated: 2026-12-20 (after B21 slice 6 web layering on PR #72; main `7f88d4f` includes B21 slice 5 merge, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B21 slice 7 `App.tsx` prop object on PR #73; main `e311ed6` is the B21 slice 6 merge and includes B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `7f88d4f` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `e311ed6` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on B21 slice 6 branch (PR #72):** 215 tests (215/215 with proved gate and policy binaries
+- **Checks on B21 slice 7 branch (PR #73):** 215 tests (215/215 with proved gate and policy binaries
   present; 213 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
   build, roles, e2e 43/43 after B16, seeded render-check PASSED (fake fx, `/compact`, free port
-  57707), design check baseline 2
+  59777), design check baseline 2
   findings (`overused-font` on Geist/Geist Mono, accepted), design label check 2/2, direct
   Radix dependencies 0 (Base UI is the one primitive base; remaining `@radix-ui/*` are transitive
   via `@assistant-ui/react` `radix-ui`, `cmdk`, `vaul`), `npm audit` 0 in `web/`. CI on
@@ -26,7 +26,7 @@ Last updated: 2026-12-20 (after B21 slice 6 web layering on PR #72; main `7f88d4
   server `run-search.ts` 292 and web `lib/search.ts` 36 (both pairs keep their real differences;
   wider shared layer needs owner decision); B21 slice 4 reviewed `web/src/lib/tools.ts` (68),
   server `shell*.ts` (~995) and `shell/fleet_ide_window.py` (128); the orchestrator closed
-  placement as Option 1 and all placements stay unchanged (rationale and scope in BACKLOG B21); B21 slice 6 moved shared `web/src/ide/Marks.tsx` (76 lines) to `web/src/components/Marks.tsx` (byte-identical exports), leaving 4 cross-folder edges between `ide/` and `components/fleet/` (3 screen-to-component, 1 lazy `TurnProof` -> `ProofDetail`; two options in BACKLOG B21); web `web/src/` (~10,871 lines, React + Vite + Tailwind 4,
+  placement as Option 1 and all placements stay unchanged (rationale and scope in BACKLOG B21); B21 slice 6 moved shared `web/src/ide/Marks.tsx` (76 lines) to `web/src/components/Marks.tsx` (byte-identical exports), leaving 4 cross-folder edges between `ide/` and `components/fleet/` (3 screen-to-component, 1 lazy `TurnProof` -> `ProofDetail`; two options in BACKLOG B21); B21 slice 7 recorded the 53-prop `AppScreenProps` inventory (full table in BACKLOG B21), replaced `themeMode`/`theme`/`setThemeMode` with `appTheme: AppTheme` from `useAppTheme` (53 -> 51 props; leaf props unchanged), and made the state-view rule explicit in ARCHITECTURE.md; web `web/src/` (10,904 lines, React + Vite + Tailwind 4,
   Kairos token sheet 527 lines); Rattle `core/rattle/src/main.rt` (178) and
   `core/rattle/policy/policy.rt` (236, proved permission kernel v1 with TS fallback).
 - **What works end to end (seen in audit and tests):** workspace add/open, run create, prompt,
