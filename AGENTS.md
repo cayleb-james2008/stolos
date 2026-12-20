@@ -39,7 +39,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 
 - Product/contract: `README.md`, `INSTALL.md`, `GLOSSARY.md`, `CONTRIBUTING.md`,
   `CODING_STANDARDS.md`, `SECURITY.md`, `CHANGELOG.md`.
-- Decisions: `docs/adr/0001`–`0011`; Rattle plan `docs/rattle-backend-plan.md`.
+- Decisions: `docs/adr/0001`–`0012`; Rattle plan `docs/rattle-backend-plan.md`.
 - UI: `web/JOB.md`, `web/ROLE-COVERAGE.md`, `web/STACK.lock.md`, `web/src/tokens.css`,
   `web/src/motion.ts`.
 - Factory: `.factory/PROJECT_MISSION.md`, `PROJECT_STATE.md`, `REQUIREMENTS.md`,
