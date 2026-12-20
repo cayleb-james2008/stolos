@@ -1101,3 +1101,41 @@
   `web/dist`, vault, ProofDetail pair, B27 or other scope).
 - **Open decisions:** unchanged (D-05 to D-14); next item B27 (approval resolution must survive
   close, cancel or reconnect during slow policy).
+
+## 2026-12-20 — B27 Approval resolution survives close, cancel, connection exit and reconnect during slow policy
+- **Base/PR:** base `425b10e6b5f90dbb1aceb796ea10ceb9d097a999` (B26 merge); branch
+  `factory/b27-permission-race`; PR #77; code commit `168c5c0` plus records commits. Server side
+  only plus tests/docs; no UI, `web/dist`, live daemon `:4780`, vault, ProofDetail pair, B04b/B06/
+  B07/B22, B28 or schema/API change. PR #54 UI untouched.
+- **Why:** `resolvePermission` deleted the waiter before awaiting `evaluatePermissionAsync` and used
+  `rt.conn.respond/respondError` after the await, so a concurrent close, cancel, connection exit or
+  reconnect could not see the waiter and either threw a TypeError/HTTP 500 or wrote/responded on a
+  replaced connection.
+- **Change:** `server/src/engine-permissions.ts` 61 -> 153 adds the one `settlePermission` guard
+  (claims and deletes the waiter first, answers only a captured live/current connection, fails a
+  synthetic fs tool where existing cleanup did, emits one `permission.resolved`) and
+  `livePermission` (`rt.conn === conn && !conn.exited && rt.turn === turn && !turn.done`). A
+  resolving waiter stays in `rt.permissions` across the policy await; captured conn/turn are
+  checked again before write/response; an invalid approval settles cancelled with policy fields
+  and no write; a late resolve returns `{ ok: true }` when cleanup already claimed it.
+  `engine-runtime.ts` 188 -> 187 routes turn-end cleanup and connection exit through the guard
+  (connection exit still leaves open-tool failure to `failOpenTools`); `engine-lifecycle.ts`
+  140 -> 145 routes close and dispose through it (no persisted events after dispose);
+  `engine-operations.ts` 229 -> 235 routes cancel through it. New
+  `server/test/permission-race.test.ts` 218 lines, 4 tests (222 -> 226 tests, 29 -> 30 files):
+  slow fake policy (marker then 0.4 s sleep) + fake fx `/fs-write`, HTTP permission route, close,
+  cancel, connection exit and reconnect; each asserts HTTP 200 `{ok:true}`, no `via-fs.txt`, one
+  cancelled `permission.resolved` live and persisted, and zero open waiters. Server TS 7,093 ->
+  7,195 lines (51 files); engine split 2,461 -> 2,563 lines. README/AGENTS/CODING_STANDARDS text,
+  counts and the settle/live-target rule updated. No schema/API/UI change.
+- **Acceptance evidence:** implementer focused `node --test server/test/permission-race.test.ts`
+  4/4 pass; `node --test server/test/engine.test.ts server/test/policy-events.test.ts
+  server/test/engine-guards.test.ts` 64/64 pass; `npm test` 226 tests, 224 pass + 2 skipped without
+  local Rattle binaries; `npm run typecheck` pass; `git diff --check` clean. Mutation proof:
+  reverting all 4 modified `server/src` files to base `425b10e` failed all 4 new tests (0 pass,
+  4 fail): close and connection exit failed HTTP 200 with 500 `Cannot read properties of null
+  (reading 'respondError')`; cancel and reconnect failed cancelled assertion (`false !== true`;
+  old path wrote `via-fs.txt` and resolved non-cancelled / answered the new connection).
+- **Review:** pending independent read-only reviewer.
+- **Checks:** pending independent test runner on final records commit.
+- **Open decisions:** unchanged (D-05 to D-14); next item B28 (gate events must stay in turn order).
