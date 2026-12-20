@@ -1076,7 +1076,28 @@
   escalates to SIGKILL for a SIGTERM-ignoring executable` with `probe child must be killed within
   timeout and grace` (exit 1); restored. Implementer `npm test`: 222/222 with local Rattle
   binaries, 220 pass + 2 skipped without binaries; typecheck, build (307 ms), roles pass.
-- **Review:** independent reviewer check and independent test-runner evidence are recorded in the
-  follow-up records commit before merge.
+- **Review:** independent read-only reviewer safe to merge on code and tests, no must-fix
+  code/test findings. It verified `AcpConn.close()` promise lifecycle/idempotence/referenced timer,
+  async `dispose()` cleanup and allSettled wait, main shutdown ordering and fallback, probe
+  SIGTERM->referenced SIGKILL escalation, the 4 tests and mutation proofs, scope (18 files, no
+  protected paths) and all counts with `file:line` evidence. It found 3 records close-out items:
+  pending review/runner text in this log, pending runner text in PROJECT_STATE, and the old render
+  port row in METRICS; all fixed in the follow-up records commit before merge. Non-blocking notes
+  only: a concurrent second `Engine.dispose()` resolves immediately after the first clears
+  runtimes while the first promise still awaits child exits (daemon shutdown is guarded by
+  `closing`); the pre-existing `server.on("error")` direct `process.exit(1)` is not on the normal
+  SIGTERM/SIGINT path. No code change needed for B26.
+- **Checks (real output, exit 0, independent test runner on `f6f0f65`):** focused
+  `node --test server/test/daemon-shutdown.test.ts` 4/4 (stubborn daemon ~1651 ms, normal daemon
+  ~122 ms, probe ~4013 ms, version ~18 ms); `npm test` 222/222 pass with local Rattle binaries,
+  220 pass + 2 skipped without binaries; `npm run typecheck` pass; `npm run build` pass (320 ms);
+  `npm run roles` `role-coverage: ok`; `npm run e2e` PASSED (43 checks); isolated seeded
+  render-check (fake fx, `/compact`, free port 43631) `render-check PASSED (product)` (4 renders
+  + 2 reduced-motion runs; lowest contrast 5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at 1440 and
+  9/9 at 390); `npm run design:check` 2 findings at baseline (Geist `:9`, Geist Mono `:12`);
+  `npm --prefix web audit` 0 vulnerabilities; `git diff --check` clean; worktree clean, no
+  `core/build` symlink, no orphan stubborn/fake-fx processes, isolated daemon/port/temp dirs
+  removed. Live daemon `:4780` untouched (still 0.1.1). Protected paths unchanged (no `web/`,
+  `web/dist`, vault, ProofDetail pair, B27 or other scope).
 - **Open decisions:** unchanged (D-05 to D-14); next item B27 (approval resolution must survive
   close, cancel or reconnect during slow policy).

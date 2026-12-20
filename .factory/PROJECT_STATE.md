@@ -20,9 +20,13 @@ Last updated: 2026-12-20 (after B26 PR #76; base main `b1c7ad9` is the B25 merge
   Next item: B27 (approval resolution must survive close, cancel or reconnect during slow policy).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on B26 branch (PR #76):** implementer 222 tests (222/222 with proved gate and policy
-  binaries; 220 pass + 2 honest Rattle parity skips without binaries), focused shutdown 4/4,
-  typecheck, build (307 ms), roles; independent runner full results to be recorded before merge.
+- **Checks on B26 branch (PR #76):** 222 tests (222/222 with proved gate and policy binaries;
+  220 pass + 2 honest Rattle parity skips without binaries), focused shutdown 4/4, typecheck,
+  build (320 ms), roles, e2e 43/43, seeded render-check PASSED (fake fx, `/compact`, free port
+  43631; 4 renders + 2 reduced-motion runs), design check baseline 2 findings (`overused-font` on
+  Geist/Geist Mono, accepted), `npm audit` 0 in `web/`; only the expected 18 files changed, no
+  orphan processes/temp dirs. CI on the PR/merge tracked separately; CI takes about 4 minutes
+  (verify ~30 s, browser job ~4 min).
 - **Checks on B25 branch (PR #75, historical):** 218 tests (218/218 with proved gate and policy binaries;
   216 pass + 2 honest Rattle parity skips without binaries), typecheck, build (297 ms), roles,
   e2e 43/43, seeded render-check PASSED (fake fx, `/compact`, free port 57931; 4 renders + 2
