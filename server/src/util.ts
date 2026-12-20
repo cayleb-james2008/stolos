@@ -87,7 +87,10 @@ function hasSecretDirSegment(absPath: string): boolean {
     .resolve(absPath)
     .split(path.sep)
     .filter(Boolean)
-    .some((seg) => SECRET_DIRS.has(seg.toLowerCase()));
+    .some((seg) => {
+      const lower = seg.toLowerCase();
+      return lower === ".env" || lower.startsWith(".env") || SECRET_DIRS.has(lower);
+    });
 }
 
 /** True when a workspace root itself is equal to or inside a secret directory, checking both the

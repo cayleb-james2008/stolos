@@ -98,9 +98,11 @@ test("projects API refuses secret workspace roots and stored secret projects are
   fs.writeFileSync(path.join(ssh, "id_rsa"), "private");
   const link = path.join(base, "linked");
   fs.symlinkSync(ssh, link);
+  const envLocal = path.join(base, ".env.local");
+  fs.mkdirSync(envLocal);
   const headers = { host: "127.0.0.1:" + port, "content-type": "application/json" };
   try {
-    for (const folder of [ssh, path.join(ssh, "sub"), link]) {
+    for (const folder of [ssh, path.join(ssh, "sub"), link, envLocal]) {
       if (folder === path.join(ssh, "sub")) fs.mkdirSync(folder, { recursive: true });
       const res = await request(port, "POST", "/api/projects", { headers, body: JSON.stringify({ path: folder }) });
       assert.equal(res.status, 400, "POST projects refuses " + folder);
