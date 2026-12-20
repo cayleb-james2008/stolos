@@ -5,7 +5,7 @@
   "control_owner": "owner-assistant",
   "current_item": null,
   "last_completed_item": "B31 (phone running composer controls no longer overlap at 390 px; PR #82)",
-  "last_merge_commit": "898af1ad09afa5bf981cf849c12a3c1ae42a3f36",
+  "last_merge_commit": "71e1606512bd8895a5a37f20f02d7a2dc37391e8",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 241,
