@@ -49,3 +49,25 @@
   browser end-to-end pass 3m38s.
 - **Records updated:** B01 done, metrics/e2e 39, next item B02.
 - **Next item:** B02 — Bring README and GitHub presence to taste-skill polish.
+
+## 2026-12-20 — B02 README and GitHub presentation polish
+
+- **Why:** A first-time engineer could not understand in one read what Stolos is, why to use it
+  or how it works; README opened with etymology, had no committed screenshots/diagrams, and
+  used internal names before defining them.
+- **Change:** Rewrote `README.md` in first-time order (lead line + tagline, why, copy-paste
+  quickstart, screenshots grid, how it works with run and architecture Mermaid diagrams,
+  verified vs not verified, limits, docs links, licence). Defined Fleet/ACP/Fleet Method/proof
+  receipt/gate/Rattle/policy kernel/mirror/Night Press/Day Press/Kairos at first use. Added real
+  app captures at 1440×900 and 390×844 in both themes under `docs/images/`
+  (`run-desktop-light.png`, `run-desktop-dark.png`, `run-phone-light.png`, `run-phone-dark.png`)
+  plus `social-preview.png`. Updated GitHub description, homepage (repo URL), and topics
+  (`coding-agent`, `developer-tools`). No product behaviour or Kairos styling changed.
+- **Implementer:** one implementer (main agent), branch `factory/b02-readme`, PR #46.
+- **Screenshots:** captured from an isolated fake-fx daemon on main with a clean `~/atlas-notes`
+  workspace and renamed demo run; I inspected all four captures before commit; no private paths.
+  The phone run header is still tall (known B03), recorded rather than fixed here.
+- **Checks:** docs link check 29 local links 0 missing; `npm test` 168/168; typecheck, build,
+  roles pass; CI on PR #46 (recorded after merge).
+- **Review:** independent first-time-engineer review (see PR #46); findings fixed before merge.
+- **Next item:** B03 — Phone run header compact.
