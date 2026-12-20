@@ -19,7 +19,11 @@
   self-hosted compiler, AnTT checker and explicitly unproved stdlib modules stay trusted.
 - **Rattle backend** — the target architecture in `docs/rattle-backend-plan.md` and ADR 0009:
   Rattle owns pure verified kernels, while the TypeScript loopback daemon stays the HTTP/SSE,
-  ACP, process and persistence adapter. Today only the gate is written in Rattle.
+  ACP, process and persistence adapter. Today the gate and the `fleet-policy` v1 permission
+  slice are written in Rattle. Rattle is a research preview, not production ready.
+- **Policy kernel** — `fleet-policy` (`core/rattle/policy/policy.rt`), the Rattle binary behind
+  permission option decisions. **Policy mirror** means `server/src/policy.ts`; results carry
+  `source: "rattle"` only when the binary ran, otherwise `source: "ts"`.
 - **Fleet coordinator (planned)** — the `/fleet` planning kernel that turns a goal, owner
   tastes, available skills/agents and budgets into a validated agent/skill/check plan. The
   Rattle version is a future phase; actual subagent turns stay in the TypeScript/fx engine.
@@ -56,7 +60,12 @@
   the composer paperclip or paste; sent as an ACP image block, shown in the user message and
   replayed from `user.message`.
 - **Run search** — the header's Search sheet over the current run's messages, plans, notices,
-  tool output and proofs.
+  tool output and proofs. **All runs** searches every run's title and stored events with
+  bounded budgets and reports truncation honestly.
+- **Paged replay** — long runs load the newest 300 compacted events first; **Load earlier
+  history** fetches older pages (`GET /api/sessions/:id/events?before=`). Earlier commands and
+  latest usage, config and proof metadata travel with the page, and live events stay in a
+  per-run tail so a page rebuild never drops them.
 - **Files search** — the Files sheet's workspace content search (`GET /api/projects/:id/search`):
   bounded (80 matches / 1500 files / 20,000 entries), skipping hidden/secret/binary/large files
   and common build folders including their symlinked targets; truncated only when something was

@@ -6,13 +6,65 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-20
+
+Maintainability splits, measured performance work, cross-run search and the first proved Rattle
+policy kernel.
+
+### Added
+
+- **Paged session replay.** Long runs load the newest 300 compacted events first; **Load earlier
+  history** fetches older pages through `GET /api/sessions/:id/events?before=&limit=` (max 1000).
+  Early `commands` lists and latest `usage`/`config`/`gate` metadata travel as `metaEvents`, and
+  an unbounded per-run live-event tail keeps recent events across page rebuilds. On a
+  10,000-event synthetic run: events returned 10,000 -> 300, session API bytes 2,947,986 ->
+  88,778, browser open 7,623 -> 2,082 ms, DOM nodes 505,565 -> 15,717, JS heap after GC
+  852.7 -> 34.0 MB. `eventsPage` still reads and compacts the full log per request, so daemon
+  RSS is not reduced.
+- **Cross-run search.** `GET /api/search/runs?q=&limit=` and a **This run / All runs** toggle in
+  the run search sheet; all-runs results group by run and open the selected run. Bounds: 8 hits
+  per run, 5,000 events per run, 100 runs and 20,000 events globally, 24 KB text per event, 80
+  array items, depth 6; clipping or omitted work sets `truncated`. Measured on 20 runs x 1,000
+  events: common-term median 1.5 ms, no-match 6.4 ms. The browser suite now asserts the All runs
+  flow (38 checks).
+- **Rattle `fleet-policy` v1 (permission decisions).** `core/rattle/policy/policy.rt` reads a
+  canonical tab/line request file and decides permission options; `server/src/policy.ts` is the
+  TS mirror with bounded request serialisation (64 options, 512-char fields, 32 KB), user-only
+  temp file, 5 s timeout, honest `rattle`/`ts` source labels and `/api/health` policy info.
+  `server/test/policy-core.test.ts` holds a 16-case parity table; `npm run core:prove` builds
+  `//:fleet_gate` and `//policy:fleet_policy` through Bazel proof rules, checks both parity
+  tables and installs both binaries and theorems. Local proved policy binary sha256
+  `cfdb2eed...`, theorem `da08432e...`; gate unchanged `5d251fdc...` / `87cc3773...`. Rattle is a
+  research preview, not production ready, and its compiler, AnTT checker and unproved stdlib
+  modules stay trusted; parity is tested, not proved.
+
 ### Changed
 
+- Split oversized modules without behavior change: engine stages 1-2 (including turns,
+  permissions, recovery, notifications and events), `App.tsx`, tools/shell, Dialogs, server HTTP,
+  store, web run-view and UI kit (expandable/morphing dialogs); the unused `Dialogs.tsx` barrel is
+  gone. All TypeScript modules are at or near 300 lines (`web/src/tokens.css` stays one token
+  sheet; `server.ts` is 313 lines).
+- Split the web bundle with `React.lazy`/`Suspense`: secondary dialogs, sheet bodies and the
+  active-run shell load on demand. Initial main JS 1,075.79 -> 541.56 kB raw (334.38 -> 173.33 kB
+  gzip), initial JS transfer 1,076,096 -> 541,866 B, FCP median 172 -> 76 ms and load median
+  146 -> 53 ms on local loopback; total JS across chunks rises slightly (1,130,883 ->
+  1,141,112 B raw) from chunk overhead.
 - README rewritten to the repository standard (summary line, install, features, limits) and a
-  new `INSTALL.md` for agent and manual installs.
-- CI pins `actions/checkout` and `actions/setup-node` to commit SHAs and drops persisted
-  checkout credentials.
+  new `INSTALL.md` for agent and manual installs; docs line counts, module maps and test counts
+  now match the code (168 tests).
+- CI pins `actions/checkout` and `actions/setup-node` to commit SHAs, drops persisted checkout
+  credentials, and caches Playwright Chromium by `web/package-lock.json` hash; the install and
+  browser suites still run on every job so a cache miss cannot hide a failure.
 - `AGENTS.md` carries the shared repository standard and no longer names a machine path.
+- Dependency audit: `npm audit` in `web/` reports 0 vulnerabilities.
+
+### Fixed
+
+- Loading earlier history no longer drops live events older than the 800-event buffer or loses
+  early slash commands and usage/config/proof state on long paged replays.
+- The desktop focus sheet can be dismissed programmatically after opening a cross-run search
+  result; the phone drawer already could.
 
 ## [0.2.0] — 2026-12-19
 
@@ -141,7 +193,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.3.0
 [0.2.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.2.0
 [0.1.1]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.1.1
 [0.1.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.1.0

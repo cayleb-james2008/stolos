@@ -44,13 +44,16 @@ JSON plus the `/api/events` SSE stream (`server/src/server.ts`). Turn gates are 
 | `core/rattle/policy/policy.rt` | 236 | Pure permission option decision | **Rattle (proved, v1 slice)** |
 | `server/src/policy.ts` | 106 | Policy request bounds/bridge/fallback + TS mirror export | Adapter; stays TS |
 | `server/src/gate.ts` | 147 | Receipt format/parse/classify + binary bridge | Split: classifier already in Rattle; bridge stays TS |
-| `server/src/tools.ts` | 1176 | Pure policy/classification helpers (mutating/check-tool rules, exit codes, permission decisions, prompt image validation, capability sanitising) | Permission decision now mirrored by `fleet-policy`; other rules are the next slice |
+| `server/src/tools.ts` | 200 | Pure policy/classification helpers (mutating/check-tool rules, exit codes, permission decisions, prompt image validation, capability sanitising) | Permission decision now mirrored by `fleet-policy`; other rules are the next slice |
 | `server/src/util.ts` | 129 | Path confinement, secret-path guards, home expansion, hashing | Split: lexical guards are pure; `realpath`/fs stays TS |
 | `server/src/diff.ts` | 209 | Line diff, previews from files/tools | Diff algorithm pure; fs reading stays TS |
 | `server/src/tool-recovery.ts` | 25 | Pure open-tool failure helpers | Easy pure kernel later; low value alone |
-| `server/src/store.ts` | 535 | JSON persistence, event logs, compaction, snapshots | I/O-heavy; pure compaction helper could move later |
-| `server/src/engine.ts` | 1581 | Turn runtime, ACP connection, permissions, receipts, timers | Mostly orchestration/I/O; stays TS adapter for now |
-| `server/src/server.ts` | 574 | Loopback HTTP, SSE, static files, route guards | Networking/streaming; stays TS adapter |
+| `server/src/store.ts` | 221 | JSON persistence, event logs, compaction, snapshots | I/O-heavy; pure compaction helper could move later |
+| `server/src/engine.ts` | 291 | Turn runtime facade; split modules live in `server/src/engine-*.ts` (17 files, 2,077 lines: state, types, fx, permissions, turn, notifications, sessions, recovery, tool updates, events, lifecycle, connection, writes, runtime, context, request, operations) | Mostly orchestration/I/O; stays TS adapter for now |
+| `server/src/server.ts` | 313 | Loopback HTTP, SSE, static files, route guards, API routes | Networking/streaming; stays TS adapter |
+| `server/src/run-search.ts` | 236 | Bounded synchronous search across runs (title + selected events) | Pure text scan; possible later policy/search kernel, stays TS now |
+| `server/src/session-paging-http.ts` | 44 | Session replay page query parsing and paging metadata helpers | HTTP glue; stays TS |
+| `server/src/store-events.ts` | 271 | Event log append, compaction and seq helpers | I/O-heavy; pure compaction helper could move later |
 | `server/src/acp.ts` | 174 | JSON-RPC 2.0 ACP client over child stdio | Process/streaming; stays TS adapter |
 | `server/src/search.ts` | 116 | Bounded async workspace file scan | Filesystem walk; stays TS |
 | `server/src/fleet.ts` | 83 | Skill discovery, lessons via Python helper | Filesystem/process; stays TS adapter |
@@ -68,7 +71,7 @@ TypeScript daemon adapter (server/)
   ├─ ACP/fx child process, process supervision, timers
   ├─ store, snapshots, file/secret OS checks
   ├─ gate bridge ───────────────► fleet-gate       (Rattle, proved; today)
-  ├─ policy bridge (future) ────► fleet-policy     (Rattle phase 1)
+  ├─ policy bridge ─────────────► fleet-policy     (Rattle, proved v1 permission slice; phase 1 later slices wait)
   ├─ receipt/recovery (future) ─► fleet-receipt    (Rattle phase 2)
   └─ /fleet coordinator bridge ─► fleet-coordinator (Rattle phase 3, shadow → opt-in)
 ```
@@ -147,13 +150,13 @@ checks, user edits), and only then let the owner opt in.
 
 ## 6. Migration phases and exit criteria
 
-### Phase 0 — Adopt the boundary (this cycle)
+### Phase 0 — Adopt the boundary (done)
 
-- Keep `fleet-gate` as the only Rattle runtime piece and the only proved Rattle artifact.
-- Publish this plan, ADR 0009 and `core/rattle/README.md`; link them from README/AGENTS/CODING_STANDARDS.
-- No new `.rt` binary and no backend behavior move this cycle. No TS backend code changes.
-- Exit: docs reviewed; existing `gate-core.test.ts` parity still passes where the binary exists
-  and skips honestly in CI; no source labels change.
+- Kept `fleet-gate` as the Rattle runtime piece and proved artifact for that cycle.
+- Published this plan, ADR 0009 and `core/rattle/README.md`; linked them from README/AGENTS/CODING_STANDARDS.
+- No new `.rt` binary and no backend behavior moved in that cycle. No TS backend code changes.
+- Exit met: docs reviewed; `gate-core.test.ts` parity passes where the binary exists and skips
+  honestly in CI; no source labels changed. Phase 1 later added `fleet-policy` (2026-12-20).
 
 ### Phase 1 — `fleet-policy` pure kernel (v1 permission slice adopted 2026-12-20)
 
