@@ -368,6 +368,11 @@ try {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const settingsDialog = page.getByRole("dialog");
   await settingsDialog.getByText("Settings", { exact: true }).first().waitFor();
+  const localNote = await settingsDialog.getByText(/This app is local-first/).innerText();
+  assert.notEqual(port, 4780, "e2e daemon uses a non-default port");
+  assert.ok(localNote.includes("127.0.0.1:" + port), "Settings shows the daemon's real host:port");
+  assert.ok(!localNote.includes("4780"), "Settings does not hardcode 4780 on a non-default port");
+  ok("Settings shows the daemon's real host:port");
   await settingsDialog.getByRole("tab", { name: "Model" }).click();
   await settingsDialog.getByText("Reasoning Effort").waitFor();
   await settingsDialog.getByRole("button", { name: "high", exact: true }).click();

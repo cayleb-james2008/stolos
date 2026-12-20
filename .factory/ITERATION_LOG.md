@@ -125,4 +125,26 @@
   e2e pass 3m35s on commit `0b743c3`.
 - **Review:** fresh read-only reviewer (did not write code): safe to merge. Noted 10 s duration is
   a reasonable UX choice; moving `bringToFront()` before the prompt is a minor stronger option.
+- **PR/CI:** PR #49 merged as `01b29e4b02f4636bc19e4952f7cbff60c94b42d4`; CI verify pass 27s,
+  browser e2e pass 3m19s on records commit (earlier commit run: 3m35s).
 - **Next item:** B04 — Settings shows the real daemon port.
+
+## 2026-12-20 — B04 Settings shows the real daemon port
+
+- **Why:** Settings showed hardcoded `127.0.0.1:4780`, so it was wrong whenever `FLEET_IDE_PORT`
+  used another port.
+- **Change:** `server/src/server.ts` adds `server: { host, port }` from `server.address()` to the
+  existing `/api/state` payload; `web/src/lib/types.ts` types it; `SettingsDialog.tsx` renders
+  `{state.server.host}:{state.server.port}` in the local-first note. No new setting, no copy or
+  theme changes, B04b untouched.
+- **Tests:** `server/test/server.test.ts` asserts `/api/state.server` equals
+  `{ host: "127.0.0.1", port }` on a random port not 4780; `web/scripts/e2e.mjs` Settings check
+  asserts the note includes `127.0.0.1:<actual e2e port>` and excludes `4780` (40 checks now).
+- **Implementer:** one implementer subagent, branch `factory/b04-settings-port`, commit `c46cd75`,
+  PR #50.
+- **Checks (implementer and independent test runner, exit 0):** `npm test` 168/168; typecheck,
+  build, roles pass; `npm run e2e` PASSED 40 checks; isolated seeded render-check on ports
+  4915/4920 PASSED (product).
+- **Review:** fresh read-only reviewer (did not write code): safe to merge; no must-fix findings.
+  Minor note: bracket IPv6 host if the daemon ever binds `::1` (today fixed 127.0.0.1).
+- **Next item:** B05 — Readable all-runs proof snippets (assigned in this factory turn).

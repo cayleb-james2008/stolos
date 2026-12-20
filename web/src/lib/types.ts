@@ -104,4 +104,5 @@ export type AppState = {
   fx: { path: string; version?: string | null; ready?: boolean };
   dataDir: string;
   home?: string;
+  server: { host: string; port: number };
 };

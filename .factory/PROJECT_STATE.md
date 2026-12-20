@@ -1,13 +1,13 @@
 # Project state
 
-Last updated: 2026-12-20 (B02 README polish merged as PR #46 `95b10da`; before that B01 merge `1e598ba`, factory PR #43 `d91e591`).
+Last updated: 2026-12-20 (after B04 Settings port, merge pending; before that B03 `85ca9b5`, B17 `01b29e4`).
 
-- **Version:** 0.3.0, main `95b10da` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `01b29e4` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on merged main:** 168 tests (168/168 with proved gate and policy binaries present;
   166 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck, build, roles,
-  e2e 39/39, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on main green; CI takes about
+  e2e 40/40 after B04, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
 - **Architecture:** server `server/src/` (49 TypeScript files, ~6,351 lines; HTTP `server.ts` 313,
   engine facade `engine.ts` 291 plus 17 `engine-*.ts` modules, store/events, gate/policy bridges,
@@ -19,12 +19,11 @@ Last updated: 2026-12-20 (B02 README polish merged as PR #46 `95b10da`; before t
   proof sheet and replay, paged long-run replay with live tail, This run / All runs search,
   attachments, settings/config, slash commands, second-window sync, background approval/finish
   toasts, phone sessions drawer, reconnect after daemon restart, fake-fx browser suite and renders.
-- **Top owner-visible gaps:** Settings shows a hardcoded `:4780` and theme labels/copy disagree
-  with docs (B04/B04b, owner decisions D-12/D-13); all-runs proof snippets include raw receipt
-  tokens (B05); vault memory reads fixed `~/Work/vault` paths and injects "(not available)" text
-  when absent (B06). Search/All runs on an empty run was fixed in B01; phone run header
-  compacted to 135 px at 390×844 in B03; background-toast e2e flake fixed in B17 (3 consecutive
-  local e2e runs green, explicit 10 s action-toast duration).
+- **Top owner-visible gaps:** Settings theme labels/copy disagree with docs (B04b, owner decisions
+  D-12/D-13); all-runs proof snippets include raw receipt tokens (B05, next); vault memory reads
+  fixed `~/Work/vault` paths and injects "(not available)" text when absent (B06). Search/All
+  runs on an empty run was fixed in B01; phone run header compacted to 135 px at 390×844 in B03;
+  background-toast e2e flake fixed in B17; Settings now shows the real daemon host:port (B04).
 - **Known flake:** background-toast e2e fixed in B17; CI e2e passed after fix on PR #49.
 - **Top reliability/security gaps:** project roots inside secret directories can bypass relative
   secret-path checks; gate receipt temp files use default permissions; full event-log reads and
@@ -47,7 +46,7 @@ Last updated: 2026-12-20 (B02 README polish merged as PR #46 `95b10da`; before t
 | Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps |
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy label not shown at runtime |
-| Web run view | Working incl. paging/search/dialogs; phone header compact at 135 px/390 px (B03); empty-run search fixed (B01) |
+| Web run view | Working incl. paging/search/dialogs; phone header compact at 135 px/390 px (B03); empty-run search fixed (B01); Settings shows real daemon port (B04) |
 | Proof/changes/files/snapshots | Working, e2e covered; restore/open checks are path-based (TOCTOU) |
 | Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); some reference docs are still stale (B19) |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |
