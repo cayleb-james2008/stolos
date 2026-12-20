@@ -98,9 +98,9 @@ test("snapshot restore is refused while a turn is running and allowed after it e
       (err: any) => err.status === 409,
     );
     assert.equal(fs.readFileSync(path.join(t.projectDir, "restore-me.txt"), "utf8"), "current\n");
-    t.engine.resolvePermission(session.id, (w.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (w.data as PermissionData).requestId, "allow_once");
     const s = await t.next((e) => e.type === "permission.request" && e.seq > w.seq, "shell permission");
-    t.engine.resolvePermission(session.id, (s.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (s.data as PermissionData).requestId, "allow_once");
     await t.next((e) => e.type === "gate", "gate");
     await t.engine.restoreSnapshot(session.id, "snap_turn_guard");
     assert.equal(fs.readFileSync(path.join(t.projectDir, "restore-me.txt"), "utf8"), "previous\n");
