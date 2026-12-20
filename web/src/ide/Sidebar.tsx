@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/format";
 import type { AppState, ProjectRec, SessionRec } from "@/lib/types";
 import * as preset from "@/motion";
-import { CrownMark } from "./Marks";
+import { CrownMark } from "@/components/Marks";
 
 type Props = {
   state: AppState;
