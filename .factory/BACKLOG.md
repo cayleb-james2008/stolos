@@ -16,7 +16,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   (`npm run e2e`), plus `npm test`, typecheck, build, roles, seeded render-check all pass.
 
 ### B02 — Bring README and GitHub presence to taste-skill polish (queued by owner)
-- **Status:** ready (top item; queued near top)
+- **Status:** done (PR #46, iteration 2026-12-20)
 - **Why:** A newcomer cannot understand in one read why to use Stolos or how it works. README opens
   with etymology (`README.md:8-13`), lists features before audience (`:42-73`), uses undefined
   terms (Fleet Method, proof receipt, gate, Night Press, Day Press, Kairos, Rattle, ACP), has no
@@ -33,11 +33,10 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   match the UI.
 
 ### B03 — Phone run header compact
-- **Status:** ready
+- **Status:** ready (top item)
 - **Why:** At 390×844 the top bar plus run header take 339 px (~40% of the viewport): proof card
   and meta always render on phone (`web/src/ide/ChatHeader.tsx:98,195-229`). Seen in
-  2026-12-20 audit capture (phone screenshots; they will be committed under `docs/assets/` in
-  B02).
+  the committed `docs/images/run-phone-light.png` and `run-phone-dark.png` screenshots (B02).
 - **Scope:** Compact the header at phone width (collapse proof card/meta behind the existing proof
   sheet trigger); keep desktop unchanged.
 - **Done test:** Render-check at 390×844 asserts transcript starts in the first fold; screenshots
@@ -64,7 +63,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Status:** ready
 - **Why:** Cross-run search snippets include raw receipt tokens (`end_turn`, `edit`, `check`),
   because `receiptText` is joined into searchable text (`server/src/run-search.ts:148`). Seen in
-  2026-12-20 audit capture (`search-all-runs-desktop-light.png`, to be committed in B02).
+  2026-12-20 audit capture (`audit-shots/search-all-runs-desktop-light.png`, scratch only).
 - **Scope:** Exclude raw receipt tokens from displayed snippets or map them to plain words in the
   web search UI; keep search matching semantics. Update `server/test/run-search.test.ts`.
 - **Done test:** Unit test proves a receipt keyword hit still matches but snippet is plain prose;

@@ -1,6 +1,6 @@
 # Project state
 
-Last updated: 2026-12-20 (after B01, merge `1e598ba`; factory merged as PR #43 `d91e591`).
+Last updated: 2026-12-20 (B02 README polish on PR #46; before that B01 merge `1e598ba`, factory PR #43 `d91e591`).
 
 - **Version:** 0.3.0, main `1e598ba` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
@@ -19,8 +19,7 @@ Last updated: 2026-12-20 (after B01, merge `1e598ba`; factory merged as PR #43 `
   proof sheet and replay, paged long-run replay with live tail, This run / All runs search,
   attachments, settings/config, slash commands, second-window sync, background approval/finish
   toasts, phone sessions drawer, reconnect after daemon restart, fake-fx browser suite and renders.
-- **Top owner-visible gaps:** README has no real screenshots/diagrams and uses internal terms
-  before defining them (B02); phone run header takes ~40% of the viewport (B03); Settings shows
+- **Top owner-visible gaps:** phone run header takes ~40% of the viewport (B03); Settings shows
   a hardcoded `:4780` and theme labels/copy disagree with docs (B04/B04b, owner decisions
   D-12/D-13); all-runs proof snippets include raw receipt tokens (B05); vault memory reads fixed
   `~/Work/vault` paths and injects "(not available)" text when absent (B06). Search/All runs on an
@@ -48,5 +47,5 @@ Last updated: 2026-12-20 (after B01, merge `1e598ba`; factory merged as PR #43 `
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy label not shown at runtime |
 | Web run view | Working incl. paging/search/dialogs; phone header tall; empty-run search fixed (B01) |
 | Proof/changes/files/snapshots | Working, e2e covered; restore/open checks are path-based (TOCTOU) |
-| Docs/repo presentation | Good reference docs and links; README lacks screenshots/diagrams and some docs are stale |
+| Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); some reference docs are still stale (B19) |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |
