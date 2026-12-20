@@ -17,12 +17,15 @@ preview; not maintained, not accepting contributions, not security audited; Rust
 only; no package manager or prebuilt binaries; built from source with Bazel (roughly 4-6 hours
 on 12 cores / 32 GiB).
 
-Today only the proof gate is in Rattle: `core/rattle/src/main.rt` (178 lines) reads a receipt
-file and prints the verdict/summary; `server/src/gate.ts` runs `core/build/fleet-gate`, labels a
-valid result `source: "rattle"` with its hash and otherwise falls back to the TS mirror
-(`source: "ts"`); `server/test/gate-core.test.ts` checks parity; CI has no Rattle binary and
-never claims `rattle`. The rest of the backend (HTTP/SSE daemon, ACP client, engine, store,
-snapshots, search, policy helpers) is TypeScript.
+Today the proof gate and the first policy slice are in Rattle: `core/rattle/src/main.rt`
+(178 lines) reads a receipt file and prints the verdict/summary; `core/rattle/policy/policy.rt`
+(236 lines) decides permission options from a canonical request file; `server/src/gate.ts` and
+`server/src/policy.ts` run the binaries, label valid results `source: "rattle"` with their hashes
+and otherwise fall back to the TS mirrors (`source: "ts"`); `server/test/gate-core.test.ts` and
+`server/test/policy-core.test.ts` check parity; CI has no Rattle binaries and never claims
+`rattle`. The rest of the backend (HTTP/SSE daemon, ACP client, engine, store, snapshots,
+search, other policy helpers) is TypeScript. Rattle remains a research preview, not production
+ready.
 
 ## Decision
 

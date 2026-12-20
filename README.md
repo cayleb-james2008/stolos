@@ -55,8 +55,9 @@ run, and the screen says how to install and log in before any run is attempted.
   approved. Before an edit, the previous bytes are snapshotted (files up to 2 MB) and can be
   restored from the same sheet.
 - **Files and search.** The workspace path opens a read-only file browser with text preview
-  (512 KB cap, binary-safe) and content search. **Search** in the run header finds text across
-  messages, plans, tool output and proofs.
+  (512 KB cap, binary-safe) and content search. **Search** in the run header finds text in the
+  current run, or switch to **All runs** to search every run's title, messages, tool output and
+  proofs; results group by run and open the selected run.
 - **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and
   drop, sent to the engine as ACP image blocks and replayed after reload.
 - **Restart and failure safety.** A daemon restart closes any turn or permission left open as
@@ -65,6 +66,8 @@ run, and the screen says how to install and log in before any run is attempted.
   a reconnecting banner and blocks the composer until it is back.
 - **Long runs.** Idle engines close after 15 minutes (`FLEET_IDE_IDLE_MS`, `0` disables) and the
   next prompt resumes the session. Large session logs are compacted atomically when a turn ends.
+  Replay loads the newest 300 compacted events first and **Load earlier history** fetches older
+  pages; early slash commands and latest usage, config and proof metadata travel with the page.
 - **Fleet Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus
   the vault's decisions and lessons. A lesson can be recorded at any time from the sidebar or
   command palette. Typing `/` in the composer lists the engine's slash commands.
@@ -98,14 +101,18 @@ edits with no check after the last one. `FAILED` means the last check after the 
 `NO_CHANGES` means no edits were recorded.
 
 The gate core is written in [Rattle](https://github.com/anthropics/rattle)
-(`core/rattle/src/main.rt`). `npm run core:prove` builds it through Rattle's Bazel proof rules;
-the resulting binary at `core/build/fleet-gate` is a local, git-ignored artifact. The TypeScript
-mirror in `server/src/gate.ts` is the executable reference and the fallback when the binary is
-missing or returns an invalid verdict, and `server/test/gate-core.test.ts` checks that both agree.
-What the proof covers and what stays trusted (Rattle's self-hosted compiler, its AnTT checker and
-the stdlib modules it marks unproved) is in [`core/rattle/README.md`](core/rattle/README.md) and
-[ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md). Moving more backend logic
-into Rattle is planned, not done: see the [Rattle backend plan](docs/rattle-backend-plan.md) and
+(`core/rattle/src/main.rt`), and the first policy kernel (`core/rattle/policy/policy.rt`,
+permission option decisions) is also Rattle. `npm run core:prove` builds both through Rattle's
+Bazel proof rules; the resulting binaries at `core/build/fleet-gate` and
+`core/build/fleet-policy` are local, git-ignored artifacts. The TypeScript mirrors in
+`server/src/gate.ts` and `server/src/policy.ts` are the executable references and the fallback
+when a binary is missing or returns an invalid result; `server/test/gate-core.test.ts` and
+`server/test/policy-core.test.ts` check that both agree. What the proof covers and what stays
+trusted (Rattle's self-hosted compiler, its AnTT checker and the stdlib modules it marks
+unproved) is in [`core/rattle/README.md`](core/rattle/README.md) and
+[ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md). Rattle is a research
+preview, not production ready, and moving more backend logic into it is planned, not done: see
+the [Rattle backend plan](docs/rattle-backend-plan.md) and
 [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
 
 ## Architecture
@@ -116,7 +123,11 @@ into Rattle is planned, not done: see the [Rattle backend plan](docs/rattle-back
 | `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin and JSON content-type guards. |
 | `server/src/engine.ts` | Session runtime: starts and resumes the engine, streams ACP events as Fleet events, handles prompts, cancel, permissions, config, receipts and idle eviction. |
 | `server/src/acp.ts` | JSON-RPC 2.0 ACP client for the `fx acp` child process (newline-delimited JSON over stdio). |
+| `server/src/engine-*.ts` | Split engine modules: turn lifecycle, connection, requests, operations, notifications, permissions, recovery, context and events. |
 | `server/src/gate.ts` | Receipt formatter and parser, the TypeScript mirror classifier, and the bridge to `core/build/fleet-gate`. |
+| `server/src/policy.ts` | Permission policy mirror, bounded request serialiser, bridge to `core/build/fleet-policy` and `/api/health` policy info. |
+| `server/src/run-search.ts` | Bounded synchronous search across every run's title and stored events. |
+| `server/src/session-paging-http.ts` | Validation and response helpers for paged session replay routes. |
 | `server/src/tools.ts` | Tool classification: mutation vs execute, exit codes, permission options. |
 | `server/src/tool-recovery.ts` | Turns unfinished tool steps into failed steps with a reason. |
 | `server/src/method.ts` | Fleet Method kernel (12 rules), the seven step labels, and vault memory. |
@@ -148,7 +159,7 @@ into Rattle is planned, not done: see the [Rattle backend plan](docs/rattle-back
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (155 tests)
+npm test                    # server unit tests, node --test (168 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
@@ -166,9 +177,10 @@ and the render check on every push and pull request. See [CONTRIBUTING.md](CONTR
 - Built and tested on Linux. The native window needs GTK3 and WebKit2GTK 4.1; without them, use
   the browser page.
 - Real agent turns need `fx` 0.0.21 and its login. The engine is external and not vendored.
-- The proved Rattle gate binary is built on the author's machine and is not shipped. A fresh
-  clone, and CI, use the TypeScript mirror and label verdicts that way. `npm run core:build`
-  and `npm run core:prove` need the Rattle toolchain and Bazel 9.
+- The proved Rattle gate and policy binaries are built on the author's machine and are not
+  shipped. A fresh clone, and CI, use the TypeScript mirrors and label results that way.
+  `npm run core:build` and `npm run core:prove` need the Rattle toolchain and Bazel 9. Rattle is
+  a research preview, not production ready.
 - Single user, single machine, loopback only, by design.
 
 ## License

@@ -5,12 +5,12 @@ Global owner rules live in `~/.agents/AGENTS.md`; this file only adds what is sp
 
 ## Commands
 
-- `npm test` — server unit tests (node:test, 155 tests, includes Rattle core parity when the proved core is built locally; skips honestly when it is not)
+- `npm test` — server unit tests (node:test, 168 tests, includes Rattle core and policy parity when the proved binaries are built locally; skips honestly when they are not)
 - `npm run typecheck` — web and server TypeScript
 - `npm run build` — Vite build to `web/dist` (served live by the daemon)
 - `npm run e2e` — build + isolated daemon with fake fx + Chromium full user path
-- `npm run core:build` — rebuild the unproved CLI `core/build/fleet-gate` from `core/rattle/src/main.rt` with the bundled Rattle compiler
-- `npm run core:prove` — build + install the Bazel-proved Rattle core (needs Rattle upstream source + bootstrapped compiler/AnTT + Bazel 9)
+- `npm run core:build` — rebuild the unproved CLI `core/build/fleet-gate` and `core/build/fleet-policy` from `core/rattle/src/main.rt` and `core/rattle/policy/policy.rt` with the bundled Rattle compiler
+- `npm run core:prove` — build + install the Bazel-proved Rattle gate and policy kernels (needs Rattle upstream source + bootstrapped compiler/AnTT + Bazel 9)
 - `npm run seed` — reseed the demo workspace and verified run through the running API
 - `npm run roles` — role coverage (house-frontend gate)
 - `npm run gate` — render-check; requires the daemon on `:4780` with seeded state
@@ -64,11 +64,13 @@ changes restart it only on request, since it is a live service.
 - `server/src/gate.ts` classifies receipts as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or
   `NO_CHANGES`; `server/test/gate.test.ts` is the reference table and `gate-core.test.ts` checks the
   built Rattle core against it.
-- Only label a result `source: "rattle"` when `core/build/fleet-gate` actually ran and returned a
-  valid verdict. If the binary is missing or errors, fall back to the TypeScript mirror and say so.
-- The core source is `core/rattle/src/main.rt`. `npm run core:prove` builds the Bazel-proved
-  Rattle verdict (theorem artifact `core/build/fleet-gate.theorem`, previous binary kept as
-  `fleet-gate.prev`; needs Rattle upstream source + bootstrapped compiler/AnTT + Bazel 9).
+- Only label a result `source: "rattle"` when `core/build/fleet-gate` or
+  `core/build/fleet-policy` actually ran and returned a valid result. If the binary is missing or
+  errors, fall back to the TypeScript mirror and say so.
+- The gate source is `core/rattle/src/main.rt`; the policy source is
+  `core/rattle/policy/policy.rt`. `npm run core:prove` builds both Bazel-proved kernels (theorem
+  artifacts `core/build/fleet-gate.theorem` and `core/build/fleet-policy.theorem`, previous
+  binaries kept as `.prev`; needs Rattle upstream source + bootstrapped compiler/AnTT + Bazel 9).
   `npm run core:build` rebuilds the unproved CLI core from the bundled compiler in
   `core/rattle-build/` (git-ignored). Do not claim a theorem covers the CLI executable:
   Rattle's self-hosted compiler, AnTT checker implementation and explicitly unproved stdlib
@@ -80,11 +82,13 @@ changes restart it only on request, since it is a live service.
 
 - The backend direction is Rattle-first for pure decisions: read
   `docs/rattle-backend-plan.md`, ADR 0009 and `core/rattle/README.md` before moving any backend
-  behavior into `.rt`. Today only `fleet-gate` is Rattle-owned; the loopback HTTP/SSE daemon,
-  ACP client, engine, store, snapshots and search stay the TypeScript adapter until the plan's
-  waits clear.
+  behavior into `.rt`. Today `fleet-gate` and the `fleet-policy` v1 permission slice are
+  Rattle-owned; the loopback HTTP/SSE daemon, ACP client, engine, store, snapshots and search
+  stay the TypeScript adapter until the plan's waits clear. Rattle is a research preview, not
+  production ready.
 - A new `.rt` module needs a bounded versioned interface, a TypeScript mirror with a parity
-  table, honest fallback labels (`rattle` only when the binary actually ran), a proved or
+  table (`server/test/gate-core.test.ts`, `server/test/policy-core.test.ts`), honest fallback
+  labels (`rattle` only when the binary actually ran), a proved or
   explicitly unproved build path, and an updated plan/ADR. Never present an unproved CLI build
   as Bazel-proved.
 - The React front end talks only to the loopback daemon; never invoke `.rt` binaries from the

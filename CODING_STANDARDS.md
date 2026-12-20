@@ -155,6 +155,9 @@ rest are judgement calls.
   the server/UI say `mirror`.
 - `npm run core:build` still exists for the fast `--unproved` CLI build with the bundled
   compiler; anything built that way is "Rattle-built core" without the proof verdict.
+- Policy decisions use `server/src/policy.ts` mirroring `core/rattle/policy/policy.rt`; keep
+  request fields bounded and fall back to the TS mirror when a binary is missing, invalid or
+  input cannot be encoded losslessly.
 - Backend migration follows `docs/rattle-backend-plan.md` and ADR 0009. Rattle owns pure
   decisions first (gate now; policy, receipt/recovery and Fleet coordinator kernels only after
   their phase exits). Add a bounded interface, TS mirror parity table, fallback test and honest
