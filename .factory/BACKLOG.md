@@ -918,7 +918,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   independent reviewer SAFE TO MERGE, no must-fix; mutation proof failed on reverted fixes.
 
 ### B34 — Dropped event logs must be visible and the lesson helper must be bounded
-- **Status:** done (PR #88, iteration 2026-12-20)
+- **Status:** done (PR #88, merge `e3936cc`, iteration 2026-12-20)
 - **Severity:** medium
 - **Why:** `appendEvent()` catches all write errors and returns success while live SSE still emits
   (`server/src/store-events.ts:154-166`, `engine-events.ts:58-73`); probe showed live events that
