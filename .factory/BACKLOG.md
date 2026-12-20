@@ -315,13 +315,25 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   `store.test.ts:211-224`, `e2e.mjs` other waits) remain separate, lower-priority cleanup.
 
 ### B18 — Gate/policy spawn off the event loop and smaller temp handling
-- **Status:** ready
-- **Why:** `spawnSync` blocks the daemon loop up to 5 s (policy, `server/src/policy.ts:91`) or 8 s
-  (gate, `gate.ts:121`); malformed/hanging binary stalls every request.
-- **Scope:** Use async spawn with timeout for bridge calls on request paths; keep sync helper only
-  where already synchronous internally or refactor callers.
-- **Done test:** Unit test with a slow fake kernel proves other HTTP/SSE work completes during
-  evaluation; parity tests pass.
+- **Status:** done (PR #64, iteration 2026-12-20); async bridge calls on runtime paths
+- **Scope shipped:** New `server/src/kernel-spawn.ts` runs bridge binaries with async `spawn`,
+  a 1 MB stdout cap, and SIGTERM plus SIGKILL cleanup after the existing timeout. `policy.ts`
+  and `gate.ts` add `evaluatePermissionAsync` / `evaluateReceiptAsync` with the same 5 s / 8 s
+  bounds, canonical input, output parsing, TS-mirror fallback, `source`/`policyHash`/`coreHash`
+  labels and private 0700/0600 temp files removed in `finally`. `resolvePermission` and the
+  permission POST route await the async policy decision and still return `{ok:true}`;
+  `finishTurn`/`finishBrokenTurn` await the async gate evaluation without blocking HTTP or SSE.
+  Synchronous `evaluatePermission` / `evaluateReceipt` remain only for the unchanged synchronous
+  parity/unit tests; no runtime path calls `spawnSync`. Temp permissions/cleanup stay as in B09;
+  no smaller temp format change was needed. No API, UI, copy or settings change.
+- **Tests:** New `server/test/bridge-async.test.ts` (211 -> 212) uses slow fake policy/gate
+  kernels (`exec sleep 12`) while HTTP `/api/health`, `/api/state`, SSE `hello` and a live
+  `session.created` frame complete promptly; both timeouts fall back to `source:"ts"` near 5 s
+  and 8 s and temp files are cleaned. Parity tests unchanged. Existing engine tests only gained
+  `await` on `resolvePermission`.
+- **Done test:** `npm test` 212/212; typecheck, build, roles pass; e2e 43 checks; seeded
+  render-check PASSED; design check 2 baseline findings; label check 2/2; independent reviewer
+  safe to merge. Full evidence in `ITERATION_LOG.md`. Next ready item: B19.
 
 ## Polish and documentation
 

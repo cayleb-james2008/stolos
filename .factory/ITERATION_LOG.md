@@ -523,3 +523,36 @@
   before this change (no visible motion change); Base UI lazy dialog chunk is larger (52.9 kB /
   17.8 kB gzip vs 2.0 kB / 0.8 kB).
 - **Next item:** B18 — Gate/policy spawn off the event loop and smaller temp handling.
+
+## 2026-12-20 — B18 Gate/policy spawn off the event loop
+- **Base/PR:** base `0cd9c5c` (after B24 merge); branch `factory/b18-async-bridge`; PR #64;
+  commit `3ec3cca`.
+- **Change:** moved Rattle bridge calls on runtime paths from `spawnSync` to async `spawn`.
+  New `server/src/kernel-spawn.ts` runs the binary with a 1 MB stdout cap and SIGTERM plus
+  SIGKILL fallback after the same timeout bounds (policy 5 s, gate 8 s). `policy.ts` adds
+  `evaluatePermissionAsync` and `gate.ts` adds `evaluateReceiptAsync`, preserving input format,
+  output parsing, `source`/`policyHash`/`coreHash` labels, TS-mirror fallback and private
+  0700/0600 temp files removed in `finally`. `engine-permissions.ts` and the permission POST
+  route await the async policy decision and still return `{ok:true}`; `engine-turn.ts`
+  `finishTurn`/`finishBrokenTurn` await the async gate decision so HTTP/SSE stay free during slow
+  kernels. Synchronous `evaluatePermission`/`evaluateReceipt` remain only for the unchanged
+  synchronous parity/unit tests; no runtime path uses `spawnSync`. No API, UI, copy or settings
+  change. Temp handling stays secure as in B09; no smaller temp format change was needed.
+- **Tests:** New `server/test/bridge-async.test.ts` (211 -> 212) boots an isolated HTTP server +
+  Engine + fake fx with slow fake policy and gate kernels (`exec sleep 12`). While both are
+  pending, `/api/health`, `/api/state`, SSE `hello` and a live `session.created` frame complete
+  promptly; policy and gate time out near 5 s and 8 s, fall back to `source:"ts"` with no hash,
+  and remove temp files. `gate-core.test.ts` and `policy-core.test.ts` unchanged. Existing engine
+  tests only gained `await` on `resolvePermission`; assertions unchanged.
+- **Review:** independent reviewer safe to merge. Noted non-blocking edge: a concurrent cancel or
+  disconnect during a slow policy evaluation could leave the resolved permission event describing
+  a decision for a turn that already ended; acceptance criteria met and follow-up not widened.
+  Tests/typecheck/build/roles/e2e/render-check/design checks passed in implementer,
+  independent test runner and parent runs.
+- **Checks (real output, exit 0 unless noted):** `grep -rn spawnSync server/src` finds only the
+  sync test helper wrappers (`gate.ts`, `policy.ts`); `npm test` 212/212 (0 skipped; without
+  Rattle binaries 210 pass + 2 parity skips); `npm run typecheck`, `npm run build`, `npm run roles`
+  pass; `npm run e2e` 43 checks; isolated seeded render-check (fake fx, `/compact`) PASSED
+  (`product`); `npm run design:check` 2 findings at baseline; `npm run design:label-check` 2/2.
+  `npm run core:prove` not run because `.rt` sources, mirrors and receipt formats did not change.
+- **Next item:** B19 — Fix stale docs contradictions.
