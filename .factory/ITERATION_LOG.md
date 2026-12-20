@@ -1000,3 +1000,33 @@
   each item lists ordered acceptance so future PRs can split if scope grows.
 - **Open decisions:** unchanged (D-05 to D-14). Next item: B25. Two ProofDetail layering options
   remain untouched for the orchestrator/owner.
+
+## 2026-12-20 — B25 State load/save safety
+- **Base/PR:** base `4470274c0e01e2d6c5186b454a1e4efd7e948079` (audit wave merge); branch
+  `factory/b25-state-safety`; PR #75; code commit `0ec8c7c` plus this records commit. Server side
+  only plus tests/docs; no UI, `web/dist`, live daemon `:4780`, vault, ProofDetail pair, B26+ or
+  schema/API change. Quiet PR #54 UI untouched.
+- **Why:** `Store.load()` caught every `readFileSync` error and treated existing unreadable state
+  as empty, so the next save could overwrite the owner's valid `state.json`; `Store.saveNow()`
+  swallowed write errors with no retry despite the comment claiming the next save retries.
+- **Change:** `server/src/store.ts` 236 -> 267. `load()` treats only `ENOENT` as empty and rethrows
+  other read errors (startup fails loudly, existing file untouched). `saveNow()` keeps a dirty
+  flag, clears it only after a successful write+rename, and retries failed saves with bounded
+  backoff (120 ms doubling to 2000 ms cap; unref timers). `scheduleSave()` marks dirty and keeps
+  one timer. Existing corrupt-state quarantine, secret-root filtering and running->idle behavior
+  unchanged. `server/test/store.test.ts` 305 -> 382 (+3 tests: unreadable state, missing state,
+  blocked-tmp then unblocked automatic retry); unit suite 215 -> 218. README, AGENTS and
+  CODING_STANDARDS updated for the store rule and counts.
+- **Acceptance evidence:** unreadable existing `state.json` test rejects with `EACCES` and asserts
+  file bytes and `0600`/`000` mode unchanged while load rejected (restored to 0600 in finally);
+  missing file loads empty projects/sessions and creates no state file; blocked `state.json.tmp`
+  fails once, blocker is removed, and both projects persist by automatic retry with no further
+  mutation or explicit save. Focused `node --test server/test/store.test.ts`: 19/19 pass.
+  Mutation proofs: reverting the load fix failed the unreadable-state test (`Missing expected
+  exception`); removing `scheduleRetry()` failed the blocked-tmp test with only the first project
+  persisted (exit 1). Implementer `npm test`: 218/218 with local Rattle binaries, 216 pass + 2
+  skipped without binaries; typecheck, build, roles pass.
+- **Review:** independent reviewer check and independent test-runner evidence are recorded in the
+  follow-up records commit before merge.
+- **Open decisions:** unchanged (D-05 to D-14); next item B26 (daemon shutdown must wait for or
+  kill the fx child).
