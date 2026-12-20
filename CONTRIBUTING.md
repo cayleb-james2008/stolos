@@ -19,6 +19,7 @@ npm test                # server unit tests (node --test)
 npm run typecheck       # web + server TypeScript
 npm run roles           # house library role coverage
 npm run e2e             # isolated daemon + fake fx + Chromium, full user path
+npm --prefix web audit  # dependency audit (expected clean)
 ```
 
 `npm run e2e` needs a Chromium/Chrome (`CHROME_PATH`, `/usr/bin/chromium`, or a
