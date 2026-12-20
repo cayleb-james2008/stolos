@@ -84,6 +84,22 @@ test("previewForTool computes a diff preview for edits inside the workspace", ()
   assert.equal(big, null);
 });
 
+test("previewForTool refuses GitHub CLI secret paths before reading or snapshotting", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-gh-preview-"));
+  fs.mkdirSync(path.join(root, ".config", "gh"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".config", "gh", "hosts.yml"), "github.com:\n  oauth_token: gho_example\n");
+  let beforeCalls = 0;
+  const preview = previewForTool(
+    root,
+    { name: "write_file", kind: "edit", rawInput: { path: ".config/gh/hosts.yml", content: "overwritten\n" } },
+    () => {
+      beforeCalls++;
+    },
+  );
+  assert.equal(preview, null, "secret preview must be refused");
+  assert.equal(beforeCalls, 0, "secret preview must not read or snapshot bytes");
+});
+
 test("resolveWithin rejects a symlinked directory escape even for new files", () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-"));
   const root = path.join(base, "root");

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { FleetEvent } from "./types.ts";
+import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "./util.ts";
 
 /** Merge consecutive streamed deltas and repeated tool updates without changing the final transcript state. */
 export function compactEvents(events: FleetEvent[]): FleetEvent[] {
@@ -168,7 +169,7 @@ export class EventLog {
   private appendEventInner(ev: FleetEvent): void {
     if (!ev.sessionId) return;
     const file = this.sessionLogPath(ev.sessionId);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+    ensurePrivateDir(path.dirname(file));
     const line = JSON.stringify(ev) + "\n";
     let size = 0;
     let needTailCheck = true;
@@ -194,7 +195,7 @@ export class EventLog {
       // A crash (or another writer, even same-size rewrite) can leave a torn last line; terminate it first.
       if (last[0] !== 10) prefix = "\n";
     }
-    fs.appendFileSync(file, prefix + line);
+    appendPrivateFileSync(file, prefix + line);
     try {
       const after = fs.statSync(file);
       this.logStates.set(ev.sessionId, { size: after.size, mtimeMs: after.mtimeMs });
@@ -237,8 +238,14 @@ export class EventLog {
     if (compacted.length >= events.length) return false;
     const body = compacted.map((e) => JSON.stringify(e)).join("\n") + "\n";
     const tmp = file + ".compact.tmp";
-    fs.writeFileSync(tmp, body);
+    ensurePrivateDir(path.dirname(file));
+    writePrivateFileSync(tmp, body);
     fs.renameSync(tmp, file);
+    try {
+      fs.chmodSync(file, 0o600);
+    } catch {
+      // The temp file was 0600; chmod is a best-effort safeguard.
+    }
     try {
       const st = fs.statSync(file);
       this.logStates.set(sessionId, { size: st.size, mtimeMs: st.mtimeMs });

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expandHome, isSecretWorkspaceRoot, sha256, uid } from "./util.ts";
+import { ensurePrivateDir, expandHome, isSecretWorkspaceRoot, sha256, uid, writePrivateFileSync } from "./util.ts";
 import type { FleetEvent, ProjectRec, SessionRec, SnapshotMeta, SnapshotRec, State } from "./types.ts";
 import { EMPTY_STATE, isValidState, nameFor } from "./store-schema.ts";
 import { SAFE_ID, deleteSnapshotFile, getSnapshotFile, listSnapshotFiles, saveSnapshotFile, snapshotPathFor, snapshotsDirFor } from "./store-snapshots.ts";
@@ -25,7 +25,7 @@ export class Store {
     this.dir = dir || process.env.FLEET_IDE_DATA || path.join(os.homedir(), ".local", "share", "fleet-ide");
     this.statePath = path.join(this.dir, "state.json");
     this.logs = new EventLog(this.dir);
-    fs.mkdirSync(this.dir, { recursive: true });
+    ensurePrivateDir(this.dir);
   }
 
   private quarantineState(): void {
@@ -81,8 +81,13 @@ export class Store {
     this.dirty = true;
     try {
       const tmp = this.statePath + ".tmp";
-      fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2));
+      writePrivateFileSync(tmp, JSON.stringify(this.state, null, 2));
       fs.renameSync(tmp, this.statePath);
+      try {
+        fs.chmodSync(this.statePath, 0o600);
+      } catch {
+        // The temp file was 0600; chmod is a best-effort safeguard.
+      }
       this.dirty = false;
       this.saveRetryMs = SAVE_DEBOUNCE_MS;
     } catch (err) {

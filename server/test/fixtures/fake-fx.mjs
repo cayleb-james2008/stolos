@@ -463,6 +463,54 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/read-gh") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/read_text_file", params: { sessionId, path: ".config/gh/hosts.yml" } });
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_gh_read", content: { type: "text", text: resp?.error ? "blocked" : "read" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/fs-write-gh") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    let resp = null;
+    resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/write_text_file", params: { sessionId, path: ".config/gh/hosts.yml", content: "overwritten\n" } });
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_gh_write", content: { type: "text", text: resp?.error ? "blocked" : "wrote" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/write-gh") {
+    inTurn = true;
+    const writeId = "call_gh_write_" + ++toolSeq;
+    const writeInput = { path: ".config/gh/hosts.yml", content: "overwritten\n" };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    const writeDecision = await askPermission(
+      { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(writeDecision?.outcome === "selected" && String(writeDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote hosts.yml" } }] });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_gh_tool", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/read-secret-link") {
     inTurn = true;
     const rpcId = 700 + ++toolSeq;

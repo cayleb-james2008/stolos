@@ -18,10 +18,12 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
   `server/test/gate-core.test.ts`. Done test: 7-case parity table passes; a check before the last
   edit is not `VERIFIED`.
 - **R3 Local-only state and guards.** Daemon binds `127.0.0.1`, requires loopback Host/Origin and
-  JSON content-type for mutations, stores state under `~/.local/share/fleet-ide/`, confines paths
-  and refuses secret files. Evidence: `server/src/static-serving.ts:8-31`,
-  `server/src/http-io.ts:34-56`, `server/src/util.ts:14-101`, `server/src/project-files.ts`.
-  Done test: guard tests in `server/test/server.test.ts`; secret/symlink tests pass.
+  JSON content-type for mutations, stores state under `~/.local/share/fleet-ide/` with private
+  data modes (0700 dirs, 0600 files), confines paths and refuses secret files including
+  `.config/gh`. Evidence: `server/src/static-serving.ts:8-31`, `server/src/http-io.ts:34-56`,
+  `server/src/util.ts:14-101,120-195`, `server/src/project-files.ts`.
+  Done test: guard tests in `server/test/server.test.ts`; secret/symlink/GitHub CLI and
+  private-data mode tests pass.
 - **R4 Run workspace.** Add/open a folder, create a run, send prompts with optional images, stream
   messages/tools/plans/notices, steer/cancel/compact/rename, resume and reload. Evidence:
   `server/src/server.ts:75-297`, `web/src/ide/AppScreen.tsx`, e2e checks 1–38
@@ -41,7 +43,7 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
   `server/src/run-search.ts`, `server/src/session-paging-http.ts`,
   `server/src/engine-events.ts:60-104`, `web/src/ide/useSessionOpen.ts`, tests
   `server/test/run-search.test.ts`, `server/test/session-paging.test.ts`. Done test: `npm test`
-  passes (241/241 local with proved binaries after B30; `gate-order`, `permission-race`, `daemon-shutdown`, `store`, `run-search`, `session-paging`, `store-read-cache`, `event-stream`, `policy-events`, gate/policy fallback, launcher, file-race, method and web-lib tests included)
+  passes (245/245 local with proved binaries after B33; `gate-order`, `permission-race`, `daemon-shutdown`, `store`, `run-search`, `session-paging`, `store-read-cache`, `event-stream`, `policy-events`, gate/policy fallback, launcher, file-race, private-data, method and web-lib tests included)
   and the e2e All-runs assertion passes.
 - **R7 Fleet Method and memory.** Each turn gets the 12-rule Fleet Method kernel and vault
   decisions/lessons. Evidence: `server/src/method.ts:38-82`. Done test: currently no direct unit

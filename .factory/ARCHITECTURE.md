@@ -3,7 +3,8 @@
 Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
 ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3, engine context types after B21 slice 5, web layering after B21 slice 6, web App props after B21 slice 7, store/test counts after B25, shutdown/test counts after B26, and permission-race/test counts
 after B27, gate-order/test counts after B28, proof-honesty/test counts after B29,
-file-I/O/snapshot/test counts after B30, and phone-composer/e2e counts after B31.
+file-I/O/snapshot/test counts after B30, phone-composer/e2e counts after B31, modal-focus counts
+after B32, and secret/data-mode/test counts after B33.
 
 ## Module map
 
@@ -12,15 +13,15 @@ file-I/O/snapshot/test counts after B30, and phone-composer/e2e counts after B31
 | Entry/launcher | `server/src/main.ts` (45), `bin/fleet-ide` (190), `shell/fleet_ide_window.py` (128) | Daemon start, async shutdown that awaits fx child exit/SIGKILL cleanup, systemd/nohup launcher with pid-tracked stop and mode status, GTK/WebKit window |
 | HTTP/SSE | `server/src/server.ts` (270), `routes/projects.ts` (80), `http-io.ts`, `static-serving.ts`, `event-stream.ts`, `session-paging-http.ts` | Loopback guards, JSON API, static `web/dist`, SSE, paging helpers; project file/list/search read routes moved to `routes/projects.ts`; remaining API routes inline |
 | Engine/ACP | `server/src/acp.ts` (210), `engine.ts` (272) + 17 `engine-*.ts` (2,414 lines; 2,686 total) | fx ACP child over stdio; `AcpConn.close()` awaits child exit with referenced 1500 ms SIGKILL grace; `probeFxVersion()` escalates to SIGKILL; turns, permissions, writes, recovery, notifications, requests, context relay; per-Engine/session gate queue keeps gate events in turn finish order; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes; same-directory atomic temp write with mode/inode checks and execution-time snapshots (`engine-writes.ts` 293); all context shapes defined once in `engine-types.ts` (209) |
-| Store | `store.ts` (271), `store-events.ts` (437), `store-snapshots.ts`, `store-schema.ts` | JSON state (unreadable state refuses load; failed saves stay dirty and retry with capped backoff), event logs + compaction, snapshots incl. `deleteSnapshot`, atomic writes |
+| Store | `store.ts` (276), `store-events.ts` (444), `store-snapshots.ts` (100), `store-schema.ts` | JSON state (unreadable state refuses load; failed saves stay dirty and retry with capped backoff), event logs + compaction, snapshots incl. `deleteSnapshot`, atomic writes; data dirs 0700 and state/log/compaction/snapshot files 0600 after B33 |
 | Proof/policy | `kernel-spawn.ts` (new async runner), `gate.ts`, `policy.ts`, `tools.ts`, `shell*.ts` (1,054 across 6 files) | TS mirrors + async Rattle binary bridges (5 s/8 s timeout, private temp files, honest fallback); permission option validation; escaped receipt fields; sanitized ACP kind/name; shell classification still pure TS |
-| Search/files | `search.ts` (116), `run-search.ts` (292), `project-files.ts` (104), `diff.ts` (207), `util.ts` (215), `shared/tool-input.ts` (19), `shared/search-text.ts` (13) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards, non-blocking `O_NONBLOCK`/`O_NOFOLLOW`/fd helpers reject FIFOs before reading; shared tool-input string key lookup/array join and shared search whitespace flatten/snippet window |
+| Search/files | `search.ts` (116), `run-search.ts` (292), `project-files.ts` (104), `diff.ts` (207), `util.ts` (256), `shared/tool-input.ts` (19), `shared/search-text.ts` (13) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards (incl. `.config/gh` after B33), private data-mode helpers, non-blocking `O_NONBLOCK`/`O_NOFOLLOW`/fd helpers reject FIFOs before reading; shared tool-input string key lookup/array join and shared search whitespace flatten/snippet window |
 | Fleet/memory | `method.ts` (80), `fleet.ts` (83) | Fleet Method prompt, skills discovery, lessons helper |
 | Rattle | `core/rattle/src/main.rt` (178), `core/rattle/policy/policy.rt` (236) | Proved gate and permission kernel; built by `scripts/build-rattle-core-proved.sh` |
 | Web app | `web/src/App.tsx` (300), `ide/AppScreen.tsx` (269), `ide/*`, `components/fleet/*`, `components/Marks.tsx` (76), `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App; `AppScreenProps` has 51 fields after B21 slice 7 (`appTheme: AppTheme`); shared Fleet marks (`CrownMark`, `VerdictStamp`) live in `components/Marks.tsx` |
 | Tokens/styles | `web/src/tokens.css` (540), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
-| Checks | `web/scripts/e2e.mjs` (842), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (263) | Browser e2e (incl. B31 390/360 phone composer overlap and 44 px hit-target measurements), render/spacing/contrast rules, role/dead-file gate |
-| Tests | `server/test/*.test.ts` (31 files, 241 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `daemon-shutdown.test.ts` covers stubborn child cleanup and prompt normal stop; `permission-race.test.ts` covers slow-policy close/cancel/exit/reconnect settlement; `gate-order.test.ts` covers slow-gate turn/proof ordering; B29 tests cover receipt escaping, pipeline/`||` writes, inline/arbitrary script checks and a malicious-kind fake-fx run; B30 tests cover FIFO rejection, failed large write, atomic overwrite, and execution-time/no-op/denied snapshots; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser and search snippet behavior |
+| Checks | `web/scripts/e2e.mjs` (1175), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (263) | Browser e2e (incl. B31 390/360 phone composer overlap and 44 px hit-target measurements, B32 modal focus/scroll checks), render/spacing/contrast rules, role/dead-file gate |
+| Tests | `server/test/*.test.ts` (32 files, 245 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `daemon-shutdown.test.ts` covers stubborn child cleanup and prompt normal stop; `permission-race.test.ts` covers slow-policy close/cancel/exit/reconnect settlement; `gate-order.test.ts` covers slow-gate turn/proof ordering; B29 tests cover receipt escaping, pipeline/`||` writes, inline/arbitrary script checks and a malicious-kind fake-fx run; B30 tests cover FIFO rejection, failed large write, atomic overwrite, and execution-time/no-op/denied snapshots; B33 tests cover `.config/gh` secret refusals and 0700/0600 data modes; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser and search snippet behavior |
 
 ## Data flow
 
@@ -44,7 +45,7 @@ file-I/O/snapshot/test counts after B30, and phone-composer/e2e counts after B31
 - **Adapters in TS:** binary path resolution, temp files, async spawn/timeout, hashing, fallback
   labels (`gate.ts`, `policy.ts`, `kernel-spawn.ts`), runtime wiring (`engine-permissions.ts`,
   `engine-turn.ts`).
-- **Still TS though pure and planned for Rattle:** secret-path lexical rules (`util.ts:75-112`),
+- **Still TS though pure and planned for Rattle:** secret-path lexical rules (`util.ts:120-195`),
   tool mutation/execute/check classification (`tools.ts:50-72`), image bounds (`tools.ts:76-104`),
   shell classifier (1,054 lines in `shell-*.ts`), receipt format/parse (`gate.ts`), recovery
   helpers (`tool-recovery.ts`), compaction merge (`store-events.ts:6-57`), diff (`diff.ts`),
@@ -105,9 +106,9 @@ file-I/O/snapshot/test counts after B30, and phone-composer/e2e counts after B31
 
 ## Invariants
 
-- Loopback guard, JSON content-type for mutations, path confinement, secret refusals.
+- Loopback guard, JSON content-type for mutations, path confinement, secret refusals (incl. `.config/gh`).
 - Workspace reads open non-blocking and reject non-regular files; file writes replace via a same-directory temp file with mode preservation, same-inode check, atomic rename and cleanup; snapshots come from bytes read at approval/execution time, never previews, and none for denied or no-op edits.
-- State only in `~/.local/share/fleet-ide/`; atomic state/event writes; corrupt state quarantined; unreadable state aborts load untouched; failed state saves retry while dirty.
+- State only in `~/.local/share/fleet-ide/`; data dirs 0700 and state/log/compaction/snapshot files 0600; atomic state/event writes; corrupt state quarantined; unreadable state aborts load untouched; failed state saves retry while dirty.
 - Daemon shutdown awaits fx child exit (SIGKILL after bounded grace, timer referenced); no child survives stop and normal stops stay prompt; `probeFxVersion` uses the same escalation.
 - Event seq monotonic; paged replay dedupes by seq and replays meta + page + live tail.
 - Source labels honest: `rattle` only when the binary ran and returned a valid result.
