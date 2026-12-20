@@ -8,7 +8,7 @@ changes that affect them; do not estimate.
 | Metric | Value | Source |
 | --- | --- | --- |
 | Version / tag | 0.3.0 / `v0.3.0` | `package.json`, release |
-| node:test suite | 188/188 pass local with proved binaries installed after B13 (was 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 186 pass + 2 skipped in CI where no binaries exist | `npm test` |
+| node:test suite | 193/193 pass local with proved binaries installed after B14 (was 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 191 pass + 2 skipped in CI where no binaries exist | `npm test` |
 | CI test run | 166 pass + 2 skipped (no Rattle binaries) | CI run 50562296523 log, `gate-core.test.ts:35`, `policy-core.test.ts:43` |
 | Browser e2e | 41 checks after B05 (plain proof snippets); 40 after B04 (real Settings host:port); 39 after B01; 3 consecutive green local runs after B17 | `npm run e2e`, `web/scripts/e2e.mjs` |
 | Render-check | PASSED (`/compact` seeded run, 4 renders + 2 reduced-motion runs) | audit run, `web/scripts/render-check.mjs` |
