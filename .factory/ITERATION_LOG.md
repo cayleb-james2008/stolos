@@ -174,4 +174,30 @@
   large composed display text can set `truncated`; e2e checks `end_turn` and receipt header while
   unit tests cover raw edit/check line patterns.
 - **B06 status:** marked blocked-owner (D-07 path policy); next unblocked item is B08.
+- **PR/CI:** PR #51 merged as `25bd7c5fd7e75b89ec5568f98c0fe8f32e7f2816`; CI verify pass 29s,
+  browser e2e pass 3m22s.
 - **Next item:** B08 — Refuse project roots inside secret directories.
+
+## 2026-12-20 — B08 Refuse project roots inside secret directories
+
+- **Why:** `isSecretWorkspacePath` checked paths relative to the project root, so a workspace
+  root equal to or inside `.ssh`, `.git` or an `.env*` directory bypassed the secret guard, and a
+  symlink into one could bypass it too.
+- **Change:** `server/src/util.ts` adds `isSecretWorkspaceRoot(folder)` checking the normalized
+  lexical path and symlink-resolved target for `SECRET_DIRS` plus `.env*` segments.
+  `server/src/store.ts` refuses secret roots in `addProject` (status 400), drops stored
+  secret-root projects and their sessions from memory in `load()` without touching user files,
+  and re-checks in `listProjects`/`getProject` so read routes refuse injected records.
+- **Tests:** `server/test/store.test.ts` and `server/test/server.test.ts` cover add/load/read
+  refusal for `.ssh`, `.ssh/sub`, `.git`, `.env`, `.env.local`, symlinks to `.ssh`/subdir/`.env`,
+  session dropping, API 400/404 and normal project still working.
+- **Implementer:** one implementer subagent (`factory/b08-secret-root`, commits `b45bfbe` +
+  `0bac7f9`), PR #52.
+- **Review:** first security review found one must-fix: `.env*` directory roots were not checked
+  by the new segment helper. Fixed in `0bac7f9` and re-reviewed by a fresh security reviewer:
+  safe to merge, no remaining must-fix. Residual bypasses: B15 path TOCTOU and the finite
+  `SECRET_DIRS` + `.env*` list.
+- **Checks (final commit, implementer and independent test runner, exit 0):** `npm test` 171/171
+  (0 skipped); typecheck, build, roles pass; e2e 41 checks; isolated seeded render-check
+  (ports 4928/4931/45073) PASSED (product).
+- **Next item:** B09 — User-only temp permissions for gate receipts (assigned in this factory turn).

@@ -1,12 +1,12 @@
 # Project state
 
-Last updated: 2026-12-20 (after B05 proof snippets, merge pending; B04 `066f54a`, B03 `85ca9b5`, B17 `01b29e4`).
+Last updated: 2026-12-20 (after B08 secret-root guard, merge pending; B05 `25bd7c5`, B04 `066f54a`, B03 `85ca9b5`).
 
-- **Version:** 0.3.0, main `066f54a` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `25bd7c5` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on merged main:** 169 tests after B05 (169/169 with proved gate and policy binaries
-  present; 167 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
+- **Checks on merged main:** 171 tests after B08 (171/171 with proved gate and policy binaries
+  present; 169 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
   build, roles, e2e 41/41 after B05, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on
   main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
@@ -22,16 +22,16 @@ Last updated: 2026-12-20 (after B05 proof snippets, merge pending; B04 `066f54a`
   toasts, phone sessions drawer, reconnect after daemon restart, fake-fx browser suite and renders.
 - **Top owner-visible gaps:** Settings theme labels/copy disagree with docs (B04b, owner decisions
   D-12/D-13); vault memory reads fixed `~/Work/vault` paths and injects "(not available)" text
-  when absent (B06, blocked on D-07). Search/All runs on an empty run was fixed in B01; phone run
-  header compacted to 135 px at 390×844 in B03; all-runs proof snippets are plain prose (B05);
-  background-toast e2e flake fixed in B17; Settings shows the real daemon host:port (B04).
+  when absent (B06, blocked on D-07). Fixed earlier: empty-run search (B01), phone header 135 px
+  at 390×844 (B03), all-runs plain proof snippets (B05), background-toast e2e flake (B17),
+  Settings real host:port (B04), secret workspace roots refused (B08; residual bypasses B15 TOCTOU
+  and finite block list).
 - **Known flake:** background-toast e2e fixed in B17; CI e2e passed after fix on PR #49.
-- **Top reliability/security gaps:** project roots inside secret directories can bypass relative
-  secret-path checks; gate receipt temp files use default permissions; full event-log reads and
-  synchronous compaction still run on every page/search request; synchronous Rattle spawns block
-  the daemon up to 5–8 s; SSE has no backpressure; `fleet-ide stop` cannot stop a nohup fallback
-  daemon; policy source label is dropped from runtime events; some fallback/timeout tests are
-  missing.
+- **Top reliability/security gaps:** gate receipt temp files use default permissions (B09,
+  next); full event-log reads and synchronous compaction still run on every page/search request;
+  synchronous Rattle spawns block the daemon up to 5–8 s; SSE has no backpressure; `fleet-ide
+  stop` cannot stop a nohup fallback daemon; policy source label is dropped from runtime events;
+  some fallback/timeout tests are missing; existing path TOCTOU (B15) remains.
 - **Rattle status:** gate + policy permission slice are Bazel-proved locally (gate binary
   `5d251fdc…`, theorem `87cc3773…`; policy binary `cfdb2eed…`, theorem `da08432e…`). Theorem
   covers the MIR proof of the programs plus logic/stdlib/backend chain; compiler, AnTT checker and
