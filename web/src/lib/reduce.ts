@@ -254,25 +254,25 @@ export function activePermission(t: Transcript): PermissionReq | null {
 export function toolKindLabel(kind: string | undefined): string {
   switch (kind) {
     case "read":
-      return "READ";
+      return "Read";
     case "edit":
-      return "EDIT";
+      return "Edit";
     case "delete":
-      return "DELETE";
+      return "Delete";
     case "move":
-      return "MOVE";
+      return "Move";
     case "search":
-      return "SEARCH";
+      return "Search";
     case "execute":
-      return "SHELL";
+      return "Shell";
     case "think":
-      return "THINK";
+      return "Think";
     case "fetch":
-      return "FETCH";
+      return "Fetch";
     case "switch_mode":
-      return "MODE";
+      return "Mode";
     default:
-      return "TOOL";
+      return "Tool";
   }
 }
 

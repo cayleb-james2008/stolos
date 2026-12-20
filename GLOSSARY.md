@@ -48,14 +48,12 @@
 - **Skills** — shared skills from `~/.agents/skills`, listed in the right rail and insertable into
   a prompt as `$name`.
 - **Delegate** — a subagent/tool step visible in the transcript and counted in the right rail.
-- **Night Press / Day Press** — the dark and light themes. ADR 0010 (Kairos) moved Night Press
-  to near-black blue with a faint grid and neon mint/cyan + hot pink signals, and Day Press to a
-  cool paper light theme with the same signal accents.
-- **Kairos** — the owner's visual direction: near-black grid canvas, tiny uppercase mono labels,
-  neon signals, glow dots, thin curved/dotted arcs, radar/constellation fields, compact cards,
-  pills, sparklines and rings, applied to the working IDE layout (ADR 0010).
-- **Signal colours** — `--signal-green`/`--signal-cyan` (healthy, live, proof) and `--signal-pink`
-  (alert, negative), mapped from `web/src/tokens.css` as Tailwind `signal-*` colours.
+- **Night Press / Day Press** — the dark and light themes defined in [ADR 0011](docs/adr/0011-unslop-quiet-workbench.md).
+  Night Press uses a neutral graphite ramp (`#111214` canvas) and Day Press uses neutral paper
+  (`#f6f6f4` canvas), both with monochrome ink primary buttons and one restrained teal accent
+  (`#3bc4ad` dark / `#0d7468` light).
+- **Kairos (superseded)** — the previous visual direction (ADR 0010: near-black grid canvas,
+  uppercase mono labels, neon signals, glow dots and curved arcs), superseded by ADR 0011.
 - **Attachment** — a PNG/JPEG/WebP/GIF image (≤4 MB, up to 4) attached to a prompt through
   the composer paperclip or paste; sent as an ACP image block, shown in the user message and
   replayed from `user.message`.

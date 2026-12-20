@@ -15,8 +15,8 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
   a TypeScript mirror and parity table, label `source: "rattle"` only when the binary actually
   ran, and never silently swap Rattle out. Plan and waits: `docs/rattle-backend-plan.md`,
   ADR 0009, `core/rattle/README.md`.
-- **Front end is TypeScript + React + Vite (strict)**, Tailwind 4, Kairos look (ADR 0010).
-  Keep the Kairos visual look unchanged unless the owner asks.
+- **Front end is TypeScript + React + Vite (strict)**, Tailwind 4, quiet neutral Night Press /
+  Day Press workbench (ADR 0011, superseding ADR 0010). Keep the quiet flat look unless the owner asks.
 - **Daemon is Node 26 erasable TypeScript** (`.ts` directly, `import type`, explicit `.ts`
   extensions). No database; state stays in `~/.local/share/fleet-ide/`. Loopback Host/Origin
   and JSON content-type guards stay. Never restart or rebuild the live daemon on `:4780`, touch
@@ -39,7 +39,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 
 - Product/contract: `README.md`, `INSTALL.md`, `GLOSSARY.md`, `CONTRIBUTING.md`,
   `CODING_STANDARDS.md`, `SECURITY.md`, `CHANGELOG.md`.
-- Decisions: `docs/adr/0001`–`0010`; Rattle plan `docs/rattle-backend-plan.md`.
+- Decisions: `docs/adr/0001`–`0011`; Rattle plan `docs/rattle-backend-plan.md`.
 - UI: `web/JOB.md`, `web/ROLE-COVERAGE.md`, `web/STACK.lock.md`, `web/src/tokens.css`,
   `web/src/motion.ts`.
 - Factory: `.factory/PROJECT_MISSION.md`, `PROJECT_STATE.md`, `REQUIREMENTS.md`,
@@ -51,11 +51,12 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 
 ## Key rules
 
-- **Screen:** three-column IDE layout; flat surfaces, no glass/blur/shine; Kairos grid, mono
-  uppercase labels, restrained neon only on data indicators; colours from `web/src/tokens.css`
-  (no hardcoded hex), motion from `web/src/motion.ts`, text ≥12px, body contrast ≥4.5:1,
-  reduced motion honest; flat `bg-scrim` overlays; `web/JOB.md` questions stay in the first fold
-  at 1440x900 and 390x844. Register new library roles in `web/ROLE-COVERAGE.md`.
+- **Screen:** three-column IDE layout; flat neutral surfaces (Day Press paper / Night Press graphite),
+  no glass/blur/shine/glows/grid, monochrome ink primary buttons, one restrained teal accent,
+  sentence-case labels; colours from `web/src/tokens.css` (no hardcoded hex), motion from
+  `web/src/motion.ts`, text ≥12px, body contrast ≥4.5:1, reduced motion honest; flat `bg-scrim`
+  overlays; `web/JOB.md` questions stay in the first fold at 1440x900 and 390x844. Register new
+  library roles in `web/ROLE-COVERAGE.md`.
 - **Server/security:** paths go through `resolveWithin` / `expandHome`; secret files and hidden
   folder rules stay; no credentials in code, fixtures, state, logs or UI; unfinished tool steps
   become `failed` with a truthful reason; receipts/verdicts unchanged by recovery. Never relax a

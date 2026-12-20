@@ -8,7 +8,6 @@ import {
   useExternalStoreRuntime,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
-import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Transcript } from "@/lib/reduce";
 import { CrownMark } from "@/ide/Marks";
@@ -16,26 +15,25 @@ import { FleetCtx, MESSAGE_COMPONENTS, PartText, PartReasoning, PartTool, PartNo
 import { buildMessages } from "./fleetMessages";
 
 const SUGGESTIONS = [
-  "Read this repo and tell me what it is and how it is structured.",
-  "Find the weakest part of this codebase and propose a small improvement.",
-  "Add the smallest test that proves the main path works, then run it.",
+  "Read this repo and tell me what it is and how it is structured",
+  "Find the weakest part of this codebase and propose a small improvement",
+  "Add the smallest test that proves the main path works, then run it",
 ];
 
 function EmptyChannel({ onSuggestion }: { onSuggestion: (text: string) => void }) {
   return (
     <div className="flex flex-col items-center px-4 py-10 text-center">
       <div className="mb-3"><CrownMark size={22} /></div>
-      <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-ink">No messages yet</h2>
-      <p className="mt-1.5 max-w-[46ch] text-sm leading-5 text-ink-2">Send a goal below. Fleet reads the project, asks before editing, and leaves a proof with the run.</p>
-      <div className="mt-5 flex w-full max-w-[520px] flex-col gap-2">
+      <h2 className="text-[18px] font-medium text-ink">No messages yet</h2>
+      <p className="mt-2 max-w-[46ch] text-sm leading-5 text-ink-2">Send a goal below. Fleet reads the project, asks before editing, and leaves a proof with the run.</p>
+      <div className="mt-6 flex w-full max-w-[520px] flex-col gap-2">
         {SUGGESTIONS.map((s) => (
           <Button
             key={s}
             variant="outline"
             onClick={() => onSuggestion(s)}
-            className="h-auto w-full justify-start whitespace-normal rounded-lg border-hairline bg-surface px-3 py-2 text-left text-sm font-normal leading-5 text-ink-2"
+            className="h-auto w-full justify-start whitespace-normal rounded-lg border-hairline bg-surface px-4 py-3 text-left text-sm font-normal leading-5 text-ink-2"
           >
-            <Sparkles className="size-3.5 shrink-0 text-ink-3" aria-hidden="true" />
             {s}
           </Button>
         ))}
@@ -98,7 +96,7 @@ export function FleetThread({ transcript, onSendText, onStop, onSuggestion, hasE
                     variant="outline"
                     disabled={loadingEarlier}
                     onClick={onLoadEarlier}
-                    className="h-auto rounded-full border-hairline bg-surface px-3 py-1 text-xs font-normal leading-5 text-ink-2 hover:bg-track hover:text-ink"
+                    className="h-auto rounded-md border-hairline bg-surface px-3 py-1 text-xs font-normal leading-5 text-ink-2 hover:bg-track hover:text-ink"
                   >
                     {loadingEarlier ? "Loading earlier…" : "Load earlier history"}
                   </Button>
