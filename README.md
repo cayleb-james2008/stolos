@@ -1,6 +1,6 @@
 # Stolos
 
-**Stolos (Fleet IDE) is a local-first coding workspace where an AI agent edits files on your machine only after you approve each change, and every turn ends with a proof that says whether a check passed.**
+**Stolos (Fleet IDE) is a local-first coding workspace for developers who want an AI agent to edit files on their machine only after they approve each change, with proof after every turn that says whether a check passed.**
 
 **A local agent workspace with approval before edits and proof after every turn.**
 
@@ -15,7 +15,7 @@ Stolos is for a developer working on one local folder who wants an AI agent to d
 
 Coding agents are fast, but two things are hard to trust: what they touched, and whether "done" means anything.
 
-- **You see and approve each action.** Before a file write or shell command, a permission card shows the path, command, working folder and diff. Nothing runs until you choose an option.
+- **You see and approve each action.** When the engine asks for permission — before a file write or shell command — a permission card shows the path, command, working folder and diff. Nothing runs until you choose an option. Stolos enforces this for its own client file-write path and relies on `fx` to ask before shell commands; auto and full-access modes can pre-approve client file writes.
 - **You get proof, not a promise.** Stolos records the edits and checks it observed during a turn in a plain-text **proof receipt**. A small classifier called the **gate** turns the receipt into one verdict: `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. `VERIFIED` needs a passing check after the last edit. Read-only commands such as `ls`, `cat` or `git status` do not count as checks.
 - **You can undo edits.** Before an edit, the previous bytes are saved (files up to 2 MB), and the **Changes** sheet can restore them.
 - **Your code stays local.** The daemon binds to loopback only, serves no remote assets, keeps state under `~/.local/share/fleet-ide/`, confines file access to the workspace and refuses secret files such as `.env` and key stores.
@@ -68,7 +68,7 @@ The same finished run in the two themes. **Night Press** is the dark theme and *
   </tr>
 </table>
 
-These screenshots come from a local demo run in the fake engine used by the tests. They show the real interface and themes; no private paths or folders are included.
+These screenshots come from a local demo run in the fake engine used by the tests. They show the real interface and themes; no private paths or folders are included. The capture machine had the locally proved Rattle kernels built, so the proof area says RATTLE CORE; a fresh clone uses the TypeScript mirrors until you build them.
 
 ## How it works
 
@@ -89,7 +89,7 @@ flowchart LR
 1. Pick a workspace folder. Stolos keeps one project record per folder.
 2. Start a run and give Fleet a goal. Stolos launches `fx acp --permission-mode ask` as a child process over standard input/output.
 3. Every turn starts with the **Fleet Method**: a fixed 12-rule system prompt plus seven working steps shown in the right rail (Orient, Sharpen, Design, Build, Prove, Review, Compound). Stolos also adds any vault decisions and lessons it finds.
-4. Tool calls stream into the transcript with diffs and raw payloads. When the agent asks for permission, the permission card waits for you. The **policy kernel** chooses or validates the offered options; it is fail-closed when it cannot decide.
+4. Tool calls stream into the transcript with diffs and raw payloads. When the agent asks for permission, the permission card waits for you. The **policy kernel** (the small decision function for permission options) chooses or validates the offered options; it is fail-closed when it cannot decide.
 5. When a turn ends, Stolos writes the proof receipt. The gate reads it and returns a verdict, and the run header and right rail show the latest result. Each turn keeps an inline proof card that opens the full receipt.
 
 `VERIFIED` means there was at least one recorded edit and a passing check after the last edit. `NEEDS_CHECK` means edits with no passing check after the last one. `FAILED` means the last check after the final edit failed. `NO_CHANGES` means no edits were recorded. A write that leaves a file byte-identical is not an edit, and a shell command that writes files is recorded as a `shell` edit.
