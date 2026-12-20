@@ -6,6 +6,65 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-20
+
+Visual restyle, honesty, safety, accessibility and layering changes merged since v0.3.0. Release
+checks: 267/267 unit tests pass locally with proved Rattle binaries (265 pass + 2 skipped in CI),
+typecheck, build, role coverage, e2e 62 checks and a seeded render-check pass; design check
+baseline is 2 findings.
+
+### Added
+
+- **Optional local real `fx` smoke.** `npm run smoke:fx` starts an isolated daemon on a free loopback port, sends one no-tool prompt to real `fx` with a temp workspace and empty temp vault under `~/Work/scratch`, requires `end_turn` and `idle`, skips cleanly when `fx` is missing or not executable, and never runs in CI. The first local run on 2026-12-20 passed with `fx 0.0.21` (PR #98).
+- **Configurable vault memory path.** Settings → Method → Vault path saves `vaultPath`; `FLEET_IDE_VAULT` and the default `~/Work/vault` are supported, with saved setting > env > default. Absent files are omitted instead of showing placeholder text, and a configured path that is missing, unreadable or unsafe fails the run with a visible error (PR #96).
+- **Policy source label.** Permission decisions carry `source` and an optional `policyHash`; the run header shows `Policy: Rattle core · <first 8 hex>` or `Policy: mirror` when a decision is recorded. The label fits one 24 px meta row at 390 px (PRs #57, #62).
+- **GitHub issue forms and expanded PR template.** Added bug and feature issue forms plus `config.yml` contact links, and expanded the PR template with checks, task, docs, screenshots and factory-record items (PR #66).
+- **Design guardrails and checks.** Added `docs/DESIGN.md`, ADR 0012, `npm run design:check` (Impeccable baseline 2 findings) and `npm run design:label-check` for the 390 px policy label (PR #62).
+
+### Changed
+
+- **Full unslop UI pass.** Removed Kairos glows, background grid, ambient washes, uppercase tracked mono labels, neon mint buttons and `KairosVisuals`; moved to neutral graphite Night Press and neutral paper Day Press, monochrome ink primary buttons, one restrained teal accent (`#0d7468` light / `#3bc4ad` dark), 4 px spacing, 36 px sidebar rows, flat proof stamps and no proof card-in-card. Refreshed the four `docs/images/run-*.png` screenshots and recorded ADR 0011 superseding ADR 0010 (PR #54).
+- **Settings now shows the real daemon address.** `/api/state` includes the listening host and port, and Settings renders `host:port` instead of the fixed `127.0.0.1:4780` (PR #50).
+- **Settings copy names Day Press and Night Press.** Theme labels are System / Day Press / Night Press, and the permission-mode copy now states that Ask asks before file edits through Stolos, Auto and Full access skip those file edits, and shell approval follows `fx` permission requests and Stolos policy (PR #94).
+- **README and GitHub presentation.** README is rewritten in first-time order with defined terms, screenshots and diagrams; four real screenshots and `social-preview.png` are committed (PR #46).
+- **Phone run header is compact.** At 390×844 the header measures 135 px (was 291 px header / 339 px with the top bar), while desktop layout is unchanged (PR #48).
+- **Right rail and docs describe solo runs.** Removed the delegate label heuristic and count; the right rail shows `Skills` and "Solo run. Stolos runs one agent per run and does not create subagents." README and GLOSSARY state solo runs and the three inbound ACP methods (PR #100).
+- **Unknown ACP `session/update` variants are visible.** Unknown variants now emit one `warn` notice per variant per runtime episode through the existing event log path: `Unknown ACP session/update variant "<name>" was ignored.` Known variants are unchanged; other inbound ACP requests still get a method-not-implemented error (PR #100).
+- **`fx` login guidance is honest.** Start page, README and INSTALL state that Stolos checks the `fx` binary exists and is executable, login belongs to `fx`, and a logged-out run fails with the `fx` login error. The missing/non-executable warning stays gated on `fx.ready === false` (PR #98).
+- **Base UI is the one primitive base.** Collapsible, dialog and controllable state moved to Base UI; the three direct Radix packages were removed from `web/package.json` and the lockfile, with no visual change (PR #63).
+- **Async Rattle bridge calls.** Gate and policy kernel calls on runtime paths use async spawn with the existing 5 s / 8 s timeouts, so a slow kernel no longer blocks HTTP or SSE (PR #64).
+- **Bounded log reads and search.** Compacted event logs use a stat-validated cache with bounded caches, and search reads the last-N events needed instead of parsing whole logs on every request (PR #55).
+- **Slow SSE clients are capped and reconnected.** Per-client queued bytes are capped at 1 MB; at the cap the server unsubscribes and closes the slow response, and the client reconnects and resyncs state (PR #56).
+- **Structural cleanup across server and web.** Project read routes moved to `routes/projects.ts`; shared tool-input and search-snippet modules hold identical logic; engine context types have one definition; `AppScreenProps` went 53 -> 51; shared Marks moved to `components/Marks.tsx`; ProofDetail stays in `ide/` and receives a required `renderProof` prop from `Transcript` through `FleetThread` and `FleetCtx`, leaving zero `components/fleet/` -> `ide/` imports and three `ide/` -> `components/fleet/` imports. No behaviour change (PRs #67-#73, #102).
+- **Test coverage expanded.** Added tests for Rattle timeout/non-zero/malformed fallbacks (PR #58), missing method/web-lib behavior tests (PR #61), real folder picker, Stop and steer browser paths (PR #90), and a zero fleet-to-ide import guard plus a type test for the required proof renderer (PR #102).
+
+### Fixed
+
+- **Search is reachable from an empty run.** The run-search trigger and All runs flow work with zero transcript items (PR #44).
+- **All-runs proof snippets are readable.** Gate matches still include verdict, summary and raw receipt text, but displayed snippets use plain prose without raw receipt tokens (PR #51).
+- **Background run/approval toasts are reliable.** Background action toasts stay visible for 10 s and the e2e opens the front live toast, fixing a detach race (PR #49).
+- **Secret workspace roots are refused.** Project roots inside `.ssh`, `.git`, `.env*` and other secret directories are refused on add, load and read (PR #52).
+- **Gate temp files are user-only.** Gate and policy temp directories/files use 0700/0600 permissions (PR #53).
+- **Launcher stop works after nohup fallback.** `fleet-ide` records nohup pids, validates the daemon before signalling, falls back explicitly when systemd-run fails, and reports systemd/nohup/unknown mode (PR #59).
+- **Path and permission robustness.** Final-component symlink swaps are refused with `O_NOFOLLOW`, malformed permission options are rejected before waiter registration, and steer waiters time out after 15 s and clean up on cancel, close or exit (PR #60).
+- **State load/save cannot lose saved workspaces.** Only `ENOENT` loads empty state; other read errors leave `state.json` untouched. Failed saves stay dirty and retry with bounded backoff (PR #75).
+- **Daemon shutdown reaps the `fx` child.** Shutdown awaits child exit with a referenced SIGKILL grace, and `probeFxVersion()` uses the same escalation; normal stops stay prompt (PR #76).
+- **Approval resolution survives races.** Close, cancel, connection exit and reconnect during slow policy settle once, emit one cancelled result when appropriate, and never write through a stale connection (PR #77).
+- **Gate events stay in turn order.** Per-session gate classification and emission serialize in turn finish order, so a slow gate cannot overtake a later proof (PR #78).
+- **Proof cannot be forged or hidden.** ACP tool kind/name are sanitized, receipt fields are escaped tokens, pipeline and `||` writes are recorded, and only known verification commands count as checks (PR #79).
+- **File I/O is safer.** Non-regular files such as FIFOs are rejected before reading, writes use a same-directory temp file with mode preservation, same-inode checks and atomic rename, and snapshots come from bytes read at approval/execution time (PR #80).
+- **Phone composer controls do not overlap.** At 390×844 model, Stop and Steer no longer overlap and get 44 px phone targets; desktop classes are unchanged (PR #82).
+- **Dialogs and phone sheets contain focus and scroll.** Shared dialogs and the phone drawer trap focus, inert the background, restore focus to the opener, and keep Proof/Files/New run content reachable (PR #84).
+- **Local secrets and data files are tighter.** `.config/gh` paths are refused; data directories use 0700 and state/log/compaction/snapshot/fx-log files use 0600 (PR #86).
+- **Dropped event logs are visible and lessons are bounded.** Append failures set `logs.incomplete` in `/api/health` and `/api/state`, emit a live warning notice and persist a recovery notice; the lesson helper has a 15 s timeout, SIGTERM/SIGKILL cleanup and a 1 MB output cap (PR #88).
+- **Fresh checkout shows a setup page.** A missing or unusable `FLEET_IDE_WEB` serves 200 setup HTML at `/`, 404 for other paths, and 403 only for escapes under a real root (PR #92).
+- **README and docs match shipped behavior.** Corrected shell-edit undo limits, `curl` requirement, CI triggers, Origin rules and setup page wording (PR #92), plus stale Rattle/paging/split status (PR #65); Settings theme and permission copy (PR #94), vault path docs (PR #96) and `fx` login guidance (PR #98) also match the code.
+
+### Docs
+
+- **User and contributor docs refreshed.** README quickstart, limits, screenshots and diagrams; `INSTALL.md` for agent and manual installs; `GLOSSARY.md` solo-run and ACP entries; `AGENTS.md`, `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `SECURITY.md` and ADR notes updated to match the shipped code (PRs #46, #65, #92, #94, #96, #98, #100).
+- **Factory records and release hygiene.** README/INSTALL setup and CI wording matches the code (PR #92); the PR template and bug report form now carry the current 0.4.0 test counts and version placeholder (this release); wiki stays off, issues on, homepage empty and topics unchanged per D-14 (PRs #46, #66).
+
 ## [0.3.0] — 2026-12-20
 
 Maintainability splits, measured performance work, cross-run search and the first proved Rattle
@@ -193,7 +252,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.4.0
 [0.3.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.3.0
 [0.2.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.2.0
 [0.1.1]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.1.1

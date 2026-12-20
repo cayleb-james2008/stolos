@@ -10,11 +10,11 @@
 
 ## Checks run
 
-- [ ] `npm test` (215 pass with Rattle binaries; 213 pass + 2 parity skips without them)
+- [ ] `npm test` (267 pass with Rattle binaries; 265 pass + 2 parity skips without them)
 - [ ] `npm run typecheck`
 - [ ] `npm run build`
 - [ ] `npm run roles`
-- [ ] `npm run e2e` (43 checks)
+- [ ] `npm run e2e` (62 checks)
 - [ ] Seeded render-check on a free port (fake fx, `/compact`), PASSED
 - [ ] `npm run design:check` (baseline: 2 findings, no new findings)
 - [ ] Docs and `CHANGELOG.md` updated if behavior or user-visible text changed
