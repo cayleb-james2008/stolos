@@ -10,7 +10,7 @@ The factory is controlled from outside this chat.
   `open_decisions`, `next_item`).
 - Record after B33 2026-12-20: state `running`; no owner control change during this iteration.
   `last_completed_item` B33 (local secrets and data files need tighter boundaries, PR #86, merge
-  hash recorded in the follow-up records closeout PR); `next_item` B34 (dropped event logs must
+  `e9e0d4a5dc68f3a4ba7323ce78afc7584b695eee`); `next_item` B34 (dropped event logs must
   be visible and the lesson helper must be bounded: `appendEvent` swallows write failures while
   live UI shows unpersisted events, and `addLesson` uses SIGTERM-only timeout and unbounded
   output). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and

@@ -5,7 +5,7 @@
   "control_owner": "owner-assistant",
   "current_item": null,
   "last_completed_item": "B33 (local secrets and data files need tighter boundaries; PR #86)",
-  "last_merge_commit": "aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd",
+  "last_merge_commit": "e9e0d4a5dc68f3a4ba7323ce78afc7584b695eee",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 245,
