@@ -91,7 +91,8 @@ export function useSessionOpen(deps: SessionOpenDeps) {
     loadingEarlierRef.current = false;
     setLoadingEarlier(false);
     // Do not clear the live tail while opening the same session: events may have arrived since the last open.
-    if (liveTailRef.current.sessionId !== id) liveTailRef.current = { sessionId: id, events: [] };
+    const prevTail = liveTailRef.current;
+    if (prevTail.sessionId !== id) liveTailRef.current = { sessionId: id, events: [] };
     pagingRef.current = { sessionId: id, metaEvents: [], events: [], hasEarlier: false };
     const prev = activeSessionRef.current;
     const sameSession = prev === id;
@@ -104,11 +105,20 @@ export function useSessionOpen(deps: SessionOpenDeps) {
     try {
       res = await api<SessionResponse>("/api/sessions/" + encodeURIComponent(id));
     } catch (e) {
+      if (liveTailRef.current.sessionId === id) {
+        liveTailRef.current =
+          prevTail.sessionId === id
+            ? { sessionId: id, events: mergeBySeq(prevTail.events, liveTailRef.current.events) }
+            : prevTail;
+      }
       if (token === openSeqRef.current && openingRef.current === id) openingRef.current = null;
       if (token !== openSeqRef.current) throw staleOpenError();
       throw e;
     }
-    if (token !== openSeqRef.current) return;
+    if (token !== openSeqRef.current) {
+      if (liveTailRef.current.sessionId === id) liveTailRef.current = prevTail;
+      return;
+    }
     openingRef.current = null;
     const metaEvents = res.metaEvents ?? [];
     // Seed the tail with buffered events for this run that are newer than the returned page.
