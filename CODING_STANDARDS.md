@@ -20,10 +20,11 @@ rest are judgement calls.
   safe token so no field can add a receipt line. Prefer ACP tool status plus an exit code or
   failure text; do not count an inspection command as a passing check.
 - Validate every path that comes from the client with `resolveWithin` or `expandHome`; reject
-  traversal (including symlinked parent directories for files that do not exist yet) and
-  non-loopback origins.
-- HTTP handlers: mutations require `content-type: application/json`, a loopback Host and an
-  allowed Origin. SSE events carry monotonically increasing `seq` per session; `Engine` seeds
+  traversal (including symlinked parent directories for files that do not exist yet) and any
+  request whose `Host` is not loopback. An `Origin` header is allowed only when it matches
+  loopback; a missing `Origin` is accepted.
+- HTTP handlers: mutations require `content-type: application/json` and a loopback `Host`; reject
+  an `Origin` header when present if it is not loopback/allowed. SSE events carry monotonically increasing `seq` per session; `Engine` seeds
   `seq` from the persisted logs so restarts never rewind it.
 - The session event log is the durable record: on daemon start, close any open turn or pending
   permission left by the previous process (`connection_lost` / cancelled) so replay is honest.

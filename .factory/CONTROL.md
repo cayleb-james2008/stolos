@@ -8,13 +8,7 @@ The factory is controlled from outside this chat.
 - Current machine-readable state lives in `.factory/EXECUTION_STATE.json` (`control`,
   `current_item`, `last_completed_item`, `last_merge_commit`, `version`, `test_counts`,
   `open_decisions`, `next_item`).
-- Record after B35 2026-12-20: state `running`; no owner control change during this iteration.
-  `last_completed_item` B35 (cover first-run folder picker and stop/steer end to end, PR #90, merge `527914a4b1ef7d765bbe2130dc5c560adf053af3`);
-  `next_item` B36 (fresh-checkout build page and user docs must match shipped behaviour). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
-  below-the-cap dead exports were resolved on 2026-12-20 from Cayleb's "use your defaults"
-  (recorded in `DECISIONS.md`; Cayleb can overrule). B04b, B06, B07 and B22 are now `ready`.
-  B21 slices 1-7 are complete; B21 slice 4 placement was closed as Option 1 by the orchestrator.
-  Wiki stays off per owner decision (confirmed off).
+- Record after B36 2026-12-20: state `running`; no owner control change during this iteration. `last_completed_item` B36 (fresh-checkout setup page and docs match shipped behaviour, PR #92); audit wave B25-B36 is complete (12 items); next queued honesty items, not started: B04b, B06, B07, B22, B21 ProofDetail Option 2. Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and below-the-cap dead exports were resolved on 2026-12-20 from Cayleb's "use your defaults" (recorded in `DECISIONS.md`; Cayleb can overrule). B04b, B06, B07 and B22 are now `ready`; B21 slices 1-7 are complete and B21 slice 4 placement was closed as Option 1 by the orchestrator; wiki stays off per owner decision (confirmed off).
 
 ## How to follow a control message
 

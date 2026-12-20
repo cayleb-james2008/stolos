@@ -58,6 +58,17 @@ export function serveStatic(req: http.IncomingMessage, res: http.ServerResponse,
   }
   if (rel === "/" || rel === "") rel = "/index.html";
   const isRoot = rel === "/index.html";
+  let rootUsable = false;
+  try {
+    rootUsable = fs.statSync(fs.realpathSync(staticDir)).isDirectory();
+  } catch {
+    // Missing or unreadable static root.
+  }
+  if (!rootUsable) {
+    if (isRoot) sendMissingBuild(res);
+    else sendJson(res, 404, { error: "Not found" });
+    return;
+  }
   let abs: string;
   try {
     const relPath = rel.replace(/^\/+/, "") || ".";

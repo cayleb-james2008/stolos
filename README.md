@@ -17,12 +17,12 @@ Coding agents are fast, but two things are hard to trust: what they touched, and
 
 - **You see and approve each action.** When the engine asks for permission — before a file write or shell command — a permission card shows the path, command, working folder and diff. Nothing runs until you choose an option. Stolos enforces this for its own client file-write path and relies on `fx` to ask before shell commands; auto and full-access modes can pre-approve client file writes.
 - **You get proof, not a promise.** Stolos records the edits and checks it observed during a turn in a plain-text **proof receipt**. A small classifier called the **gate** turns the receipt into one verdict: `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. `VERIFIED` needs a passing check after the last edit. Read-only commands such as `ls`, `cat` or `git status` do not count as checks.
-- **You can undo edits.** Before an edit, the previous bytes are saved (files up to 2 MB), and the **Changes** sheet can restore them.
+- **You can undo file edits.** Before an edit made through the edit tools or the file API, the previous bytes are saved (files up to 2 MB), and the **Changes** sheet can restore them. Shell commands that write files are recorded as `shell` edits with no diff and cannot be restored.
 - **Your code stays local.** The daemon binds to loopback only, serves no remote assets, keeps state under `~/.local/share/fleet-ide/`, confines file access to the workspace and refuses secret files such as `.env` and key stores.
 
 ## Quickstart
 
-**Requirements:** Linux, Node 26, [`fx`](https://github.com/vercel-labs/fx) 0.0.21 on `PATH` and logged in to run real agent turns. Python 3 with PyGObject and WebKit2GTK 4.1 is needed only for the native window. Without `fx`, the daemon, tests and browser suite still run.
+**Requirements:** Linux, Node 26, `curl` (for `install-local.sh` and the launcher), [`fx`](https://github.com/vercel-labs/fx) 0.0.21 on `PATH` and logged in to run real agent turns. Python 3 with PyGObject and WebKit2GTK 4.1 is needed only for the native window. Without `fx`, the daemon, tests and browser suite still run.
 
 Copy-paste install:
 
@@ -149,7 +149,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ### What else it does
 
-- **Review and undo.** The **Changes** sheet lists every changed file with the approved diff. The previous bytes are snapshotted from the file as it is read at execution time before the edit (files up to 2 MB), never from a preview before approval; a rejected or no-op edit keeps no snapshot. A snapshot can be restored from the same sheet.
+- **Review and undo.** The **Changes** sheet lists every changed file. File edits made through the edit tools or the file API carry the approved diff, and the previous bytes are snapshotted from the file as it is read at execution time before the edit (files up to 2 MB), never from a preview before approval; a rejected or no-op edit keeps no snapshot. A file snapshot can be restored from the same sheet. Shell commands that write files appear as `shell` changes with no diff preview and cannot be restored from here.
 - **Files and search.** The workspace path opens a read-only file browser with text preview (512 KB cap, binary-safe) and content search. **Search** in the run header finds text in the current run, or switch to **All runs** to search every run's title, messages, tool output and proofs; results group by run and open the selected one.
 - **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and drop, sent to the engine as ACP image blocks and replayed after reload.
 - **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. A slow approval check settles once even if the run is closed, cancelled, disconnected or reconnected meanwhile, and it never writes after the approval is no longer valid. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back. If a session log write fails, live events stay on screen with a warning notice and `/api/health` plus `/api/state` report `logs.incomplete`; the next successful write clears the flag and records a recovery notice that earlier events are missing after reload. Lesson recording has a 15 s timeout with SIGKILL escalation and a 1 MB output cap.
@@ -190,7 +190,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 ### Local data and privacy
 
 - State, session logs, receipts, prompt images and undo snapshots live under `~/.local/share/fleet-ide/` and nowhere else. A corrupt `state.json` is moved aside, never overwritten. An unreadable existing `state.json` stops startup and is left untouched; a failed save keeps the state dirty and retries with bounded backoff.
-- The server binds to `127.0.0.1`, requires a loopback `Host`/`Origin`, and requires `Content-Type: application/json` for mutations. No remote assets are served.
+- The server binds to `127.0.0.1`, always requires a loopback `Host`, rejects an `Origin` header when present if it is not loopback, and requires `Content-Type: application/json` for mutations. No remote assets are served.
 - File reads, writes, previews, search and snapshots are confined to the workspace, and symlink escapes are rejected. Non-regular files such as FIFOs are rejected before any read, and writes replace the target through a same-directory temp file and atomic rename so a failed write leaves the original bytes intact. Secret files (dotenv files, key stores, credential files) are never read, listed, previewed, searched or snapshotted.
 - No credentials are stored here. `fx` keeps its own login.
 
@@ -198,7 +198,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (249 tests)
+npm test                    # server unit tests, node --test (251 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
@@ -207,7 +207,7 @@ npm run seed                # create a demo run through the live API
 npm run gate                # render check against a seeded daemon on :4780 (screenshots in web/.shots/)
 ```
 
-CI runs the unit tests, typecheck, build, role coverage, a gitleaks secret scan, the browser suite and the render check on every push and pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) for the rules the checks enforce.
+CI runs the unit tests, typecheck, build, role coverage, a gitleaks secret scan, the browser suite and the render check on pushes to `main` and on pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) for the rules the checks enforce.
 
 ## Docs and more
 

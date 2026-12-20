@@ -491,6 +491,31 @@ test("lookalike json content types and hidden folder listings are rejected", asy
 });
 
 
+test("a missing FLEET_IDE_WEB directory serves setup HTML at the root", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-nobuild-missing-"));
+  const missingWeb = path.join(dir, "web-dist-absent");
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const engine = new Engine({ store, fxPath: path.join(dir, "missing-fx") });
+  const server = createHttpServer({ engine, store, staticDir: missingWeb, port: 1 });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as { port: number }).port;
+  try {
+    const h = { host: "127.0.0.1:" + port };
+    const root = await request(port, "GET", "/", { headers: h });
+    assert.equal(root.status, 200);
+    assert.match(root.headers["content-type"] || "", /text\/html/);
+    assert.match(root.text, /web screen is not built yet/);
+
+    const asset = await request(port, "GET", "/assets/app-abc123.js", { headers: h });
+    assert.equal(asset.status, 404);
+  } finally {
+    engine.dispose();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a missing web build serves build instructions at the root instead of a JSON 404", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-nobuild-"));
   const web = path.join(dir, "web");
