@@ -4,15 +4,15 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B25 (state load/save safety; PR #75)",
-  "last_merge_commit": "4470274c0e01e2d6c5186b454a1e4efd7e948079",
+  "last_completed_item": "B26 (daemon shutdown waits for and reaps fx child; PR #76)",
+  "last_merge_commit": "b1c7ad9d3d23ee2043a0c65ec150c92ca4d47103",
   "version": "0.3.0",
   "test_counts": {
-    "unit_total": 218,
-    "unit_pass_local_with_rattle_binaries": 218,
-    "unit_pass_without_gate_and_policy_binaries": 216,
+    "unit_total": 222,
+    "unit_pass_local_with_rattle_binaries": 222,
+    "unit_pass_without_gate_and_policy_binaries": 220,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 217,
+    "unit_pass_with_policy_only": 221,
     "e2e": 43,
     "e2e_consecutive_local_runs": 3,
     "render_check": "passed",
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B26 — Daemon shutdown must wait for or kill the fx child (audit wave B25-B36; B25 done in PR #75; two ProofDetail layering options still await owner decision)"
+  "next_item": "B27 — Approval resolution must survive close, cancel or reconnect during slow policy (audit wave B25-B36; B26 done in PR #76; two ProofDetail layering options still await owner decision)"
 }
