@@ -6,7 +6,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 ## Owner-visible gaps
 
 ### B01 — Search and All runs available from an empty run
-- **Status:** ready (top item)
+- **Status:** done (PR #44, merge `1e598ba`, iteration 2026-12-20)
 - **Why:** A fresh run has no Search button because the trigger is gated on
   `transcript.items.length > 0` (`web/src/ide/ChatHeader.tsx:177-190`). All-runs search cannot be
   reached from the most common starting state, although README advertises run-header search.
@@ -16,7 +16,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   (`npm run e2e`), plus `npm test`, typecheck, build, roles, seeded render-check all pass.
 
 ### B02 — Bring README and GitHub presence to taste-skill polish (queued by owner)
-- **Status:** ready (queued near top)
+- **Status:** ready (top item; queued near top)
 - **Why:** A newcomer cannot understand in one read why to use Stolos or how it works. README opens
   with etymology (`README.md:8-13`), lists features before audience (`:42-73`), uses undefined
   terms (Fleet Method, proof receipt, gate, Night Press, Day Press, Kairos, Rattle, ACP), has no
