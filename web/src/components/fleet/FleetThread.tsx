@@ -10,7 +10,7 @@ import {
 } from "@assistant-ui/react";
 import { Button } from "@/components/ui/button";
 import type { Transcript } from "@/lib/reduce";
-import { CrownMark } from "@/ide/Marks";
+import { CrownMark } from "@/components/Marks";
 import { FleetCtx, MESSAGE_COMPONENTS, PartText, PartReasoning, PartTool, PartNotice, PartPlan, PartSteer } from "./FleetParts";
 import { buildMessages } from "./fleetMessages";
 

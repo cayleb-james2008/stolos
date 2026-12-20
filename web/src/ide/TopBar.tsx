@@ -2,7 +2,7 @@ import { Search, Settings2 } from "lucide-react";
 import { FocusSheet } from "@/chrome/FocusSheet";
 import { Button } from "@/components/ui/button";
 import type { AppState, ProjectRec } from "@/lib/types";
-import { CrownMark } from "./Marks";
+import { CrownMark } from "@/components/Marks";
 import { Sidebar } from "./Sidebar";
 
 type Props = {

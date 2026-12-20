@@ -8,7 +8,7 @@ import { activePermission } from "@/lib/reduce";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { toolCommandOf, toolPathOf } from "@/lib/tools";
 import type { AppState, ProjectRec, SessionRec } from "@/lib/types";
-import { VerdictStamp } from "./Marks";
+import { VerdictStamp } from "@/components/Marks";
 const ProofDetail = lazy(() => import("./ProofDetail").then((m) => ({ default: m.ProofDetail })));
 const RunChanges = lazy(() => import("./RunChanges").then((m) => ({ default: m.RunChanges })));
 const RunSearch = lazy(() => import("./RunSearch").then((m) => ({ default: m.RunSearch })));

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { GateResult } from "@/lib/types";
 import { fmtClockSec } from "@/lib/format";
-import { VerdictStamp } from "./Marks";
+import { VerdictStamp } from "@/components/Marks";
 
 export function ProofDetail({
   slots,
