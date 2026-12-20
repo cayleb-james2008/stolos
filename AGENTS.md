@@ -25,12 +25,13 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 ## Commands
 
 - `npm --prefix web ci` — install web dependencies (server has none)
-- `npm test` — node:test suite (251 tests; Rattle parity skips honestly when binaries are absent)
+- `npm test` — node:test suite (262 tests; Rattle parity skips honestly when binaries are absent)
 - `npm run design:check` / `npm run design:label-check` — dev-only Impeccable baseline report and 390px policy-label check (not CI gates; see `docs/DESIGN.md`)
 - `npm run typecheck` — web + server strict TypeScript
 - `npm run build` — Vite build to `web/dist`
 - `npm run roles` — house library role coverage
 - `npm run e2e` — build + isolated fake-fx daemon + Chromium full user path
+- `npm run smoke:fx` — optional local real-fx smoke (isolated daemon, temp workspace under `~/Work/scratch`, never run in CI, skips cleanly when `fx` is missing)
 - seeded render-check — isolated daemon on a free port + `/compact`, then `node web/scripts/render-check.mjs` with `FLEET_IDE_BASE`; `npm run gate` uses seeded `:4780`
 - `npm run core:prove` — build + install the Bazel-proved Rattle gate and policy kernels (needs Rattle source, bootstrapped compiler/AnTT, Bazel 9)
 - `npm run core:build` — unproved CLI build of both kernels (labelled unproved)

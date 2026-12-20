@@ -25,10 +25,14 @@ export function StartPlate({ state, onPickFolder, onOpenProject }: Props) {
 
         {state.fx.ready === false ? (
           <p role="alert" className="mt-4 rounded-lg border border-hairline bg-surface px-4 py-3 text-sm leading-5 text-ink">
-            The <code className="font-mono text-[13px]">fx</code> agent engine was not found on this machine, so runs cannot start
-            yet. Install fx, run <code className="font-mono text-[13px]">fx login codex</code>, then restart Fleet IDE.
+            The <code className="font-mono text-[13px]">fx</code> agent engine was not found or is not executable on this machine, so
+            runs cannot start yet. Install <code className="font-mono text-[13px]">fx</code>, then restart Fleet IDE.
           </p>
         ) : null}
+
+        <p className="mt-3 text-xs leading-5 text-ink-2">
+          Stolos checks that the <code className="font-mono text-[12px]">fx</code> binary exists and is executable; login belongs to <code className="font-mono text-[12px]">fx</code> itself. If you are not logged in, a run fails with the <code className="font-mono text-[12px]">fx</code> login error.
+        </p>
 
         <section className="mt-6 rounded-xl border border-hairline bg-surface p-4" aria-label="Choose a workspace">
           <FolderBrowser onPick={onPickFolder} pickLabel="Open this workspace" />

@@ -208,7 +208,7 @@ export function Sidebar({
           <span className="min-w-0 truncate">{fxVersion ? "fx " + fxVersion : "fx"} / 127.0.0.1:{portLabel}</span>
         </p>
         {state.fx.ready === false ? (
-          <p className="px-2 text-destructive-foreground">fx not found: install fx and run fx login codex</p>
+          <p className="px-2 text-destructive-foreground">fx not found or not executable: install fx and restart Fleet IDE</p>
         ) : null}
         <p className="px-2 text-xs text-ink-3">Gate: {state.core.exists ? "Rattle core" : "TypeScript mirror"}</p>
       </div>
