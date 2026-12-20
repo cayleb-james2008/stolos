@@ -1297,7 +1297,7 @@
 ## 2026-12-20 — B30 Workspace file I/O rejects FIFOs, writes atomically, snapshots executed edits
 
 - **Base/PR:** base main `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` (after B29 merge); branch
-  `factory/b30-file-io`; PR #80; code/docs commit `d212f50` plus this records commit.
+  `factory/b30-file-io`; PR #80 merged as `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; commits `d212f50`, `b4205e0`, `d4617ce` (merge-hash closeout in the follow-up records PR).
 - **Why:** Blocking `openSync` before `isFile()` froze the daemon on a FIFO (preview/ACP
   read/write pre-read); in-place truncate+write could destroy files >2 MB on ENOSPC/crash;
   preview-time snapshots left restore entries after denied writes and restored stale bytes if

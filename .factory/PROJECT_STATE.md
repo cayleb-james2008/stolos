@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B30 PR #80; base main `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B30 PR #80 merged as `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base main `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `6fcd4ce` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4` (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -59,7 +59,7 @@ Last updated: 2026-12-20 (after B30 PR #80; base main `6fcd4ce` is the B29 merge
   `/compact`, free port 43769; 4 renders + 2 reduced-motion runs), design check baseline 2
   findings, `npm audit` 0 in `web/`; mutation reverts failed each new test; only expected files
   changed.
-- **B30 (2026-12-20, PR #80):** workspace file I/O rejects FIFOs, writes atomically and snapshots
+- **B30 (2026-12-20, PR #80, merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`):** workspace file I/O rejects FIFOs, writes atomically and snapshots
   the executed edit. `openReadFileNoFollow` opens with `O_NONBLOCK` and rejects non-regular files
   with status 400 `Not a regular file` before reading (preview, ACP read, write pre-read).
   `performFsWrite` uses a same-directory exclusive temp file, preserves mode, checks same
