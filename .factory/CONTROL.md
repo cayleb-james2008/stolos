@@ -10,7 +10,7 @@ The factory is controlled from outside this chat.
   `open_decisions`, `next_item`).
 - Record after B34 2026-12-20: state `running`; no owner control change during this iteration.
   `last_completed_item` B34 (dropped event logs must be visible and the lesson helper must be
-  bounded, PR #88, merge hash recorded in the follow-up records closeout PR); `next_item` B35
+  bounded, PR #88, merge `e3936cc31425b42777e511ac669e68ea6abee629`); `next_item` B35
   (cover first-run folder picker and stop/steer end to end: e2e never opens `FolderBrowser` or
   clicks `Open this workspace`, and never clicks Stop or sends steer through the real UI). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
   below-the-cap dead exports were resolved on 2026-12-20 from Cayleb's "use your defaults"

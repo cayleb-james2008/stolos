@@ -5,7 +5,7 @@
   "control_owner": "owner-assistant",
   "current_item": null,
   "last_completed_item": "B34 (dropped event logs must be visible and the lesson helper must be bounded; PR #88)",
-  "last_merge_commit": "e3cfe23174bf22e459b0663963f6e79938da8c3c",
+  "last_merge_commit": "e3936cc31425b42777e511ac669e68ea6abee629",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 249,
