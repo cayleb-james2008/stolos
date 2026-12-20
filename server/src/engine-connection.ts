@@ -2,24 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { AcpConn } from "./acp.ts";
 import { APP_VERSION } from "./version.ts";
-import type { Store } from "./store.ts";
-import type { AcpConn as AcpConnType } from "./acp.ts";
-import type { Runtime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
-
-export type ConnectionCtx = {
-  store: Store;
-  fxPath: string;
-  isDisposed: () => boolean;
-  closingSessions: Set<string>;
-  scheduleIdle: (rt: Runtime) => void;
-  systemPromptFor: (project: { name: string; path: string }) => Array<{ type: "text"; text: string }>;
-  applyConfig: (rt: Runtime, res: any, emit: boolean) => void;
-  onNotification: (rt: Runtime, method: string, params: any) => void;
-  onRequest: (rt: Runtime, method: string, params: any, rpcId: number) => void;
-  onConnExit: (rt: Runtime, conn: AcpConnType, code: number | null, signal: NodeJS.Signals | null) => void;
-  emit: EngineEmit;
-};
+import type { ConnectionCtx, Runtime } from "./engine-types.ts";
 
 export function spawnRuntime(ctx: ConnectionCtx, rt: Runtime, resume: boolean): Promise<void> {
   if (ctx.isDisposed()) return Promise.reject(new Error("Engine is shutting down"));

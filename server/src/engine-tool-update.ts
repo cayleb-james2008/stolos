@@ -1,24 +1,7 @@
 import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
 import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
-import type { Store } from "./store.ts";
 import type { ToolState } from "./types.ts";
-import type { Runtime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
-
-export type ToolUpdateCtx = {
-  store: Store;
-  tick: () => number;
-  emit: EngineEmit;
-  recordSnapshot: (
-    rt: Runtime,
-    project: { path: string },
-    abs: string,
-    beforeBytes: Buffer | null,
-    existed: boolean,
-    snapshotKey: string | null,
-    kind: string | undefined,
-  ) => void;
-};
+import type { Runtime, ToolUpdateCtx } from "./engine-types.ts";
 
 function newStatusIsSafe(status: string | undefined): boolean {
   return status === "pending";

@@ -1,24 +1,6 @@
 import { evaluatePermissionAsync } from "./policy.ts";
-import type { PermissionWaiter } from "./tools.ts";
 import { isSecretWriteBlocked, resolveWithin } from "./util.ts";
-import type { Store } from "./store.ts";
-import type { Runtime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
-
-export type PermissionCtx = {
-  store: Store;
-  emit: EngineEmit;
-  getRuntime: (sessionId: string) => Runtime | undefined;
-  performFsWrite: (
-    rt: Runtime,
-    project: { path: string },
-    abs: string,
-    content: string,
-    toolCallId?: string | null,
-    snapshotKey?: string | null,
-  ) => void;
-  finishFsWriteTool: (rt: Runtime, w: PermissionWaiter, status: "completed" | "failed", text: string) => void;
-};
+import type { PermissionCtx } from "./engine-types.ts";
 
 export async function resolvePermission(
   ctx: PermissionCtx,

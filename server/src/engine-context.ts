@@ -1,8 +1,23 @@
+import type { AcpConn } from "./acp.ts";
 import type { PermissionWaiter } from "./tools.ts";
-import type { Store } from "./store.ts";
 import type { SessionRec } from "./types.ts";
-import type { Runtime, TurnRuntime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
+import type {
+  ConnectionCtx,
+  EngineHost,
+  LifecycleCtx,
+  NotificationCtx,
+  OperationsCtx,
+  PermissionCtx,
+  RequestCtx,
+  Runtime,
+  RuntimeCtx,
+  SessionCtx,
+  SnapshotCtx,
+  ToolUpdateCtx,
+  TurnCtx,
+  TurnRuntime,
+  WriteCtx,
+} from "./engine-types.ts";
 import { systemPromptFor } from "./engine-fx.ts";
 import {
   applyConfig as applyConfigOp,
@@ -13,49 +28,10 @@ import {
   handleConnExit,
   resolvePendingPermissions as resolvePendingPermissionsOp,
   scheduleIdle as scheduleIdleOp,
-  type RuntimeCtx,
 } from "./engine-runtime.ts";
 import { finishFsWriteTool as finishFsWriteToolOp } from "./engine-writes.ts";
-import { spawnRuntime as spawnRuntimeOp, type ConnectionCtx } from "./engine-connection.ts";
-import { finishBrokenTurn as finishBrokenTurnOp, finishTurn as finishTurnOp, type TurnCtx } from "./engine-turn.ts";
-import type { SessionCtx } from "./engine-sessions.ts";
-import type { OperationsCtx } from "./engine-operations.ts";
-import type { PermissionCtx } from "./engine-permissions.ts";
-import type { LifecycleCtx } from "./engine-lifecycle.ts";
-
-export type EngineHost = {
-  store: Store;
-  fxPath: string;
-  idleMs: number;
-  cancelGraceMs: number;
-  steerTimeoutMs: number;
-  runtimes: Map<string, Runtime>;
-  closingSessions: Set<string>;
-  isDisposed: () => boolean;
-  setDisposed: () => void;
-  tick: () => number;
-  emit: EngineEmit;
-  runtimeFor: (rec: SessionRec) => Runtime;
-  ensureRuntime: (sessionId: string) => Promise<Runtime>;
-  spawnRuntime: (rt: Runtime, resume: boolean) => Promise<void>;
-  finishBrokenTurn: (rt: Runtime, stopReason: string, status: SessionRec["status"]) => void;
-  finishTurn: (rt: Runtime, turn: TurnRuntime, result: any, err: Error | null) => void;
-  applyConfig: (rt: Runtime, res: any, emit: boolean) => void;
-  finishFsWriteTool: (rt: Runtime, w: PermissionWaiter, status: "completed" | "failed", text: string) => void;
-  performFsWrite: (
-    rt: Runtime,
-    project: { path: string },
-    abs: string,
-    content: string,
-    toolCallId?: string | null,
-    snapshotKey?: string | null,
-  ) => void;
-  cancel: (sessionId: string) => { ok: boolean };
-  onNotification: (rt: Runtime, method: string, params: any) => void;
-  onToolUpdate: (rt: Runtime, u: any, isFirst: boolean) => void;
-  onRequest: (rt: Runtime, method: string, params: any, rpcId: number) => void;
-  onConnExit: (rt: Runtime, conn: any, code: number | null, signal: NodeJS.Signals | null) => void;
-};
+import { spawnRuntime as spawnRuntimeOp } from "./engine-connection.ts";
+import { finishBrokenTurn as finishBrokenTurnOp, finishTurn as finishTurnOp } from "./engine-turn.ts";
 
 export function makeRuntimeCtx(host: EngineHost): RuntimeCtx {
   return {
@@ -187,7 +163,7 @@ export function makeFinishFsWriteTool(
 export function makeOnConnExit(
   host: EngineHost,
   rt: Runtime,
-  conn: any,
+  conn: AcpConn,
   code: number | null,
   signal: NodeJS.Signals | null,
 ): void {
