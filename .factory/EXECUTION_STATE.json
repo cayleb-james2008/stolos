@@ -4,15 +4,15 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B22 (Unimplemented ACP/feature honesty; D-05 and D-06 implemented: solo-run README/GLOSSARY/right-rail copy, delegate heuristic/count removed, 3 inbound ACP methods unchanged, one visible warning notice per unknown session/update variant per runtime episode; PR #100, merge a0cac50)",
-  "last_merge_commit": "a0cac50399d4b489fb0c291cd94a03c888f481a3",
+  "last_completed_item": "B21 (Structural cleanup after features; slice 8 ProofDetail Option 2 implemented: ProofDetail stays in ide, required renderProof prop flows Transcript -> FleetThread -> FleetCtx -> TurnProof, fleet -> ide imports 1 -> 0, 3 ide -> fleet imports remain; PR #102, merge 75a7571)",
+  "last_merge_commit": "75a7571702fc93198deb2d09c44ba396f6c1d985",
   "version": "0.3.0",
   "test_counts": {
-    "unit_total": 265,
-    "unit_pass_local_with_rattle_binaries": 265,
-    "unit_pass_without_gate_and_policy_binaries": 263,
+    "unit_total": 267,
+    "unit_pass_local_with_rattle_binaries": 267,
+    "unit_pass_without_gate_and_policy_binaries": 265,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 264,
+    "unit_pass_with_policy_only": 266,
     "e2e": 62,
     "e2e_consecutive_local_runs": 1,
     "render_check": "passed",
@@ -29,8 +29,9 @@
     "O-13 theme naming (D-13) implemented in B04b",
     "D-07 vault memory path (vaultPath setting, FLEET_IDE_VAULT, default ~/Work/vault) implemented in B06",
     "D-08 real fx login guidance and optional local real-fx smoke implemented in B07 (real fx 0.0.21 smoke passed 2026-12-20)",
-    "D-05 solo-run copy and D-06 ACP honesty implemented in B22 (right-rail delegate count removed, 3 inbound ACP methods stated, unknown session/update variants get one visible warning notice per variant per runtime episode)"
+    "D-05 solo-run copy and D-06 ACP honesty implemented in B22 (right-rail delegate count removed, 3 inbound ACP methods stated, unknown session/update variants get one visible warning notice per variant per runtime episode)",
+    "B21 ProofDetail Option 2 implemented (ProofDetail stays in ide; required renderProof prop; fleet -> ide imports 1 -> 0; roles keeps ProofDetail screen credit)"
   ],
-  "next_item": "B21 ProofDetail Option 2 (only queued item; not started)",
-  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b completed (O-12 and O-13 implemented); B06 completed (D-07 implemented); B07 completed (D-08 implemented); B22 completed (D-05 and D-06 implemented); next queued item, not started: B21 ProofDetail Option 2"
+  "next_item": "v0.4.0 release and hygiene closeout (next factory step; not started)",
+  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b completed (O-12 and O-13 implemented); B06 completed (D-07 implemented); B07 completed (D-08 implemented); B22 completed (D-05 and D-06 implemented); B21 completed (slice 8 ProofDetail Option 2); all queued backlog items are done; next factory step: v0.4.0 release and hygiene closeout"
 }
