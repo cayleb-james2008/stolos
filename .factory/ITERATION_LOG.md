@@ -1195,7 +1195,31 @@
   all 4 modified `server/src` files to base `51096b7` failed `gate-order.test.ts` with
   `AssertionError [ERR_ASSERTION]: gate events emit in turn order` and actual gate order
   `[turnB, turnA]` instead of `[turnA, turnB]` (0 pass, 1 fail); restored source passed 1/1.
-- **Review:** pending independent read-only reviewer.
-- **Checks:** pending independent test runner on final records commit.
+- **Review:** independent read-only reviewer verdict safe to merge, no must-fix findings. It
+  verified with file:line evidence: per-session Promise queue and per-Engine `gateQueues`
+  (`engine-turn.ts:7-17`, `engine.ts:54,94`, `engine-types.ts:55,111,204`, `engine-context.ts:55`),
+  sync cleanup/`turn.ended` preserved and queue wraps classification/emission/session update/
+  compaction (`engine-turn.ts:39-53`, `:77-92`), prior failures swallowed and map cleaned after
+  drain (`:12`, `:15-16`), disposal guards before classification and emission (`:40,43`, `:78,81`),
+  `scheduleIdle` after gate tail (`:93`), receipts/verdicts/gate fields/reducer unchanged, test
+  scenario and assertions (`gate-order.test.ts:1-130`), scope/protected paths clean, and counts
+  (51 files/7,219 lines, engine 2,587 total/2,286 module lines, 31 test files/227 tests).
+  Non-blocking notes only: expected pending close-out placeholders (fixed in this close-out
+  commit), reviewer did not independently re-run mutation proof; parent re-ran it below. No code
+  change.
+- **Checks (real output, exit 0, independent test runner on `a5c5bb2`):** focused
+  `node --test server/test/gate-order.test.ts` 1/1 (0.7 s); `npm test` 227/227 pass, 31 test
+  files, 0 fail/skipped with local Rattle binaries (8.3 s); `npm run typecheck` pass; `npm run
+  build` pass (288 ms); `npm run roles` `role-coverage: ok`; `npm run e2e` PASSED (43 checks);
+  isolated seeded render-check (fake fx, `/compact`, free port 59037) `render-check PASSED
+  (product)` (4 renders + 2 reduced-motion runs; contrast lowest 5.08/5.24/5.41/5.81; S1-S7 0;
+  A1 16/16 at 1440, inert 13/13 at 1440, inert 9/9 at 390); `npm run design:check` 2 findings at
+  baseline (Geist `:9`, Geist Mono `:12`); `npm --prefix web audit` 0 vulnerabilities; `git diff
+  --check` clean; worktree clean, no `core/build` symlink, no orphan test processes, isolated
+  daemon/temp dir removed; live daemon `:4780` untouched (0.1.1). Parent mutation check on the
+  final branch: reverted all 4 modified `server/src` files to base `51096b7` -> `node --test
+  server/test/gate-order.test.ts` exit 1 with `AssertionError [ERR_ASSERTION]: gate events emit
+  in turn order` and reversed actual gate order `[turnB, turnA]` versus expected `[turnA, turnB]`;
+  restored source -> 1/1 pass.
 - **Open decisions:** unchanged (D-05 to D-14); next item B29 (forged receipt fields and hidden
   shell writes can fake or hide proof).
