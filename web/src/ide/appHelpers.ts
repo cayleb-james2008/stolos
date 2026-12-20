@@ -1,5 +1,5 @@
 import type { SessionRec } from "@/lib/types";
-import type { ThemeMode } from "@/ide/Dialogs";
+import type { ThemeMode } from "@/ide/dialogs/shared";
 
 export const THEME_KEY = "fleet-ide-theme";
 

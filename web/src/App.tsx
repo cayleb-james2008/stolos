@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import type { AppState, FleetEvent, PromptImage } from "@/lib/types";
 import { activePermission, emptyTranscript } from "@/lib/reduce";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
-import type { PaletteCommand } from "@/ide/Dialogs";
+import type { PaletteCommand } from "@/ide/dialogs/PaletteDialog";
 import type { LiveTail } from "@/ide/useSessionOpen";
 import { AppBootError, AppBooting } from "@/ide/AppStatus";
 import { AppScreen } from "@/ide/AppScreen";
