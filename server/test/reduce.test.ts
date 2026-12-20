@@ -49,6 +49,42 @@ test("permission.request sets a pending permission and records its tool", () => 
   assert.deepEqual(t.tools["tc1"], tool);
 });
 
+test("permission.resolved records a policy label when present and keeps old records replayable", () => {
+  const pendingOld = reduceEvents([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "permission.request", { requestId: "r-old", options: [] }),
+    ev(3, "permission.resolved", { requestId: "r-old", optionId: "allow_once", cancelled: false }),
+  ]);
+  assert.deepEqual(pendingOld.permissions, []);
+  assert.equal(pendingOld.lastPolicy, null, "legacy record without source/hash leaves no label");
+
+  const withRattle = reduceEvents([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "permission.request", { requestId: "r1", options: [] }),
+    ev(3, "permission.resolved", {
+      requestId: "r1",
+      optionId: "allow_once",
+      cancelled: false,
+      source: "rattle",
+      policyHash: "0123456789abcdef",
+    }),
+  ]);
+  assert.deepEqual(withRattle.permissions, []);
+  assert.deepEqual(withRattle.lastPolicy, {
+    source: "rattle",
+    policyHash: "0123456789abcdef",
+    requestId: "r1",
+    at: 30,
+  });
+
+  const withMirror = reduceEvents([
+    ev(1, "permission.request", { requestId: "r2", options: [] }),
+    ev(2, "permission.resolved", { requestId: "r2", optionId: "allow_once", cancelled: false, source: "ts" }),
+  ]);
+  assert.deepEqual(withMirror.lastPolicy, { source: "ts", requestId: "r2", at: 20 });
+  assert.equal("policyHash" in (withMirror.lastPolicy || {}), false);
+});
+
 test("turn.ended clears pending permissions and ends the turn", () => {
   const running = reduceEvents([
     ev(1, "turn.started", { turnId: "T1" }),
