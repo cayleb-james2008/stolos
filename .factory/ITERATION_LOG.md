@@ -335,4 +335,35 @@
   188/188 (0 skipped, ~8.5 s); with nonexistent core/policy paths 186 pass + 2 expected parity
   skips (~8.5 s); typecheck, build, roles pass; e2e 41 checks; isolated seeded render-check
   (ports 5211/5223) PASSED (product).
+- **PR/CI:** PR #58 merged as `45afdb5ef6b798f788b2c78aa058c55d3e247d5e`; checks green
+  (verify 37s, browser e2e 3m25s).
 - **Next item:** B14 — Fix launcher stop fallback.
+
+## 2026-12-20 — B14 Fix launcher stop fallback
+
+- **Why:** `ensure_server` used nohup without recording a pid, a failed `systemd-run` was
+  swallowed, and `stop` could only ask systemd to stop the unit, so a nohup daemon could not be
+  stopped and `status` did not say how it was started.
+- **Change:** `bin/fleet-ide` writes `${XDG_STATE_HOME:-$HOME/.local/state}/fleet-ide.pid` on
+  nohup start, reports a failed `systemd-run` to stderr and falls back explicitly to nohup, and
+  `stop` validates the pid is our daemon (`/proc/<pid>/cmdline` contains
+  `<repo>/server/src/main.ts` and readable `FLEET_IDE_PORT` matches), sends SIGTERM, waits up to
+  5 s (`FLEET_IDE_STOP_TIMEOUT`), then SIGKILL only if still alive, cleans the pid file, handles
+  dead/malformed pids, refuses to kill a live stranger, calls systemctl stop, and verifies health
+  is down. `status` prints health JSON then `fleet-ide: mode systemd (unit fleet-ide)`,
+  `fleet-ide: mode nohup (pid N)`, or `fleet-ide: mode unknown (started outside fleet-ide)`.
+  Stop prints `fleet-ide daemon stopped` or the still-running error; CLI commands/output shape
+  kept. README launcher note updated.
+- **Tests:** `server/test/launcher.test.ts` 10 tests (188 -> 193) with temp HOME/state, stubbed
+  curl/systemctl/systemd-run and fake node with TERM trap: both start/stop modes, stale pid,
+  failed systemd-run fallback, live stranger refusal, still-running refusal. No live daemon or
+  4780 touched; fake processes cleaned up. Focused run 10/10 (~0.6 s), bash -n pass.
+- **Implementer:** one implementer subagent (`factory/b14-launcher-stop`, commit `4fa8ec4`),
+  PR #59, base `45afdb5`.
+- **Review:** independent read-only reviewer safe to merge, no must-fix. Minor notes: pid reuse
+  window between check and signal; environ unreadable falls back to cmdline match; pid file holds
+  only pid and is not mode-restricted.
+- **Checks (final commit `4fa8ec4`, implementer and independent test runner, exit 0):** `npm test`
+  193/193 (0 skipped, ~8.3 s); typecheck, build, roles pass; e2e 41 checks; isolated seeded
+  render-check (ports 5231/5302) PASSED (product).
+- **Next item:** B15 — Path TOCTOU and permission/steer robustness (first slice).

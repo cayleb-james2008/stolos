@@ -1,12 +1,12 @@
 # Project state
 
-Last updated: 2026-12-20 (after B13 fallback tests, merge pending; main `75463d1` includes B12 merge, PR #54 unslop UI and B11 merge `f92d51a`).
+Last updated: 2026-12-20 (after B14 launcher stop fallback, merge pending; main `45afdb5` includes B13 merge, PR #54 unslop UI and B12 merge `75463d1`).
 
-- **Version:** 0.3.0, main `75463d1` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `45afdb5` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on merged main:** 188 tests after B13 (188/188 with proved gate and policy binaries
-  present; 186 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
+- **Checks on merged main:** 193 tests after B14 (193/193 with proved gate and policy binaries
+  present; 191 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
   build, roles, e2e 41/41 after B05, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on
   main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
@@ -27,16 +27,17 @@ Last updated: 2026-12-20 (after B13 fallback tests, merge pending; main `75463d1
   Settings real host:port (B04), secret workspace roots refused (B08; residual bypasses B15 TOCTOU
   and finite block list).
 - **Known flake:** background-toast e2e fixed in B17; CI e2e passed after fix on PR #49.
-- **Top reliability/security gaps:** `fleet-ide stop` cannot stop a nohup fallback daemon
-  (B14, next); synchronous Rattle spawns block the daemon up to 5–8 s; existing path TOCTOU
-  (B15) remains. Fixed in B13: gate/policy fallback tests cover timeout, non-zero exit, malformed
-  stdout and malformed request for both kernels (no production gap found). Fixed in B12:
-  permission.resolved events and replay carry policy source/hash, with a small `Policy: Rattle
-  core · <hash8>` or `Policy: mirror` label in ChatHeader meta. Fixed in B11: SSE per-client
-  queued bytes capped at 1 MB, slow clients closed and reconnect/resync honestly. Fixed in B10:
-  compacted event log cached by file stamp with bounded caches and chunked tail reads for search.
-  Fixed in B09: gate temp dir/files are owner-only (0700/0600). PR #54 unslop UI pass is on main
-  and must not be reverted.
+- **Top reliability/security gaps:** path TOCTOU, permission option validation and steer waiter
+  cleanup remain (B15, next, first slice); synchronous Rattle spawns block the daemon up to 5–8 s.
+  Fixed in B14: launcher records and stops nohup pids after validating they are our daemon, falls
+  back explicitly from failed systemd-run, and status reports systemd/nohup/unknown mode. Fixed in
+  B13: gate/policy fallback tests cover timeout, non-zero exit, malformed stdout and malformed
+  request for both kernels (no production gap found). Fixed in B12: permission.resolved events and
+  replay carry policy source/hash, with a small `Policy: Rattle core · <hash8>` or `Policy: mirror`
+  label in ChatHeader meta. Fixed in B11: SSE per-client queued bytes capped at 1 MB, slow clients
+  closed and reconnect/resync honestly. Fixed in B10: compacted event log cached by file stamp
+  with bounded caches and chunked tail reads for search. Fixed in B09: gate temp dir/files are
+  owner-only (0700/0600). PR #54 unslop UI pass is on main and must not be reverted.
 - **Rattle status:** gate + policy permission slice are Bazel-proved locally (gate binary
   `5d251fdc…`, theorem `87cc3773…`; policy binary `cfdb2eed…`, theorem `da08432e…`). Theorem
   covers the MIR proof of the programs plus logic/stdlib/backend chain; compiler, AnTT checker and
