@@ -4,7 +4,7 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B31 (phone running composer controls no longer overlap at 390 px; PR #82)",
+  "last_completed_item": "B32 (modal dialogs and phone sheets contain focus and keep content reachable; PR #84)",
   "last_merge_commit": "71e1606512bd8895a5a37f20f02d7a2dc37391e8",
   "version": "0.3.0",
   "test_counts": {
@@ -13,7 +13,7 @@
     "unit_pass_without_gate_and_policy_binaries": 239,
     "unit_skipped_without_gate_and_policy_binaries": 2,
     "unit_pass_with_policy_only": 240,
-    "e2e": 48,
+    "e2e": 54,
     "e2e_consecutive_local_runs": 3,
     "render_check": "passed",
     "design_check_findings_baseline": 2,
@@ -24,5 +24,5 @@
     "D-05 to D-14 resolved 2026-12-20 via Cayleb \"use your defaults\" (see DECISIONS.md; Cayleb can overrule)",
     "B21 ProofDetail layering: Option 2 chosen; wider shared layer stays; below-the-cap dead exports stay"
   ],
-  "next_item": "B32 \u2014 Modal dialogs and phone sheets must contain focus and keep content reachable"
+  "next_item": "B33 \u2014 Local secrets and data files need tighter boundaries"
 }

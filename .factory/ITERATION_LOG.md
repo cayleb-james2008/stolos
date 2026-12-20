@@ -1409,3 +1409,73 @@
   reachable (Base UI `DialogContent` keeps background controls focusable and lacks
   `aria-modal`/inert root; `FocusSheet` leaves focus on the trigger and its 62% snap hides
   content).
+
+## 2026-12-20 — B32 Modal dialogs and phone sheets contain focus and keep content reachable
+
+- **Base/PR:** base main `8f41c238bb0ef37acc1a947502f5836ce3511563` (B31 closeout merge); branch
+  `factory/b32-modal-focus`; PR #84; commit `b660094` plus this records commit (merge hash
+  recorded in the follow-up records closeout PR).
+- **Why:** at 390×844 open dialogs and the phone Sessions drawer let keyboard focus leave the
+  modal into background controls and lacked `aria-modal`/inert; the 62% FocusSheet snap clipped
+  its scroll body so wheel and touch could not reach expanded Proof or long Files content; and
+  the dialog close control was only 16×16.
+- **Change:** new `web/src/lib/modal-focus.ts` (164 lines) saves the opener, moves focus inside
+  on open, traps Tab/Shift+Tab and stray focus, marks `#root` `inert` + `aria-hidden="true"`
+  while open, restores both on close, and returns focus to the opener or remaining top layer.
+  `web/src/components/ui/dialog.tsx` (132 -> 157 lines) applies it to shared `DialogContent`,
+  adds `aria-modal="true"`, and makes the close control 36×36 (`size-9`, centered around the
+  same 16 px X, `aria-label="Close"`). `web/src/chrome/FocusSheet.tsx` (119 -> 143 lines)
+  applies the same layer to the phone Vaul drawer with `role="dialog"`/`aria-modal="true"` and
+  trigger/open-focus restore; sizes the sheet body with
+  `calc(96dvh - var(--snap-point-height, 0px))`; removes the scrollport `pb-24` so `h-full`
+  bodies (Sessions) keep the full visible height; and marks the scroll body `data-vaul-no-drag`
+  + `touch-pan-y` so wheel/touch scroll while handle drag still changes snaps. Desktop
+  `MorphingDialog` is unchanged; no new dependency and no server change. Web `src/` 10,910 ->
+  11,123 lines; unit tests unchanged (241, 31 files); server lines unchanged.
+- **Measured (390×844):** before -> after. Settings: focus entered Appearance, 10 Tabs reached
+  `Close → span/body → Sessions`; after Tab/Shift+Tab cycles stay inside
+  (`Appearance → tabpanel → System → Paper → Night → Close → Appearance`), `aria-modal` null ->
+  true, root `inert` false -> true, root `aria-hidden` null -> true (restored on close), close
+  16×16 -> 36×36, focus returns to Settings trigger on Escape/Close. Palette: before after Close
+  focus went `span → body → Sessions → Open command palette`; after cycles stay inside
+  `input ↔ Close`, `aria-modal` true, root inert/aria-hidden, close 36×36, focus returns to the
+  palette trigger. Sessions drawer: before focus stayed on the trigger and 12+ Tabs hit
+  background controls before Close; after focus enters Close, 14 Tab/Shift+Tab cycles stay
+  inside, `aria-modal` true, root inert/aria-hidden, close 36×36, focus returns to Sessions
+  trigger. Sheet scroll: before drawer `y=354..1165`, scroll body `clientHeight=scrollHeight=791`
+  (range 0), wheel `scrollTop=0`, expanded Proof bottom line `y=958..998` outside 844; after
+  visible inner sheet body 472 px (`y=373..845`), Proof scroll range max 278, wheel and touch
+  both reach `scrollTop=278`, bottom line visible at `y=680..720`; long Files inner scroll range
+  max 1260, wheel/touch both move it (top 467/822 in probe); handle drag moves drawer top
+  `354.5 -> 33.8` at full snap and back `354.5`. `New run` button `y=533.5..569.5`, x `12..378`
+  (366×36), fully inside its clip at open.
+- **Tests:** `web/scripts/e2e.mjs` (842 -> 1175 lines) adds 6 checks (e2e 48 -> 54, existing 48
+  intact): repeated Tab/Shift+Tab containment for Settings (12/12), Palette (8/8) and Sessions
+  drawer (14/14); `aria-modal`, root inert/aria-hidden open and root restored after close; focus
+  enters and returns to trigger; dialog close hit box >=24×24; 62% snap expanded Proof and long
+  Files wheel+touch reachability without handle drag; handle drag between 62% and full snaps;
+  `New run` fully visible/hit-testable at drawer open. Fixture adds 45 long files under
+  `src/long`; no Buffer `deepEqual` and no large-file truncation.
+- **Checks (final branch, real output, exit 0):** `npm test` 241 tests, 241 pass, 0 fail,
+  0 skipped with proved binaries (239 pass + 2 skipped without); `npm run typecheck` pass;
+  `npm run build` pass; `npm run roles` `role-coverage: ok`; `node web/scripts/e2e.mjs` PASSED
+  54 checks; isolated seeded render-check (fake fx, `/compact`, free port 34785)
+  `render-check PASSED (product)` (4 renders + 2 reduced-motion runs; contrast lows
+  5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at 1440 and 9/9 at 390); `npm run design:check`
+  2 findings at baseline (Geist `web/src/index.css:9`, Geist Mono `:12`);
+  `npm --prefix web audit --audit-level=high` 0 vulnerabilities; `git diff --check` clean; live
+  daemon `:4780` untouched and still v0.1.1.
+- **Review:** first independent reviewer MUST FIX: `pb-24` on the new FocusSheet scrollport
+  shrank `h-full` bodies, clipping the Sessions `New run` button by 18 px at open
+  (`FocusSheet.tsx:109-118`); fixed by removing `pb-24` and adding the `New run` visibility and
+  root-inert-restoration e2e assertions (`e2e.mjs:919-924,960-987`). Fresh independent reviewer
+  re-reviewed the final diff and verdict SAFE TO MERGE, no must-fix. Evidence: `modal-focus.ts`
+  layer stack/inert/restore; `dialog.tsx:45-55,71-79` focus layer, `aria-modal`, 36×36 close
+  centered on same icon; `FocusSheet.tsx:88-119` role/aria-modal/opener/snap-sized body/no-drag
+  scroll body; all existing e2e checks intact; no new deps or unrelated changes. Non-blocking
+  notes: e2e asserts root inert rather than directly clicking background; crossing the 768 px
+  breakpoint while a drawer is open skips focus restore because the phone trigger unmounts.
+- **Open decisions:** none open; D-05 to D-14 remain resolved from Cayleb's "use your defaults".
+- **Next item:** B33 — Local secrets and data files need tighter boundaries (the secret guard
+  misses `.config/gh`, so an ACP read or preview can expose a GitHub OAuth token, and local
+  data files are created world-readable).

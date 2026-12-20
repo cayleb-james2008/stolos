@@ -836,7 +836,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   (running/pending × light/dark); independent reviewer safe to merge, no must-fix.
 
 ### B32 — Modal dialogs and phone sheets must contain focus and keep content reachable
-- **Status:** ready
+- **Status:** done
 - **Severity:** high/medium
 - **Why:** Base UI dialogs leak focus after 5 Tabs and lack aria-modal/inert (`web/src/components/ui/dialog.tsx:40-59`;
   measured Settings sequence ends on background controls). FocusSheet phone drawers keep focus on
@@ -850,8 +850,35 @@ than one item in a PR. No owner decision blocks these items unless named in the 
 - **Acceptance criteria:** Tab cycles only inside open Settings/Palette and Sessions drawer;
   background inert/aria-hidden; focus enters drawer on open; expanded Proof/long Files content
   reachable by wheel/touch without handle drag; close hit box ≥24×24; render-check/e2e green.
-- **Done test:** browser assertions for focus containment/inert, phone scroll reachability and
-  close box size pass; light/dark screenshots reviewed.
+- **Scope shipped:** New `web/src/lib/modal-focus.ts` (164 lines) saves the opener, focuses inside
+  on open, traps Tab/Shift+Tab and stray focus, marks `#root` inert + `aria-hidden` while open,
+  restores both on close, and returns focus to the opener or remaining top layer.
+  `web/src/components/ui/dialog.tsx` (132 -> 157 lines) applies it to shared `DialogContent`,
+  adds `aria-modal="true"`, and makes the close control 36×36 (`size-9`, centered) around the
+  same 16 px icon with `aria-label="Close"`. `web/src/chrome/FocusSheet.tsx` (119 -> 143 lines)
+  applies the same layer to the phone Vaul drawer with `role="dialog"`/`aria-modal="true"` and
+  trigger/open-focus restore; sizes the sheet body with
+  `calc(96dvh - var(--snap-point-height, 0px))`; removes the scrollport `pb-24` so `h-full`
+  bodies (Sessions) get the full visible sheet height; and marks the scroll body
+  `data-vaul-no-drag` + `touch-pan-y` so wheel/touch scroll while handle drag still changes
+  snaps. Desktop `MorphingDialog` is unchanged; no new dependency. `web/scripts/e2e.mjs`
+  (842 -> 1175 lines) adds 6 checks (48 -> 54): Settings/Palette/Sessions focus traps with
+  aria-modal, inert root open/closed and focus restore, 36 px close box, 62% snap expanded Proof
+  and long Files wheel+touch reachability without handle drag, handle drag between snaps, and
+  full `New run` visibility at open. Measured before -> after at 390×844: Settings/Palette close
+  16×16 -> 36×36; Settings Tab sequence escaped after Close -> cycles stay inside; Palette
+  escaped -> `input ↔ Close`; Sessions drawer focus stayed on trigger and 12+ Tabs went through
+  background -> focus enters Close and 14 Tab/Shift+Tab cycles stay inside; sheet scroll body
+  range 0 (`clientHeight=scrollHeight=791`, Proof bottom y=958..998) -> 472 px visible body,
+  Proof scroll range max 278, wheel and touch reach scrollTop 278, bottom line y=680..720; long
+  Files inner scroll range max 1260; drawer top 354.5 -> 33.8 full snap -> 354.5 back; `New run`
+  366×36 fully visible inside its clip at open. Web `src/` 10,910 -> 11,123 lines.
+- **Done test:** branch checks: `npm test` 241/241 pass, typecheck, build, roles,
+  `npm run e2e` PASSED 54 checks (was 48), isolated seeded render-check PASSED on free port
+  34785, `design:check` 2 baseline findings, `npm --prefix web audit` 0; independent reviewer
+  found one must-fix (Sessions `New run` clipped by `pb-24`), fixed and re-reviewed SAFE TO
+  MERGE; fresh 390 light/dark screenshots for Settings, Palette, Sessions drawer, Proof and
+  Files reviewed.
 
 ### B33 — Local secrets and data files need tighter boundaries
 - **Status:** ready
