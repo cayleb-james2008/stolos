@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Cpu, Paperclip, Sparkles, Square, X } from "lucide-react";
+import { Cpu, Paperclip, Sparkles, Square } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,57 +12,12 @@ import {
   PromptInputButton,
 } from "@/components/ai-elements/prompt-input";
 import { cn } from "@/lib/utils";
+import { ComposerAttachments, ComposerCommandMenu } from "./ComposerPieces";
+import { MAX_IMAGES, readImageFile } from "./composerImages";
+import type { ComposerCommand, ComposerProps as Props } from "@/lib/composerTypes";
+export type { ComposerCommand } from "@/lib/composerTypes";
 import type { PromptImage } from "@/lib/types";
 
-export type ComposerCommand = { name: string; description?: string };
-
-const MAX_IMAGES = 4;
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
-
-function readImageFile(file: File): Promise<PromptImage> {
-  return new Promise((resolve, reject) => {
-    if (!IMAGE_TYPES.has(file.type)) {
-      reject(new Error("Unsupported image type. Use PNG, JPEG, WebP or GIF."));
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      reject(new Error("Each image must be 4 MB or smaller."));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Could not read that image."));
-    reader.onload = () => {
-      const result = String(reader.result || "");
-      const comma = result.indexOf(",");
-      if (comma < 0) {
-        reject(new Error("Could not read that image."));
-        return;
-      }
-      const image: PromptImage = { mimeType: file.type, data: result.slice(comma + 1) };
-      if (file.name) image.name = file.name.slice(0, 120);
-      resolve(image);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-type Props = {
-  value: string;
-  onChange: (value: string) => void;
-  onSend: () => void;
-  onStop: () => void;
-  onOpenPalette: () => void;
-  onCommand: (name: string) => void;
-  commands: ComposerCommand[];
-  running: boolean;
-  busy: boolean;
-  blocked: boolean;
-  modelHint?: string;
-  images?: PromptImage[];
-  onAddImages?: (images: PromptImage[]) => void;
-  onRemoveImage?: (index: number) => void;
-};
 
 export function Composer({
   value,
@@ -256,29 +211,7 @@ export function Composer({
           void addFiles(files);
         }}
       />
-      {images.length ? (
-        <div className="mb-2 flex flex-wrap gap-2" aria-label="Attached images">
-          {images.map((img, i) => (
-            <div key={i} className="relative overflow-hidden rounded-lg border border-hairline bg-surface">
-              <img
-                src={"data:" + img.mimeType + ";base64," + img.data}
-                alt={img.name || "Attached image " + (i + 1)}
-                className="h-16 w-16 object-cover"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                aria-label={"Remove attached image " + (i + 1)}
-                onClick={() => onRemoveImage?.(i)}
-                className="absolute right-0.5 top-0.5 bg-surface text-ink"
-              >
-                <X className="size-3" aria-hidden="true" />
-              </Button>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      <ComposerAttachments images={images} onRemoveImage={onRemoveImage} />
       <PromptInput
         onSubmit={() => {
           if (!busy && !blocked && hasContent) onSend();
@@ -349,35 +282,7 @@ export function Composer({
           </div>
         </PromptInputFooter>
       </PromptInput>
-      {menuOpen ? (
-        <div
-          id="composer-command-list"
-          role="listbox"
-          aria-label="Commands"
-          className="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-lg border border-hairline bg-surface p-1 shadow-lift"
-        >
-          {matches.map((c, i) => (
-            <Button
-              key={c.name}
-              id={"composer-command-" + i}
-              variant="ghost"
-              role="option"
-              aria-selected={i === menuSelection}
-              onClick={() => choose(c)}
-              onMouseEnter={() => setMenuIndex(i)}
-              className={cn(
-                "h-auto min-h-8 w-full justify-start gap-2 whitespace-normal rounded-md px-2 py-1.5 text-left text-sm font-normal",
-                i === menuSelection ? "bg-track text-ink" : "text-ink-2",
-              )}
-            >
-              <span className="font-mono text-ink">/{c.name}</span>
-              {c.description ? (
-                <span className="min-w-0 flex-1 truncate text-xs leading-5 text-ink-3">{c.description}</span>
-              ) : null}
-            </Button>
-          ))}
-        </div>
-      ) : null}
+      <ComposerCommandMenu menuOpen={menuOpen} matches={matches} menuSelection={menuSelection} onChoose={choose} onHover={setMenuIndex} />
     </div>
   );
 }

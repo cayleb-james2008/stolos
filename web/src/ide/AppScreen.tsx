@@ -1,16 +1,24 @@
-import type { Dispatch, SetStateAction } from "react";
+import { lazy, Suspense, type Dispatch, type SetStateAction } from "react";
 import { Toaster } from "sonner";
 import type { AppState, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 import type { PermissionReq, Transcript as TranscriptState } from "@/lib/reduce";
 import { Sidebar } from "@/ide/Sidebar";
 import { TopBar } from "@/ide/TopBar";
-import { ChatHeader } from "@/ide/ChatHeader";
-import { Transcript } from "@/ide/Transcript";
-import { Composer } from "@/ide/Composer";
-import { PermissionCard } from "@/ide/PermissionCard";
-import { RightRail } from "@/ide/RightRail";
 import { StartPlate } from "@/ide/StartPlate";
-import { NewRunDialog, PaletteDialog, RetroDialog, RunManageDialog, SettingsDialog, WorkspaceDialog, type PaletteCommand, type ThemeMode } from "@/ide/Dialogs";
+import type { PaletteCommand } from "@/ide/dialogs/PaletteDialog";
+import type { ThemeMode } from "@/ide/dialogs/shared";
+
+const ChatHeader = lazy(() => import("@/ide/ChatHeader").then((m) => ({ default: m.ChatHeader })));
+const Transcript = lazy(() => import("@/ide/Transcript").then((m) => ({ default: m.Transcript })));
+const Composer = lazy(() => import("@/ide/Composer").then((m) => ({ default: m.Composer })));
+const PermissionCard = lazy(() => import("@/ide/PermissionCard").then((m) => ({ default: m.PermissionCard })));
+const RightRail = lazy(() => import("@/ide/RightRail").then((m) => ({ default: m.RightRail })));
+const PaletteDialog = lazy(() => import("@/ide/dialogs/PaletteDialog").then((m) => ({ default: m.PaletteDialog })));
+const WorkspaceDialog = lazy(() => import("@/ide/dialogs/WorkspaceDialog").then((m) => ({ default: m.WorkspaceDialog })));
+const NewRunDialog = lazy(() => import("@/ide/dialogs/NewRunDialog").then((m) => ({ default: m.NewRunDialog })));
+const SettingsDialog = lazy(() => import("@/ide/dialogs/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
+const RetroDialog = lazy(() => import("@/ide/dialogs/RetroDialog").then((m) => ({ default: m.RetroDialog })));
+const RunManageDialog = lazy(() => import("@/ide/dialogs/RunManageDialog").then((m) => ({ default: m.RunManageDialog })));
 import { resolveHome } from "@/lib/format";
 
 export type AppScreenProps = {
@@ -159,6 +167,7 @@ return (
       />
 
       {activeSession ? (
+        <Suspense fallback={<div className="min-h-0 flex-1" />}>
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
             <ChatHeader state={state} session={activeSession} project={activeProject} transcript={transcript} />
@@ -203,6 +212,7 @@ return (
           </main>
           <RightRail state={state} session={activeSession} transcript={transcript} onCompact={() => void handleCompact()} />
         </div>
+        </Suspense>
       ) : (
         <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
           <StartPlate state={state} onPickFolder={handlePickFolder} onOpenProject={(p) => void handleOpenProject(p)} />
@@ -210,49 +220,73 @@ return (
       )}
     </div>
 
-    <PaletteDialog open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
-    <WorkspaceDialog
-      open={workspaceOpen}
-      onOpenChange={setWorkspaceOpen}
-      state={state}
-      activeProjectId={activeProjectId}
-      onSelectProject={(p) => void handleSelectProject(p)}
-      onPickFolder={handlePickFolder}
-      onRemoveProject={handleRemoveProject}
-    />
-    <NewRunDialog
-      open={newRunOpen}
-      onOpenChange={setNewRunOpen}
-      state={state}
-      activeProjectId={activeProjectId}
-      onStart={handleNewSession}
-    />
-    <SettingsDialog
-      open={settingsOpen}
-      onOpenChange={setSettingsOpen}
-      state={state}
-      transcript={transcript}
-      session={activeSession}
-      themeMode={themeMode}
-      onThemeMode={setThemeMode}
-      onSetConfig={handleSetConfig}
-      onRetro={() => {
-        setSettingsOpen(false);
-        setRetroOpen(true);
-      }}
-      onInsertSkill={insertSkill}
-    />
-    <RetroDialog open={retroOpen} onOpenChange={setRetroOpen} onSubmit={handleRetro} />
-    <RunManageDialog
-      open={!!manageSession}
-      onOpenChange={(o) => {
-        if (!o) setManageSessionId(null);
-      }}
-      session={manageSession}
-      project={manageProject}
-      onRename={handleRenameSession}
-      onRemove={handleRemoveSession}
-    />
+    {paletteOpen ? (
+      <Suspense fallback={null}>
+        <PaletteDialog open onOpenChange={setPaletteOpen} commands={commands} />
+      </Suspense>
+    ) : null}
+    {workspaceOpen ? (
+      <Suspense fallback={null}>
+        <WorkspaceDialog
+          open
+          onOpenChange={setWorkspaceOpen}
+          state={state}
+          activeProjectId={activeProjectId}
+          onSelectProject={(p) => void handleSelectProject(p)}
+          onPickFolder={handlePickFolder}
+          onRemoveProject={handleRemoveProject}
+        />
+      </Suspense>
+    ) : null}
+    {newRunOpen ? (
+      <Suspense fallback={null}>
+        <NewRunDialog
+          open
+          onOpenChange={setNewRunOpen}
+          state={state}
+          activeProjectId={activeProjectId}
+          onStart={handleNewSession}
+        />
+      </Suspense>
+    ) : null}
+    {settingsOpen ? (
+      <Suspense fallback={null}>
+        <SettingsDialog
+          open
+          onOpenChange={setSettingsOpen}
+          state={state}
+          transcript={transcript}
+          session={activeSession}
+          themeMode={themeMode}
+          onThemeMode={setThemeMode}
+          onSetConfig={handleSetConfig}
+          onRetro={() => {
+            setSettingsOpen(false);
+            setRetroOpen(true);
+          }}
+          onInsertSkill={insertSkill}
+        />
+      </Suspense>
+    ) : null}
+    {retroOpen ? (
+      <Suspense fallback={null}>
+        <RetroDialog open onOpenChange={setRetroOpen} onSubmit={handleRetro} />
+      </Suspense>
+    ) : null}
+    {manageSession ? (
+      <Suspense fallback={null}>
+        <RunManageDialog
+          open
+          onOpenChange={(o) => {
+            if (!o) setManageSessionId(null);
+          }}
+          session={manageSession}
+          project={manageProject}
+          onRename={handleRenameSession}
+          onRemove={handleRemoveSession}
+        />
+      </Suspense>
+    ) : null}
 
     <Toaster
       theme={theme}
