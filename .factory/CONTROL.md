@@ -10,7 +10,7 @@ The factory is controlled from outside this chat.
   `open_decisions`, `next_item`).
 - Record after B31 2026-12-20: state `running`; no owner control change during this iteration.
   `last_completed_item` B31 (phone running composer controls must not overlap at 390 px,
-  PR #82); `next_item` B32 (modal dialogs and phone sheets must contain focus and keep content
+  PR #82, merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`); `next_item` B32 (modal dialogs and phone sheets must contain focus and keep content
   reachable). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
   below-the-cap dead exports were resolved on 2026-12-20 from Cayleb's "use your defaults"
   (recorded in `DECISIONS.md`; Cayleb can overrule). B04b, B06, B07 and B22 are now `ready`.
