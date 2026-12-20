@@ -47,7 +47,10 @@ test("loopback host, origin and content-type guards", async () => {
 
     const state = await request(port, "GET", "/api/state", { headers: { host: "127.0.0.1:" + port } });
     assert.equal(state.status, 200);
-    assert.equal(JSON.parse(state.text).home, os.homedir());
+    const stateBody = JSON.parse(state.text);
+    assert.equal(stateBody.home, os.homedir());
+    assert.notEqual(port, 4780, "test uses a non-default daemon port");
+    assert.deepEqual(stateBody.server, { host: "127.0.0.1", port });
 
     const badHost = await request(port, "GET", "/api/health", { headers: { host: "evil.example:" + port } });
     assert.equal(badHost.status, 403);

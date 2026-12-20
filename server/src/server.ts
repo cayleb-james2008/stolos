@@ -53,7 +53,12 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         });
       }
       if (pathname === "/api/state" && method === "GET") {
-        return sendJson(res, 200, engine.getState());
+        const bound = server.address();
+        const serverAddr =
+          typeof bound === "object" && bound
+            ? { host: bound.address, port: bound.port }
+            : { host: "127.0.0.1", port };
+        return sendJson(res, 200, { ...engine.getState(), server: serverAddr });
       }
       if (pathname === "/api/skills" && method === "GET") {
         return sendJson(res, 200, { skills: listSkills() });
