@@ -5,6 +5,7 @@ import type { AppState, FleetEvent, PromptImage } from "@/lib/types";
 import { activePermission, emptyTranscript } from "@/lib/reduce";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import type { PaletteCommand } from "@/ide/dialogs/PaletteDialog";
+import type { LiveTail } from "@/ide/useSessionOpen";
 import { AppBootError, AppBooting } from "@/ide/AppStatus";
 import { AppScreen } from "@/ide/AppScreen";
 import { errText, isStaleOpen } from "@/ide/appHelpers";
@@ -39,6 +40,7 @@ export default function App() {
   const transcriptRef = useRef<TranscriptState>(transcript);
   const activeSessionRef = useRef<string | null>(null);
   const bufferRef = useRef<FleetEvent[]>([]);
+  const liveTailRef = useRef<LiveTail>({ sessionId: null, events: [] });
   const openSeqRef = useRef(0);
   const openingRef = useRef<string | null>(null);
   const draftRef = useRef("");
@@ -70,8 +72,9 @@ export default function App() {
 
   const { themeMode, setThemeMode, theme } = useAppTheme();
 
-  const { openSessionInner, openSessionUi } = useSessionOpen({
+  const { openSessionInner, openSessionUi, hasEarlier, loadingEarlier, loadEarlier } = useSessionOpen({
     bufferRef,
+    liveTailRef,
     transcriptRef,
     activeSessionRef,
     openSeqRef,
@@ -115,6 +118,7 @@ export default function App() {
     return subscribeAppEvents({
       openSessionInner,
       bufferRef,
+      liveTailRef,
       activeSessionRef,
       stateRef,
       openSeqRef,
@@ -247,6 +251,9 @@ export default function App() {
       activeSession={activeSession}
       activeProject={activeProject}
       transcript={transcript}
+      hasEarlier={hasEarlier}
+      loadingEarlier={loadingEarlier}
+      onLoadEarlier={() => void loadEarlier()}
       perm={perm}
       busyPerm={busyPerm}
       draft={draft}

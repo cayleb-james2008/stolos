@@ -10,10 +10,12 @@ import { normalizePromptImages } from "./tools.ts";
 import { searchWorkspace } from "./search.ts";
 import { expandHome, isSecretWorkspacePath, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
+import { pagingMeta, parseSessionPageQuery, sendSessionEventsPage } from "./session-paging-http.ts";
 import { decodeParam, readJson, sendJson } from "./http-io.ts";
 import { hasHiddenSegment, listProjectFolder, projectRelative, readProjectFile, requestedHasHiddenSegment } from "./project-files.ts";
 import { createRequestGuard, serveStatic } from "./static-serving.ts";
 import { openEventStream } from "./event-stream.ts";
+import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-search.ts";
 
 export type HttpOptions = {
   engine: Engine;
@@ -55,6 +57,19 @@ export function createHttpServer(opts: HttpOptions): http.Server {
       }
       if (pathname === "/api/skills" && method === "GET") {
         return sendJson(res, 200, { skills: listSkills() });
+      }
+
+      if (pathname === "/api/search/runs" && method === "GET") {
+        const parsed = parseRunSearchQuery(url.searchParams.get("q") ?? "");
+        if (!parsed.ok) return sendJson(res, 400, { error: parsed.error });
+        let limit: number | undefined;
+        const rawLimit = url.searchParams.get("limit");
+        if (rawLimit !== null) {
+          const n = Number(rawLimit);
+          if (!Number.isInteger(n) || n < 1 || n > MAX_RUN_SEARCH_LIMIT) return sendJson(res, 400, { error: "Bad limit" });
+          limit = n;
+        }
+        return sendJson(res, 200, searchRuns(store, parsed.query, { limit }));
       }
 
       if (pathname === "/api/lessons" && method === "POST") {
@@ -197,13 +212,23 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         return sendJson(res, 404, { error: "Unknown snapshot route" });
       }
 
+      if (parts[0] === "api" && parts[1] === "sessions" && parts[2] && parts[3] === "events" && parts.length === 4 && method === "GET") {
+        const id = decodeParam(parts[2]);
+        if (id === null) return sendJson(res, 400, { error: "Bad session id" });
+        if (!store.getSession(id)) return sendJson(res, 404, { error: "Unknown session" });
+        return sendSessionEventsPage(res, url, id, engine);
+      }
+
       if (parts[0] === "api" && parts[1] === "sessions" && parts[2]) {
         const id = decodeParam(parts[2]);
         if (id === null) return sendJson(res, 400, { error: "Bad session id" });
         if (parts.length === 3 && method === "GET") {
           const session = store.getSession(id);
           if (!session) return sendJson(res, 404, { error: "Unknown session" });
-          return sendJson(res, 200, { session, events: engine.eventsFor(id) });
+          const q = parseSessionPageQuery(url, "eventsLimit");
+          if (!q.ok) return sendJson(res, 400, { error: q.error });
+          const page = engine.eventsPage(id, { before: q.before, limit: q.limit });
+          return sendJson(res, 200, { session, events: page.events, metaEvents: page.metaEvents, paging: pagingMeta(page) });
         }
         const action = parts[3];
         if (parts.length === 4 && method === "POST") {

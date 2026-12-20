@@ -2,6 +2,7 @@
 
 export { MorphingDialog } from './morphing-dialog/MorphingDialog';
 export { MorphingDialogTrigger } from './morphing-dialog/MorphingDialogTrigger';
+export { useMorphingDialog } from './morphing-dialog/context';
 export { MorphingDialogContainer } from './morphing-dialog/MorphingDialogContainer';
 export { MorphingDialogContent } from './morphing-dialog/MorphingDialogContent';
 export {
