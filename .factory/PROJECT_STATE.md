@@ -1,13 +1,13 @@
 # Project state
 
-Last updated: 2026-12-20 (factory bootstrap, after v0.3.0).
+Last updated: 2026-12-20 (after B01, merge `1e598ba`; factory merged as PR #43 `d91e591`).
 
-- **Version:** 0.3.0, main `76e5e16` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `1e598ba` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on merged main:** 168 tests (168/168 with proved gate and policy binaries present;
   166 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck, build, roles,
-  e2e 38/38, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on main green; CI takes about
+  e2e 39/39, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
 - **Architecture:** server `server/src/` (49 TypeScript files, ~6,351 lines; HTTP `server.ts` 313,
   engine facade `engine.ts` 291 plus 17 `engine-*.ts` modules, store/events, gate/policy bridges,
@@ -19,11 +19,12 @@ Last updated: 2026-12-20 (factory bootstrap, after v0.3.0).
   proof sheet and replay, paged long-run replay with live tail, This run / All runs search,
   attachments, settings/config, slash commands, second-window sync, background approval/finish
   toasts, phone sessions drawer, reconnect after daemon restart, fake-fx browser suite and renders.
-- **Top owner-visible gaps:** Search (including All runs) is unreachable on an empty run; phone
-  run header takes ~40% of the viewport; Settings theme labels ("Paper / Night") and hardcoded
-  `:4780` copy disagree with docs; all-runs proof snippets include raw receipt tokens; README has
-  no real screenshots/diagrams and uses internal terms before defining them; vault memory reads
-  fixed `~/Work/vault` paths and injects "(not available)" text when absent.
+- **Top owner-visible gaps:** README has no real screenshots/diagrams and uses internal terms
+  before defining them (B02); phone run header takes ~40% of the viewport (B03); Settings shows
+  a hardcoded `:4780` and theme labels/copy disagree with docs (B04/B04b, owner decisions
+  D-12/D-13); all-runs proof snippets include raw receipt tokens (B05); vault memory reads fixed
+  `~/Work/vault` paths and injects "(not available)" text when absent (B06). Search/All runs on an
+  empty run was fixed in B01.
 - **Top reliability/security gaps:** project roots inside secret directories can bypass relative
   secret-path checks; gate receipt temp files use default permissions; full event-log reads and
   synchronous compaction still run on every page/search request; synchronous Rattle spawns block
@@ -45,7 +46,7 @@ Last updated: 2026-12-20 (factory bootstrap, after v0.3.0).
 | Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps |
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy label not shown at runtime |
-| Web run view | Working incl. paging/search/dialogs; phone header tall, empty-run search hidden |
+| Web run view | Working incl. paging/search/dialogs; phone header tall; empty-run search fixed (B01) |
 | Proof/changes/files/snapshots | Working, e2e covered; restore/open checks are path-based (TOCTOU) |
 | Docs/repo presentation | Good reference docs and links; README lacks screenshots/diagrams and some docs are stale |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |

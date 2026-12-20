@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "factory-bootstrap",
-  "last_merge_commit": "76e5e16",
+  "last_completed_item": "B01",
+  "last_merge_commit": "1e598ba42c96049ddd7a066c73a804f4f67f8bcb",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 168,
@@ -13,7 +13,7 @@
     "unit_pass_without_gate_and_policy_binaries": 166,
     "unit_skipped_without_gate_and_policy_binaries": 2,
     "unit_pass_with_policy_only": 167,
-    "e2e": 38,
+    "e2e": 39,
     "render_check": "passed"
   },
   "open_decisions": [
@@ -28,5 +28,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B01"
+  "next_item": "B02"
 }
