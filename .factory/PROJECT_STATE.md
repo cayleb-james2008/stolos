@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B26 PR #76; base main `b1c7ad9` is the B25 merge and includes the audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B27 PR #77; base main `425b10e` is the B26 merge and includes the B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `b1c7ad9` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `425b10e` (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -18,9 +18,19 @@ Last updated: 2026-12-20 (after B26 PR #76; base main `b1c7ad9` is the B25 merge
   its timeout. New `daemon-shutdown.test.ts` adds 4 tests (218 -> 222 tests, 29 files);
   `acp.ts` 193 -> 210, `engine-fx.ts` 71 -> 91, `main.ts` 40 -> 45; no schema/API/UI change.
   Next item: B27 (approval resolution must survive close, cancel or reconnect during slow policy).
+- **B27 (2026-12-20, PR #77):** approval resolution now survives close, cancel, connection exit and
+  reconnect during a slow policy check. Resolving waiters stay visible in `rt.permissions` until
+  the one `settlePermission` guard claims them; the original connection and turn are captured
+  before awaiting policy; only that current live connection for the same active turn is answered
+  or written, otherwise one cancelled `permission.resolved` is emitted and nothing is written.
+  New `permission-race.test.ts` adds 4 tests (222 -> 226 tests, 30 files); `engine-permissions.ts`
+  61 -> 153, `engine-runtime.ts` 188 -> 187, `engine-lifecycle.ts` 140 -> 145,
+  `engine-operations.ts` 229 -> 235, server TS 7,093 -> 7,195 lines; no schema/API/UI change.
+  Checks on B27 branch (PR #77): pending independent test runner.
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on B26 branch (PR #76):** 222 tests (222/222 with proved gate and policy binaries;
+- **Checks on B27 branch (PR #77):** pending independent test runner.
+- **Checks on B26 branch (PR #76, historical):** 222 tests (222/222 with proved gate and policy binaries;
   220 pass + 2 honest Rattle parity skips without binaries), focused shutdown 4/4, typecheck,
   build (320 ms), roles, e2e 43/43, seeded render-check PASSED (fake fx, `/compact`, free port
   43631; 4 renders + 2 reduced-motion runs), design check baseline 2 findings (`overused-font` on
@@ -40,9 +50,9 @@ Last updated: 2026-12-20 (after B26 PR #76; base main `b1c7ad9` is the B25 merge
   Mono, accepted), design label check 2/2, direct Radix dependencies 0 (Base UI is the one
   primitive base; remaining `@radix-ui/*` are transitive via `@assistant-ui/react` `radix-ui`,
   `cmdk`, `vaul`).
-- **Architecture:** server `server/src/` (51 TypeScript files, 7,093 lines after B26; HTTP `server.ts` 270
+- **Architecture:** server `server/src/` (51 TypeScript files, 7,195 lines after B27; HTTP `server.ts` 270
   after B21 slice 1 moved project file/search read routes to `routes/projects.ts` 80; engine
-  facade `engine.ts` 299 plus 17 `engine-*.ts` modules (2,162 lines; 2,461 total); engine context
+  facade `engine.ts` 299 plus 17 `engine-*.ts` modules (2,264 lines; 2,563 total); engine context
   types live once in server-side `engine-types.ts` 215 lines as `EngineContext` with `EngineHost`,
   `EngineEmit`, the 12 `*Ctx` `Pick` aliases across 11 engine modules and `EngineStateCtx` (B21 slice 5), and
   `engine-context.ts` is 175 lines), store/events,
