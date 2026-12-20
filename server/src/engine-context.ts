@@ -157,7 +157,7 @@ export function makeLifecycleCtx(host: EngineHost): LifecycleCtx {
 }
 
 export function makeBrokenTurn(host: EngineHost, rt: Runtime, stopReason: string, status: SessionRec["status"]): void {
-  finishBrokenTurnOp(makeTurnCtx(host), rt, stopReason, status);
+  void finishBrokenTurnOp(makeTurnCtx(host), rt, stopReason, status).catch(() => {});
 }
 
 export function makeFinishTurn(
@@ -167,7 +167,7 @@ export function makeFinishTurn(
   result: any,
   err: Error | null,
 ): void {
-  finishTurnOp(makeTurnCtx(host), rt, turn, result, err);
+  void finishTurnOp(makeTurnCtx(host), rt, turn, result, err).catch(() => {});
 }
 
 export function makeApplyConfig(host: EngineHost, rt: Runtime, res: any, emit: boolean): void {
