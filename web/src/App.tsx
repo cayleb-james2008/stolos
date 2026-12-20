@@ -70,7 +70,7 @@ export default function App() {
     return () => window.removeEventListener("fleet:ask-verify", onAskVerify);
   }, []);
 
-  const { themeMode, setThemeMode, theme } = useAppTheme();
+  const appTheme = useAppTheme();
 
   const { openSessionInner, openSessionUi, hasEarlier, loadingEarlier, loadEarlier } = useSessionOpen({
     bufferRef,
@@ -261,8 +261,7 @@ export default function App() {
       busySend={busySend}
       modelLabel={modelLabel}
       composerCommands={composerCommands}
-      themeMode={themeMode}
-      theme={theme}
+      appTheme={appTheme}
       paletteOpen={paletteOpen}
       workspaceOpen={workspaceOpen}
       newRunOpen={newRunOpen}
@@ -277,7 +276,6 @@ export default function App() {
       setSettingsOpen={setSettingsOpen}
       setRetroOpen={setRetroOpen}
       setManageSessionId={setManageSessionId}
-      setThemeMode={setThemeMode}
       setDraft={setDraft}
       setDraftImages={setDraftImages}
       openSessionUi={openSessionUi}
