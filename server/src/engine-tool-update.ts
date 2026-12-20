@@ -1,5 +1,5 @@
 import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
-import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
+import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
 import type { ToolState } from "./types.ts";
 import type { Runtime, ToolUpdateCtx } from "./engine-types.ts";
 
@@ -17,6 +17,8 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
   for (const k of ["name", "title", "kind", "status", "rawInput", "rawOutput", "content", "locations"] as const) {
     if (u[k] !== undefined) (merged as any)[k] = u[k];
   }
+  if (merged.kind !== undefined) merged.kind = sanitizeToolKind(merged.kind);
+  if (merged.name !== undefined) merged.name = sanitizeToolName(merged.name);
   if (merged.rawInput !== undefined) merged.rawInput = capToolStrings(merged.rawInput, MAX_TOOL_TEXT, false);
   if (merged.rawOutput !== undefined) merged.rawOutput = capToolStrings(merged.rawOutput, MAX_TOOL_TEXT, true);
   if (merged.content !== undefined) merged.content = capToolStrings(merged.content, MAX_TOOL_TEXT, true) as ToolState["content"];

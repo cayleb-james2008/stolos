@@ -25,7 +25,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 ## Commands
 
 - `npm --prefix web ci` — install web dependencies (server has none)
-- `npm test` — node:test suite (227 tests; Rattle parity skips honestly when binaries are absent)
+- `npm test` — node:test suite (233 tests; Rattle parity skips honestly when binaries are absent)
 - `npm run design:check` / `npm run design:label-check` — dev-only Impeccable baseline report and 390px policy-label check (not CI gates; see `docs/DESIGN.md`)
 - `npm run typecheck` — web + server strict TypeScript
 - `npm run build` — Vite build to `web/dist`
@@ -66,7 +66,10 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
   change to `.rt` updates the mirror, parity table and docs. `core/build/` binaries are
   git-ignored local artifacts; never commit them or claim an unproved build is proved. Gate
   check must pass after the last edit for `VERIFIED`. Gate evaluation and emission serialize per
-  session in turn finish order, so a slow gate cannot overtake a later turn's proof.
+  session in turn finish order, so a slow gate cannot overtake a later turn's proof. Escape every
+  receipt field to one safe token, validate/sanitize ACP tool kind and name, scan pipeline/`||`
+  segments for mutations without counting them as checks, and count only known verifiers (not
+  arbitrary scripts or inline interpreter bodies).
 - **Rattle additions:** bounded versioned interface, TS mirror + parity table, fallback test,
   honest source label, proved/unproved build path documented, plan/ADR updated; keep policy
   fallbacks fail-closed and secrets off argv.

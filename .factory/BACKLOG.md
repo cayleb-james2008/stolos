@@ -744,7 +744,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   `ITERATION_LOG.md`.
 
 ### B29 — Forged receipts and hidden shell writes must not fake or hide proof
-- **Status:** ready
+- **Status:** done (PR #79, iteration 2026-12-20)
 - **Severity:** high
 - **Why:** raw ACP `kind` reaches the receipt line (`server/src/engine-tool-update.ts:18,59`,
   `server/src/gate.ts:16`), so a newline injects a passing check and returns `VERIFIED` (probe:
@@ -761,6 +761,22 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   verifiers and normal receipts unchanged.
 - **Done test:** focused unit tests for receipt sanitization, pipeline/`||` mutation, and inline
   interpreter commands pass; full baseline stays green.
+- **Scope shipped (PR #79, 2026-12-20):** `gate.ts` 187 -> 214 adds `receiptToken` and
+  `receiptCommand` percent escaping for every receipt field so one field is one safe token;
+  `tools.ts` 221 -> 239 adds `sanitizeToolKind` (known ACP kinds only) and `sanitizeToolName`;
+  `engine-tool-update.ts` 85 -> 87 and `engine-request.ts` 213 -> 215 validate/sanitize ACP
+  fields at ingestion. `shell-verdict.ts` 250 -> 247 scans pipeline/`||` segments and redirects
+  for mutation while suppressing verify, and stops trusting arbitrary script paths;
+  `shell-verifiers.ts` 279 -> 338 keeps known verifiers (including `node --test`,
+  `python3 -m pytest`, `mix test`) and rejects arbitrary scripts/inline bodies; write-capable
+  inline bodies count as mutations, harmless inline bodies as other. `gate.test.ts` 95 -> 128
+  (+2 tests: malicious receipt fields/no injected check, normal v1 receipt + escaping),
+  `tools.test.ts` 461 -> 540 (+3 tests: pipeline/`||`, inline/scripts vs known verifiers,
+  kind/name sanitation), `tool-honesty.test.ts` 250 -> 268 (+1 test with fake-fx
+  `/forged-kind`). Fake-fx checks now use `node --test` and e2e/engine expectations follow.
+  Unit tests 227 -> 233 (31 files unchanged), server TS 7,219 -> 7,324 lines (51 files), engine
+  split 2,587 -> 2,591 total (2,290 module lines). No `.rt` change; Rattle parity stays green.
+  No schema/API/UI change. Full evidence in `ITERATION_LOG.md`.
 
 ### B30 — Workspace file I/O must reject FIFOs, write atomically, and snapshot the executed edit
 - **Status:** ready
