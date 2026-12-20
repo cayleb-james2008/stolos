@@ -2,15 +2,10 @@ import os from "node:os";
 import { coreInfo } from "./gate.ts";
 import { listSkills } from "./fleet.ts";
 import { METHOD_STEPS } from "./method.ts";
-import type { Store } from "./store.ts";
+import type { EngineStateCtx } from "./engine-types.ts";
 import { APP_VERSION } from "./version.ts";
 
-export function engineState(ctx: {
-  store: Store;
-  fxPath: string;
-  fxVersion: string | null;
-  fxReady: () => boolean;
-}) {
+export function engineState(ctx: EngineStateCtx) {
   return {
     app: { name: "fleet-ide", version: APP_VERSION },
     projects: ctx.store.listProjects(),

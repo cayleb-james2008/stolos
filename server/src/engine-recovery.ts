@@ -3,9 +3,8 @@ import { AcpConn } from "./acp.ts";
 import { APP_VERSION } from "./version.ts";
 import { failOpenTool, openToolsFromEvents } from "./tool-recovery.ts";
 import type { Store } from "./store.ts";
-import type { FleetEvent, SessionRec } from "./types.ts";
-
-export type EngineEmit = (sessionId: string | undefined, type: string, data: Record<string, unknown>) => FleetEvent;
+import type { SessionRec } from "./types.ts";
+import type { EngineEmit } from "./engine-types.ts";
 
 /** A daemon restart loses in-memory turn and permission waiters; close them cleanly in the event log. */
 export function recoverInterrupted(store: Store, emit: EngineEmit): void {

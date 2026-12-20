@@ -1,13 +1,4 @@
-import type { Store } from "./store.ts";
-import type { Runtime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
-
-export type NotificationCtx = {
-  store: Store;
-  emit: EngineEmit;
-  onToolUpdate: (rt: Runtime, u: any, isFirst: boolean) => void;
-  applyConfig: (rt: Runtime, res: any, emit: boolean) => void;
-};
+import type { NotificationCtx, Runtime } from "./engine-types.ts";
 
 export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: string, params: any): void {
   if (rt.detaching) return;

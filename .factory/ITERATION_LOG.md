@@ -790,3 +790,64 @@
   recorded in BACKLOG B21. The quiet paper/graphite UI from PR #54 is untouched.
 - **Next slice:** B21 slice 5 — engine context types, then `ide/`/`components/fleet/` layering
   and `App.tsx` prop object.
+
+## 2026-12-20 — B21 slice 5: engine context types single home
+- **Base/PR:** base `f026f6c` (after slice 4 merge); branch `factory/b21-engine-context-slice5`;
+  PR #71; code commit `22f8a28` plus this records commit. Slice 5 only. Also closes the slice 4
+  placement item: the orchestrator chose Option 1 (keep current placement) because no documented
+  architecture rule demands a move and Option 2 would add cross-layer imports for no behaviour
+  gain; `server/src/tools.ts` mid-file `shell.ts` import and the 3-line `shell.ts` barrel stay.
+  `shared/tool-input.ts` and `shared/search-text.ts` are unchanged.
+- **Why:** the engine context was redeclared across 12 engine modules plus `EngineHost` in
+  `engine-context.ts` and `EngineEmit` in `engine-recovery.ts`, with overlapping field lists that
+  could drift. The field set carries server `Store`, `AcpConn`, `Runtime`, `TurnRuntime` and
+  `PermissionWaiter`, so its home is server-side `server/src/engine-types.ts`; web never needs it
+  and `shared/` is not appropriate.
+- **Sites mapped (base `f026f6c`, field by field):** `engine-connection.ts:10 ConnectionCtx`,
+  `engine-lifecycle.ts:7 LifecycleCtx`, `engine-notifications.ts:5 NotificationCtx`,
+  `engine-operations.ts:11 OperationsCtx`, `engine-permissions.ts:8 PermissionCtx`,
+  `engine-request.ts:11 RequestCtx`, `engine-runtime.ts:9 RuntimeCtx`, `engine-sessions.ts:8`
+  `SessionCtx`, `engine-tool-update.ts:8 ToolUpdateCtx`, `engine-turn.ts:9 TurnCtx`,
+  `engine-writes.ts:10 WriteCtx` and `:129 SnapshotCtx`, `engine-context.ts:26 EngineHost`,
+  `engine-recovery.ts:8 EngineEmit`, plus the inline `engineState` parameter type at
+  `engine-state.ts:8`. Inline helper views `{ emit: EngineEmit }` and
+  `{ store; isDisposed; emit }` in `engine-runtime.ts`/`engine-writes.ts` also became `Pick`s.
+- **Change:** `server/src/engine-types.ts` (215 lines) now defines `EngineContext` once and
+  exports `EngineHost`, `EngineEmit`, the 12 Ctx aliases and `EngineStateCtx` as documented
+  `Pick`/explicit-field views. `LifecycleCtx` matches its old copy and narrows
+  `finishBrokenTurn` to `status: "idle" | "error"` (master `EngineContext` uses
+  `SessionRec["status"]`); `EngineStateCtx` adds `fxVersion` and `fxReady`; `EngineHost.onConnExit`
+  narrows `conn` from `any` to `AcpConn` (all callers already passed `AcpConn`). The 12 local
+  declarations, `EngineHost` body and duplicate `EngineEmit` were deleted; modules import from
+  `engine-types.ts`; unused type imports removed. `engine-context.ts` is 175 lines (was 199),
+  `engine-state.ts` 20, `engine.ts` 299, server total 51 files/7,018 lines (was 7,042); engine
+  split 2,439 lines total. Type-only change: no runtime behavior, API shape, dependency, UI,
+  shared-module or quiet paper/graphite change.
+- **Type parity evidence:** temp base-vs-branch fixture extracted every old declaration from base
+  `f026f6c` and compiled bidirectional `Equal` assertions against the new aliases with `tsc
+  --strict --noEmit` (same backing branch types); exit 0. All 12 Ctx types, `EngineStateCtx`,
+  `EngineEmit` and the other 23 `EngineHost` fields are exactly equal; `LifecycleCtx` is exactly
+  equal to its old copy and still `"idle" | "error"`; the only modified field is
+  `EngineHost.onConnExit` `any -> AcpConn` (narrowed, asserted). No field was lost, widened, made
+  optional or renamed.
+- **Review:** independent reviewer compared every old declaration from base `f026f6c` against the
+  branch field by field: all 12 Ctx types, `EngineEmit`, `EngineStateCtx` and the other 23
+  `EngineHost` fields match exactly (names, types, optionality); only `EngineHost.onConnExit`
+  narrows `any -> AcpConn`; `LifecycleCtx.finishBrokenTurn` keeps `"idle" | "error"`; no field
+  was lost, widened, made optional or renamed; no duplicate local context declarations or inline
+  `ctx: {` views remain. Reviewer also confirmed server-side home, no `shared/`/`web/`/manifest
+  changes and clean typecheck, engine tests (57/57) and type-parity fixture. Found three records/PR
+  wording items (this review line, test-count wording in METRICS, PR commit list); all fixed in
+  the follow-up commit before merge. Independent test runner reran `npm test` 215/215,
+  typecheck, build, roles and `design:check` baseline (all exit 0) and confirmed the diff touches
+  only `server/src/engine*.ts`/`engine.ts` and `.factory` records.
+- **Checks (real output, exit 0):** `npm test` 215/215 pass, 0 skipped (engine suite 57/57);
+  `npm run typecheck`, `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED;
+  isolated seeded render-check (fake fx, demo + `/compact` run, free port 40839) PASSED (4 renders,
+  2 reduced-motion runs); `npm run design:check` 2 findings at baseline; `git diff --check` clean;
+  `core:prove`/parity not needed (no Rattle sources/mirrors changed); `CHANGELOG.md` not changed
+  (no behavior or user-visible text change).
+- **Open decisions:** unchanged (D-05 to D-14). The quiet paper/graphite UI from PR #54 is
+  untouched.
+- **Next slice:** B21 remaining slices — `ide/`/`components/fleet/` layering and `App.tsx` prop
+  object.

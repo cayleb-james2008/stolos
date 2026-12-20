@@ -1,6 +1,7 @@
 import type { AcpConn } from "./acp.ts";
+import type { Store } from "./store.ts";
 import type { PermissionWaiter } from "./tools.ts";
-import type { ConfigOption, ReceiptCheck, ReceiptEdit, ToolState } from "./types.ts";
+import type { ConfigOption, FleetEvent, ReceiptCheck, ReceiptEdit, SessionRec, ToolState } from "./types.ts";
 
 export type TurnRuntime = {
   id: string;
@@ -34,4 +35,181 @@ export type Runtime = {
   closing: boolean;
   creating: boolean;
   snapshotKeys: Set<string>;
+};
+
+export type EngineEmit = (sessionId: string | undefined, type: string, data: Record<string, unknown>) => FleetEvent;
+
+/**
+ * Single home for server-side engine context fields. Web never needs these: they carry the
+ * server Store, AcpConn, Runtime and PermissionWaiter. Each engine module's Ctx is a
+ * documented Pick of this type; narrower views override a field explicitly.
+ */
+export type EngineContext = {
+  store: Store;
+  fxPath: string;
+  idleMs: number;
+  cancelGraceMs: number;
+  steerTimeoutMs: number;
+  runtimes: Map<string, Runtime>;
+  closingSessions: Set<string>;
+  isDisposed: () => boolean;
+  setDisposed: () => void;
+  tick: () => number;
+  emit: EngineEmit;
+  runtimeFor: (rec: SessionRec) => Runtime;
+  ensureRuntime: (sessionId: string) => Promise<Runtime>;
+  spawnRuntime: (rt: Runtime, resume: boolean) => Promise<void>;
+  finishBrokenTurn: (rt: Runtime, stopReason: string, status: SessionRec["status"]) => void;
+  finishTurn: (rt: Runtime, turn: TurnRuntime, result: any, err: Error | null) => void;
+  applyConfig: (rt: Runtime, res: any, emit: boolean) => void;
+  finishFsWriteTool: (rt: Runtime, w: PermissionWaiter, status: "completed" | "failed", text: string) => void;
+  performFsWrite: (
+    rt: Runtime,
+    project: { path: string },
+    abs: string,
+    content: string,
+    toolCallId?: string | null,
+    snapshotKey?: string | null,
+  ) => void;
+  cancel: (sessionId: string) => { ok: boolean };
+  onNotification: (rt: Runtime, method: string, params: any) => void;
+  onToolUpdate: (rt: Runtime, u: any, isFirst: boolean) => void;
+  onRequest: (rt: Runtime, method: string, params: any, rpcId: number) => void;
+  onConnExit: (rt: Runtime, conn: AcpConn, code: number | null, signal: NodeJS.Signals | null) => void;
+  scheduleIdle: (rt: Runtime) => void;
+  systemPromptFor: (project: { name: string; path: string }) => Array<{ type: "text"; text: string }>;
+  getRuntime: (sessionId: string) => Runtime | undefined;
+  clearIdle: (rt: Runtime) => void;
+  clearCancel: (rt: Runtime) => void;
+  armCancelGrace: (rt: Runtime) => void;
+  isCurrentRuntime: (rt: Runtime) => boolean;
+  dropRuntime: (sessionId: string) => void;
+  resolvePendingPermissions: (rt: Runtime) => void;
+  failOpenTools: (rt: Runtime, reason: string) => void;
+  recordSnapshot: (
+    rt: Runtime,
+    project: { path: string },
+    abs: string,
+    beforeBytes: Buffer | null,
+    existed: boolean,
+    snapshotKey: string | null,
+    kind: string | undefined,
+  ) => void;
+  isRuntimeBusy: (sessionId: string) => boolean;
+};
+
+export type EngineHost = Pick<
+  EngineContext,
+  | "store"
+  | "fxPath"
+  | "idleMs"
+  | "cancelGraceMs"
+  | "steerTimeoutMs"
+  | "runtimes"
+  | "closingSessions"
+  | "isDisposed"
+  | "setDisposed"
+  | "tick"
+  | "emit"
+  | "runtimeFor"
+  | "ensureRuntime"
+  | "spawnRuntime"
+  | "finishBrokenTurn"
+  | "finishTurn"
+  | "applyConfig"
+  | "finishFsWriteTool"
+  | "performFsWrite"
+  | "cancel"
+  | "onNotification"
+  | "onToolUpdate"
+  | "onRequest"
+  | "onConnExit"
+>;
+
+export type ConnectionCtx = Pick<
+  EngineContext,
+  | "store"
+  | "fxPath"
+  | "isDisposed"
+  | "closingSessions"
+  | "scheduleIdle"
+  | "systemPromptFor"
+  | "applyConfig"
+  | "onNotification"
+  | "onRequest"
+  | "onConnExit"
+  | "emit"
+>;
+
+/** Narrower than EngineContext: lifecycle only stops a broken turn as idle or error. */
+export type LifecycleCtx = Pick<
+  EngineContext,
+  "store" | "runtimes" | "closingSessions" | "fxPath" | "isDisposed" | "setDisposed" | "emit" | "cancel"
+> & {
+  finishBrokenTurn: (rt: Runtime, stopReason: string, status: "idle" | "error") => void;
+};
+
+export type NotificationCtx = Pick<EngineContext, "store" | "emit" | "onToolUpdate" | "applyConfig">;
+
+export type OperationsCtx = Pick<
+  EngineContext,
+  | "store"
+  | "emit"
+  | "isDisposed"
+  | "tick"
+  | "ensureRuntime"
+  | "getRuntime"
+  | "steerTimeoutMs"
+  | "clearIdle"
+  | "clearCancel"
+  | "scheduleIdle"
+  | "applyConfig"
+  | "finishTurn"
+  | "finishFsWriteTool"
+  | "armCancelGrace"
+>;
+
+export type PermissionCtx = Pick<EngineContext, "store" | "emit" | "getRuntime" | "performFsWrite" | "finishFsWriteTool">;
+
+export type RequestCtx = Pick<EngineContext, "store" | "emit" | "recordSnapshot" | "performFsWrite">;
+
+export type RuntimeCtx = Pick<
+  EngineContext,
+  "store" | "isDisposed" | "idleMs" | "cancelGraceMs" | "emit" | "isCurrentRuntime" | "finishBrokenTurn"
+>;
+
+export type SessionCtx = Pick<
+  EngineContext,
+  | "store"
+  | "closingSessions"
+  | "tick"
+  | "runtimeFor"
+  | "dropRuntime"
+  | "spawnRuntime"
+  | "scheduleIdle"
+  | "isDisposed"
+  | "emit"
+>;
+
+export type ToolUpdateCtx = Pick<EngineContext, "store" | "tick" | "emit" | "recordSnapshot">;
+
+export type TurnCtx = Pick<
+  EngineContext,
+  | "store"
+  | "isDisposed"
+  | "tick"
+  | "emit"
+  | "clearCancel"
+  | "resolvePendingPermissions"
+  | "failOpenTools"
+  | "scheduleIdle"
+>;
+
+export type WriteCtx = Pick<EngineContext, "store" | "isDisposed" | "tick">;
+
+export type SnapshotCtx = Pick<EngineContext, "store" | "emit" | "isRuntimeBusy">;
+
+export type EngineStateCtx = Pick<EngineContext, "store" | "fxPath"> & {
+  fxVersion: string | null;
+  fxReady: () => boolean;
 };
