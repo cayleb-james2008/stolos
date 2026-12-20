@@ -104,4 +104,25 @@
 - **Review:** fresh read-only reviewer (did not write code): safe to merge; no must-fix findings.
   Noted phone proof label hidden behind sheet, 320 px header 153 px (allowed), `data-answers=1`
   now marks title only; render-check verified first-fold answers.
+- **PR/CI:** PR #48 merged as `85ca9b568a128a536af1fe90c34746ec55a49953`; CI verify pass 34s,
+  browser e2e pass 4m8s.
 - **Next item:** B17 — Stop background-toast e2e race (assigned in this factory turn).
+
+## 2026-12-20 — B17 Stop background-toast e2e race
+
+- **Root cause:** the background page's enter transition could be throttled, leaving the Sonner
+  toast outside the viewport while its default ~4 s auto-dismiss removed it during the click; the
+  old `.last()` could also select an older exiting toast.
+- **Change:** `web/scripts/e2e.mjs` calls `bringToFront()`, selects the front toast with `.first()`,
+  waits for the "Open run" action and clicks it for both background approval and finish checks
+  (no retry loop, assertions unchanged). `web/src/ide/appEvents.ts` gives both background action
+  toasts an explicit `duration: 10000`.
+- **Implementer:** one implementer subagent, branch `factory/b17-toast-flake`, commit `0b743c3`,
+  PR #49.
+- **Checks:** `npm test` 168/168; typecheck, build, roles pass; 3 consecutive `npm run e2e` runs
+  each PASSED 39 checks (implementer: 49s each; independent test runner: 3/3 exit 0); isolated
+  seeded render-check (ports 4911/4912) PASSED (product). CI on PR #49: verify pass 23s, browser
+  e2e pass 3m35s on commit `0b743c3`.
+- **Review:** fresh read-only reviewer (did not write code): safe to merge. Noted 10 s duration is
+  a reasonable UX choice; moving `bringToFront()` before the prompt is a minor stronger option.
+- **Next item:** B04 — Settings shows the real daemon port.

@@ -35,7 +35,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   match the UI.
 
 ### B03 — Phone run header compact
-- **Status:** done (PR #48, iteration 2026-12-20)
+- **Status:** done (PR #48, merge `85ca9b5`, iteration 2026-12-20)
 - **Why:** At 390×844 the top bar plus run header took 339 px (~40% of the viewport): proof card
   and meta always rendered on phone (`web/src/ide/ChatHeader.tsx:98,195-229`). Seen in the B02
   `docs/images/run-phone-light.png` and `run-phone-dark.png` screenshots.
@@ -48,7 +48,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   phone screenshots replaced, desktop screenshots pixel-identical.
 
 ### B04 — Settings shows the real daemon port
-- **Status:** ready
+- **Status:** ready (top item)
 - **Why:** Settings shows hardcoded `127.0.0.1:4780` (`web/src/ide/dialogs/SettingsDialog.tsx:188`)
   even when `FLEET_IDE_PORT` is different.
 - **Scope:** Show the actual bound host:port from runtime config/health; no copy or theme changes.
@@ -181,14 +181,20 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Done test:** New tests fail when behavior is removed; all suites pass.
 
 ### B17 — Stop background-toast e2e race
-- **Status:** doing (assigned next in this factory turn)
-- **Why:** Known flake: e2e clicks toasts while Sonner auto-dismiss (~4 s, no explicit duration in
-  `AppScreen.tsx:300-311`) detaches them (`web/scripts/e2e.mjs:400-401,440-442`). Timer sleeps
-  elsewhere (`engine.test.ts:606-665`, `store.test.ts:211-224`, `e2e.mjs:412,542,622,626`).
-- **Scope:** Give background toasts an explicit duration and stable action; replace click-near-
-  dismiss with deterministic wait/action; keep production UX.
-- **Done test:** e2e background-approval/finish checks pass repeatedly (e.g. 5 local runs) with no
-  detach; unit tests pass.
+- **Status:** done (PR #49, iteration 2026-12-20)
+- **Why:** Known flake: the background finish toast detached while the e2e clicked "Open run"
+  (`web/scripts/e2e.mjs:440-442` at the time; failed twice on PR #46). A background tab can
+  throttle the Sonner enter transition, leaving the toast outside the viewport, while Sonner's
+  default ~4 s lifetime removes it; the old `.last()` locator could also match an older exiting
+  toast.
+- **Scope shipped:** In `web/scripts/e2e.mjs`, both background-toast checks call
+  `bringToFront()`, pick the live front toast with `.first()`, wait for the "Open run" button and
+  click it, with no retry loop. In `web/src/ide/appEvents.ts`, both background action toasts
+  (approval and finish) use an explicit `duration: 10000` so users can reach "Open run".
+- **Done test:** 3 consecutive local `npm run e2e` runs each pass 39 checks (implementer and
+  independent test runner); unit tests, typecheck, build, roles, isolated seeded render-check
+  pass; CI on PR #49 passes. Timer sleeps elsewhere (`engine.test.ts:606-665`,
+  `store.test.ts:211-224`, `e2e.mjs` other waits) remain separate, lower-priority cleanup.
 
 ### B18 — Gate/policy spawn off the event loop and smaller temp handling
 - **Status:** ready

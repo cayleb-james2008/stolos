@@ -10,7 +10,7 @@ changes that affect them; do not estimate.
 | Version / tag | 0.3.0 / `v0.3.0` | `package.json`, release |
 | node:test suite | 168/168 pass local with proved binaries installed (observed 4× in audit); 166 pass + 2 skipped in CI; README states 168 | `npm test`, CI run 50562296523 |
 | CI test run | 166 pass + 2 skipped (no Rattle binaries) | CI run 50562296523 log, `gate-core.test.ts:35`, `policy-core.test.ts:43` |
-| Browser e2e | 39 checks after B01 (was 38/38 at v0.3.0 audit) | `npm run e2e`, `web/scripts/e2e.mjs` |
+| Browser e2e | 39 checks after B01 (was 38/38 at v0.3.0 audit); 3 consecutive green local runs after B17 (49s each) | `npm run e2e`, `web/scripts/e2e.mjs` |
 | Render-check | PASSED (`/compact` seeded run, 4 renders + 2 reduced-motion runs) | audit run, `web/scripts/render-check.mjs` |
 | Dependency audit | 0 vulnerabilities (`web/`) | `npm --prefix web audit` |
 | CI wall time on main | ~4m05s total (verify ~29s; browser job ~4m05s: Chromium install ~20s, e2e ~1m23s, render-check ~1m58s) | GitHub Actions run 50562296523 |

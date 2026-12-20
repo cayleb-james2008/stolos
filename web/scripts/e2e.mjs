@@ -407,8 +407,11 @@ try {
   await prompt.press("Enter");
   const escCard = page.getByTestId("permission-card");
   await escCard.waitFor({ timeout: 8000 });
-  await page2.locator("[data-sonner-toast]").filter({ hasText: "Run needs approval" }).waitFor({ timeout: 5000 });
-  await page2.locator("[data-sonner-toast]").getByRole("button", { name: "Open run" }).click();
+  await page2.bringToFront();
+  const approvalToast = page2.locator("[data-sonner-toast]").filter({ hasText: "Run needs approval" }).first();
+  const approvalAction = approvalToast.getByRole("button", { name: "Open run" });
+  await approvalAction.waitFor({ timeout: 8000 });
+  await approvalAction.click();
   await page2.getByTestId("permission-card").waitFor();
   ok("the background approval toast opens the waiting run");
   await prompt.focus();
@@ -447,9 +450,14 @@ try {
   assert.ok(bgSid, "a background run was created");
   await page.locator("aside button", { hasText: "Untitled run" }).first().waitFor({ timeout: 5000 });
   await api("POST", "/api/sessions/" + bgSid + "/prompt", { text: "/image-check" });
-  const finishToast = page.locator("[data-sonner-toast]").filter({ hasText: /finished — NO CHANGES/ }).last();
-  await finishToast.waitFor({ timeout: 8000 });
-  await finishToast.getByRole("button", { name: "Open run" }).click();
+  // Bring the page to the front before waiting on the toast. A background tab can throttle the
+  // toast's enter transition, leaving it outside the viewport until it auto-dismisses. Sonner
+  // prepends new toasts, so .first() picks the live front toast, not an older exiting one.
+  await page.bringToFront();
+  const finishToast = page.locator("[data-sonner-toast]").filter({ hasText: /finished — NO CHANGES/ }).first();
+  const finishAction = finishToast.getByRole("button", { name: "Open run" });
+  await finishAction.waitFor({ timeout: 8000 });
+  await finishAction.click();
   await page.locator("h1", { hasText: "/image-check" }).waitFor({ timeout: 8000 });
   await page.locator(".bubble-user", { hasText: "/image-check" }).waitFor({ timeout: 5000 });
   ok("a background run's finished proof toast opens that run");

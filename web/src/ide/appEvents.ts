@@ -148,6 +148,8 @@ export function subscribeAppEvents(deps: AppEventDeps): () => void {
       const sid = ev.sessionId;
       toast("Run needs approval" + (sess?.title ? ": " + sess.title : ""), {
         ...(rid ? { id: "perm:" + rid } : {}),
+        // Keep action toasts up longer than Sonner's ~4 s default so the user can reach Open run.
+        duration: 10000,
         action: {
           label: "Open run",
           onClick: () => {
@@ -167,6 +169,7 @@ export function subscribeAppEvents(deps: AppEventDeps): () => void {
         toast((sess?.title || "Run") + " finished — " + verdictLabel(String(result.verdict || "")), {
           id: "gate:" + sid + ":" + turnKey,
           description: result.summary,
+          duration: 10000,
           action: {
             label: "Open run",
             onClick: () => {
