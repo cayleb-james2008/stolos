@@ -157,10 +157,10 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
 
           <div data-answers="5" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-ink-3 max-sm:col-span-2 max-sm:row-start-4 max-sm:mt-0 max-sm:gap-x-1 max-sm:gap-y-0.5 max-sm:leading-4">
             <span className="font-mono text-ink-2">{model}</span>
-            <span>on {provider}</span>
+            <span className={policy ? "max-sm:hidden" : undefined}>on {provider}</span>
             <span>{modeLabel} mode</span>
-            <span>{pct}% context</span>
-            <span>{state.skills.length} skills</span>
+            <span className={policy ? "max-sm:hidden" : undefined}>{pct}% context</span>
+            <span className={policy ? "max-sm:hidden" : undefined}>{state.skills.length} skills</span>
             {policy ? (
               <span
                 data-testid="policy-label"
