@@ -385,7 +385,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
-- **Status:** doing (slices 1-4 done PR #67, PR #68, PR #69 and PR #70 placement review; owner decision open for slice 4; remaining slices listed below)
+- **Status:** doing (slices 1-5 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, and PR #71 engine context types; remaining slices listed below)
 - **Why:** `server.ts` had 318 lines with inline routes >300-line rule (now 270 after slice 1);
   `tools.ts` imports `shell.ts` mid-file (`:82`) and mixes concerns; tool-input parsing was
   duplicated (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`, shared in slice 2) and search
@@ -437,27 +437,31 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   task, no file moved and no code changed; placement is left for an owner decision. Base-vs-branch
   check: 0 changed files under `server/`, `web/src/` or `shared/`; 153 helper comparisons across
   `web/src/lib/tools.ts` and server shell/tools helpers matched.
-- **Owner decision needed (B21 slice 4 placement):**
-  1. **Keep current placement (matches the module map today):** leave `web/src/lib/tools.ts` in
-     `lib/` and leave both shell locations as they are. Tradeoff: no new cross-layer imports;
-     `server/src/tools.ts` still imports `shell.ts` mid-file and remains a grab bag, and
-     `shell.ts` remains a 3-line barrel (a later import/barrel cleanup could be approved without
-     moving files).
-  2. **Move to layer-specific homes:** move `web/src/lib/tools.ts` to `web/src/ide/tools.ts` as a
-     screen helper and/or remove the `shell.ts` barrel or put the server shell classifier under
-     a server subfolder. Tradeoff: `web/src/lib/search.ts` and
-     `web/src/components/fleet/FleetParts.tsx` would import from `ide/` (more layer crossing); a
-     `server/src/shell/` folder could be confused with the top-level `shell/` Python launcher;
-     and moving shell classification to `shared/` or `core/` would break server/web separation or
-     mix TS with Rattle kernels (needs D-10).
-- **Remaining slices:** engine context types, then `ide/`/`components/fleet/` layering and
-  `App.tsx` prop object (plus the owner decision on slice 4 placement). Behavior and API
-  unchanged in each slice.
+- **Scope shipped (slice 5 — engine context types):** Defined the server-side engine context
+  field set once in `server/src/engine-types.ts` (215 lines) as `EngineContext`, with
+  `EngineHost`, `EngineEmit`, the 12 module `*Ctx` views and the `engineState` parameter view as
+  documented `Pick`/explicit-field aliases; `EngineStateCtx` holds `fxVersion`/`fxReady`, and
+  `LifecycleCtx` keeps its narrower `finishBrokenTurn` status `"idle" | "error"`. All 12 module
+  copies plus `EngineHost` (`engine-context.ts:26`) and `EngineEmit` (`engine-recovery.ts:8`)
+  were deleted and their modules now import the single definition; inline `{ emit }` and
+  `{ store, isDisposed, emit }` helper views became `Pick`s. `EngineHost.onConnExit` narrows
+  `conn` from `any` to `AcpConn`; all callers already pass `AcpConn`. Type-only change: no runtime,
+  API, dependency, UI or shared-module change; `shared/tool-input.ts` and `shared/search-text.ts`
+  are unchanged. Server lines 7,042 -> 7,018 (51 files); `engine.ts` 299 + 17 `engine-*.ts`
+  2,140 lines (2,439 total); `engine-context.ts` 199 -> 175 lines.
+- **Slice 4 placement decision (closed — Option 1):** keep current placement; the orchestrator
+  chose Option 1 because no documented architecture rule demands a move and Option 2 would add
+  cross-layer imports for no behaviour gain. The mid-file `shell.ts` import in
+  `server/src/tools.ts` and the 3-line `shell.ts` barrel stay unchanged.
+- **Remaining slices:** `ide/`/`components/fleet/` layering and `App.tsx` prop object. Behavior and
+  API unchanged in each slice.
 - **Done test:** `npm test` 215/215, typecheck, build, roles, e2e 43 checks, seeded render-check
   PASSED, `design:check` 2 baseline findings; line counts and ARCHITECTURE.md updated; no new
   cycles. Slice 1 verified with route parity; slices 2 and 3 verified with parser/search parity and
   independent case-by-case review; slice 4 verified with the import map, 0 source-file changes and
-  153 base-vs-branch helper comparisons.
+  153 base-vs-branch helper comparisons; slice 5 verified with a base-vs-branch type-equality
+  fixture across all 14 old type declarations plus the `engineState` view and independent
+  field-by-field review.
 
 ### B22 — Unimplemented ACP/feature honesty
 - **Status:** blocked-owner (D-05/D-06)
