@@ -22,6 +22,7 @@ export type Runtime = {
   tools: Map<string, ToolState>;
   turn: TurnRuntime | null;
   permissions: Map<string, PermissionWaiter>;
+  steers: Set<AbortController>;
   notices: string[];
   approvedWritePaths: Map<string, string | null>;
   allowAllWrites: boolean;

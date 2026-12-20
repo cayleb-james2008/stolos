@@ -34,6 +34,27 @@ export function sanitizeCaps(caps: any): Record<string, unknown> {
   };
 }
 
+/** Validate the raw options from session/request_permission before any waiter is registered. */
+export function validatePermissionOptions(raw: unknown): PermissionOption[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error("options must be a non-empty array");
+  if (raw.length > 64) throw new Error("too many options (max 64)");
+  const seen = new Set<string>();
+  const fieldOk = (value: string) => value.length <= 512 && !/[\t\n\r\0]/.test(value);
+  const out: PermissionOption[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("each option must be an object");
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.optionId !== "string" || !rec.optionId.trim()) throw new Error("optionId must be a non-empty string");
+    if (!fieldOk(rec.optionId)) throw new Error("optionId is invalid");
+    if (seen.has(rec.optionId)) throw new Error("duplicate optionId: " + rec.optionId);
+    if (rec.kind !== undefined && (typeof rec.kind !== "string" || !fieldOk(rec.kind))) throw new Error("kind must be a string");
+    if (rec.name !== undefined && (typeof rec.name !== "string" || !fieldOk(rec.name))) throw new Error("name must be a string");
+    seen.add(rec.optionId);
+    out.push({ ...(rec as PermissionOption) });
+  }
+  return out;
+}
+
 /** Decide a permission option strictly from the options the engine offered. */
 export function permissionDecision(options: PermissionOption[], optionId: string | null): PermissionDecision {
   if (!optionId) return { allowed: false, always: false };

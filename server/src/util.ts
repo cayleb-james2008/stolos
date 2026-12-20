@@ -72,6 +72,49 @@ export function resolveWithin(root: string, candidate: string): string | null {
   }
 }
 
+/** Open a path without following a symlink in the final component where the platform supports it. */
+export function openNoFollowSync(absPath: string, flags: number, mode?: number): number {
+  const nofollow = fs.constants.O_NOFOLLOW;
+  const effectiveFlags = typeof nofollow === "number" ? flags | nofollow : flags;
+  try {
+    return mode === undefined ? fs.openSync(absPath, effectiveFlags) : fs.openSync(absPath, effectiveFlags, mode);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ELOOP") {
+      throw Object.assign(new Error("Symbolic link refused: " + path.basename(absPath)), { code: "ELOOP", status: 400 });
+    }
+    throw err;
+  }
+}
+
+/** Open a regular file for reading without following a symlink, with its fstat. */
+export function openReadFileNoFollow(absPath: string): { fd: number; stat: fs.Stats } {
+  const fd = openNoFollowSync(absPath, fs.constants.O_RDONLY);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw Object.assign(new Error("Not a file"), { status: 400 });
+    return { fd, stat };
+  } catch (err) {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
+}
+
+/** Read up to `length` bytes from an already-open descriptor starting at offset 0. */
+export function readBytesFromFd(fd: number, length: number): Buffer {
+  const buf = Buffer.alloc(Math.max(0, length));
+  let read = 0;
+  while (read < buf.length) {
+    const n = fs.readSync(fd, buf, read, buf.length - read, read);
+    if (n <= 0) break;
+    read += n;
+  }
+  return buf.subarray(0, read);
+}
+
 const SECRET_DIRS = new Set([
   ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".talos-wallet", ".bifrost", ".mahoraga-backup",
   ".hermes", ".password-store", ".git",
