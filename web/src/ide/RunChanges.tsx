@@ -59,10 +59,10 @@ export function RunChanges({
   const snapshotsFor = (path: string) => snapshots.filter((s) => s.path === path);
 
   return (
-    <div className="max-h-[min(80dvh,760px)] overflow-y-auto p-5 sm:p-6">
+    <div className="max-h-[min(80dvh,760px)] overflow-y-auto p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <S.Title className="text-title font-semibold leading-7 text-ink">Changes</S.Title>
+          <S.Title className="text-title font-medium leading-7 text-ink">Changes</S.Title>
           <S.Sub className="mt-1 block truncate text-sm text-ink-2">{title}</S.Sub>
         </div>
         <S.Close />
@@ -111,8 +111,8 @@ export function RunChanges({
                   <div className="mt-2 space-y-1.5 border-t border-hairline pt-2">
                     {groupSnaps.map((snap) => (
                       <div key={snap.id} className="flex flex-wrap items-center gap-2 text-xs leading-5 text-ink-3">
-                        <span className="min-w-0 flex-1">
-                          {snap.existed ? "Snapshot before edit" : "Before this file existed"} · {fmtClockSec(snap.at)} · {fmtBytes(snap.size)}
+                        <span className="min-w-0 flex-1 tabular-nums">
+                          {snap.existed ? "Snapshot before edit" : "Before this file existed"}, {fmtClockSec(snap.at)}, {fmtBytes(snap.size)}
                         </span>
                         {confirmId === snap.id ? (
                           <>

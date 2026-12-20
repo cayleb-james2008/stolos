@@ -8,13 +8,13 @@ export function DiffView({ diff, maxLines = 24 }: { diff: DiffPreview; maxLines?
   const hidden = diff.lines.length - shown.length;
   const canCollapse = expanded && diff.lines.length > maxLines;
   return (
-    <div className="overflow-hidden rounded-xl border border-hairline bg-[var(--code-bg)]">
-      <div className="flex items-center gap-2 border-b border-hairline bg-track/70 px-2.5 py-1.5 font-mono text-xs leading-5">
+    <div className="overflow-hidden rounded-md border border-hairline bg-[var(--code-bg)]">
+      <div className="flex items-center gap-2 border-b border-hairline bg-track/70 px-3 py-2 font-mono text-xs leading-5 tabular-nums">
         <span className="min-w-0 flex-1 truncate text-ink-2">{diff.path || "file"}</span>
         <span className="text-success-foreground">+{diff.additions}</span>
         <span className="text-destructive-foreground">-{diff.deletions}</span>
       </div>
-      <div className="max-h-72 overflow-auto py-0.5 font-mono text-xs leading-5 text-ink">
+      <div className="max-h-72 overflow-auto py-1 font-mono text-xs leading-5 text-ink">
         {shown.map((l, i) => (
           <div
             key={i}
@@ -31,7 +31,7 @@ export function DiffView({ diff, maxLines = 24 }: { diff: DiffPreview; maxLines?
         ))}
       </div>
       {hidden > 0 ? (
-        <div className="flex items-center justify-between gap-2 border-t border-hairline px-2.5 py-1.5 text-xs text-ink-3">
+        <div className="flex items-center justify-between gap-2 border-t border-hairline px-3 py-2 text-xs text-ink-3">
           <span className="min-w-0">
             {hidden} more {hidden === 1 ? "line" : "lines"}
           </span>
@@ -45,14 +45,14 @@ export function DiffView({ diff, maxLines = 24 }: { diff: DiffPreview; maxLines?
           </Button>
         </div>
       ) : canCollapse ? (
-        <div className="flex justify-end border-t border-hairline px-2.5 py-1.5">
+        <div className="flex justify-end border-t border-hairline px-3 py-2">
           <Button variant="ghost" size="xs" onClick={() => setExpanded(false)} className="h-6 px-2 text-xs text-ink-2">
             Collapse diff
           </Button>
         </div>
       ) : null}
       {diff.truncated ? (
-        <div className="border-t border-hairline px-2.5 py-1.5 text-xs text-ink-3">
+        <div className="border-t border-hairline px-3 py-2 text-xs text-ink-3">
           Large diff trimmed by the server; open the file to see everything.
         </div>
       ) : null}

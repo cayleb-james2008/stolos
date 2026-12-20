@@ -33,9 +33,10 @@ running seeded daemon on `:4780`; screenshots land in `web/.shots/`.
   decorators; `import type` for types; explicit `.ts` extensions on relative imports.
 - All caller-supplied paths go through `resolveWithin` / `expandHome` and stay confined;
   mutations keep the JSON content-type, loopback Host and Origin guards. Never widen the bind.
-- Colours and motion values come from `web/src/tokens.css` and `web/src/motion.ts`; flat
-  surfaces only (no glass, blur or gradient fills; restrained glow only on data indicators, per
-  ADR 0010). Minimum text size 12px; body contrast at least 4.5:1.
+- Colours and motion values come from `web/src/tokens.css` and `web/src/motion.ts`; flat neutral
+  surfaces only (no glass, blur, glows, background grid or gradient fills; monochrome ink primary
+  buttons and one restrained teal accent, per ADR 0011). Minimum text size 12px; body contrast at
+  least 4.5:1.
 - New pure server logic gets a `node:test` case in `server/test/`. Behaviour changes that
   future work depends on get an ADR in `docs/adr/`.
 - No credentials in code, fixtures, state, logs or UI text — ever. Test fixtures use fake values.

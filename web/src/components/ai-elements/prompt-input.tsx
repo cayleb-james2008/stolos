@@ -25,7 +25,7 @@ export const PromptInput = ({ className, status = "ready", children, onSubmit, .
   <PromptInputContext.Provider value={{ status }}>
     <form
       className={cn(
-        "w-full rounded-xl border border-hairline bg-surface p-1.5 transition-colors duration-(--dur-reveal) focus-within:border-blue focus-within:ring-1 focus-within:ring-blue-soft",
+        "w-full rounded-xl border border-hairline bg-surface p-2 transition-colors duration-(--dur-reveal) focus-within:border-blue focus-within:ring-2 focus-within:ring-blue-soft",
         className,
       )}
       onSubmit={(e) => {
@@ -40,7 +40,7 @@ export const PromptInput = ({ className, status = "ready", children, onSubmit, .
 );
 
 export const PromptInputBody = ({ className, ...props }: ComponentProps<"div">) => (
-  <div className={cn("flex items-start gap-2 px-2 pt-1", className)} {...props} />
+  <div className={cn("flex items-start gap-2 px-1 pt-1", className)} {...props} />
 );
 
 export type PromptInputTextareaProps = ComponentProps<"textarea">;
@@ -48,7 +48,7 @@ export type PromptInputTextareaProps = ComponentProps<"textarea">;
 export const PromptInputTextarea = ({ className, onKeyDown, ...props }: PromptInputTextareaProps) => (
   <textarea
     className={cn(
-      "block max-h-[220px] min-h-[46px] w-full resize-none bg-transparent px-1 py-1 text-sm leading-5 text-ink outline-none placeholder:text-ink-3",
+      "block max-h-[220px] min-h-12 w-full resize-none bg-transparent px-2 py-2 text-sm leading-5 text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue",
       className,
     )}
     onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -59,15 +59,15 @@ export const PromptInputTextarea = ({ className, onKeyDown, ...props }: PromptIn
 );
 
 export const PromptInputFooter = ({ className, ...props }: ComponentProps<"div">) => (
-  <div className={cn("flex items-center justify-between gap-2 px-2 pb-0.5 pt-1", className)} {...props} />
+  <div className={cn("flex items-center justify-between gap-2 px-1 pb-0 pt-1", className)} {...props} />
 );
 
 export const PromptInputTools = ({ className, ...props }: ComponentProps<"div">) => (
-  <div className={cn("flex min-w-0 items-center gap-1.5", className)} {...props} />
+  <div className={cn("flex min-w-0 items-center gap-2", className)} {...props} />
 );
 
 export const PromptInputButton = ({ className, ...props }: ComponentProps<typeof Button>) => (
-  <Button variant="ghost" size="sm" className={cn("h-8 gap-1.5 px-2.5 text-xs text-ink-2", className)} {...props} />
+  <Button variant="ghost" size="sm" className={cn("h-8 gap-2 px-2 text-xs text-ink-2", className)} {...props} />
 );
 
 export type PromptInputSubmitProps = ComponentProps<typeof Button> & {
@@ -78,7 +78,7 @@ export const PromptInputSubmit = ({ className, status = "ready", children, disab
   const ctx = useContext(PromptInputContext);
   const st = status === "ready" ? ctx.status : status;
   return (
-    <Button type="submit" disabled={disabled} className={cn("h-8 gap-1.5 rounded-lg px-3.5 text-sm font-medium", className)} {...props}>
+    <Button type="submit" disabled={disabled} className={cn("h-8 gap-1.5 rounded-md px-3 text-sm font-medium", className)} {...props}>
       {st === "submitted" ? <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ArrowUpIcon className="size-4" aria-hidden="true" />}
       {children ?? "Send"}
     </Button>

@@ -1,7 +1,7 @@
 # ADR 0002 — Flat Night Press / Day Press visual system
 
 - Date: 2026-12-18
-- Status: accepted; palette and accents amended by ADR 0010 (Kairos, 2026-12-19)
+- Status: accepted; palette amended by ADR 0010 (Kairos, 2026-12-19) and superseded by ADR 0011 (quiet workbench, 2026-12-19)
 
 ## Context
 
@@ -46,3 +46,9 @@ rings, curved lines and proof stamps; and sections use tiny uppercase monospace 
 compact thin-border cards, pills, sparklines, dot grids, rings and radar/arc motifs. The
 original "no glow" wording applies to glassy/glossy controls and text gradients, not to these
 tokenised data accents.
+
+## Amendment (2026-12-19) — Quiet workbench (ADR 0011)
+
+[ADR 0011](0011-unslop-quiet-workbench.md) supersedes ADR 0010: the Kairos grid, ambient washes,
+glows, uppercase mono labels, and decorative SVGs are removed in favour of neutral Day Press paper
+and Night Press graphite surfaces, monochrome ink primary buttons, and one restrained teal accent.

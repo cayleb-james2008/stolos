@@ -1,7 +1,7 @@
 # ADR 0010 — Kairos visual system
 
 - Date: 2026-12-19
-- Status: accepted (amends ADR 0002's palette and glow/decoration limits)
+- Status: superseded by ADR 0011 (quiet workbench full unslop, 2026-12-19)
 
 ## Context
 
@@ -52,3 +52,9 @@ light and dark themes and the reduced-motion rule.
   keeps its original record and gains an amendment section.
 - Future component work uses the Kairos classes/tokens and must not add un-tokenised glow,
   blur, glass, gradient text or hardcoded colours.
+
+## Superseded (2026-12-19)
+
+Superseded by [ADR 0011](0011-unslop-quiet-workbench.md), which removes the Kairos grid, ambient
+washes, glows, uppercase mono labels, and decorative SVGs in favour of neutral graphite/paper
+surfaces, monochrome ink primary actions, and one restrained teal accent.

@@ -64,7 +64,7 @@ export function VerdictStamp({
     <span
       data-testid="verdict-stamp"
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-surface/60 font-mono font-medium uppercase leading-none tracking-[0.08em]",
+        "inline-flex shrink-0 items-center gap-1.5 rounded-sm border font-mono font-medium leading-none tracking-normal",
         size === "lg" ? "px-3 py-1.5 text-sm" : "px-2 py-1 text-xs",
         m.tone,
         className,

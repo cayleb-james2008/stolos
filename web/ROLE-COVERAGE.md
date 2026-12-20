@@ -7,7 +7,7 @@
 | Cult UI | Showing the raw proof receipt without hand-wired disclosure | Expandable (components/ui/expandable.tsx) for the raw receipt in the proof sheet | |
 | Kibo UI | Status pills for run state, approvals and each tool step | Pill (components/kibo-ui/pill/index.tsx) in ChatHeader, PermissionCard and the AI Elements tool card | |
 | Tremor | Context-window usage ring and dot matrix in the right rail | Progress Circle (components/ProgressCircle/ProgressCircle.tsx) in RightRail | |
-| Vaul | The proof, turn-proof, files and sessions sheets as bottom drawers on phones | Drawer via FocusSheet (chrome/FocusSheet.tsx) on narrow screens | |
+| Vaul | The proof, turn-proof, files, run search, changes/restore and sessions sheets as bottom drawers on phones | Drawer via FocusSheet (chrome/FocusSheet.tsx) on narrow screens | |
 | Sonner | Confirming workspace changes, run creation, copies and recorded lessons | toast and Toaster (sonner) in App and ProofDetail | |
 | Motion | The active-session marker gliding between rows in the left sidebar | layoutId glide on a motion span in Sidebar.tsx with the shared motion presets | |
 

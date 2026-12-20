@@ -337,10 +337,6 @@
   --color-dot-amber: var(--dot-amber);
   --color-dot-online: var(--dot-online);
   --color-unread: var(--unread);
-  --color-signal-green: var(--signal-green);
-  --color-signal-pink: var(--signal-pink);
-  --color-signal-cyan: var(--signal-cyan);
-  --color-signal-amber: var(--signal-amber);
   --color-bubble-border: var(--bubble-border);
   --color-tag-plan-bg: var(--tag-plan-bg);       --color-tag-plan-fg: var(--tag-plan-fg);
   --color-tag-ops-bg: var(--tag-ops-bg);         --color-tag-ops-fg: var(--tag-ops-fg);
@@ -469,59 +465,76 @@
   }
 }
 
-/* ---------- 2c. Fleet IDE worlds: Kairos Night Press (near-black blue, neon mint/cyan + hot pink) and
- * Day Press (cool paper, same signal accents light). Appended for this product; see ADR 0010.
- * Existing token names stay stable: --blue is the primary mint/cyan accent, --signal-pink the hot alert
- * signal, and surfaces stay on one neutral ramp. Primary buttons use the ink pair or the accent. */
+/* ---------- 2c. Fleet IDE worlds: quiet neutral Day Press (paper) and Night Press (graphite)
+ * with monochrome ink primary actions and one restrained teal accent. See ADR 0011 (superseding ADR 0010). */
 :root[data-world="fleet"] {
-  /* Day Press + Kairos signal light: cool paper, mint/cyan live signals, hot pink alerts. */
-  --canvas: #eef2f3; --board: #f6f8f8; --surface: #ffffff; --hairline: #cfdbdf; --track: #e4ebed; --raised: #ffffff;
-  --ink: #0c171b; --ink-2: #40515a; --ink-3: #596a73; --icon: #6f818a; --disabled: #b3c0c5;
-  --blue: #0a7666; --blue-fg: #f7fffc; --blue-hover: #075e52; --blue-soft: rgba(10, 118, 102, 0.1);
-  --ink-button: #0b1a20; --ink-button-fg: #f4fbfa;
-  --signal-green: #0a7666; --signal-cyan: #087a9e; --signal-pink: #c01f55; --signal-amber: #8a5a00;
-  --signal-glow-green: rgba(10, 118, 102, 0.22); --signal-glow-cyan: rgba(8, 122, 158, 0.2); --signal-glow-pink: rgba(192, 31, 85, 0.2); --signal-glow-amber: rgba(138, 90, 0, 0.2);
-  --grid-line: rgba(12, 40, 48, 0.055); --grid-dot: rgba(12, 40, 48, 0.11); --ambient-cyan: rgba(8, 122, 158, 0.055); --ambient-pink: rgba(192, 31, 85, 0.035);
-  --dot-green: #0a7666; --dot-red: #c01f55; --dot-amber: #8a5a00; --dot-online: #0a7666; --unread: #c01f55; --dot-clay: #9c6b4a;
-  --destructive-foreground: #b0163f; --warning-foreground: #7a4e00; --success-foreground: #0a6e5d; --info-foreground: #087a9e;
-  --tag-plan-bg: #fbf0d5; --tag-plan-fg: #7a4e00;
-  --tag-ops-bg: #ddf1f4; --tag-ops-fg: #08657f;
-  --tag-design-bg: #f8e2eb; --tag-design-fg: #9c1846;
-  --tag-research-bg: #ecebe6; --tag-research-fg: #3f4d55;
-  --tag-mint-bg: #d8f1eb; --tag-mint-fg: #076051;
-  --tag-dev-bg: #f6e2e8; --tag-dev-fg: #8f1b45;
-  --tag-neutral-bg: #e4ebed; --tag-neutral-fg: #3d4b53;
-  --tag-sky-bg: #dceff5; --tag-sky-fg: #08657f;
-  --pill-active-bg: #d6f2eb; --pill-active-fg: #076051;
-  --pill-pro-bg: #f9dfe8; --pill-pro-fg: #9c1846;
-  --pill-inactive-bg: #e4ebed; --pill-inactive-fg: #3d4b53;
-  --pill-warn-bg: #fbf0d5; --pill-warn-fg: #7a4e00;
-  --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(11, 11, 12, 0.18);
-  --bubble: #e9f0f1; --bubble-border: rgba(10, 118, 102, 0.22); --code-bg: #e8eef0; --code-border: #cfdbdf;
+  /* Day Press: neutral paper canvas, hairlines, one restrained teal accent. */
+  --canvas: #f6f6f4; --board: #efefec; --surface: #ffffff; --hairline: #e2e2de; --track: #e8e8e4; --raised: #ffffff;
+  --ink: #161618; --ink-2: #4d5054; --ink-3: #5d6166; --icon: #666a70; --disabled: #b4b6ba;
+  --blue: #0d7468; --blue-fg: #ffffff; --blue-hover: #0a5f55; --blue-soft: rgba(13, 116, 104, 0.10);
+  --ink-button: #161618; --ink-button-fg: #fafafa;
+  --dot-green: #0d7468; --dot-red: #c82838; --dot-amber: #c27b0a; --dot-online: #0d7468; --unread: #c82838; --dot-clay: #8a6a52;
+  --destructive-foreground: #b82532; --warning-foreground: #855200; --success-foreground: #0a6c56; --info-foreground: #0e677a;
+  --tag-plan-bg: #f9edd2; --tag-plan-fg: #7b4c00;
+  --tag-ops-bg: #e2f0f2; --tag-ops-fg: #0e5f70;
+  --tag-design-bg: #fae3e5; --tag-design-fg: #a81f2c;
+  --tag-research-bg: #e8e8e4; --tag-research-fg: #424549;
+  --tag-mint-bg: #ddf3ec; --tag-mint-fg: #096350;
+  --tag-dev-bg: #fae3e5; --tag-dev-fg: #a81f2c;
+  --tag-neutral-bg: #e8e8e4; --tag-neutral-fg: #424549;
+  --tag-sky-bg: #e2f0f2; --tag-sky-fg: #0e5f70;
+  --pill-active-bg: #ddf3ec; --pill-active-fg: #096350;
+  --pill-pro-bg: #fae3e5; --pill-pro-fg: #a81f2c;
+  --pill-inactive-bg: #e8e8e4; --pill-inactive-fg: #424549;
+  --pill-warn-bg: #f9edd2; --pill-warn-fg: #7b4c00;
+  --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(22, 22, 24, 0.14);
+  --bubble: #ecece8; --bubble-border: #dcdcd7; --code-bg: #f0f0ec; --code-border: #e2e2de;
 }
 :root[data-world="fleet"][data-theme="dark"] {
-  /* Kairos: near-black blue, faint grid and neon mint/cyan + hot pink signals. */
-  --canvas: #05080f; --board: #080d17; --surface: #0c1421; --hairline: #1c2a3c; --track: #111c2d; --raised: #17253a;
-  --ink: #e8f3f2; --ink-2: #9db1bc; --ink-3: #7f96a3; --icon: #7d99ab; --disabled: #3d4d60;
-  --blue: #5ff2c8; --blue-fg: #04110e; --blue-hover: #86f7dc; --blue-soft: rgba(95, 242, 200, 0.12);
-  --ink-button: #5ff2c8; --ink-button-fg: #03100d;
-  --signal-green: #5ff2c8; --signal-cyan: #56d8ff; --signal-pink: #ff4d7d; --signal-amber: #ffc857;
-  --signal-glow-green: rgba(95, 242, 200, 0.36); --signal-glow-cyan: rgba(86, 216, 255, 0.3); --signal-glow-pink: rgba(255, 77, 125, 0.36); --signal-glow-amber: rgba(255, 200, 87, 0.34);
-  --grid-line: rgba(120, 200, 230, 0.05); --grid-dot: rgba(120, 220, 240, 0.14); --ambient-cyan: rgba(86, 216, 255, 0.075); --ambient-pink: rgba(255, 77, 125, 0.06);
-  --dot-green: #5ff2c8; --dot-red: #ff4d7d; --dot-amber: #ffc857; --dot-online: #5ff2c8; --unread: #ff4d7d; --dot-clay: #c79a7d;
-  --destructive-foreground: #ff7a9c; --warning-foreground: #ffd27a; --success-foreground: #6ff5d4; --info-foreground: #7de3ff;
-  --tag-plan-bg: rgba(255, 200, 87, 0.13); --tag-plan-fg: #ffd27a;
-  --tag-ops-bg: rgba(86, 216, 255, 0.13); --tag-ops-fg: #8ee6ff;
-  --tag-design-bg: rgba(255, 77, 125, 0.14); --tag-design-fg: #ff8fab;
-  --tag-research-bg: rgba(160, 180, 200, 0.1); --tag-research-fg: #c6d7e0;
-  --tag-mint-bg: rgba(95, 242, 200, 0.12); --tag-mint-fg: #7af6d8;
-  --tag-dev-bg: rgba(255, 77, 125, 0.14); --tag-dev-fg: #ff8fab;
-  --tag-neutral-bg: rgba(160, 180, 200, 0.1); --tag-neutral-fg: #c6d7e0;
-  --tag-sky-bg: rgba(86, 216, 255, 0.13); --tag-sky-fg: #8ee6ff;
-  --pill-active-bg: rgba(95, 242, 200, 0.12); --pill-active-fg: #7af6d8;
-  --pill-pro-bg: rgba(255, 77, 125, 0.14); --pill-pro-fg: #ff8fab;
-  --pill-inactive-bg: rgba(160, 180, 200, 0.1); --pill-inactive-fg: #b7c9d4;
-  --pill-warn-bg: rgba(255, 200, 87, 0.13); --pill-warn-fg: #ffd27a;
-  --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 18px rgba(95, 242, 200, 0.16);
-  --bubble: #0f1b2c; --bubble-border: rgba(95, 242, 200, 0.16); --code-bg: #060c15; --code-border: #1b2a3d;
+  /* Night Press: neutral graphite ramp, off-white primary button, one restrained teal accent. */
+  --canvas: #111214; --board: #151619; --surface: #1a1b1f; --hairline: #26282e; --track: #222429; --raised: #2a2c32;
+  --ink: #ededef; --ink-2: #a8acb3; --ink-3: #92969f; --icon: #878b94; --disabled: #494c55;
+  --blue: #3bc4ad; --blue-fg: #071714; --blue-hover: #53d3bd; --blue-soft: rgba(59, 196, 173, 0.14);
+  --ink-button: #ededef; --ink-button-fg: #111214;
+  --dot-green: #3bc4ad; --dot-red: #e55c67; --dot-amber: #e5b156; --dot-online: #3bc4ad; --unread: #e55c67; --dot-clay: #b08f78;
+  --destructive-foreground: #f0757e; --warning-foreground: #e5b156; --success-foreground: #49c998; --info-foreground: #6cc0d8;
+  --tag-plan-bg: rgba(229, 177, 86, 0.15); --tag-plan-fg: #e5b156;
+  --tag-ops-bg: rgba(108, 192, 216, 0.14); --tag-ops-fg: #6cc0d8;
+  --tag-design-bg: rgba(229, 92, 103, 0.16); --tag-design-fg: #f0757e;
+  --tag-research-bg: rgba(255, 255, 255, 0.08); --tag-research-fg: #c2c5cc;
+  --tag-mint-bg: rgba(59, 196, 173, 0.14); --tag-mint-fg: #5ad7b7;
+  --tag-dev-bg: rgba(229, 92, 103, 0.16); --tag-dev-fg: #f0757e;
+  --tag-neutral-bg: rgba(255, 255, 255, 0.08); --tag-neutral-fg: #c2c5cc;
+  --tag-sky-bg: rgba(108, 192, 216, 0.14); --tag-sky-fg: #6cc0d8;
+  --pill-active-bg: rgba(59, 196, 173, 0.14); --pill-active-fg: #5ad7b7;
+  --pill-pro-bg: rgba(229, 92, 103, 0.16); --pill-pro-fg: #f0757e;
+  --pill-inactive-bg: rgba(255, 255, 255, 0.08); --pill-inactive-fg: #b4b7be;
+  --pill-warn-bg: rgba(229, 177, 86, 0.15); --pill-warn-fg: #e5b156;
+  --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --bubble: #202227; --bubble-border: #2c2e36; --code-bg: #141518; --code-border: #26282e;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-world="fleet"]:not([data-theme]) {
+    color-scheme: dark;
+    --canvas: #111214; --board: #151619; --surface: #1a1b1f; --hairline: #26282e; --track: #222429; --raised: #2a2c32;
+    --ink: #ededef; --ink-2: #a8acb3; --ink-3: #92969f; --icon: #878b94; --disabled: #494c55;
+    --blue: #3bc4ad; --blue-fg: #071714; --blue-hover: #53d3bd; --blue-soft: rgba(59, 196, 173, 0.14);
+    --ink-button: #ededef; --ink-button-fg: #111214;
+    --dot-green: #3bc4ad; --dot-red: #e55c67; --dot-amber: #e5b156; --dot-online: #3bc4ad; --unread: #e55c67; --dot-clay: #b08f78;
+    --destructive-foreground: #f0757e; --warning-foreground: #e5b156; --success-foreground: #49c998; --info-foreground: #6cc0d8;
+    --tag-plan-bg: rgba(229, 177, 86, 0.15); --tag-plan-fg: #e5b156;
+    --tag-ops-bg: rgba(108, 192, 216, 0.14); --tag-ops-fg: #6cc0d8;
+    --tag-design-bg: rgba(229, 92, 103, 0.16); --tag-design-fg: #f0757e;
+    --tag-research-bg: rgba(255, 255, 255, 0.08); --tag-research-fg: #c2c5cc;
+    --tag-mint-bg: rgba(59, 196, 173, 0.14); --tag-mint-fg: #5ad7b7;
+    --tag-dev-bg: rgba(229, 92, 103, 0.16); --tag-dev-fg: #f0757e;
+    --tag-neutral-bg: rgba(255, 255, 255, 0.08); --tag-neutral-fg: #c2c5cc;
+    --tag-sky-bg: rgba(108, 192, 216, 0.14); --tag-sky-fg: #6cc0d8;
+    --pill-active-bg: rgba(59, 196, 173, 0.14); --pill-active-fg: #5ad7b7;
+    --pill-pro-bg: rgba(229, 92, 103, 0.16); --pill-pro-fg: #f0757e;
+    --pill-inactive-bg: rgba(255, 255, 255, 0.08); --pill-inactive-fg: #b4b7be;
+    --pill-warn-bg: rgba(229, 177, 86, 0.15); --pill-warn-fg: #e5b156;
+    --elev-primary: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.32);
+    --bubble: #202227; --bubble-border: #2c2e36; --code-bg: #141518; --code-border: #26282e;
+  }
 }

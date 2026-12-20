@@ -64,26 +64,27 @@ function PartTool(props: { toolCallId?: string; toolName?: string }) {
   const failed = tool.status === "failed";
   return (
     <div className="space-y-0">
-      <Tool className="kairos-card mb-1">
+      <Tool className="mb-1">
         <ToolHeader
           type={("tool-" + (tool.name || "tool")) as never}
           state={state as never}
-          title={(tool.title || tool.name || "Tool") + (tool.kind ? " · " + toolKindLabel(tool.kind) : "")}
+          title={tool.title || tool.name || "Tool"}
+          kind={tool.kind ? toolKindLabel(tool.kind) : undefined}
           subtitle={toolSubtitle(tool) || tool.name || ""}
           icon={<Icon className="size-4" />}
         />
         {tool.diff ? (
-          <div className="px-3 pb-2.5">
+          <div className="px-4 pb-3">
             <DiffView key={tool.toolCallId} diff={tool.diff} maxLines={12} />
           </div>
         ) : null}
         <ToolContent>
           <div className="grid gap-0 sm:grid-cols-2">
-            <ToolInput input={tool.rawInput} className="px-3 py-2.5" />
+            <ToolInput input={tool.rawInput} className="px-4 py-3" />
             <ToolOutput
               output={failed ? undefined : output || undefined}
               errorText={failed ? output || "The tool failed." : undefined}
-              className="border-t border-hairline px-3 py-2.5 sm:border-l sm:border-t-0"
+              className="border-t border-hairline px-4 py-3 sm:border-l sm:border-t-0"
             />
           </div>
         </ToolContent>
@@ -110,9 +111,9 @@ function PartPlan({ data }: { data?: { entries?: Array<{ content?: string; statu
   const entries = data?.entries || [];
   if (!entries.length) return null;
   return (
-    <div className="kairos-card px-3 py-2.5" data-testid="plan-card">
+    <div className="rounded-xl border border-hairline bg-surface px-4 py-3" data-testid="plan-card">
       <h3 className="text-sm font-medium text-ink">Plan</h3>
-      <ol className="mt-1.5 space-y-1.5">
+      <ol className="mt-2 space-y-2">
         {entries.map((e, i) => {
           const status = e.status || "pending";
           const done = status === "completed";
@@ -125,11 +126,11 @@ function PartPlan({ data }: { data?: { entries?: Array<{ content?: string; statu
               className="flex items-start gap-2 text-sm leading-5"
             >
               {done ? (
-                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success-foreground" aria-label="Completed" />
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-foreground" aria-label="Completed" />
               ) : active ? (
-                <CircleDot className="mt-0.5 size-3.5 shrink-0 text-blue" aria-label="In progress" />
+                <CircleDot className="mt-0.5 size-4 shrink-0 text-blue" aria-label="In progress" />
               ) : (
-                <Circle className="mt-0.5 size-3.5 shrink-0 text-icon" aria-label="Pending" />
+                <Circle className="mt-0.5 size-4 shrink-0 text-icon" aria-label="Pending" />
               )}
               <span className={cn("min-w-0 flex-1", done ? "text-ink-3" : active ? "font-medium text-ink" : "text-ink-2")}>
                 {e.content || "step"}
@@ -152,8 +153,7 @@ function PartUserImages({ data }: { data?: { images?: Array<{ mimeType: string; 
           key={i}
           src={"data:" + img.mimeType + ";base64," + img.data}
           alt={img.name || "Attached image " + (i + 1)}
-          loading="lazy"
-          className="max-h-40 max-w-[240px] rounded-lg border border-hairline bg-surface object-cover"
+          className="max-h-40 max-w-[240px] rounded-md border border-hairline bg-surface object-cover"
         />
       ))}
     </div>

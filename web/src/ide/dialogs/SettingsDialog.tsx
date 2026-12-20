@@ -146,7 +146,7 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[580px] gap-3 rounded-xl border border-hairline bg-surface p-5 text-ink shadow-lift sm:rounded-xl">
+      <DialogContent className="max-w-[580px] gap-4 rounded-xl border border-hairline bg-surface p-6 text-ink shadow-lift sm:rounded-xl">
         <DialogHeader className="text-left">
           <DialogTitle className="text-title font-medium">Settings</DialogTitle>
           <DialogDescription className="text-sm leading-5 text-ink-2">
@@ -235,10 +235,10 @@ export function SettingsDialog({
           </TabsPanel>
 
           <TabsPanel value="method" className="space-y-4 pt-3">
-            <ol className="space-y-2.5">
+            <ol className="space-y-3">
               {state.method.steps.map((s, i) => (
-                <li key={s.id} className="flex gap-2.5">
-                  <span className="mt-0.5 w-4 shrink-0 font-mono text-xs text-ink-3">{String(i + 1).padStart(2, "0")}</span>
+                <li key={s.id} className="flex gap-3">
+                  <span className="mt-0.5 w-4 shrink-0 font-mono text-xs tabular-nums text-ink-3">{i + 1}</span>
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-ink">{s.label}</span>
                     <span className="block text-xs leading-5 text-ink-3">{s.hint}</span>
@@ -268,7 +268,7 @@ export function SettingsDialog({
                 className="h-8 text-sm"
               />
             </div>
-            <ul className="max-h-[248px] space-y-0.5 overflow-y-auto pr-0.5">
+            <ul className="max-h-64 space-y-1 overflow-y-auto pr-1">
               {filteredSkills.length === 0 ? (
                 <li className="px-1 py-2 text-sm text-ink-2">No skill matches that filter.</li>
               ) : (
