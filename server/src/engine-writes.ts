@@ -5,6 +5,59 @@ import type { PermissionWaiter } from "./tools.ts";
 import type { ToolState } from "./types.ts";
 import type { EngineContext, Runtime, SnapshotCtx, WriteCtx } from "./engine-types.ts";
 
+const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
+
+function snapshotLocation(projectPath: string, abs: string) {
+  const rel = path.relative(projectPath, abs) || path.basename(abs);
+  return { rel, keyRel: rel };
+}
+
+function readExistingForWrite(abs: string): { existed: boolean; beforeBytes: Buffer | null; stat: fs.Stats | null } {
+  try {
+    const opened = openReadFileNoFollow(abs);
+    try {
+      const stat = opened.stat;
+      const beforeBytes = stat.size <= MAX_SNAPSHOT_BYTES ? readBytesFromFd(opened.fd, stat.size) : null;
+      return { existed: true, beforeBytes, stat };
+    } finally {
+      fs.closeSync(opened.fd);
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
+    return { existed: false, beforeBytes: null, stat: null };
+  }
+}
+
+/** Read the bytes a tool write would replace. Returns null when the path is not a readable regular file. */
+export function readSnapshotSource(abs: string): { beforeBytes: Buffer | null; existed: boolean } | null {
+  try {
+    const current = readExistingForWrite(abs);
+    return { beforeBytes: current.beforeBytes, existed: current.existed };
+  } catch {
+    return null;
+  }
+}
+
+export function discardSnapshot(
+  ctx: Pick<WriteCtx, "store">,
+  rt: Runtime,
+  project: { path: string },
+  abs: string,
+  snapshotKey: string | null,
+): void {
+  if (!rt.turn) return;
+  const { rel } = snapshotLocation(project.path, abs);
+  const key = rt.turn.id + ":" + (snapshotKey || "") + ":" + rel;
+  const id = rt.snapshotKeys.get(key);
+  if (!id) return;
+  rt.snapshotKeys.delete(key);
+  try {
+    ctx.store.deleteSnapshot(rt.sessionId, id);
+  } catch {
+    // snapshot failures must not break a write
+  }
+}
+
 export function recordSnapshot(
   ctx: WriteCtx,
   rt: Runtime,
@@ -17,14 +70,17 @@ export function recordSnapshot(
 ): void {
   if (ctx.isDisposed() || !rt.turn || rt.turn.done) return;
   if (isSecretWorkspacePath(project.path, abs)) return;
-  if (existed && (!beforeBytes || beforeBytes.length > 2 * 1024 * 1024)) return;
-  const rel = path.relative(project.path, abs) || path.basename(abs);
+  const { rel } = snapshotLocation(project.path, abs);
   const key = rt.turn.id + ":" + (snapshotKey || "") + ":" + rel;
-  if (rt.snapshotKeys.has(key)) return;
-  rt.snapshotKeys.add(key);
+  const existingId = rt.snapshotKeys.get(key);
+  if (existed && (!beforeBytes || beforeBytes.length > MAX_SNAPSHOT_BYTES)) {
+    if (existingId) discardSnapshot(ctx, rt, project, abs, snapshotKey);
+    return;
+  }
+  const id = existingId || uid("snap");
   try {
     ctx.store.saveSnapshot({
-      id: uid("snap"),
+      id,
       sessionId: rt.sessionId,
       path: rel,
       existed,
@@ -35,9 +91,26 @@ export function recordSnapshot(
       ...(snapshotKey ? { toolCallId: snapshotKey } : {}),
       ...(kind ? { kind } : {}),
     });
+    rt.snapshotKeys.set(key, id);
   } catch {
     // snapshot failures must not break a write
   }
+}
+
+/** Snapshot fresh bytes at approval time, right before the engine is allowed to run a write tool. */
+export function snapshotBeforeToolWrite(
+  ctx: Pick<WriteCtx, "store" | "isDisposed" | "tick">,
+  rt: Runtime,
+  project: { path: string },
+  abs: string,
+  snapshotKey: string | null,
+  kind: string | undefined,
+): void {
+  if (ctx.isDisposed() || !rt.turn || rt.turn.done) return;
+  if (isSecretWorkspacePath(project.path, abs)) return;
+  const source = readSnapshotSource(abs);
+  if (!source) return;
+  recordSnapshot(ctx, rt, project, abs, source.beforeBytes, source.existed, snapshotKey, kind);
 }
 
 export function performFsWrite(
@@ -50,49 +123,85 @@ export function performFsWrite(
   snapshotKey?: string | null,
 ): void {
   if (isSecretWorkspacePath(project.path, abs)) throw new Error("secret file cannot be written by the agent");
-  let beforeBytes: Buffer | null = null;
-  let beforeStat: fs.Stats | null = null;
-  let existed = false;
-  try {
-    const opened = openReadFileNoFollow(abs);
-    try {
-      existed = true;
-      beforeStat = opened.stat;
-      // Only read the old bytes when they can be snapshotted (2 MB cap, as in recordSnapshot);
-      // reading a huge target whole just to compare would stall the daemon.
-      if (opened.stat.size <= 2 * 1024 * 1024) beforeBytes = readBytesFromFd(opened.fd, opened.stat.size);
-    } finally {
-      fs.closeSync(opened.fd);
-    }
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
-    existed = false;
+  const current = readExistingForWrite(abs);
+  let beforeBytes = current.beforeBytes;
+  const beforeStat = current.stat;
+  let existed = current.existed;
+  if (!existed) {
     beforeBytes = null;
-    beforeStat = null;
   }
   // Same bytes: the write is a no-op and must not be recorded as an edit or touch the file.
-  if (beforeBytes !== null && beforeBytes.equals(Buffer.from(content, "utf8"))) return;
+  if (beforeBytes !== null && beforeBytes.equals(Buffer.from(content, "utf8"))) {
+    if (rt.turn && !rt.turn.done) discardSnapshot(ctx, rt, project, abs, snapshotKey || toolCallId || null);
+    return;
+  }
   fs.mkdirSync(path.dirname(abs), { recursive: true });
-  // Open the final target without following symlinks and prove it is the same file we checked
-  // before snapshotting or writing, so a swap between the check and the open is refused.
-  const flags = fs.constants.O_WRONLY | (existed ? 0 : fs.constants.O_CREAT | fs.constants.O_EXCL);
-  const outFd = openNoFollowSync(abs, flags, 0o666);
+  const mode = existed && beforeStat ? beforeStat.mode & 0o777 : 0o666;
+  let tmpPath: string | null = null;
+  let tmpFd: number | null = null;
+  let renamed = false;
   try {
-    const outStat = fs.fstatSync(outFd);
-    if (!outStat.isFile()) throw new Error("Not a file");
-    if (existed && beforeStat && (outStat.dev !== beforeStat.dev || outStat.ino !== beforeStat.ino)) {
-      throw new Error("File changed while writing; refusing to overwrite");
+    for (let attempt = 0; attempt < 8 && tmpFd === null; attempt++) {
+      const candidate = path.join(path.dirname(abs), ".stolos-write-" + process.pid + "-" + uid("tmp") + ".tmp");
+      try {
+        tmpFd = openNoFollowSync(
+          candidate,
+          fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL,
+          mode,
+        );
+        tmpPath = candidate;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === "EEXIST") continue;
+        throw err;
+      }
     }
-    // Snapshot first so a partial/failed write still leaves a way back.
-    if (rt.turn && !rt.turn.done) {
-      recordSnapshot(ctx, rt, project, abs, beforeBytes, existed, snapshotKey || toolCallId || null, "edit");
+    if (tmpFd === null || tmpPath === null) throw new Error("Could not create a temporary file");
+    if (existed) fs.fchmodSync(tmpFd, mode);
+    fs.writeFileSync(tmpFd, content, "utf8");
+    fs.fsyncSync(tmpFd);
+    if (existed && beforeStat) {
+      // Prove the path still names the same inode we read before snapshotting or replacing it.
+      const checked = openReadFileNoFollow(abs);
+      try {
+        if (checked.stat.dev !== beforeStat.dev || checked.stat.ino !== beforeStat.ino) {
+          throw new Error("File changed while writing; refusing to overwrite");
+        }
+      } finally {
+        fs.closeSync(checked.fd);
+      }
+    } else {
+      let existsNow = false;
+      try {
+        fs.lstatSync(abs);
+        existsNow = true;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
+      }
+      if (existsNow) throw Object.assign(new Error("File changed while writing; refusing to overwrite"), { code: "EEXIST" });
     }
-    if (existed) fs.ftruncateSync(outFd, 0);
-    fs.writeFileSync(outFd, content, "utf8");
+    fs.closeSync(tmpFd);
+    tmpFd = null;
+    fs.renameSync(tmpPath, abs);
+    tmpPath = null;
+    renamed = true;
   } finally {
-    fs.closeSync(outFd);
+    if (tmpFd !== null) {
+      try {
+        fs.closeSync(tmpFd);
+      } catch {
+        // ignore close failure while cleaning up
+      }
+    }
+    if (!renamed && tmpPath) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // ignore missing temp file
+      }
+    }
   }
   if (rt.turn && !rt.turn.done) {
+    recordSnapshot(ctx, rt, project, abs, beforeBytes, existed, snapshotKey || toolCallId || null, "edit");
     const rel = path.relative(project.path, abs) || path.basename(abs);
     const recorded = toolCallId && rt.turn.edits.some((e) => e.toolCallId === toolCallId && e.path === rel);
     if (!recorded) rt.turn.edits.push({ path: rel, at: ctx.tick(), kind: "edit", toolCallId: toolCallId || undefined });

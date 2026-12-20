@@ -70,6 +70,16 @@ export function listSnapshotFiles(dir: string, sessionId: string): SnapshotMeta[
   return out.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 }
 
+export function deleteSnapshotFile(dir: string, sessionId: string, snapshotId: string): boolean {
+  if (!SAFE_ID.test(sessionId) || !SAFE_ID.test(snapshotId)) return false;
+  try {
+    fs.unlinkSync(snapshotPathFor(dir, sessionId, snapshotId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getSnapshotFile(dir: string, sessionId: string, snapshotId: string): SnapshotRec | null {
   if (!SAFE_ID.test(sessionId) || !SAFE_ID.test(snapshotId)) return null;
   try {

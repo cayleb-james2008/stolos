@@ -116,6 +116,8 @@ export function makePermissionCtx(host: EngineHost): PermissionCtx {
     getRuntime: (sessionId) => host.runtimes.get(sessionId),
     performFsWrite: host.performFsWrite,
     finishFsWriteTool: host.finishFsWriteTool,
+    isDisposed: host.isDisposed,
+    tick: host.tick,
   };
 }
 

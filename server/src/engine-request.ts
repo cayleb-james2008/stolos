@@ -37,11 +37,7 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         if (base.rawOutput !== undefined) base.rawOutput = capToolStrings(base.rawOutput, MAX_TOOL_TEXT, true);
         if (base.content !== undefined) base.content = capToolStrings(base.content, MAX_TOOL_TEXT, true) as ToolState["content"];
         if (project && base.rawInput !== undefined && !base.diff) {
-          const preview = previewForTool(project.path, base, (abs, beforeBytes, existed) => {
-            if (isMutationTool(base)) {
-              ctx.recordSnapshot(rt, project, abs, beforeBytes, existed, toolCallId, base.kind || base.name);
-            }
-          });
+          const preview = previewForTool(project.path, base);
           if (preview) base.diff = preview;
         }
         merged = base;
