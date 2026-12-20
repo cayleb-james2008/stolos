@@ -249,7 +249,10 @@ export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
       if (!add({ sessionId: session.id, projectId: session.projectId, sessionTitle, seq: 0, kind: "Run", snippet: titleMatch, at: session.updatedAt || session.createdAt || 0 })) break;
       perSession++;
     }
-    let events = store.readEvents(session.id);
+    // Ask for one extra event so we can still report truncation, while the store only reads the
+    // bounded tail of the log instead of parsing the whole file. Stores that ignore the limit
+    // (test doubles) still take the slice path below with identical results.
+    let events = store.readEvents(session.id, maxEventsPerSession + 1);
     if (events.length > maxEventsPerSession) {
       events = events.slice(-maxEventsPerSession);
       truncated = true;
