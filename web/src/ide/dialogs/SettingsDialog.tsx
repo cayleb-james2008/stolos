@@ -140,8 +140,8 @@ export function SettingsDialog({
 
   const themes: Array<{ v: ThemeMode; label: string }> = [
     { v: "system", label: "System" },
-    { v: "light", label: "Paper" },
-    { v: "dark", label: "Night" },
+    { v: "light", label: "Day Press" },
+    { v: "dark", label: "Night Press" },
   ];
 
   return (
@@ -168,7 +168,7 @@ export function SettingsDialog({
             <div>
               <h3 className="text-sm font-medium text-ink">Theme</h3>
               <p className="mt-0.5 text-xs leading-5 text-ink-3">
-                System is the default and follows your desktop scheme. Paper is the light theme; Night is the dark one.
+                System is the default and follows your desktop scheme. Day Press is the light theme; Night Press is the dark one.
               </p>
               <SegmentedControl aria-label="Theme" className="mt-2">
                 {themes.map((t) => (
@@ -205,7 +205,7 @@ export function SettingsDialog({
             <div>
               <h3 className="text-sm font-medium text-ink">Permission mode</h3>
               <p className="mt-0.5 text-xs leading-5 text-ink-3">
-                Ask stops before every file change and command. Auto only asks when the engine flags risk. Full access never asks.
+                Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
               </p>
               <SegmentedControl aria-label="Permission mode" className="mt-2">
                 {modeOptions.map((o) => (
