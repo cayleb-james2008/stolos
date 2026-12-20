@@ -432,13 +432,39 @@ try {
   assert.ok(localNote.includes("127.0.0.1:" + port), "Settings shows the daemon's real host:port");
   assert.ok(!localNote.includes("4780"), "Settings does not hardcode 4780 on a non-default port");
   ok("Settings shows the daemon's real host:port");
+  const themeCopy = await settingsDialog.getByText(/System is the default/).innerText();
+  assert.ok(themeCopy.includes("Day Press") && themeCopy.includes("Night Press"), "Settings names Day Press and Night Press");
+  assert.ok(!/Paper is the light theme|Night is the dark one/.test(themeCopy), "Settings does not use the old Paper/Night theme copy");
+  await settingsDialog.getByRole("button", { name: "Day Press", exact: true }).waitFor();
+  await settingsDialog.getByRole("button", { name: "Night Press", exact: true }).waitFor();
+  await settingsDialog.getByRole("button", { name: "Day Press", exact: true }).click();
+  await page.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "light");
+  assert.equal(await page.evaluate(() => localStorage.getItem("fleet-ide-theme")), "light");
+  await settingsDialog.getByRole("button", { name: "Night Press", exact: true }).click();
+  await page.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "dark");
+  assert.equal(await page.evaluate(() => localStorage.getItem("fleet-ide-theme")), "dark");
+  ok("Settings shows Day Press and Night Press theme names and applies light and dark");
   await settingsDialog.getByRole("tab", { name: "Model" }).click();
+  const modeCopy = await settingsDialog
+    .getByRole("heading", { name: "Permission mode" })
+    .locator("xpath=following-sibling::p[1]")
+    .innerText();
+  const agreedModeCopy =
+    "Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.";
+  assert.ok(modeCopy.includes(agreedModeCopy), "Settings uses the agreed permission-mode copy");
+  assert.ok(!/Full access never asks|Auto only asks when the engine flags risk/.test(modeCopy), "Settings does not overclaim permission modes");
+  ok("Settings permission-mode copy matches README");
   await settingsDialog.getByText("Reasoning Effort").waitFor();
   await settingsDialog.getByRole("button", { name: "high", exact: true }).click();
   await settingsDialog.getByRole("button", { name: "high", exact: true, pressed: true }).waitFor();
   await page.keyboard.press("Escape");
   await settingsDialog.waitFor({ state: "detached", timeout: 5000 });
-  ok("Settings renders and applies engine config options such as reasoning effort");
+  await page.reload({ waitUntil: "networkidle" });
+  await prompt.waitFor();
+  await page.locator("h1", { hasText: "Renamed by slash" }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "dark", "Night Press persists after reload");
+  assert.equal(await page.evaluate(() => localStorage.getItem("fleet-ide-theme")), "dark");
+  ok("Settings renders and applies engine config options and the saved theme persists");
 
   const page2 = await context.newPage();
   trackPage(page2, "page2");
