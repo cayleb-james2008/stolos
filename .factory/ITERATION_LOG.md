@@ -23,8 +23,29 @@
   Rattle parity skips without binaries — CI case), typecheck pass, build pass, roles pass, e2e
   38/38, seeded render-check PASSED, `npm audit` 0 vulnerabilities. Factory PR checks: recorded
   on the PR; changes are docs and records only.
-- **Base/merge commit:** `76e5e16` (main before this PR). Merge commit for bootstrap: see
-  `EXECUTION_STATE.json` `last_merge_commit` (updated after merge).
+- **Base/merge commit:** base `76e5e16`; merged as PR #43 in merge commit
+  `d91e591c3ddfaa492c7f07b56847f622cc36402a`. CI on PR #43: verify job pass (30s), browser
+  end-to-end pass (3m42s). Independent review found 5 docs-only must-fix issues (home path in
+  SKILL.md, B02/B20 overlap, B04 blocked by owner decisions, vague R6 done test, R1 shell-approval
+  wording); all fixed before merge.
 - **Open decisions:** D-05 through D-14 recorded in `DECISIONS.md`; standing decisions D-01–D-04
   preserved.
-- **Next item:** B01 — Search and All runs available from an empty run.
+- **Next item chosen:** B01 — Search and All runs available from an empty run.
+
+## 2026-12-20 — B01 Search and All runs available from an empty run
+
+- **Why:** A new empty run hid the search trigger (`ChatHeader.tsx:177-190`), so Search and All
+  runs were unreachable from the common starting state.
+- **Change:** Removed the `transcript.items.length > 0` gate around the run-search `FocusSheet`
+  in `web/src/ide/ChatHeader.tsx`; added e2e check on a fresh run that the trigger opens the
+  sheet and the All runs tab is reachable, then closes it (`web/scripts/e2e.mjs:186-195`).
+- **Implementer:** one implementer subagent, branch `factory/b01-empty-run-search`, commit
+  `0e5bbd4`; independent read-only review verdict: safe to merge (evidence `ChatHeader.tsx:177-190`,
+  `RunSearch.tsx:87-150`, `e2e.mjs:186-195`).
+- **Checks (branch, exit 0):** `npm test` 168/168 pass 0 skipped with proved binaries; typecheck
+  pass; build pass; roles `role-coverage: ok`; `npm run e2e` PASSED 39 checks (up from 38);
+  isolated seeded render-check on port 4893 PASSED (product).
+- **PR/CI:** PR #44, merge commit `1e598ba42c96049ddd7a066c73a804f4f67f8bcb`; CI verify pass 32s,
+  browser end-to-end pass 3m38s.
+- **Records updated:** B01 done, metrics/e2e 39, next item B02.
+- **Next item:** B02 — Bring README and GitHub presence to taste-skill polish.
