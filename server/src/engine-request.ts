@@ -3,32 +3,8 @@ import path from "node:path";
 import { previewForTool, toolPaths } from "./diff.ts";
 import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT, validatePermissionOptions } from "./tools.ts";
 import { isSecretWriteBlocked, openReadFileNoFollow, readBytesFromFd, resolveWithin, uid } from "./util.ts";
-import type { Store } from "./store.ts";
 import type { PermissionOption, ToolState } from "./types.ts";
-import type { Runtime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
-
-export type RequestCtx = {
-  store: Store;
-  emit: EngineEmit;
-  recordSnapshot: (
-    rt: Runtime,
-    project: { path: string },
-    abs: string,
-    beforeBytes: Buffer | null,
-    existed: boolean,
-    snapshotKey: string | null,
-    kind: string | undefined,
-  ) => void;
-  performFsWrite: (
-    rt: Runtime,
-    project: { path: string },
-    abs: string,
-    content: string,
-    toolCallId?: string | null,
-    snapshotKey?: string | null,
-  ) => void;
-};
+import type { RequestCtx, Runtime } from "./engine-types.ts";
 
 export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, params: any, rpcId: number): void {
     const rec = ctx.store.getSession(rt.sessionId);

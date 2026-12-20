@@ -1,17 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isSecretWorkspacePath, openNoFollowSync, openReadFileNoFollow, readBytesFromFd, uid } from "./util.ts";
-import type { Store } from "./store.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type { ToolState } from "./types.ts";
-import type { Runtime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
-
-export type WriteCtx = {
-  store: Store;
-  isDisposed: () => boolean;
-  tick: () => number;
-};
+import type { EngineContext, Runtime, SnapshotCtx, WriteCtx } from "./engine-types.ts";
 
 export function recordSnapshot(
   ctx: WriteCtx,
@@ -108,7 +100,7 @@ export function performFsWrite(
 }
 
 export function finishFsWriteTool(
-  ctx: { emit: EngineEmit },
+  ctx: Pick<EngineContext, "emit">,
   rt: Runtime,
   w: PermissionWaiter,
   status: "completed" | "failed",
@@ -125,12 +117,6 @@ export function finishFsWriteTool(
   rt.tools.set(id, updated);
   ctx.emit(rt.sessionId, "tool.update", { tool: updated });
 }
-
-export type SnapshotCtx = {
-  store: Store;
-  emit: EngineEmit;
-  isRuntimeBusy: (sessionId: string) => boolean;
-};
 
 export function restoreSnapshot(
   ctx: SnapshotCtx,

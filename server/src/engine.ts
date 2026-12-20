@@ -2,7 +2,7 @@ import type { ConfigOption, SessionRec } from "./types.ts";
 import type { Store } from "./store.ts";
 import { APP_VERSION } from "./version.ts";
 import { isFxReady, probeFxVersion, resolveFxPath } from "./engine-fx.ts";
-import type { Runtime, TurnRuntime } from "./engine-types.ts";
+import type { EngineHost, Runtime, TurnRuntime } from "./engine-types.ts";
 import { EngineEvents } from "./engine-events.ts";
 import { engineState } from "./engine-state.ts";
 import { recoverInterrupted } from "./engine-recovery.ts";
@@ -43,7 +43,6 @@ import {
   makePermissionCtx,
   makeSessionCtx,
   makeSpawnRuntime,
-  type EngineHost,
 } from "./engine-context.ts";
 
 export { extractExitCode, extractPassed } from "./tools.ts";

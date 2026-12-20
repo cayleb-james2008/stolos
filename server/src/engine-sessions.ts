@@ -1,21 +1,7 @@
 import { sanitizeCaps } from "./tools.ts";
 import { uid } from "./util.ts";
-import type { Store } from "./store.ts";
 import type { ConfigOption, SessionRec } from "./types.ts";
-import type { Runtime } from "./engine-types.ts";
-import type { EngineEmit } from "./engine-recovery.ts";
-
-export type SessionCtx = {
-  store: Store;
-  closingSessions: Set<string>;
-  tick: () => number;
-  runtimeFor: (rec: SessionRec) => Runtime;
-  dropRuntime: (sessionId: string) => void;
-  spawnRuntime: (rt: Runtime, resume: boolean) => Promise<void>;
-  scheduleIdle: (rt: Runtime) => void;
-  isDisposed: () => boolean;
-  emit: EngineEmit;
-};
+import type { Runtime, SessionCtx } from "./engine-types.ts";
 
 export async function createSession(
   ctx: SessionCtx,

@@ -1,20 +1,7 @@
-import { closeOfflineSession as closeOffline, type EngineEmit } from "./engine-recovery.ts";
+import { closeOfflineSession as closeOffline } from "./engine-recovery.ts";
 import { cancelPendingSteers, clearCancel, clearIdle } from "./engine-runtime.ts";
 import { finishFsWriteTool } from "./engine-writes.ts";
-import type { Store } from "./store.ts";
-import type { Runtime } from "./engine-types.ts";
-
-export type LifecycleCtx = {
-  store: Store;
-  runtimes: Map<string, Runtime>;
-  closingSessions: Set<string>;
-  fxPath: string;
-  isDisposed: () => boolean;
-  setDisposed: () => void;
-  emit: EngineEmit;
-  cancel: (sessionId: string) => { ok: boolean };
-  finishBrokenTurn: (rt: Runtime, stopReason: string, status: "idle" | "error") => void;
-};
+import type { LifecycleCtx } from "./engine-types.ts";
 
 async function closeOfflineSession(ctx: LifecycleCtx, rec: Parameters<typeof closeOffline>[2]): Promise<void> {
   if (ctx.isDisposed()) return;

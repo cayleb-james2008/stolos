@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B21 slice 4 (placement review; left for owner decision)",
-  "last_merge_commit": "9de9667e13107bf63b130ed819d7db366da966cc",
+  "last_completed_item": "B21 slice 5 (engine context types; slice 4 placement closed as Option 1)",
+  "last_merge_commit": "f026f6cfefa33740548a76ec06c57246841fecd0",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 215,
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B21 slice 5 (engine context types)"
+  "next_item": "B21 remaining slices (ide/components/fleet layering, App.tsx prop object)"
 }
