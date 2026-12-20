@@ -1223,3 +1223,74 @@
   restored source -> 1/1 pass.
 - **Open decisions:** unchanged (D-05 to D-14); next item B29 (forged receipt fields and hidden
   shell writes can fake or hide proof).
+
+## 2026-12-20 — B29 Forged receipt fields and hidden shell writes cannot fake or hide proof
+- **Base/PR:** base `b00de6af7e181d29e17361e7f41ad15d611b811b` (B28 merge); branch
+  `factory/b29-proof-integrity`; PR #79; code commit `796942e` plus records commits. Server side,
+  tests, fake-fx fixture, e2e expectation and docs only; no UI, `web/dist`, live daemon `:4780`,
+  vault, ProofDetail pair, B04b/B06/B07/B22, B30 or schema/API change. PR #54 UI untouched.
+- **Why:** raw ACP `kind` was copied and written raw into the receipt, so a newline in kind
+  injected a passing check line and `classifyTS` returned `VERIFIED` with `turn.checks: []`.
+  `commandVerdict` returned `other` for `|`/`||` before scanning segments, so pipeline/`||`
+  writes were hidden from `isMutatingCommand`. Arbitrary scripts and inline interpreter bodies
+  (for example `python3 -c`/`node -e`) counted as checks, so a write-capable inline command
+  could count as a passing check.
+- **Change:** `server/src/gate.ts` 187 -> 214 adds `receiptToken`/`receiptCommand` percent
+  escaping for every receipt field (whitespace, controls and `%` encoded; ordinary v1 receipts
+  stay byte-identical for normal values). `server/src/tools.ts` 221 -> 239 adds
+  `sanitizeToolKind` (known ACP kinds, malformed/unknown become `other`) and `sanitizeToolName`
+  (one safe token); `server/src/engine-tool-update.ts` 85 -> 87 and
+  `server/src/engine-request.ts` 213 -> 215 validate/sanitize incoming fields.
+  `server/src/shell-verdict.ts` 250 -> 247 scans every pipeline/`||` segment and redirect for
+  mutation while suppressing verify (never sets `sawVerify` for those forms), and stops trusting
+  arbitrary script paths. `server/src/shell-verifiers.ts` 279 -> 338 keeps known verifiers
+  (`node --test`, `python3 -m pytest`/known modules, `mix test`, existing tools), rejects
+  arbitrary scripts and inline interpreter bodies, and marks write-capable inline bodies as
+  mutations (harmless inline bodies are other). `server/src/shell-vocab.ts` comment updated.
+  Tests: `server/test/gate.test.ts` 95 -> 128 (+2 tests: normal v1 receipts + escaping, malicious
+  fields cannot inject a check/verdict), `server/test/tools.test.ts` 461 -> 540 (+3 tests:
+  pipeline/`||` probes, inline/scripts vs known verifiers, kind/name sanitization),
+  `server/test/tool-honesty.test.ts` 250 -> 268 (+1 fake-fx `/forged-kind` integration test).
+  `server/test/fixtures/fake-fx.mjs` checks now use `node --test` and add `/forged-kind`;
+  `server/test/engine.test.ts` and `web/scripts/e2e.mjs` expectations follow. Unit tests
+  227 -> 233 (31 files unchanged); server TS 7,219 -> 7,324 lines (51 files); engine split
+  2,587 -> 2,591 lines (2,290 module lines); shell classifier 1,054 lines across 6 files.
+  README/AGENTS/CODING_STANDARDS/GLOSSARY updated. No `.rt` change; Rattle parser contract
+  unchanged.
+- **Acceptance evidence:** focused `node --test server/test/tools.test.ts
+  server/test/gate.test.ts server/test/tool-honesty.test.ts server/test/gate-core.test.ts`
+  41/41 pass; `npm test` 233/233 pass with local Rattle binaries (8.3 s), and 231 pass + 2
+  skipped without binaries (8.3 s). `npm run typecheck` pass; `npm run build` pass (289 ms);
+  `npm run roles` `role-coverage: ok`; `npm run e2e` PASSED (43 checks); isolated seeded
+  render-check (fake fx, `/compact`, free port 43769) `render-check PASSED (product)` (4 renders
+  + 2 reduced-motion runs; contrast lowest 5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at 1440 and
+  9/9 at 390); `npm run design:check` 2 findings at baseline (Geist `:9`, Geist Mono `:12`);
+  `npm --prefix web audit` 0 vulnerabilities; `git diff --check` clean. Mutation proof
+  (temporary source reverts, restored after): M1 revert gate escaping -> gate tests 0 pass/2
+  fail (normal escaping and malicious receipt tests); M2 revert gate+engine sanitization ->
+  `/forged-kind` integration test 0/1 (failed); M3 revert kind/name sanitizers to pass-through
+  -> tools sanitization + `/forged-kind` 0 pass/2 fail; M4 revert shell-verdict pipeline/script
+  change -> pipeline and inline tests 0 pass/2 fail (3 tests run); M5 revert shell-verifiers
+  inline change -> inline test 0 pass/1 fail (pipeline passed); restored source 5/5 pass.
+- **Review:** independent read-only reviewer verdict safe to merge, no must-fix findings. It
+  verified with file:line evidence: receipt token/command escaping and safe parse
+  (`gate.ts:8-49`, `gate.test.ts:97-128`), ACP kind/name validation and ingestion use
+  (`tools.ts:71-87`, `engine-tool-update.ts:20-21`, `engine-request.ts:34-35`,
+  `tools.test.ts:292-303`, `tool-honesty.test.ts:253-268`), pipeline/`||` mutation scan and
+  verify suppression (`shell-verdict.ts:198-236`, `tools.test.ts:238-266`), arbitrary/inline
+  classification and known verifiers (`shell-verdict.ts:15-29,193-194`,
+  `shell-verifiers.ts:136-191`, `tools.test.ts:268-290`), fake-fx/e2e update to `node --test`,
+  protected paths untouched, `.rt` unchanged and parity held, and counts (233 tests, 31 files,
+  51 server files/7,324 lines, engine 2,591 total/2,290 module, shell 1,054 across 6 files).
+  Direct probes confirmed forged kind => 0 check lines/0 checks/NEEDS_CHECK and plain redirect +
+  all three pipeline/`||` probes => mutation, not verify. Non-blocking notes only: temporary
+  untracked `core/build` symlink, pending-review placeholder, duplicate `node -e` rejection entry;
+  reviewer did not independently re-run source-revert mutation proof; parent re-ran it above.
+  No code change. Independent test runner on `146da0f` ran the full set: `npm test` 233/233
+  pass, focused 41/41, typecheck, build (286 ms), roles, e2e 43/43, seeded render-check on free
+  port 45851 `render-check PASSED (product)` (4 renders + 2 reduced-motion runs, contrast
+  5.08/5.24/5.41/5.81, S1-S7 0, A1 16/16 at 1440 and 9/9 at 390), design:check baseline 2,
+  `npm audit` 0; no tracked changes, no leftover daemon/temp, live daemon `:4780` untouched
+  (still 0.1.1).
+- **Open decisions:** unchanged (D-05 to D-14); next item B30 (workspace file I/O must reject
+  FIFOs, write atomically, and snapshot the executed edit).

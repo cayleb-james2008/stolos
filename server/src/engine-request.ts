@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { previewForTool, toolPaths } from "./diff.ts";
-import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT, validatePermissionOptions } from "./tools.ts";
+import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT, sanitizeToolKind, sanitizeToolName, validatePermissionOptions } from "./tools.ts";
 import { isSecretWriteBlocked, openReadFileNoFollow, readBytesFromFd, resolveWithin, uid } from "./util.ts";
 import type { PermissionOption, ToolState } from "./types.ts";
 import type { RequestCtx, Runtime } from "./engine-types.ts";
@@ -31,6 +31,8 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
             (base as any)[k] = incoming[k];
           }
         }
+        if (base.kind !== undefined) base.kind = sanitizeToolKind(base.kind);
+        if (base.name !== undefined) base.name = sanitizeToolName(base.name);
         if (base.rawInput !== undefined) base.rawInput = capToolStrings(base.rawInput, MAX_TOOL_TEXT, false);
         if (base.rawOutput !== undefined) base.rawOutput = capToolStrings(base.rawOutput, MAX_TOOL_TEXT, true);
         if (base.content !== undefined) base.content = capToolStrings(base.content, MAX_TOOL_TEXT, true) as ToolState["content"];

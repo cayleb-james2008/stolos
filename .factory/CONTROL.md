@@ -8,12 +8,12 @@ The factory is controlled from outside this chat.
 - Current machine-readable state lives in `.factory/EXECUTION_STATE.json` (`control`,
   `current_item`, `last_completed_item`, `last_merge_commit`, `version`, `test_counts`,
   `open_decisions`, `next_item`).
-- Record after B28 2026-12-20: state `running`; no owner control change during this iteration.
-  `last_completed_item` B28 (gate evaluation and emission stay in turn order after a slow gate,
-  PR #78); `next_item` B29 (forged receipt fields and hidden shell writes can fake or hide
-  proof). B21 slices 1-7 are complete; the two ProofDetail layering options await owner decision.
-  B21 slice 4 placement was closed as Option 1 by the orchestrator. Wiki stays off per owner
-  decision (confirmed off).
+- Record after B29 2026-12-20: state `running`; no owner control change during this iteration.
+  `last_completed_item` B29 (forged receipt fields and hidden shell writes cannot fake or hide
+  proof, PR #79); `next_item` B30 (workspace file I/O must reject FIFOs, write atomically, and
+  snapshot the executed edit). B21 slices 1-7 are complete; the two ProofDetail layering options
+  await owner decision. B21 slice 4 placement was closed as Option 1 by the orchestrator. Wiki
+  stays off per owner decision (confirmed off).
 
 ## How to follow a control message
 

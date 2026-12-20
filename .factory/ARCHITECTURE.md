@@ -2,7 +2,7 @@
 
 Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
 ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3, engine context types after B21 slice 5, web layering after B21 slice 6, web App props after B21 slice 7, store/test counts after B25, shutdown/test counts after B26, and permission-race/test counts
-after B27, and gate-order/test counts after B28.
+after B27, gate-order/test counts after B28, and proof-honesty/test counts after B29.
 
 ## Module map
 
@@ -10,16 +10,16 @@ after B27, and gate-order/test counts after B28.
 | --- | --- | --- |
 | Entry/launcher | `server/src/main.ts` (45), `bin/fleet-ide` (190), `shell/fleet_ide_window.py` (128) | Daemon start, async shutdown that awaits fx child exit/SIGKILL cleanup, systemd/nohup launcher with pid-tracked stop and mode status, GTK/WebKit window |
 | HTTP/SSE | `server/src/server.ts` (270), `routes/projects.ts` (80), `http-io.ts`, `static-serving.ts`, `event-stream.ts`, `session-paging-http.ts` | Loopback guards, JSON API, static `web/dist`, SSE, paging helpers; project file/list/search read routes moved to `routes/projects.ts`; remaining API routes inline |
-| Engine/ACP | `server/src/acp.ts` (210), `engine.ts` (301) + 17 `engine-*.ts` (2,286 lines; 2,587 total) | fx ACP child over stdio; `AcpConn.close()` awaits child exit with referenced 1500 ms SIGKILL grace; `probeFxVersion()` escalates to SIGKILL; turns, permissions, writes, recovery, notifications, requests, context relay; per-Engine/session gate queue keeps gate events in turn finish order; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes; all context shapes defined once in `engine-types.ts` (218) |
+| Engine/ACP | `server/src/acp.ts` (210), `engine.ts` (301) + 17 `engine-*.ts` (2,290 lines; 2,591 total) | fx ACP child over stdio; `AcpConn.close()` awaits child exit with referenced 1500 ms SIGKILL grace; `probeFxVersion()` escalates to SIGKILL; turns, permissions, writes, recovery, notifications, requests, context relay; per-Engine/session gate queue keeps gate events in turn finish order; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes; all context shapes defined once in `engine-types.ts` (218) |
 | Store | `store.ts` (267), `store-events.ts` (437), `store-snapshots.ts`, `store-schema.ts` | JSON state (unreadable state refuses load; failed saves stay dirty and retry with capped backoff), event logs + compaction, snapshots, atomic writes |
-| Proof/policy | `kernel-spawn.ts` (new async runner), `gate.ts`, `policy.ts`, `tools.ts`, `shell*.ts` (~995 across 5 files) | TS mirrors + async Rattle binary bridges (5 s/8 s timeout, private temp files, honest fallback); permission option validation; shell command classification still pure TS |
+| Proof/policy | `kernel-spawn.ts` (new async runner), `gate.ts`, `policy.ts`, `tools.ts`, `shell*.ts` (1,054 across 6 files) | TS mirrors + async Rattle binary bridges (5 s/8 s timeout, private temp files, honest fallback); permission option validation; escaped receipt fields; sanitized ACP kind/name; shell classification still pure TS |
 | Search/files | `search.ts` (116), `run-search.ts` (292), `project-files.ts` (104), `diff.ts` (207), `util.ts` (213), `shared/tool-input.ts` (19), `shared/search-text.ts` (13) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards, `O_NOFOLLOW`/fd helpers; shared tool-input string key lookup/array join and shared search whitespace flatten/snippet window |
 | Fleet/memory | `method.ts` (80), `fleet.ts` (83) | Fleet Method prompt, skills discovery, lessons helper |
 | Rattle | `core/rattle/src/main.rt` (178), `core/rattle/policy/policy.rt` (236) | Proved gate and permission kernel; built by `scripts/build-rattle-core-proved.sh` |
 | Web app | `web/src/App.tsx` (300), `ide/AppScreen.tsx` (269), `ide/*`, `components/fleet/*`, `components/Marks.tsx` (76), `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App; `AppScreenProps` has 51 fields after B21 slice 7 (`appTheme: AppTheme`); shared Fleet marks (`CrownMark`, `VerdictStamp`) live in `components/Marks.tsx` |
 | Tokens/styles | `web/src/tokens.css` (540), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
 | Checks | `web/scripts/e2e.mjs` (668), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (263) | Browser e2e, render/spacing/contrast rules, role/dead-file gate |
-| Tests | `server/test/*.test.ts` (31 files, 227 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `daemon-shutdown.test.ts` covers stubborn child cleanup and prompt normal stop; `permission-race.test.ts` covers slow-policy close/cancel/exit/reconnect settlement; `gate-order.test.ts` covers slow-gate turn/proof ordering; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser and search snippet behavior |
+| Tests | `server/test/*.test.ts` (31 files, 233 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `daemon-shutdown.test.ts` covers stubborn child cleanup and prompt normal stop; `permission-race.test.ts` covers slow-policy close/cancel/exit/reconnect settlement; `gate-order.test.ts` covers slow-gate turn/proof ordering; B29 tests cover receipt escaping, pipeline/`||` writes, inline/arbitrary script checks and a malicious-kind fake-fx run; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser and search snippet behavior |
 
 ## Data flow
 
@@ -45,7 +45,7 @@ after B27, and gate-order/test counts after B28.
   `engine-turn.ts`).
 - **Still TS though pure and planned for Rattle:** secret-path lexical rules (`util.ts:75-112`),
   tool mutation/execute/check classification (`tools.ts:50-72`), image bounds (`tools.ts:76-104`),
-  shell classifier (~995 lines in `shell-*.ts`), receipt format/parse (`gate.ts:7-91`), recovery
+  shell classifier (1,054 lines in `shell-*.ts`), receipt format/parse (`gate.ts`), recovery
   helpers (`tool-recovery.ts`), compaction merge (`store-events.ts:6-57`), diff (`diff.ts`),
   run search (`run-search.ts`). See `docs/rattle-backend-plan.md:108-111`.
 

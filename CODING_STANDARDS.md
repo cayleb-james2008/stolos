@@ -10,11 +10,15 @@ rest are judgement calls.
 - Keep pure logic in testable functions (`classifyTS`, `parseReceipt`, `previewForTool`,
   `resolveWithin`, `isCheckCommand`, `isSecretWorkspacePath`, etc.) and cover it in
   `server/test/*.test.ts`.
-- Receipts are honest: only execute tools that run a verification command count as checks
-  (`isCheckTool`/`isCheckCommand` in `tools.ts`; read-only inspection, navigation and mutating
-  commands are excluded). Shell commands that write files are recorded as `shell` edits, and a
-  write whose bytes match the existing file is not counted as an edit. Prefer ACP tool status
-  plus an exit code or failure text; do not count an inspection command as a passing check.
+- Receipts are honest: only execute tools that run a known verification command count as checks
+  (`isCheckTool`/`isCheckCommand` in `tools.ts`; read-only inspection, navigation, arbitrary
+  scripts, inline interpreter bodies and mutating commands are excluded, while known test/build/
+  lint/typecheck tools stay checks). Pipeline and `||` segments are scanned for writes (including
+  redirects) but never count as checks. Shell commands that write files are recorded as `shell`
+  edits, and a write whose bytes match the existing file is not counted as an edit. Validate and
+  sanitize ACP tool `kind`/`name` to safe tokens and percent-escape every receipt field to one
+  safe token so no field can add a receipt line. Prefer ACP tool status plus an exit code or
+  failure text; do not count an inspection command as a passing check.
 - Validate every path that comes from the client with `resolveWithin` or `expandHome`; reject
   traversal (including symlinked parent directories for files that do not exist yet) and
   non-loopback origins.

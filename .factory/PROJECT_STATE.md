@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B28 PR #78; base main `51096b7` is the B27 merge and includes the B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B29 PR #79; base main `b00de6a` is the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `51096b7` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `b00de6a` (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -43,6 +43,22 @@ Last updated: 2026-12-20 (after B28 PR #78; base main `51096b7` is the B27 merge
   `/compact`, free port 59037; 4 renders + 2 reduced-motion runs), design check baseline 2
   findings, `npm audit` 0 in `web/`; mutation revert failed gate-order with reversed gate order;
   only expected 17 files changed.
+- **B29 (2026-12-20, PR #79):** forged receipt fields and hidden shell writes can no longer fake or
+  hide proof. ACP tool `kind`/`name` are validated and sanitized at ingestion; every receipt field
+  is percent-escaped to one safe token so a forged kind/path/turn/stop/command cannot add a check
+  line or change the verdict. Pipeline and `||` segments are scanned for writes while suppressing
+  verify; only known verifier commands count as checks (arbitrary scripts and inline interpreter
+  bodies do not, and write-capable inline bodies count as mutations). New tests +6 (227 -> 233
+  tests, 31 files): gate receipt escaping/malicious fields, pipeline/`||` and inline/known-verifier
+  units, and fake-fx `/forged-kind`; fake-fx/e2e check uses `node --test`. `gate.ts` 187 -> 214,
+  `tools.ts` 221 -> 239, `shell-verdict.ts` 250 -> 247, `shell-verifiers.ts` 279 -> 338, server TS
+  7,219 -> 7,324 lines, engine split 2,591 total/2,290 module lines; no schema/API/UI or `.rt`
+  change. Checks on B29 branch (PR #79): 233 tests (233/233 with proved gate and policy binaries;
+  231 pass + 2 honest Rattle parity skips without binaries), focused receipt/pipeline/inline tests
+  41/41, typecheck, build (289 ms), roles, e2e 43/43, seeded render-check PASSED (fake fx,
+  `/compact`, free port 43769; 4 renders + 2 reduced-motion runs), design check baseline 2
+  findings, `npm audit` 0 in `web/`; mutation reverts failed each new test; only expected files
+  changed.
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on B26 branch (PR #76, historical):** 222 tests (222/222 with proved gate and policy binaries;
@@ -65,9 +81,9 @@ Last updated: 2026-12-20 (after B28 PR #78; base main `51096b7` is the B27 merge
   Mono, accepted), design label check 2/2, direct Radix dependencies 0 (Base UI is the one
   primitive base; remaining `@radix-ui/*` are transitive via `@assistant-ui/react` `radix-ui`,
   `cmdk`, `vaul`).
-- **Architecture:** server `server/src/` (51 TypeScript files, 7,219 lines after B28; HTTP `server.ts` 270
+- **Architecture:** server `server/src/` (51 TypeScript files, 7,324 lines after B29; HTTP `server.ts` 270
   after B21 slice 1 moved project file/search read routes to `routes/projects.ts` 80; engine
-  facade `engine.ts` 301 plus 17 `engine-*.ts` modules (2,286 lines; 2,587 total); engine context
+  facade `engine.ts` 301 plus 17 `engine-*.ts` modules (2,290 lines; 2,591 total); engine context
   types live once in server-side `engine-types.ts` 218 lines as `EngineContext` with `EngineHost`,
   `EngineEmit`, the 12 `*Ctx` `Pick` aliases across 11 engine modules and `EngineStateCtx` (B21 slice 5), and
   `engine-context.ts` is 176 lines), store/events,
@@ -76,7 +92,7 @@ Last updated: 2026-12-20 (after B28 PR #78; base main `51096b7` is the B27 merge
   and `shared/search-text.ts` 13 lines holds the common search flatten/snippet window used by
   server `run-search.ts` 292 and web `lib/search.ts` 36 (both pairs keep their real differences;
   wider shared layer needs owner decision); B21 slice 4 reviewed `web/src/lib/tools.ts` (68),
-  server `shell*.ts` (~995) and `shell/fleet_ide_window.py` (128); the orchestrator closed
+  server `shell*.ts` (1,054 across 6 files) and `shell/fleet_ide_window.py` (128); the orchestrator closed
   placement as Option 1 and all placements stay unchanged (rationale and scope in BACKLOG B21); B21 slice 6 moved shared `web/src/ide/Marks.tsx` (76 lines) to `web/src/components/Marks.tsx` (byte-identical exports), leaving 4 cross-folder edges between `ide/` and `components/fleet/` (3 screen-to-component, 1 lazy `TurnProof` -> `ProofDetail`; two options in BACKLOG B21); B21 slice 7 recorded the 53-prop `AppScreenProps` inventory (full table in BACKLOG B21), replaced `themeMode`/`theme`/`setThemeMode` with `appTheme: AppTheme` from `useAppTheme` (53 -> 51 props; leaf props unchanged), and made the state-view rule explicit in ARCHITECTURE.md; web `web/src/` (10,904 lines, React + Vite + Tailwind 4,
   Kairos token sheet 527 lines); Rattle `core/rattle/src/main.rt` (178) and
   `core/rattle/policy/policy.rt` (236, proved permission kernel v1 with TS fallback).
@@ -111,7 +127,9 @@ Last updated: 2026-12-20 (after B28 PR #78; base main `51096b7` is the B27 merge
   and stops nohup pids after validating they are our daemon, falls
   back explicitly from failed systemd-run, and status reports systemd/nohup/unknown mode. Fixed in
   B13: gate/policy fallback tests cover timeout, non-zero exit, malformed stdout and malformed
-  request for both kernels (no production gap found). Fixed in B12: permission.resolved events and
+  request for both kernels (no production gap found). Fixed in B29: forged receipt fields cannot
+  inject checks, pipeline/`||` writes are recorded, and arbitrary scripts/inline interpreter
+  bodies are not checks. Fixed in B12: permission.resolved events and
   replay carry policy source/hash, with a small `Policy: Rattle core · <hash8>` or `Policy: mirror`
   label in ChatHeader meta (390px label fit verified in B23). Fixed in B11: SSE per-client queued bytes capped at 1 MB, slow clients
   closed and reconnect/resync honestly. Fixed in B10: compacted event log cached by file stamp

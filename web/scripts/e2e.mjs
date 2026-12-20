@@ -229,7 +229,7 @@ try {
   await page.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).first().waitFor({ timeout: 8000 });
   await page.getByTestId("turn-proof").first().waitFor();
   await page.locator("h1", { hasText: "Fake verified run" }).waitFor({ timeout: 8000 });
-  await page.getByText("$ node check.mjs", { exact: true }).first().waitFor();
+  await page.getByText("$ node --test", { exact: true }).first().waitFor();
   assert.equal(await page.getByTestId("turn-proof").count(), 1, "one inline proof after the first turn");
   await page.getByTestId("plan-card").waitFor();
   assert.equal(await page.locator("[data-plan-status]").count(), 3, "the plan shows every entry");
@@ -241,7 +241,7 @@ try {
   const proofDialog = page.getByRole("dialog");
   await proofDialog.waitFor();
   await proofDialog.getByText("Proof").first().waitFor();
-  await proofDialog.getByText("node check.mjs").first().waitFor();
+  await proofDialog.getByText("node --test").first().waitFor();
   await proofDialog.getByText("hello.txt").first().waitFor();
   await proofDialog.getByRole("button", { name: "Toggle expand" }).click();
   await proofDialog.getByText("fleet-gate-receipt v1", { exact: true }).waitFor({ state: "visible" });
@@ -266,8 +266,8 @@ try {
   await page.getByTestId("run-search-trigger").click();
   const searchDialog = page.getByRole("dialog");
   await searchDialog.getByText("Search run").first().waitFor();
-  await searchDialog.getByLabel("Search this run").fill("node check");
-  await searchDialog.getByText("node check.mjs").first().waitFor();
+  await searchDialog.getByLabel("Search this run").fill("node --test");
+  await searchDialog.getByText("node --test").first().waitFor();
   await page.keyboard.press("Escape");
   await searchDialog.waitFor({ state: "detached", timeout: 5000 });
   ok("run search finds tool and proof text");
@@ -276,7 +276,7 @@ try {
   const allRunsDialog = page.getByRole("dialog");
   await allRunsDialog.getByText("Search run").first().waitFor();
   await allRunsDialog.getByRole("button", { name: "All runs" }).click();
-  await allRunsDialog.getByLabel("Search all runs").fill("node check");
+  await allRunsDialog.getByLabel("Search all runs").fill("node --test");
   await allRunsDialog.getByText(/across 1 run/).waitFor({ timeout: 5000 });
   await allRunsDialog.getByRole("button", { name: /Open .* Tool result/ }).first().waitFor();
   ok("all-runs search finds matches across runs");
@@ -296,7 +296,7 @@ try {
   await page.locator(".bubble-user", { hasText: "write hello and check it" }).waitFor();
   await page.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).first().waitFor();
   await page.locator("h1", { hasText: "Fake verified run" }).waitFor();
-  await page.getByText("$ node check.mjs", { exact: true }).first().waitFor();
+  await page.getByText("$ node --test", { exact: true }).first().waitFor();
   assert.equal(await page.getByTestId("turn-proof").count(), 1, "one proof after replay");
   ok("transcript, title and proof replay after reload");
 
