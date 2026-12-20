@@ -1,4 +1,5 @@
 import type { NotificationCtx, Runtime } from "./engine-types.ts";
+import { oneLine } from "./util.ts";
 
 export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: string, params: any): void {
   if (rt.detaching) return;
@@ -69,7 +70,15 @@ export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: st
       if (text) ctx.emit(rt.sessionId, "notice", { text, tone: u.tone || "info" });
       return;
     }
-    default:
+    default: {
+      const variant = oneLine(su || "(missing)", 120) || "(missing)";
+      if (rt.unknownUpdateVariants.has(variant)) return;
+      rt.unknownUpdateVariants.add(variant);
+      ctx.emit(rt.sessionId, "notice", {
+        text: `Unknown ACP session/update variant "${variant}" was ignored.`,
+        tone: "warn",
+      });
       return;
+    }
   }
 }
