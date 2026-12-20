@@ -144,7 +144,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   render-check pass; security reviewer safe to merge.
 
 ### B10 — Bound daemon sync log reads and search cost
-- **Status:** done (PR #55, iteration 2026-12-20)
+- **Status:** done (PR #55, merge `bb6977c`, iteration 2026-12-20)
 - **Why:** Full event logs were read and compacted synchronously per paging/search request
   (`server/src/store-events.ts`, `server/src/engine-events.ts`, `server/src/run-search.ts`); up to
   32 sessions were read and event-cached.
@@ -164,12 +164,28 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   render-check pass; independent reviewer safe to merge.
 
 ### B11 — Bound SSE buffering and daemon memory on slow clients
-- **Status:** ready
-- **Why:** Per-client SSE queues have no cap (`server/src/event-stream.ts:14-18`); a slow client
-  can grow daemon memory.
-- **Scope:** Cap queued bytes/events per SSE client and close/resync slow clients honestly.
-- **Done test:** Unit test writes faster than a paused socket and asserts bounded queue + close;
-  e2e reconnect still passes.
+- **Status:** done (PR #56, iteration 2026-12-20)
+- **Why:** Per-client SSE queues had no cap (`server/src/event-stream.ts`); a slow client could
+  grow daemon memory without limit.
+- **Scope shipped:** `MAX_SSE_BUFFERED_BYTES = 1_000_000` per client; every event and ping frame
+  checks `res.writableLength + frame bytes` before writing. At the cap the server clears the ping,
+  unsubscribes the client, and destroys its response/socket (`res.destroy()` plus socket). Cleanup
+  is idempotent and runs on req/res close and error. Healthy clients keep independent state and
+  receive every event without drops. No protocol/UI change; no settings or copy changes.
+- **Client behavior on drop:** EventSource sees `onerror`, shows the existing disconnected banner
+  (`web/src/ide/AppScreen.tsx:186-189`) and blocks the composer, then auto-retries (`retry: 1500`).
+  The next `hello` handler (`web/src/ide/appEvents.ts:52-62`) reloads `/api/state` and reopens the
+  active run, so there is no stuck spinner; the e2e reconnect path (banner clear, draft kept)
+  still passes. A dropped client does not get a custom error message because its socket is not
+  draining; reconnect + state resync is the honest signal.
+- **Tests:** New `server/test/event-stream.test.ts` uses a real HTTP server and paused raw socket:
+  emits 32 KB events faster than the paused client reads, asserts queued bytes never exceed the
+  cap, slow response/socket are destroyed and unsubscribed, and a healthy client still receives
+  all events before and after the drop. Focused test 1/1; `npm test` 177/177 (0 skipped).
+- **Residual note:** Memory is bounded by the cap plus OS socket buffers; a client that keeps
+  reconnecting while still slow will be dropped again each time (honest loop, bounded per client).
+- **Done test:** `npm test` 177/177 (0 skipped); typecheck, build, roles, e2e 41 (including
+  reconnect), seeded render-check pass; independent reviewer safe to merge.
 
 ### B12 — Expose policy source/hash in runtime events
 - **Status:** ready

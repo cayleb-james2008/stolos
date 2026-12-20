@@ -253,4 +253,33 @@
 - **Checks (final commit `b31a823`, implementer and independent test runner, exit 0):** `npm test`
   176/176 (0 skipped); typecheck, build, roles pass; e2e 41 checks; isolated seeded render-check
   (ports 4963/4971) PASSED (product).
+- **PR/CI:** PR #55 merged as `bb6977c4003f473bd35f784ab56aaa536f8973dd`; checks green
+  (verify 37s, browser e2e 3m22s).
 - **Next item:** B11 — Bound SSE buffering and daemon memory on slow clients.
+
+## 2026-12-20 — B11 Bound SSE buffering and daemon memory on slow clients
+
+- **Why:** `openEventStream` wrote every event and ping to each client with `res.write` and ignored
+  backpressure, so one paused/slow socket could grow daemon memory without limit.
+- **Change:** `server/src/event-stream.ts` adds `MAX_SSE_BUFFERED_BYTES = 1_000_000` per client.
+  Each event/ping frame checks `res.writableLength + Buffer.byteLength(frame)` before writing; at
+  the cap the server clears the ping, unsubscribes, and destroys the response and socket
+  (idempotent cleanup on req/res close and error). Healthy clients keep independent streams and
+  receive all frames; no protocol or UI change.
+- **Client behavior:** EventSource sees `onerror`, the existing disconnected banner shows and
+  blocks the composer, auto-retry uses `retry: 1500`, and the next `hello` reloads `/api/state`
+  and reopens the active run; no stuck spinner. No custom error frame is sent because the slow
+  socket is not draining; reconnect/resync is the honest signal.
+- **Tests:** New `server/test/event-stream.test.ts` (176 -> 177 tests) uses a real HTTP server and
+  paused raw socket, emits 32 KB events in bursts, asserts queued bytes never exceed the cap,
+  slow response/socket are destroyed and unsubscribed, and a healthy client still receives all
+  events before and after the drop; focused test 1/1.
+- **Implementer:** one implementer subagent (`factory/b11-sse-backpressure`, commit `1eebad1`,
+  merged main with `7d7b5b0`), PR #56.
+- **Review:** independent read-only reviewer safe to merge, no must-fix. Minor notes: a ping timer
+  is still created if the stream closed before subscribe (callback returns immediately, timer is
+  unref'd); test's `slowClosed === false` assertion is mildly platform-sensitive but true here.
+- **Checks (final commit `7d7b5b0`, implementer and independent test runner, exit 0):** `npm test`
+  177/177 (0 skipped); typecheck, build, roles pass; e2e 41 checks including reconnect banner
+  clear and draft kept; isolated seeded render-check (ports 4983/5113) PASSED (product).
+- **Next item:** B12 — Expose policy source/hash in runtime events.
