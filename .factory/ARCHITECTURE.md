@@ -9,16 +9,16 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16`.
 | --- | --- | --- |
 | Entry/launcher | `server/src/main.ts` (40), `bin/fleet-ide` (190), `shell/fleet_ide_window.py` (128) | Daemon start, systemd/nohup launcher with pid-tracked stop and mode status, GTK/WebKit window |
 | HTTP/SSE | `server/src/server.ts` (313), `http-io.ts`, `static-serving.ts`, `event-stream.ts`, `session-paging-http.ts` | Loopback guards, JSON API, static `web/dist`, SSE, paging helpers; 20+ inline routes |
-| Engine/ACP | `server/src/acp.ts` (174), `engine.ts` (291) + 17 `engine-*.ts` (2,077 total) | fx ACP child over stdio; turns, permissions, writes, recovery, notifications, requests, context relay |
+| Engine/ACP | `server/src/acp.ts` (193), `engine.ts` + 17 `engine-*.ts` (~2,100 total) | fx ACP child over stdio; turns, permissions, writes, recovery, notifications, requests, context relay; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes |
 | Store | `store.ts` (221), `store-events.ts` (271), `store-snapshots.ts`, `store-schema.ts` | JSON state, event logs + compaction, snapshots, atomic writes |
-| Proof/policy | `gate.ts` (147), `policy.ts` (106), `tools.ts` (200), `shell*.ts` (~995 across 5 files) | TS mirrors + Rattle binary bridges; shell command classification still pure TS |
-| Search/files | `search.ts` (116), `run-search.ts` (236), `project-files.ts`, `diff.ts` (209), `util.ts` (129) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards |
+| Proof/policy | `gate.ts` (147), `policy.ts` (106), `tools.ts` (221), `shell*.ts` (~995 across 5 files) | TS mirrors + Rattle binary bridges; permission option validation; shell command classification still pure TS |
+| Search/files | `search.ts` (116), `run-search.ts` (236), `project-files.ts` (104), `diff.ts` (209), `util.ts` (213) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards, `O_NOFOLLOW`/fd helpers |
 | Fleet/memory | `method.ts` (80), `fleet.ts` (83) | Fleet Method prompt, skills discovery, lessons helper |
 | Rattle | `core/rattle/src/main.rt` (178), `core/rattle/policy/policy.rt` (236) | Proved gate and permission kernel; built by `scripts/build-rattle-core-proved.sh` |
 | Web app | `web/src/App.tsx` (302), `ide/AppScreen.tsx` (314), `ide/*`, `components/fleet/*`, `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App |
 | Tokens/styles | `web/src/tokens.css` (527), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
 | Checks | `web/scripts/e2e.mjs` (668), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (264) | Browser e2e, render/spacing/contrast rules, role/dead-file gate |
-| Tests | `server/test/*.test.ts` (24 files, 193 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites |
+| Tests | `server/test/*.test.ts` (25 files, 202 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `file-race.test.ts` covers symlink-swap refusal |
 
 ## Data flow
 
