@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Activity, FileDiff, FolderOpen, Search } from "lucide-react";
 import { FocusSheet } from "@/chrome/FocusSheet";
 import { Pill } from "@/components/kibo-ui/pill";
@@ -8,10 +9,10 @@ import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { toolCommandOf, toolPathOf } from "@/lib/tools";
 import type { AppState, ProjectRec, SessionRec } from "@/lib/types";
 import { VerdictStamp } from "./Marks";
-import { ProofDetail } from "./ProofDetail";
-import { RunChanges } from "./RunChanges";
-import { RunSearch } from "./RunSearch";
-import { WorkspaceFiles } from "./WorkspaceFiles";
+const ProofDetail = lazy(() => import("./ProofDetail").then((m) => ({ default: m.ProofDetail })));
+const RunChanges = lazy(() => import("./RunChanges").then((m) => ({ default: m.RunChanges })));
+const RunSearch = lazy(() => import("./RunSearch").then((m) => ({ default: m.RunSearch })));
+const WorkspaceFiles = lazy(() => import("./WorkspaceFiles").then((m) => ({ default: m.WorkspaceFiles })));
 import { changesSummary, collectRunChanges } from "@/lib/changes";
 
 type Props = {
@@ -113,13 +114,15 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
                   </>
                 }
                 body={(slots) => (
-                  <WorkspaceFiles
-                    slots={slots}
-                    projectId={project.id}
-                    projectName={project.name}
-                    projectPath={project.path}
-                    home={home}
-                  />
+                  <Suspense fallback={null}>
+                    <WorkspaceFiles
+                      slots={slots}
+                      projectId={project.id}
+                      projectName={project.name}
+                      projectPath={project.path}
+                      home={home}
+                    />
+                  </Suspense>
                 )}
               />
             ) : (
@@ -168,7 +171,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
                     {changesSummary(changes)}
                   </span>
                 }
-                body={(slots) => <RunChanges slots={slots} transcript={transcript} title={title} sessionId={session.id} />}
+                body={(slots) => (<Suspense fallback={null}><RunChanges slots={slots} transcript={transcript} title={title} sessionId={session.id} /></Suspense>)}
               />
             ) : null}
             {transcript.items.length > 0 ? (
@@ -182,7 +185,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
                     Search
                   </span>
                 }
-                body={(slots) => <RunSearch slots={slots} transcript={transcript} title={title} projects={state.projects} onOpenSession={onOpenSession} />}
+                body={(slots) => (<Suspense fallback={null}><RunSearch slots={slots} transcript={transcript} title={title} projects={state.projects} onOpenSession={onOpenSession} /></Suspense>)}
               />
             ) : null}
           </div>
@@ -209,13 +212,15 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
             </div>
           }
           body={(slots) => (
-            <ProofDetail
-              slots={slots}
-              gate={gate}
-              quiet={!running}
-              interrupted={interrupted}
-              title={title}
-            />
+            <Suspense fallback={null}>
+              <ProofDetail
+                slots={slots}
+                gate={gate}
+                quiet={!running}
+                interrupted={interrupted}
+                title={title}
+              />
+            </Suspense>
           )}
         />
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ThemeMode } from "@/ide/Dialogs";
+import type { ThemeMode } from "@/ide/dialogs/shared";
 import { THEME_KEY, readThemeMode } from "@/ide/appHelpers";
 
 export type AppTheme = {
