@@ -100,15 +100,37 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   `npm test` 169/169; typecheck, build, roles, e2e 41, seeded render-check pass.
 
 ### B06 — Vault memory path handling
-- **Status:** ready (D-07 resolved 2026-12-20; Cayleb said "use your defaults")
-- **Why:** Every turn reads fixed `~/Work/vault/decisions.md` and `lessons.md` and injects literal
+- **Status:** done (PR #96, merge `43a7374887028cae27feb222765c462dab1ca9ec`, iteration 2026-12-20)
+- **Why:** Every turn read fixed `~/Work/vault/decisions.md` and `lessons.md` and injected literal
   "(decisions.md not available)"/"(lessons.md not available)" when missing (`server/src/method.ts:38-67`),
-  environment-specific and not stated in README requirements. Project note is not read although
-  the kernel tells the agent to read it (`server/src/method.ts:18`).
-- **Scope:** Omit unavailable-vault placeholder text, document the requirement or make the path
-  configurable per D-07. No new memory system.
-- **Done test:** Unit tests for `buildMethodPrompt` cover present/absent files and assert no
-  parenthetical placeholder leaks.
+  environment-specific and not stated in README requirements. Project note was not read although
+  the kernel told the agent to read it (`server/src/method.ts:18`).
+- **Scope shipped:** D-07 applied. Persisted setting `vaultPath` (`state.settings.vaultPath`, exposed
+  on `/api/state`, saved by `POST /api/settings`) and env `FLEET_IDE_VAULT`, with default
+  `~/Work/vault`; precedence saved setting > env > default. Settings → Method → Vault path control
+  shows the real default and an inline error alert. Absent vault files omit their section and all
+  placeholder text is gone. Project-note mismatch fixed by stopping the kernel from telling the
+  agent to read a project note (removed from rule 1, rule 12 and the Orient hint): no project-note
+  reader or convention exists, and adding one would be a new memory system; the copy change is the
+  smaller honest fix. Configured relative, missing non-default, secret, unreadable or unsafe vault
+  paths fail visibly with status 400 at point of use using the existing `expandHome`,
+  `isSecretWorkspaceRoot`, `isSecretWorkspacePath` and `openReadFileNoFollow` rules; the missing
+  default vault stays optional; the prompt is built before any fx child or log is created.
+  README requirements/limits and INSTALL document the requirement, setting/env names, default,
+  precedence and failure behaviour. Lesson recording (Retro) still uses the fleet helper; this
+  item covers the memory read path only. No new memory system.
+- **Done test:** `server/test/method.test.ts` covers present/partial/absent-vault files, absent
+  default vault dir, custom saved/env paths and precedence, no parenthetical placeholder leaks,
+  relative/missing/secret/unreadable configured paths and symlinked vault files.
+  `server/test/server.test.ts` covers settings API refusal and persistence; `server/test/engine.test.ts`
+  proves the saved setting reaches the session prompt and an invalid vault fails visibly;
+  `web/scripts/e2e.mjs` 60 checks asserts the rendered Settings vault path control with default
+  `~/Work/vault`; `server/test/docs-claims.test.ts` pins README/INSTALL vault claims and Settings
+  default wiring. Revert proofs failed placeholder leak, project note, absent section, relative
+  path, secret vault, API refusal, engine wiring, UI control, UI default helper and README doc
+  claim. `npm test` 258/258 with proved binaries (256 pass + 2 skipped in CI), typecheck, build,
+  roles, e2e 60/60, seeded render-check PASSED on free port 45913, design baseline 2, web audit 0,
+  links 39 files/40 local links/0 broken.
 
 ### B07 — Real `fx` login guidance and real-engine smoke
 - **Status:** ready (D-08 resolved 2026-12-20; Cayleb said "use your defaults")
