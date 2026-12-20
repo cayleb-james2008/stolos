@@ -24,8 +24,8 @@ export function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
       return commandVerdict(t[hereIdx + 1], depth + 1).verdict;
     }
     if (asksForInfo(args)) return "other";
-    const scriptArgs = args.filter((a) => !a.startsWith("-") && !a.startsWith("<") && !a.startsWith(">") && !/^\d*[<>]/.test(a));
-    return scriptArgs.length ? "verify" : "other";
+    // Arbitrary shell scripts are not trusted verifiers.
+    return "other";
   }
   if (base === "eval") {
     if (!args.length || depth > 6) return "other";
@@ -191,9 +191,6 @@ export function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
   const known = knownVerifier(base, args, depth);
   if (known) return known;
   if (INSPECTION_WORDS.has(base)) return "other";
-  if (word.startsWith("./") || word.startsWith("../") || word.startsWith("/")) {
-    if (/(test|check|verify|build|lint|typecheck|spec|ci)/i.test(base)) return "verify";
-  }
   return "other";
 }
 
@@ -201,28 +198,27 @@ export function segmentVerdict(tokens: string[], depth = 0): SegmentVerdict {
 export function commandVerdict(command: string, depth = 0): { verdict: SegmentVerdict; sawVerify: boolean } {
   const text = String(command || "").trim();
   if (!text) return { verdict: "other", sawVerify: false };
-  // || and pipelines take their exit status from a later command, so a passing
-  // whole-command exit cannot prove the verify segment passed.
-  if (/\|\|/.test(text) || /[^|]\|(?![|&])/.test(text) || text.startsWith("|")) {
-    return { verdict: "other", sawVerify: false };
-  }
+  // || and pipelines take their exit status from a later command, so they never count as verify,
+  // but their segments and redirects must still be scanned for real writes.
+  const suppressesVerify = /\|\|/.test(text) || /[^|]\|(?![|&])/.test(text) || text.startsWith("|");
   let sawVerify = false;
-  if (/\$\(\s*shell[\s)]/.test(text)) return { verdict: "mutation", sawVerify };
+  if (/\$\(\s*shell[\s)]/.test(text)) return { verdict: "mutation", sawVerify: false };
   if (depth <= 6) {
     for (const inner of extractEmbeddedCommands(text)) {
       const embedded = commandVerdict(inner, depth + 1);
-      if (embedded.verdict === "mutation") return { verdict: "mutation", sawVerify };
+      if (embedded.verdict === "mutation") return { verdict: "mutation", sawVerify: false };
       if (embedded.verdict === "verify") sawVerify = true;
     }
   }
   const { segments, mutatingRedirect, heredocBodies } = splitShell(text);
-  if (mutatingRedirect) return { verdict: "mutation", sawVerify };
+  const mutationSawVerify = suppressesVerify ? false : sawVerify;
+  if (mutatingRedirect) return { verdict: "mutation", sawVerify: mutationSawVerify };
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i].trim();
     if (!seg) continue;
     const tokens = tokenizeSegment(seg);
     const verdict = segmentVerdict(tokens, depth);
-    if (verdict === "mutation") return { verdict: "mutation", sawVerify };
+    if (verdict === "mutation") return { verdict: "mutation", sawVerify: mutationSawVerify };
     if (verdict === "verify" && !seg.startsWith("!")) sawVerify = true;
     const stripped = stripPrefixes(tokens);
     const base = stripped.length ? baseName(stripped[0]) : "";
@@ -231,15 +227,16 @@ export function commandVerdict(command: string, depth = 0): { verdict: SegmentVe
         if (doc.segmentIndex !== i) continue;
         if (depth > 6) continue;
         const inner = commandVerdict(doc.body, depth + 1);
-        if (inner.verdict === "mutation") return { verdict: "mutation", sawVerify };
+        if (inner.verdict === "mutation") return { verdict: "mutation", sawVerify: mutationSawVerify };
         if (inner.verdict === "verify") sawVerify = true;
       }
     }
   }
-  return { verdict: sawVerify ? "verify" : "other", sawVerify };
+  const keepVerify = sawVerify && !suppressesVerify;
+  return { verdict: keepVerify ? "verify" : "other", sawVerify: keepVerify };
 }
 
-/** True when a shell command verifies the workspace (test, build, lint, typecheck, script, assertion). */
+/** True when a shell command verifies the workspace with a known verifier. */
 export function isCheckCommand(command: string): boolean {
   return commandVerdict(command).verdict === "verify";
 }

@@ -64,6 +64,32 @@ export function hasSnapshotUpdateFlag(args: string[]): boolean {
   );
 }
 
+/** Value of an inline-code flag such as node -e/--eval or python -c, if present. */
+function inlineCode(args: string[], flags: string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    for (const flag of flags) {
+      if (arg === flag) return args[i + 1] ?? "";
+      if (flag.startsWith("--") && arg.startsWith(flag + "=")) return arg.slice(flag.length + 1);
+      if (!flag.startsWith("--") && arg.startsWith(flag) && arg.length > flag.length && !arg.startsWith("--")) {
+        return arg.slice(flag.length).replace(/^=/, "");
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Inline code that can write files or run write-capable commands counts as a mutation, never a check. */
+function inlineWrites(body: string): boolean {
+  return /(?:open\s*\([^)]*['"](?:[wax]|r\+|w\+|a\+|x\+)['"]|\bwrite(?:File|FileSync|Text|Bytes)?\s*\(|appendFile|createWriteStream|\.write\s*\(|truncate|unlink|remove\s*\(|rename|mkdir|rmdir|chmod|chown|symlink|copyfile|copyFile|execSync|spawnSync|child_process|subprocess|os\.system|os\.popen|system\s*\(|popen\s*\(|shutil|fs\.|\.rmSync|\.rm\s*\(|\.mv\s*\(|\.cp\s*\()/i.test(
+    body,
+  );
+}
+
+function inlineVerdict(body: string): SegmentVerdict {
+  return inlineWrites(body) ? "mutation" : "other";
+}
+
 export function knownVerifier(base: string, args: string[], depth: number): SegmentVerdict | null {
   if (asksForInfo(args)) return "other";
   const nonFlag = args.filter((a) => !a.startsWith("-"));
@@ -109,27 +135,60 @@ export function knownVerifier(base: string, args: string[], depth: number): Segm
     }
     case "node":
     case "nodejs": {
-      if (args.length === 0 || args.includes("-v") || args.includes("-p") || args.includes("--print")) return "other";
-      return "verify";
+      const inline = inlineCode(args, ["-e", "--eval", "-p", "--print"]);
+      if (inline !== undefined) return inlineVerdict(inline);
+      if (args.length === 0 || args.includes("-v")) return "other";
+      return args.some((a) => a === "--test" || a.startsWith("--test=")) ? "verify" : "other";
     }
     case "python":
     case "python3":
     case "pypy":
-    case "pypy3":
+    case "pypy3": {
+      const inline = inlineCode(args, ["-c"]);
+      if (inline !== undefined) return inlineVerdict(inline);
       if (args.length === 0 || args.includes("-v")) return "other";
-      return "verify";
-    case "ruby":
-    case "php":
+      const mIdx = args.indexOf("-m");
+      if (mIdx >= 0) {
+        const mod = args[mIdx + 1] || "";
+        if (["pytest", "py.test", "unittest", "mypy", "flake8", "tox", "nox"].includes(mod)) return "verify";
+        if (mod === "pip") {
+          const act = firstPositional(args.slice(mIdx + 2), new Set());
+          return ["install", "uninstall"].includes(act) ? "mutation" : "other";
+        }
+      }
+      return "other";
+    }
+    case "ruby": {
+      const inline = inlineCode(args, ["-e"]);
+      if (inline !== undefined) return inlineVerdict(inline);
+      return "other";
+    }
+    case "php": {
+      const inline = inlineCode(args, ["-r"]);
+      if (inline !== undefined) return inlineVerdict(inline);
+      return "other";
+    }
     case "lua":
-    case "luajit":
-    case "elixir":
-    case "mix":
-      if (args.length === 0 || args.includes("-v")) return "other";
-      return "verify";
+    case "luajit": {
+      const inline = inlineCode(args, ["-e"]);
+      if (inline !== undefined) return inlineVerdict(inline);
+      return "other";
+    }
+    case "elixir": {
+      const inline = inlineCode(args, ["-e", "--eval"]);
+      if (inline !== undefined) return inlineVerdict(inline);
+      return "other";
+    }
+    case "mix": {
+      const sub = firstPositional(args, new Set(["--app", "--env", "--quiet", "-q"]));
+      if (sub === "test") return hasSnapshotUpdateFlag(args) ? "mutation" : "verify";
+      return "other";
+    }
     case "perl": {
       if (args.some((a) => /^-[A-Za-z]*i/.test(a) || a === "--in-place")) return "mutation";
-      if (args.length === 0 || args.includes("-v")) return "other";
-      return args.some((a) => a === "-e" || a === "-E" || !a.startsWith("-")) ? "verify" : "other";
+      const inline = inlineCode(args, ["-e", "-E"]);
+      if (inline !== undefined) return inlineVerdict(inline);
+      return "other";
     }
     case "prettier": {
       if (args.some((a) => a === "--write" || a === "-w")) return "mutation";

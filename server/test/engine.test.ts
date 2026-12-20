@@ -76,7 +76,7 @@ test("a run with two approvals ends verified with a receipt", async () => {
     assert.equal(g.edits[0].path, "hello.txt");
     assert.equal(g.checks.length, 1);
     assert.equal(g.checks[0].passed, true);
-    assert.equal(g.checks[0].command, "node check.mjs");
+    assert.equal(g.checks[0].command, "node --test");
     assert.match(g.receiptText, /fleet-gate-receipt v1/);
 
     const logged = t.store.readEvents(session.id);

@@ -5,18 +5,45 @@ import { runKernelAsync } from "./kernel-spawn.ts";
 import { sha256, writePrivateTempFile } from "./util.ts";
 import type { GateResult, GateVerdict, Receipt, ReceiptCheck, ReceiptEdit } from "./types.ts";
 
+/** Escape one receipt field into a single safe token: no whitespace, controls or line breaks. */
+function receiptToken(value: unknown, max = 512): string {
+  const text = String(value ?? "").slice(0, max);
+  let out = "";
+  for (const ch of text) {
+    if (ch === "%") out += "%25";
+    else if (/[A-Za-z0-9_.+:=/@-]/.test(ch)) out += ch;
+    else {
+      for (const byte of Buffer.from(ch, "utf8")) out += "%" + byte.toString(16).toUpperCase().padStart(2, "0");
+    }
+  }
+  return out;
+}
+
+/** Escape a check command field while keeping ordinary printable commands readable. */
+function receiptCommand(value: unknown, max = 400): string {
+  const text = String(value ?? "").slice(0, max);
+  let out = "";
+  for (const ch of text) {
+    const code = ch.codePointAt(0) || 0;
+    if (ch === "%") out += "%25";
+    else if (ch === "\n" || ch === "\r" || ch === "\t" || code < 0x20 || code === 0x7f) out += "%" + code.toString(16).toUpperCase().padStart(2, "0");
+    else out += ch;
+  }
+  return out.replace(/ +/g, " ").trim();
+}
+
 export function formatReceipt(turnId: string, startedAt: number, endedAt: number, stopReason: string, edits: ReceiptEdit[], checks: ReceiptCheck[]): string {
   const lines: string[] = [];
   lines.push("fleet-gate-receipt v1");
-  lines.push("turn " + turnId);
-  lines.push("started_at " + startedAt);
-  lines.push("ended_at " + endedAt);
-  lines.push("stop " + stopReason.replace(/\s+/g, "_"));
+  lines.push("turn " + receiptToken(turnId || "-"));
+  lines.push("started_at " + receiptToken(startedAt));
+  lines.push("ended_at " + receiptToken(endedAt));
+  lines.push("stop " + receiptToken(stopReason || "-"));
   for (const e of edits) {
-    lines.push("edit " + e.at + " " + (e.path ? e.path.replace(/\s+/g, "_") : "-") + " " + (e.kind || "-"));
+    lines.push("edit " + receiptToken(e.at) + " " + receiptToken(e.path || "-") + " " + receiptToken(e.kind || "-"));
   }
   for (const c of checks) {
-    lines.push("check " + c.at + " " + (c.passed ? "pass" : "fail") + " " + (c.exitCode === null ? "-" : String(c.exitCode)) + " " + c.command.replace(/\s+/g, " ").trim().slice(0, 400));
+    lines.push("check " + receiptToken(c.at) + " " + (c.passed ? "pass" : "fail") + " " + receiptToken(c.exitCode === null ? "-" : c.exitCode) + " " + receiptCommand(c.command));
   }
   return lines.join("\n") + "\n";
 }

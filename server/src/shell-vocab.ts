@@ -1,6 +1,6 @@
 // Shell command classification vocabulary. Moved verbatim from tools.ts; no rule changes.
-// A check is a shell command that verifies the workspace (tests, build, lint, typecheck, a script, an
-// assertion) rather than reading or changing it. Receipts only record checks, so "VERIFIED" means a real
+// A check is a shell command that verifies the workspace with a known test, build, lint, typecheck or
+// assertion tool rather than reading or changing it. Receipts only record checks, so "VERIFIED" means a real
 // verification passed after the last edit — not that `cat`, `ls`, `git status` or `node --version` exited 0.
 export const INSPECTION_WORDS = new Set([
   "cat", "head", "tail", "less", "more", "ls", "ll", "la", "dir", "tree", "find", "fd", "pwd",
