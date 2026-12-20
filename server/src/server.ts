@@ -7,15 +7,14 @@ import { policyInfo } from "./policy.ts";
 import { listSkills } from "./fleet.ts";
 import { APP_VERSION, type Engine } from "./engine.ts";
 import { normalizePromptImages } from "./tools.ts";
-import { searchWorkspace } from "./search.ts";
-import { expandHome, isSecretWorkspacePath, resolveWithin } from "./util.ts";
+import { expandHome, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
 import { pagingMeta, parseSessionPageQuery, sendSessionEventsPage } from "./session-paging-http.ts";
 import { decodeParam, readJson, sendJson } from "./http-io.ts";
-import { hasHiddenSegment, listProjectFolder, projectRelative, readProjectFile, requestedHasHiddenSegment } from "./project-files.ts";
 import { createRequestGuard, serveStatic } from "./static-serving.ts";
 import { openEventStream } from "./event-stream.ts";
 import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-search.ts";
+import { createProjectRoutes } from "./routes/projects.ts";
 
 export type HttpOptions = {
   engine: Engine;
@@ -27,6 +26,7 @@ export type HttpOptions = {
 export function createHttpServer(opts: HttpOptions): http.Server {
   const { engine, store, staticDir, port } = opts;
   const guard = createRequestGuard(port);
+  const projectRoutes = createProjectRoutes({ store });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -133,55 +133,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
       }
 
       const parts = pathname.split("/").filter(Boolean); // ["api", ...]
-      if (parts[0] === "api" && parts[1] === "projects" && parts[2] && (parts[3] === "files" || parts[3] === "file") && parts.length === 4 && method === "GET") {
-        const id = decodeParam(parts[2]);
-        if (id === null) return sendJson(res, 400, { error: "Bad project id" });
-        const project = store.getProject(id);
-        if (!project) return sendJson(res, 404, { error: "Unknown project" });
-        const requested = url.searchParams.get("path") || "";
-        if (requestedHasHiddenSegment(project.path, requested)) {
-          return sendJson(res, 400, { error: "Hidden paths are not previewed" });
-        }
-        const abs = resolveWithin(project.path, requested);
-        if (!abs) return sendJson(res, 400, { error: "Path must be inside the workspace" });
-        if (hasHiddenSegment(projectRelative(project.path, abs))) {
-          return sendJson(res, 400, { error: "Hidden paths are not previewed" });
-        }
-        if (isSecretWorkspacePath(project.path, abs) || isSecretWorkspacePath(project.path, path.resolve(project.path, requested))) {
-          return sendJson(res, 400, { error: "Secret files are not previewed" });
-        }
-        let st: fs.Stats;
-        try {
-          st = fs.statSync(abs);
-        } catch {
-          return sendJson(res, 404, { error: "Path not found" });
-        }
-        if (parts[3] === "files") {
-          if (!st.isDirectory()) return sendJson(res, 400, { error: "Not a directory" });
-          try {
-            return sendJson(res, 200, listProjectFolder(project.path, abs));
-          } catch {
-            return sendJson(res, 403, { error: "Cannot read folder" });
-          }
-        }
-        try {
-          return sendJson(res, 200, readProjectFile(project.path, abs));
-        } catch (err: any) {
-          if (typeof err?.status === "number") throw err;
-          return sendJson(res, 403, { error: "Cannot read file" });
-        }
-      }
-
-      if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "search" && parts.length === 4 && method === "GET") {
-        const id = decodeParam(parts[2]);
-        if (id === null) return sendJson(res, 400, { error: "Bad project id" });
-        const project = store.getProject(id);
-        if (!project) return sendJson(res, 404, { error: "Unknown project" });
-        const q = url.searchParams.get("q") || "";
-        if (q.length > 200) return sendJson(res, 400, { error: "Search query is too long" });
-        const found = await searchWorkspace(project.path, q);
-        return sendJson(res, 200, found);
-      }
+      if (await projectRoutes(method, url, parts, res)) return;
 
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {
         await readJson(req);
