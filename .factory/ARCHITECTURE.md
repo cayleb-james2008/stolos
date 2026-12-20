@@ -51,7 +51,7 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; s
   (`engine-fx`, `engine-runtime`, `engine-writes`, `engine-connection`, `engine-turn`) and
   builds seven context objects. All engine context shapes live once in server-side
   `server/src/engine-types.ts` (215 lines): `EngineContext` is the master field set, `EngineHost`
-  and the 12 module `*Ctx` views are documented `Pick` aliases (`LifecycleCtx` narrows
+  and the 12 `*Ctx` aliases across 11 engine modules are documented `Pick` aliases (`LifecycleCtx` narrows
   `finishBrokenTurn` to `"idle" | "error"`; `EngineStateCtx` adds `fxVersion`/`fxReady`), and
   `EngineEmit` is defined there. Context types stay server-side because they carry `Store`,
   `AcpConn`, `Runtime` and `PermissionWaiter`; web never imports them. No import cycles found.
