@@ -15,7 +15,7 @@ type PermissionData = { requestId: string; options: Array<{ kind: string }>; too
 type GateData = { result: GateResult };
 const eventTitle = (e: FleetEvent): string | undefined => (e.data.session as { title?: string } | undefined)?.title;
 
-function setup(opts: { idleMs?: number; cancelGraceMs?: number } = {}) {
+function setup(opts: { idleMs?: number; cancelGraceMs?: number; steerTimeoutMs?: number } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
   const projectDir = path.join(dir, "project");
   fs.mkdirSync(projectDir);
@@ -910,6 +910,109 @@ test("the agent fs read API refuses secret workspace files", async () => {
     assert.ok(text.includes("blocked"), "secret read was refused: " + text);
     assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
   } finally {
+    t.engine.dispose();
+  }
+});
+
+test("malformed permission options are rejected before a waiter or card exists", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/permission-malformed");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+    assert.equal(t.events.some((e) => e.type === "permission.request"), false);
+    assert.equal(t.events.some((e) => e.type === "permission.resolved"), false);
+    const text = t.events
+      .filter((e) => e.type === "message.delta")
+      .map((e) => String(e.data.text || ""))
+      .join("");
+    assert.match(text, /malformed rejected: -32602/);
+    assert.equal(t.store.getSession(session.id)?.status, "idle");
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a steer that never gets an answer times out with a notice and is cleaned up", async () => {
+  const t = setup({ steerTimeoutMs: 80, cancelGraceMs: 5000 });
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/stuck");
+    await t.next((e) => e.type === "turn.started", "turn started");
+    await t.engine.steer(session.id, "hang");
+    const notice = await t.next((e) => e.type === "notice" && /Steer timed out after 80ms/.test(String(e.data.text || "")), "steer timeout notice", 3000);
+    assert.equal(notice.data.tone, "warn");
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    assert.equal(t.events.filter((e) => e.type === "notice" && /Steer (timed out|failed)/.test(String(e.data.text || ""))).length, 1);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("cancelling a turn cleans up a pending steer waiter without a stale timeout notice", async () => {
+  const t = setup({ steerTimeoutMs: 80, cancelGraceMs: 5000 });
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/stuck");
+    await t.next((e) => e.type === "turn.started", "turn started");
+    await t.engine.steer(session.id, "hang");
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    t.engine.cancel(session.id);
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    assert.equal(t.events.some((e) => e.type === "notice" && /Steer (timed out|failed)/.test(String(e.data.text || ""))), false);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("closing a runtime cleans up a pending steer waiter without a stale timeout notice", async () => {
+  const t = setup({ steerTimeoutMs: 80, cancelGraceMs: 5000 });
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/stuck");
+    await t.next((e) => e.type === "turn.started", "turn started");
+    await t.engine.steer(session.id, "hang");
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    await t.engine.closeRuntime(session.id);
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    assert.equal(t.events.some((e) => e.type === "notice" && /Steer (timed out|failed)/.test(String(e.data.text || ""))), false);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("agent fs read refuses a file swapped to a symlink before open", async () => {
+  const t = setup();
+  const file = path.join(t.projectDir, "note.txt");
+  const outside = path.join(t.dir, "outside");
+  fs.mkdirSync(outside);
+  const secret = path.join(outside, "secret.txt");
+  fs.writeFileSync(file, "safe\n");
+  fs.writeFileSync(secret, "SECRET\n");
+  const realOpen = fs.openSync;
+  let swapped = false;
+  (fs as any).openSync = function (p: fs.PathLike, flags: any, mode?: any) {
+    if (!swapped && String(p) === file) {
+      swapped = true;
+      fs.unlinkSync(file);
+      fs.symlinkSync(secret, file);
+    }
+    return mode === undefined ? realOpen.call(fs, p, flags) : realOpen.call(fs, p, flags, mode);
+  };
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/fs-read");
+    await t.next((e) => e.type === "gate", "gate");
+    const text = t.events
+      .filter((e) => e.type === "message.delta")
+      .map((e) => String(e.data.text || ""))
+      .join("");
+    assert.match(text, /read failed:.*symbolic link/i);
+    assert.equal(text.includes("SECRET"), false);
+    assert.equal(fs.readFileSync(secret, "utf8"), "SECRET\n");
+  } finally {
+    (fs as any).openSync = realOpen;
     t.engine.dispose();
   }
 });

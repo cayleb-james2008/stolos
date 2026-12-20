@@ -1,12 +1,12 @@
 # Project state
 
-Last updated: 2026-12-20 (after B14 launcher stop fallback, merge pending; main `45afdb5` includes B13 merge, PR #54 unslop UI and B12 merge `75463d1`).
+Last updated: 2026-12-20 (after B15 permission/steer/TOCTOU slice, merge pending; main `eea2495` includes B14 merge, PR #54 unslop UI and B13 merge `45afdb5`).
 
-- **Version:** 0.3.0, main `45afdb5` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `eea2495` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on merged main:** 193 tests after B14 (193/193 with proved gate and policy binaries
-  present; 191 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
+- **Checks on merged main:** 202 tests after B15 (202/202 with proved gate and policy binaries
+  present; 200 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
   build, roles, e2e 41/41 after B05, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on
   main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
@@ -27,9 +27,13 @@ Last updated: 2026-12-20 (after B14 launcher stop fallback, merge pending; main 
   Settings real host:port (B04), secret workspace roots refused (B08; residual bypasses B15 TOCTOU
   and finite block list).
 - **Known flake:** background-toast e2e fixed in B17; CI e2e passed after fix on PR #49.
-- **Top reliability/security gaps:** path TOCTOU, permission option validation and steer waiter
-  cleanup remain (B15, next, first slice); synchronous Rattle spawns block the daemon up to 5–8 s.
-  Fixed in B14: launcher records and stops nohup pids after validating they are our daemon, falls
+- **Top reliability/security gaps:** parent-directory symlink swaps between check and open still
+  rely on `resolveWithin` (final-component swaps now closed by `O_NOFOLLOW`); process-group kill
+  leaving fx grandchildren remains a separate later item; synchronous Rattle spawns block the
+  daemon up to 5–8 s. Fixed in B15: permission options validated before waiter registration,
+  steer waiters time out (15 s default) and clean up on timeout/cancel/close, and fs reads/writes
+  open with `O_NOFOLLOW` and refuse final-component symlink swaps. Fixed in B14: launcher records
+  and stops nohup pids after validating they are our daemon, falls
   back explicitly from failed systemd-run, and status reports systemd/nohup/unknown mode. Fixed in
   B13: gate/policy fallback tests cover timeout, non-zero exit, malformed stdout and malformed
   request for both kernels (no production gap found). Fixed in B12: permission.resolved events and
@@ -54,6 +58,6 @@ Last updated: 2026-12-20 (after B14 launcher stop fallback, merge pending; main 
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy label not shown at runtime |
 | Web run view | Working incl. paging/search/dialogs; phone header compact at 135 px/390 px (B03); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
-| Proof/changes/files/snapshots | Working, e2e covered; restore/open checks are path-based (TOCTOU) |
+| Proof/changes/files/snapshots | Working, e2e covered; final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based |
 | Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); some reference docs are still stale (B19) |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { isSecretWorkspacePath, resolveWithin } from "./util.ts";
+import { isSecretWorkspacePath, openReadFileNoFollow, readBytesFromFd, resolveWithin } from "./util.ts";
 
 const MAX_FILE_PREVIEW = 512 * 1024;
 const MAX_DIR_ENTRIES = 1000;
@@ -75,24 +75,16 @@ export function listProjectFolder(root: string, abs: string) {
 }
 
 export function readProjectFile(root: string, abs: string) {
-  const st = fs.statSync(abs);
-  if (!st.isFile()) throw Object.assign(new Error("Not a file"), { status: 400 });
+  const { fd, stat: st } = openReadFileNoFollow(abs);
   const size = st.size;
   const take = Math.min(size, MAX_FILE_PREVIEW);
-  const buf = Buffer.alloc(take);
-  const fd = fs.openSync(abs, "r");
-  let read = 0;
+  let data: Buffer;
   try {
-    while (read < take) {
-      const n = fs.readSync(fd, buf, read, take - read, read);
-      if (n <= 0) break;
-      read += n;
-    }
+    data = readBytesFromFd(fd, take);
   } finally {
     fs.closeSync(fd);
   }
-  const data = buf.subarray(0, read);
-  const truncated = size > read;
+  const truncated = size > data.length;
   let binary = data.includes(0);
   let content: string | null = null;
   if (!binary) {

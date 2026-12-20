@@ -3,6 +3,7 @@ import { evaluateReceipt, formatReceipt } from "./gate.ts";
 import type { Store } from "./store.ts";
 import type { GateResult, SessionRec } from "./types.ts";
 import type { Runtime, TurnRuntime } from "./engine-types.ts";
+import { cancelPendingSteers } from "./engine-runtime.ts";
 import type { EngineEmit } from "./engine-recovery.ts";
 
 export type TurnCtx = {
@@ -20,6 +21,7 @@ export type TurnCtx = {
 export function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: string, status: SessionRec["status"]): void {
   if (ctx.isDisposed() || !rt.turn || rt.turn.done) return;
   ctx.clearCancel(rt);
+  cancelPendingSteers(rt);
   if (!ctx.store.getSession(rt.sessionId)) {
     rt.turn.done = true;
     rt.turn = null;
@@ -50,6 +52,7 @@ export function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: string, 
 export function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, result: any, err: Error | null): void {
   if (ctx.isDisposed() || turn.done) return;
   ctx.clearCancel(rt);
+  cancelPendingSteers(rt);
   turn.done = true;
   const endedAt = ctx.tick();
   const stopReason = String(result?.stopReason || (err ? "error" : "unknown"));

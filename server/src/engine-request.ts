@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { previewForTool, toolPaths } from "./diff.ts";
-import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT } from "./tools.ts";
-import { isSecretWriteBlocked, resolveWithin, uid } from "./util.ts";
+import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT, validatePermissionOptions } from "./tools.ts";
+import { isSecretWriteBlocked, openReadFileNoFollow, readBytesFromFd, resolveWithin, uid } from "./util.ts";
 import type { Store } from "./store.ts";
 import type { PermissionOption, ToolState } from "./types.ts";
 import type { Runtime } from "./engine-types.ts";
@@ -37,6 +37,12 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
     if (!conn) return;
 
     if (method === "session/request_permission") {
+      let options: PermissionOption[];
+      try {
+        options = validatePermissionOptions(params?.options);
+      } catch (err) {
+        return conn.respondError(rpcId, -32602, "invalid permission options: " + String((err as Error).message || err));
+      }
       const requestId = uid("perm");
       const incoming = params?.toolCall && typeof params.toolCall === "object" ? params.toolCall : {};
       const toolCallId = typeof incoming.toolCallId === "string" ? incoming.toolCallId : null;
@@ -63,7 +69,6 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         merged = base;
         rt.tools.set(toolCallId, base);
       }
-      const options: PermissionOption[] = Array.isArray(params?.options) ? params.options : [];
       let mutationPath: string | undefined;
       if (merged && project && isMutationTool(merged)) {
         const rel = toolPaths(merged.rawInput);
@@ -103,11 +108,13 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
       if (isSecretWorkspacePath(project.path, abs) || isSecretWorkspacePath(project.path, lexical)) {
         return conn.respondError(rpcId, -32602, "secret file cannot be read by the agent");
       }
+      let opened: { fd: number; stat: fs.Stats } | null = null;
       try {
-        if (fs.statSync(abs).size > 2 * 1024 * 1024) {
+        opened = openReadFileNoFollow(abs);
+        if (opened.stat.size > 2 * 1024 * 1024) {
           return conn.respondError(rpcId, -32602, "file too large for agent read (max 2 MB)");
         }
-        let content = fs.readFileSync(abs, "utf8");
+        let content = readBytesFromFd(opened.fd, Math.min(opened.stat.size, 2 * 1024 * 1024)).toString("utf8");
         if (typeof params?.line === "number" || typeof params?.limit === "number") {
           const lines = content.split("\n");
           const start = Math.max(0, (Number(params.line) || 1) - 1);
@@ -117,6 +124,14 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         conn.respond(rpcId, { content });
       } catch (err) {
         conn.respondError(rpcId, -32002, "read failed: " + String((err as Error).message || err));
+      } finally {
+        if (opened) {
+          try {
+            fs.closeSync(opened.fd);
+          } catch {
+            // ignore
+          }
+        }
       }
       return;
     }

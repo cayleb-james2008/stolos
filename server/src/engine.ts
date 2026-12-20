@@ -56,10 +56,11 @@ export class Engine extends EngineEvents {
   private lastTick = 0;
   readonly idleMs: number;
   readonly cancelGraceMs: number;
+  readonly steerTimeoutMs: number;
   fxVersion: string | null;
   private ctxHost: EngineHost;
 
-  constructor(opts: { store: Store; fxPath?: string; idleMs?: number; cancelGraceMs?: number }) {
+  constructor(opts: { store: Store; fxPath?: string; idleMs?: number; cancelGraceMs?: number; steerTimeoutMs?: number }) {
     super(opts.store);
     this.fxPath = opts.fxPath || resolveFxPath();
     this.fxVersion = process.env.FLEET_IDE_FX_VERSION || null;
@@ -77,11 +78,19 @@ export class Engine extends EngineEvents {
         : process.env.FLEET_IDE_CANCEL_GRACE_MS !== undefined && Number.isFinite(envGrace) && envGrace >= 0
           ? envGrace
           : 15_000;
+    const envSteer = Number(process.env.FLEET_IDE_STEER_TIMEOUT_MS);
+    this.steerTimeoutMs =
+      opts.steerTimeoutMs !== undefined
+        ? Math.max(1, opts.steerTimeoutMs)
+        : process.env.FLEET_IDE_STEER_TIMEOUT_MS !== undefined && Number.isFinite(envSteer) && envSteer > 0
+          ? envSteer
+          : 15_000;
     this.ctxHost = {
       store: this.store,
       fxPath: this.fxPath,
       idleMs: this.idleMs,
       cancelGraceMs: this.cancelGraceMs,
+      steerTimeoutMs: this.steerTimeoutMs,
       runtimes: this.runtimes,
       closingSessions: this.closingSessions,
       isDisposed: () => this.disposed,

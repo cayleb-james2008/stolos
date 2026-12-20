@@ -215,6 +215,35 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/permission-malformed") {
+    inTurn = true;
+    const rpcId = 900 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingPermission = { rpcId, resolve };
+      out({
+        jsonrpc: "2.0",
+        id: rpcId,
+        method: "session/request_permission",
+        params: { sessionId, toolCall: { toolCallId: "call_bad_perm_" + toolSeq, name: "shell", title: "Bad", kind: "execute", status: "pending" }, options: [{ optionId: "", name: "Bad" }] },
+      });
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_bad_perm", content: { type: "text", text: resp?.error ? "malformed rejected: " + resp.error.code : "malformed accepted" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/fs-read") {
+    inTurn = true;
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/read_text_file", params: { sessionId, path: "note.txt" } });
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_fs_read", content: { type: "text", text: resp?.error ? "read failed: " + resp.error.message : "read: " + String(resp?.result?.content ?? "") } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/permission-then-end") {
     inTurn = true;
     const pendingId = "call_pending_" + ++toolSeq;
@@ -661,7 +690,7 @@ rl.on("line", (line) => {
   if (pendingPermission && msg.id === pendingPermission.rpcId && (msg.result || msg.error)) {
     const p = pendingPermission;
     pendingPermission = null;
-    p.resolve(msg.result?.outcome);
+    p.resolve(msg.error ? { error: msg.error } : msg.result?.outcome);
     return;
   }
   if (msg.method === "initialize") {
@@ -722,6 +751,13 @@ rl.on("line", (line) => {
   if (msg.method === "session/prompt") {
     if (!initialized || !sessionReady) {
       out({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: "not initialized" } });
+      return;
+    }
+    if (msg.params?._meta?.fx?.steer) {
+      const blocks = msg.params?.prompt || [];
+      const steerText = blocks.map((b) => b.text || "").join("");
+      if (steerText === "hang") return; // never answer; lets tests exercise steer timeout and cleanup
+      out({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn", _meta: { fx: { steering: "delivered" } } } });
       return;
     }
     if (inTurn) {
