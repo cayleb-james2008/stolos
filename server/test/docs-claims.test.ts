@@ -96,4 +96,28 @@ test("user docs match the setup page, shell edit limits, curl, CI triggers and O
     settings.includes("Default: {defaultVaultPath}. The saved vaultPath setting overrides FLEET_IDE_VAULT, which overrides the default."),
     "Settings helper copy shows the real default and names the setting/env precedence",
   );
+
+  // README, INSTALL and the start page agree on what Stolos checks for fx and who owns login.
+  const fxResponsibility =
+    "Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error.";
+  assert.ok(readme.includes(fxResponsibility), "README states the fx binary check and fx login responsibility");
+  assert.equal(
+    readme.split(fxResponsibility).length - 1,
+    2,
+    "README states the fx responsibility in both Requirements and Limits",
+  );
+  assert.ok(install.includes(fxResponsibility), "INSTALL states the fx binary check and fx login responsibility");
+  assert.doesNotMatch(readme, /Stolos (?:verifies|checks|probes) (?:your )?fx login/i);
+  assert.doesNotMatch(install, /fx login codex/);
+  const startPlate = flat(readDoc("web/src/ide/StartPlate.tsx").replace(/<[^>]+>/g, ""));
+  assert.ok(
+    startPlate.replace(/`/g, "").includes(fxResponsibility.replace(/`/g, "")),
+    "StartPlate states the same fx binary check and login responsibility",
+  );
+  assert.ok(
+    readme.includes("`npm run smoke:fx` is optional and local.") && readme.includes("It is never run in CI"),
+    "README documents the optional local real fx smoke",
+  );
+  assert.match(install, /`npm run smoke:fx` starts an isolated daemon/);
+  assert.doesNotMatch(flat(readDoc(".github/workflows/ci.yml")), /smoke:fx|smoke-real-fx/);
 });

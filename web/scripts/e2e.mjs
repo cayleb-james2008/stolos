@@ -172,6 +172,19 @@ try {
   await page.goto(base, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Open a workspace" }).waitFor();
   ok("start plate renders");
+  const startText = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+  assert.ok(
+    startText.includes(
+      "Stolos checks that the fx binary exists and is executable; login belongs to fx itself. If you are not logged in, a run fails with the fx login error.",
+    ),
+    "start page states the fx binary check and fx login responsibility",
+  );
+  assert.equal(
+    await page.getByRole("alert").filter({ hasText: /was not found or is not executable/ }).count(),
+    0,
+    "a healthy fx binary shows no start warning",
+  );
+  ok("start plate states fx login responsibility with no warning for a healthy binary");
 
   // First-run onboarding through the real FolderBrowser: pick a fresh workspace under home,
   // open it from the start plate, check the empty start state, then return to the start plate.
