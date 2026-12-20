@@ -152,7 +152,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 - **Review and undo.** The **Changes** sheet lists every changed file with the approved diff. The previous bytes are snapshotted from the file as it is read at execution time before the edit (files up to 2 MB), never from a preview before approval; a rejected or no-op edit keeps no snapshot. A snapshot can be restored from the same sheet.
 - **Files and search.** The workspace path opens a read-only file browser with text preview (512 KB cap, binary-safe) and content search. **Search** in the run header finds text in the current run, or switch to **All runs** to search every run's title, messages, tool output and proofs; results group by run and open the selected one.
 - **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and drop, sent to the engine as ACP image blocks and replayed after reload.
-- **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. A slow approval check settles once even if the run is closed, cancelled, disconnected or reconnected meanwhile, and it never writes after the approval is no longer valid. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back.
+- **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. A slow approval check settles once even if the run is closed, cancelled, disconnected or reconnected meanwhile, and it never writes after the approval is no longer valid. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back. If a session log write fails, live events stay on screen with a warning notice and `/api/health` plus `/api/state` report `logs.incomplete`; the next successful write clears the flag and records a recovery notice that earlier events are missing after reload. Lesson recording has a 15 s timeout with SIGKILL escalation and a 1 MB output cap.
 - **Long runs.** Large session logs are compacted atomically when a turn ends. Replay loads the newest 300 compacted events first and **Load earlier history** fetches older pages; early slash commands and latest usage, config and proof metadata travel with the page.
 - **Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus vault decisions and lessons. A lesson can be recorded at any time from the sidebar or command palette. Typing `/` in the composer lists the engine's slash commands.
 
@@ -172,7 +172,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 | `server/src/tools.ts` | Tool classification: mutation vs execute, exit codes, permission options. |
 | `server/src/tool-recovery.ts` | Turns unfinished tool steps into failed steps with a reason. |
 | `server/src/method.ts` | Fleet Method kernel (12 rules), seven step labels and vault memory. |
-| `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills` and appends lessons to the vault. |
+| `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills` and appends lessons to the vault with a bounded 15 s helper (SIGTERM/SIGKILL, 1 MB output cap). |
 | `server/src/store.ts` | JSON store and event logs under `~/.local/share/fleet-ide/`. |
 | `server/src/search.ts`, `diff.ts`, `util.ts` | Bounded workspace search, edit previews, path confinement and secret-path guards. |
 | `shared/tool-input.ts` | Shared tool-input string key lookup and array join for server tool helpers and web tool labels; each side keeps its own policy wrapper. |
@@ -198,7 +198,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (241 tests)
+npm test                    # server unit tests, node --test (249 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
