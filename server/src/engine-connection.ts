@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { AcpConn } from "./acp.ts";
 import { APP_VERSION } from "./version.ts";
+import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "./util.ts";
 import type { ConnectionCtx, Runtime } from "./engine-types.ts";
 
 export function spawnRuntime(ctx: ConnectionCtx, rt: Runtime, resume: boolean): Promise<void> {
@@ -31,15 +32,17 @@ async function connectRuntime(ctx: ConnectionCtx, rt: Runtime, resume: boolean):
   if (rt.conn && !rt.conn.exited) return;
 
   const logsDir = path.join(ctx.store.dir, "logs");
-  fs.mkdirSync(logsDir, { recursive: true });
+  ensurePrivateDir(logsDir);
   const logFile = path.join(logsDir, "fx-" + rec.id + ".log");
+  // Create/tighten the engine log as 0600 before fx can open it with a default umask.
+  writePrivateFileSync(logFile, "", "a");
   const args = ["acp", "--permission-mode", rec.mode || "ask", "--log-file", logFile];
   const conn = new AcpConn({ command: ctx.fxPath, args, cwd: project.path });
   rt.conn = conn;
   rt.detaching = false;
   conn.onLog = (line) => {
     try {
-      fs.appendFileSync(logFile, line);
+      appendPrivateFileSync(logFile, line);
     } catch {
       // ignore
     }

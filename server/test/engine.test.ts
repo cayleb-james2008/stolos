@@ -914,6 +914,63 @@ test("the agent fs read API refuses secret workspace files", async () => {
   }
 });
 
+test("GitHub CLI secret store is refused by ACP reads, ACP writes and snapshots", async () => {
+  const t = setup();
+  const ghDir = path.join(t.projectDir, ".config", "gh");
+  fs.mkdirSync(ghDir, { recursive: true });
+  const hosts = path.join(ghDir, "hosts.yml");
+  const original = "github.com:\n  oauth_token: gho_example\n";
+  fs.writeFileSync(hosts, original);
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    const readTurn = await t.engine.prompt(session.id, "/read-gh");
+    await t.next((e) => e.type === "gate" && e.data.turnId === readTurn.turnId, "read-gh gate");
+    const readText = t.events
+      .filter((e) => e.type === "message.delta")
+      .map((e) => String(e.data.text || ""))
+      .join("");
+    assert.match(readText, /blocked/);
+    assert.equal(readText.includes("gho_example"), false, "ACP read must not expose the token");
+
+    const fsWriteTurn = await t.engine.prompt(session.id, "/fs-write-gh");
+    await t.next((e) => e.type === "gate" && e.data.turnId === fsWriteTurn.turnId, "fs-write-gh gate");
+    const fsText = t.events
+      .filter((e) => e.type === "message.delta")
+      .map((e) => String(e.data.text || ""))
+      .join("");
+    assert.match(fsText, /blocked/);
+    assert.equal(fs.readFileSync(hosts, "utf8"), original, "ACP write must not change the secret file");
+
+    const toolTurn = await t.engine.prompt(session.id, "/write-gh");
+    const permission = await t.next((e) => e.type === "permission.request", "write-gh permission");
+    const data = permission.data as PermissionData;
+    assert.equal(data.tool?.diff ?? null, null, "secret tool write has no preview");
+    assert.equal(JSON.stringify(data.tool ?? {}).includes("gho_example"), false, "permission payload must not expose the token");
+    await t.engine.resolvePermission(session.id, data.requestId, "allow_once");
+    await t.next((e) => e.type === "gate" && e.data.turnId === toolTurn.turnId, "write-gh gate");
+    assert.equal(
+      t.store.listSnapshots(session.id).some((s) => s.path.includes(".config/gh")),
+      false,
+      "no snapshot for the secret path",
+    );
+    assert.equal(fs.readFileSync(hosts, "utf8"), original);
+
+    t.store.saveSnapshot({
+      id: "snap_gh_test",
+      sessionId: session.id,
+      path: ".config/gh/hosts.yml",
+      existed: true,
+      beforeBase64: Buffer.from(original).toString("base64"),
+      size: Buffer.byteLength(original),
+      at: 1001,
+    });
+    await assert.rejects(t.engine.restoreSnapshot(session.id, "snap_gh_test"), (err: any) => err.status === 400 && /secret/i.test(err.message));
+    assert.equal(fs.readFileSync(hosts, "utf8"), original);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
 test("malformed permission options are rejected before a waiter or card exists", async () => {
   const t = setup();
   try {

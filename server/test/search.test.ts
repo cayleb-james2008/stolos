@@ -13,8 +13,10 @@ function fixture() {
   fs.mkdirSync(path.join(root, "node_modules", "pkg"), { recursive: true });
   fs.mkdirSync(path.join(root, "dist"), { recursive: true });
   fs.mkdirSync(path.join(root, ".hid"), { recursive: true });
+  fs.mkdirSync(path.join(root, ".config", "gh"), { recursive: true });
   fs.mkdirSync(outside);
   fs.writeFileSync(path.join(root, ".hid", "secret.txt"), "needle in hidden dir\n");
+  fs.writeFileSync(path.join(root, ".config", "gh", "hosts.yml"), "needle oauth_token: gho_example\n");
   fs.symlinkSync(path.join(root, ".hid", "secret.txt"), path.join(root, "visible-hidden.txt"));
   fs.writeFileSync(path.join(root, "README.md"), "hello NEEDLE world\nsecond line\n");
   fs.writeFileSync(path.join(root, "src", "a.ts"), "const needle = 1;\nneedle again\n");
@@ -40,6 +42,7 @@ test("searchWorkspace finds matches with line numbers and skips hidden, secret, 
     ["README.md:1", "src/a.ts:1", "src/a.ts:2"],
   );
   assert.equal(res.results.find((r) => r.path === "README.md")?.text, "hello NEEDLE world");
+  assert.equal(res.results.some((r) => r.path.includes(".config/gh")), false, "GitHub CLI secret store is skipped");
   assert.ok(res.scanned >= 2);
 });
 
