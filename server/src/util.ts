@@ -82,6 +82,32 @@ const SECRET_FILES = new Set([
 ]);
 const SECRET_EXT = /\.(pem|key|p12|pfx|jks|keystore)$/i;
 
+function hasSecretDirSegment(absPath: string): boolean {
+  return path
+    .resolve(absPath)
+    .split(path.sep)
+    .filter(Boolean)
+    .some((seg) => SECRET_DIRS.has(seg.toLowerCase()));
+}
+
+/** True when a workspace root itself is equal to or inside a secret directory, checking both the
+ *  normalized lexical path and its symlink-resolved target so a linked root cannot bypass it. */
+export function isSecretWorkspaceRoot(folder: string): boolean {
+  const abs = path.resolve(expandHome(folder.trim()));
+  if (hasSecretDirSegment(abs)) return true;
+  let resolved: string | null = null;
+  try {
+    resolved = fs.realpathSync(abs);
+  } catch {
+    try {
+      resolved = resolveWithSymlinks(abs, 0);
+    } catch {
+      resolved = null;
+    }
+  }
+  return Boolean(resolved && hasSecretDirSegment(resolved));
+}
+
 // owner(2026-12-14): "Never read, copy, print or delete .env* files, credential files, keys, tokens, credential
 // or wallet stores or private databases." Shared by the client fs API, previews, search and snapshots.
 export function isSecretWorkspacePath(projectRoot: string, absPath: string): boolean {
