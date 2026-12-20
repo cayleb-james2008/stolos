@@ -61,7 +61,7 @@ ready.
   and tests the mirror/fallback; the proved gate and `fleet-policy` v1 are used first where
   present on the author's machine, with the TS mirrors as fallback otherwise.
 - Backend expansion in Rattle is planned and reviewable rather than ad hoc, and the trust story
-  remains honest: proved gate verdict vs trusted compiler/checker/stdlib vs tested parity.
+  remains honest: proved kernel verdicts/decisions vs trusted compiler/checker/stdlib vs tested parity.
 - Backend pieces that need networking, streaming, process supervision, atomic storage or
   portability wait. Rattle is a research preview with no maintenance/security audit and a
   long x86-64-only proof build; putting fragile or security-sensitive I/O there now would lower

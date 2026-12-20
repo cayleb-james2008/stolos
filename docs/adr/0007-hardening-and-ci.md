@@ -76,7 +76,7 @@ The bullets above are the 2026-12-19 status and stay as history. Since then:
   CHANGELOG 0.3.0). The main chunk still has the >500 kB warning; further splitting still waits
   on measured need.
 - **Large-module splits shipped in v0.3.0:** the engine is `engine.ts` plus 17 `engine-*.ts`
-  modules, with App/Dialogs/tools/server/store splits (see CHANGELOG 0.3.0). `server.ts` is 313
+  modules, with App/Dialogs/tools/server/store splits (see CHANGELOG 0.3.0). `server.ts` is 318
   lines and `tokens.css` stays one token sheet.
 - **Live daemon:** the :4780 note remains true; the owner's daemon is not restarted or rebuilt
   by factory work.
