@@ -338,16 +338,29 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 ## Polish and documentation
 
 ### B19 — Fix stale docs contradictions
-- **Status:** ready
-- **Why:** `docs/rattle-backend-plan.md:246-251,255-256` says the gate is the only Rattle runtime
+- **Status:** done (PR #65, iteration 2026-12-20); docs and README only
+- **Why:** `docs/rattle-backend-plan.md:246-251,255-256` said the gate is the only Rattle runtime
   decision and policy waits, contradicting the shipped policy slice (`:163-166`,
-  `core/rattle/README.md:23-39`); `:108` proposes JSONL ops while shipped protocol is
-  permission-only tab/line. ADR 0007 `:51-62` lists paging/splits as deferred though shipped in
-  v0.3.0. README table `:124,142` omits policy kernel and engine split.
-- **Scope:** Add "Updated"/"Implemented" notes and correct current-state sections without
-  rewriting history; fix README table rows and CI test count note (166 pass + 2 skipped in CI).
-- **Done test:** Docs link check 0 broken; independent read confirms no current-state
-  contradiction with code.
+  `core/rattle/README.md:23-39`); `:108` proposed JSONL ops while shipped protocol is
+  permission-only tab/line. ADR 0007 `:51-62` listed paging/splits as deferred though shipped in
+  v0.3.0. README table omitted policy kernel and engine split before the B02 rewrite.
+- **Scope shipped:** Corrected current-state docs without rewriting history. Rattle plan now
+  marks gate + `fleet-policy` v1 permission slice adopted 2026-12-20, records the shipped
+  permission-only `argv[1]` tab/line protocol (not JSONL), the binary-present rollout (no
+  opt-in flag), async runtime bridges via `server/src/kernel-spawn.ts` (5 s/8 s timeouts, B18)
+  and B09 private temp handling; section 9 contradicts no longer and keeps a dated history note.
+  ADR 0007/0008 gained `Updated (2026-12-20)` notes for shipped paging, cross-run search,
+  React.lazy bundle splitting and large-module/engine splits while keeping original deferred
+  text; tail-scan restart recovery still waits. ADR 0009 status/consequences now include policy
+  v1 and async runtime. `core/rattle/README.md` callers use async runtime functions; README
+  project map added `kernel-spawn.ts`, async bridge rows/wording, and already had engine split,
+  policy kernel and CI count 210 pass + 2 skipped of 212 (old 166 note fixed earlier in B02/B18).
+- **Done test:** Independent docs link check 0 broken (40 markdown files, 40 local links plus
+  1 anchor; test runner 39 files/37 links); independent reviewer read changed docs against code,
+  found four detail mismatches (server.ts 318 lines, B09/B18 attribution, parity/unit wording,
+  ADR 0009 consequence wording), all fixed in `52f6fa4` and rechecked safe to merge. Docs-only
+  diff; `npm test` 212/212, typecheck/build/roles pass, e2e 43 checks, seeded render-check
+  PASSED, design check 2 baseline findings. Next ready item: B20.
  
 ### B20 — GitHub hygiene polish
 - **Status:** ready

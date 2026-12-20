@@ -15,10 +15,13 @@ This folder holds the runtime code written in Rattle: the proof-gate classifier 
 - Reference contract: `server/src/gate.ts` is the executable reference (`classifyTS`).
   `core/rattle/src/main.rt` must agree with it. `server/test/gate-core.test.ts` holds both to the
   same verdict table and is the parity gate for any change to `main.rt`.
-- Caller: `evaluateReceipt()` in `server/src/gate.ts` writes a temporary receipt file, runs
-  `core/build/fleet-gate`, and labels the result `source: "rattle"` with the binary hash only
-  when the binary actually ran and returned a valid verdict. Otherwise it falls back to the
-  TypeScript mirror and labels the result `source: "ts"` (shown as mirror in the UI).
+- Caller: runtime uses `evaluateReceiptAsync()` in `server/src/gate.ts`, which writes a private
+  0700/0600 temporary receipt file removed in `finally`, runs `core/build/fleet-gate` through
+  async spawn (`server/src/kernel-spawn.ts`, 8 s timeout, 1 MB stdout cap), and labels the
+  result `source: "rattle"` with the binary hash only when the binary actually ran and returned
+  a valid verdict. Otherwise it falls back to the TypeScript mirror and labels the result
+  `source: "ts"` (shown as mirror in the UI). Synchronous `evaluateReceipt()` remains only for
+  the parity/unit tests (B18).
 
 ## Contract: fleet-policy (v1)
 
@@ -30,10 +33,13 @@ This folder holds the runtime code written in Rattle: the proof-gate classifier 
 - Reference contract: `permissionDecision()` in `server/src/tools.ts` is the executable reference;
   `classifyPermissionTS()` in `server/src/policy.ts` is its mirror. `server/test/policy-core.test.ts`
   holds both to the same permission table plus fallback cases.
-- Caller: `evaluatePermission()` in `server/src/policy.ts` writes a user-only temporary request file,
-  runs `core/build/fleet-policy`, and labels the result `source: "rattle"` with the binary hash only
-  when the binary ran and returned a valid decision. Fields that cannot be encoded losslessly or a
-  missing/invalid binary fall back to the TS mirror labelled `source: "ts"`. `/api/health` reports
+- Caller: runtime uses `evaluatePermissionAsync()` in `server/src/policy.ts`, which writes a
+  private 0700/0600 temporary request file removed in `finally`, runs `core/build/fleet-policy`
+  through async spawn (`server/src/kernel-spawn.ts`, 5 s timeout, 1 MB stdout cap), and labels
+  the result `source: "rattle"` with the binary hash only when the binary ran and returned a
+  valid decision. Fields that cannot be encoded losslessly or a missing/invalid binary or
+  timeout fall back to the TS mirror labelled `source: "ts"`. Synchronous
+  `evaluatePermission()` remains only for the parity/unit tests (B18). `/api/health` reports
   `policy` path/existence/hash beside `core`.
 - Scope for v1: permission option decisions only; hidden/secret path rules and tool classification
   wait for later slices.

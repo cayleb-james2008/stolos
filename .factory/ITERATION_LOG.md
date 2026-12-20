@@ -556,3 +556,38 @@
   (`product`); `npm run design:check` 2 findings at baseline; `npm run design:label-check` 2/2.
   `npm run core:prove` not run because `.rt` sources, mirrors and receipt formats did not change.
 - **Next item:** B19 — Fix stale docs contradictions.
+
+## 2026-12-20 — B19 Fix stale docs contradictions
+- **Base/PR:** base `e842727` (after B18 merge); branch `factory/b19-stale-docs`; PR #65;
+  commits `e31728a` (docs corrections) and `52f6fa4` (review detail fixes). Docs-only.
+- **Why:** Rattle plan still said the gate was the only Rattle runtime decision and policy waits,
+  proposed JSONL for policy while the shipped v1 is permission-only `argv[1]` tab/line, and
+  described sync bridges; ADR 0007/0008 listed paging/search/lazy splitting/large splits as
+  deferred though shipped in v0.3.0; ADR 0009 status still said only the gate was adopted;
+  `core/rattle/README.md` callers and README omitted B18 async bridge wording. README engine
+  split/policy kernel rows were already fixed by B02 and CI count already 210 pass + 2 skipped of
+  212 from B18; verified rather than rewritten.
+- **Change:** `docs/rattle-backend-plan.md` current-state rows now use
+  `evaluatePermissionAsync()`/`evaluateReceiptAsync()` via `server/src/kernel-spawn.ts` (5 s/8 s
+  timeouts B18), B09 0700/0600 temp cleanup, shipped permission-only tab/line protocol and
+  binary-present rollout; Phase 1/4/9 notes separate plan history from shipped state, and
+  section 9 adopts gate + policy v1 while remaining slices wait. ADR 0007/0008 gained dated
+  `Updated (2026-12-20)` notes (paging, cross-run search, React.lazy bundle split, engine and
+  other module splits shipped; tail-scan restart recovery still waits); original text kept.
+  ADR 0009 status/consequences include policy v1 and async runtime. `core/rattle/README.md`
+  caller paragraphs updated. README added `kernel-spawn.ts` row and async bridge wording; CI
+  count/current tables verified against code. No app code, UI/copy, tests or settings changed.
+- **Review:** independent reviewer read changed docs against code and found must-fix detail
+  mismatches: `server.ts` current line count is 318 not 313; B09 temp-permission/cleanup should
+  not be attributed to B18; README wording should say parity/unit tests (gate.test.ts also uses
+  sync helper); ADR 0009 consequence should say proved kernel verdicts/decisions. All fixed in
+  `52f6fa4` and rechecked safe to merge. Independent test runner: docs-only scope; all checks
+  pass. Link check: 0 broken across 40 markdown files/40 local links (+1 anchor) in implementer
+  and reviewer runs; test runner 39 files/37 links, 0 broken.
+- **Checks (real output, exit 0):** `npm test` 212/212 (0 skipped); `npm run typecheck`,
+  `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks; isolated seeded render-check
+  (fake fx, `/compact`, free port) PASSED (`product`, 4 renders + 2 reduced-motion runs);
+  `npm run design:check` 2 findings at baseline; `git diff --check` clean; `git diff e842727
+  --stat` only 6 markdown files. Parity tests and `core:prove` not changed/needed (no `.rt` or
+  mirrors/receipts changed).
+- **Next item:** B20 — GitHub hygiene polish (may need owner/browser for social preview/wiki).
