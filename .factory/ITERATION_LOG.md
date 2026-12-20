@@ -990,7 +990,13 @@
   gaps, dead exports/registry self-check, small desktop hit targets, low doc drift) are recorded
   in the audit file. Stale `.factory` line counts (store.ts 236, store-events.ts 437,
   tokens.css 540, shell-parse.ts 240) were corrected in this PR.
-- **Review:** pending independent read-only review after records commit; updated with the result
-  before merge.
+- **Review:** independent reviewer confirmed only the 8 `.factory/` files changed, baseline
+  numbers and key probes hold, citations match current code, BACKLOG has exactly 12 ready items
+  B25-B36 with bounded goals/acceptance/done tests, and records are consistent. Found two factual
+  wording cleanups (scratch cleanup tense in AUDIT, B29 probe wording) and this review line; all
+  fixed in the follow-up commit before merge. Independent test runner reran `npm test` 215/215,
+  typecheck, build (290 ms), roles, e2e 43 checks and `design:check` baseline (all exit 0) and
+  confirmed only `.factory/` changed. Reviewer noted B29/B30/B32/B34 bundle related sub-fixes;
+  each item lists ordered acceptance so future PRs can split if scope grows.
 - **Open decisions:** unchanged (D-05 to D-14). Next item: B25. Two ProofDetail layering options
   remain untouched for the orchestrator/owner.
