@@ -20,20 +20,25 @@ server.listen(port, host, () => {
 });
 
 let closing = false;
-function shutdown(signal: string): void {
+async function shutdown(signal: string): Promise<void> {
   if (closing) return;
   closing = true;
   console.log(`[fleet-ide] ${signal} — shutting down`);
   try {
-    engine.dispose();
+    await engine.dispose();
   } catch {
     // ignore
   }
   server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 1200).unref?.();
+  server.closeIdleConnections?.();
+  setTimeout(() => process.exit(0), 1000).unref?.();
 }
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});
 server.on("error", (err: NodeJS.ErrnoException) => {
   console.error("[fleet-ide] server error:", err.message);
   process.exit(1);

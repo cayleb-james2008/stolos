@@ -51,9 +51,12 @@ rest are judgement calls.
   `cancelGraceMs` (default 15 s, `FLEET_IDE_CANCEL_GRACE_MS`); if fx ignores `session/cancel`
   the turn finishes as cancelled and the child is detached with a notice. Any permission still
   pending when a turn ends is answered cancelled and resolved so it cannot wedge the runtime.
-  `dispose()` must write no events after shutdown (guarded in `emit`/`broadcast` and the await
-  paths). Gate events carry `turnId` alongside the result so the transcript can keep one proof
-  per turn.
+  `dispose()` and daemon shutdown must await `fx` child exit (SIGKILL after the 1500 ms grace;
+  keep the kill timer referenced while waiting and clear it on exit) so no child survives a
+  stop; normal stops must stay prompt. `probeFxVersion()` uses the same referenced SIGKILL
+  escalation after its 2500 ms timeout. `dispose()` must write no events after shutdown (guarded
+  in `emit`/`broadcast` and the await paths). Gate events carry `turnId` alongside the result so
+  the transcript can keep one proof per turn.
 - Unfinished tool steps become honest failures on every turn-stop path (`finishTurn`,
   `finishBrokenTurn`, engine exit/close, cancel grace) and on restart recovery
   (`server/src/tool-recovery.ts`); keep receipts and gate verdicts unchanged and never double-fail
