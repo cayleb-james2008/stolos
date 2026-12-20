@@ -421,7 +421,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
-- **Status:** doing (slices 1-7 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, PR #71 engine context types, PR #72 web layering, and PR #73 `App.tsx` prop object; core B21 scope complete; the owner chose ProofDetail Option 2 on 2026-12-20, implementation ready)
+- **Status:** doing (slices 1-7 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, PR #71 engine context types, PR #72 web layering, and PR #73 `App.tsx` prop object; core B21 scope complete; ProofDetail Option 2 implemented on this branch, merge/closeout pending)
 - **Why:** `server.ts` had 318 lines with inline routes >300-line rule (now 270 after slice 1);
   `tools.ts` imports `shell.ts` mid-file (`:82`) and mixes concerns; tool-input parsing was
   duplicated (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`, shared in slice 2) and search
@@ -594,7 +594,20 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   only a field set that an existing typed hook returns as one bundle and `App.tsx` only forwards
   (today `appTheme: AppTheme` from `useAppTheme`). Do not add a global store, catch-all context or
   catch-all prop object, and do not change leaf child props. Recorded in ARCHITECTURE.md.
-- **Remaining slice:** none in the core B21 scope (slices 1-7 done). The owner resolved the ProofDetail layering pair as Option 2 on 2026-12-20 (Cayleb: "use your defaults"); Option 2 implementation is ready, behavior and API unchanged until it lands.
+- **Scope shipped (slice 8 — ProofDetail Option 2):** Kept `web/src/ide/ProofDetail.tsx` in the
+  screen layer and inverted the last reverse edge. `TurnProof.tsx` now exports required
+  `ProofRenderer`/`ProofRendererProps` and takes `renderProof` as a required prop; `FleetThread`
+  requires `renderProof: ProofRenderer` and passes it through `FleetCtx` (null default with a clear
+  missing-context error, no blank fallback) into `PartProof`/`TurnProof`. `Transcript.tsx` keeps
+  the lazy `./ProofDetail` import and passes the lazy component as `renderProof`. No visual, opening, closing or
+  accessibility change; `ChatHeader` unchanged. Fleet -> ide import edges went 1 -> 0; 3
+  `ide/` -> `components/fleet/` edges remain. New `server/test/web-layering.test.ts` guards zero
+  fleet -> ide imports and checks with `tsc` that missing `renderProof` fails with a `FleetThreadProps`
+  error while a supplied renderer passes. `web/scripts/e2e.mjs` proof sheet check now explicitly
+  asserts Checks and Edits headings, Raw receipt and Escape close. `npm run roles` still credits
+  Cult UI `Expandable` in `ProofDetail`.
+- **Remaining slice:** none in the core B21 scope (slices 1-7 done; ProofDetail Option 2 implemented
+  on this branch, merge/closeout pending). No follow-up options remain.
 - **Done test:** `npm test` 215/215, typecheck, build, roles, e2e 43 checks, seeded render-check
   PASSED, `design:check` 2 baseline findings; line counts and ARCHITECTURE.md updated; no new
   cycles. Slice 1 verified with route parity; slices 2 and 3 verified with parser/search parity and
