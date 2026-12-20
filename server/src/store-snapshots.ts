@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { SnapshotMeta, SnapshotRec } from "./types.ts";
+import { ensurePrivateDir, writePrivateFileSync } from "./util.ts";
 
 export const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 
@@ -14,10 +15,18 @@ export function snapshotPathFor(dir: string, sessionId: string, snapshotId: stri
 
 export function saveSnapshotFile(dir: string, rec: SnapshotRec): SnapshotRec {
   if (!SAFE_ID.test(rec.sessionId) || !SAFE_ID.test(rec.id)) throw new Error("Invalid snapshot id");
-  fs.mkdirSync(snapshotsDirFor(dir, rec.sessionId), { recursive: true });
+  ensurePrivateDir(dir);
+  ensurePrivateDir(path.join(dir, "snapshots"));
+  ensurePrivateDir(snapshotsDirFor(dir, rec.sessionId));
   const tmp = snapshotPathFor(dir, rec.sessionId, rec.id) + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(rec));
-  fs.renameSync(tmp, snapshotPathFor(dir, rec.sessionId, rec.id));
+  writePrivateFileSync(tmp, JSON.stringify(rec));
+  const target = snapshotPathFor(dir, rec.sessionId, rec.id);
+  fs.renameSync(tmp, target);
+  try {
+    fs.chmodSync(target, 0o600);
+  } catch {
+    // The temp file was 0600; chmod is a best-effort safeguard.
+  }
   return rec;
 }
 

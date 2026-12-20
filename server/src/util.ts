@@ -127,15 +127,23 @@ const SECRET_FILES = new Set([
 ]);
 const SECRET_EXT = /\.(pem|key|p12|pfx|jks|keystore)$/i;
 
+/** Path sequences that are secret stores even when their segments are generic folder names
+ *  (for example GitHub CLI's `~/.config/gh` hosts and token store). */
+const SECRET_SEQUENCES: string[][] = [[".config", "gh"]];
+
+function hasSecretSequence(parts: string[]): boolean {
+  const lower = parts.map((seg) => seg.toLowerCase());
+  return SECRET_SEQUENCES.some((seq) =>
+    lower.some((_, i) => seq.every((seg, j) => lower[i + j] === seg)),
+  );
+}
+
 function hasSecretDirSegment(absPath: string): boolean {
-  return path
-    .resolve(absPath)
-    .split(path.sep)
-    .filter(Boolean)
-    .some((seg) => {
-      const lower = seg.toLowerCase();
-      return lower === ".env" || lower.startsWith(".env") || SECRET_DIRS.has(lower);
-    });
+  const parts = path.resolve(absPath).split(path.sep).filter(Boolean);
+  return hasSecretSequence(parts) || parts.some((seg) => {
+    const lower = seg.toLowerCase();
+    return lower === ".env" || lower.startsWith(".env") || SECRET_DIRS.has(lower);
+  });
 }
 
 /** True when a workspace root itself is equal to or inside a secret directory, checking both the
@@ -161,6 +169,7 @@ export function isSecretWorkspaceRoot(folder: string): boolean {
 export function isSecretWorkspacePath(projectRoot: string, absPath: string): boolean {
   const rel = path.relative(projectRoot, absPath);
   const parts = rel.split(path.sep).filter(Boolean);
+  if (hasSecretSequence(parts) || hasSecretSequence(path.resolve(absPath).split(path.sep).filter(Boolean))) return true;
   for (const seg of parts) {
     const lower = seg.toLowerCase();
     if (lower === ".env" || lower.startsWith(".env")) return true;
@@ -183,6 +192,38 @@ export function isSecretWriteBlocked(projectRoot: string, resolvedAbs: string, r
     if (isSecretWorkspacePath(projectRoot, lexical)) return true;
   }
   return false;
+}
+
+/** Create (or tighten) a private data directory. Existing directories are chmodded to 0700 on
+ *  a best-effort basis; a permission error must not stop startup or logging. */
+export function ensurePrivateDir(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    fs.chmodSync(dir, 0o700);
+  } catch {
+    // Existing directory may not be ours or the filesystem may refuse chmod; keep going.
+  }
+}
+
+/** Write a private data file with mode 0600 regardless of umask. Best-effort chmod also tightens
+ *  a stale wide file when the caller overwrites it. */
+export function writePrivateFileSync(file: string, data: string | Buffer, flag = "w"): void {
+  fs.writeFileSync(file, data, { mode: 0o600, flag });
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    // The create mode is already 0600; chmod only helps legacy wide files.
+  }
+}
+
+/** Append to a private data file, creating it as 0600 and tightening a legacy wide file. */
+export function appendPrivateFileSync(file: string, data: string): void {
+  fs.appendFileSync(file, data, { mode: 0o600 });
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    // The create mode is already 0600; chmod only helps legacy wide files.
+  }
 }
 
 /** Create a temp request file the bridge binaries can read without exposing it to other users.

@@ -4,17 +4,17 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B32 (modal dialogs and phone sheets contain focus and keep content reachable; PR #84)",
-  "last_merge_commit": "5a5bb46b487d95853c064fb8843ce46ecc998b93",
+  "last_completed_item": "B33 (local secrets and data files need tighter boundaries; PR #86)",
+  "last_merge_commit": "aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd",
   "version": "0.3.0",
   "test_counts": {
-    "unit_total": 241,
-    "unit_pass_local_with_rattle_binaries": 241,
-    "unit_pass_without_gate_and_policy_binaries": 239,
+    "unit_total": 245,
+    "unit_pass_local_with_rattle_binaries": 245,
+    "unit_pass_without_gate_and_policy_binaries": 243,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 240,
+    "unit_pass_with_policy_only": 244,
     "e2e": 54,
-    "e2e_consecutive_local_runs": 3,
+    "e2e_consecutive_local_runs": 1,
     "render_check": "passed",
     "design_check_findings_baseline": 2,
     "design_label_checks": 2
@@ -24,5 +24,5 @@
     "D-05 to D-14 resolved 2026-12-20 via Cayleb \"use your defaults\" (see DECISIONS.md; Cayleb can overrule)",
     "B21 ProofDetail layering: Option 2 chosen; wider shared layer stays; below-the-cap dead exports stay"
   ],
-  "next_item": "B33 \u2014 Local secrets and data files need tighter boundaries"
+  "next_item": "B34 \u2014 Dropped event logs must be visible and the lesson helper must be bounded"
 }

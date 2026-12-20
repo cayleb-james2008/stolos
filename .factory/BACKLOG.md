@@ -881,7 +881,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   Files reviewed.
 
 ### B33 — Local secrets and data files need tighter boundaries
-- **Status:** ready
+- **Status:** done
 - **Severity:** medium
 - **Why:** `.config/gh/hosts.yml` and root `.config/gh` are not secret (`server/src/util.ts:118-129,159-173`;
   preview probe leaked `oauth_token: gho_example` via `server/src/diff.ts:174-182`). Data dir and
@@ -892,7 +892,30 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   workspace behavior unchanged.
 - **Acceptance criteria:** `.config/gh/hosts.yml` and root under `.config/gh` refused by preview,
   search, ACP read/write and snapshots; under umask 022 all created data dirs/files are 0700/0600.
-- **Done test:** secret-path/root and permission tests pass; full baseline stays green.
+- **Scope shipped:** `server/src/util.ts` (215 -> 256 lines) adds a case-insensitive `.config/gh`
+  path-sequence guard to both `isSecretWorkspaceRoot` and `isSecretWorkspacePath` (lexical and
+  resolved paths), plus `ensurePrivateDir`, `writePrivateFileSync` and
+  `appendPrivateFileSync`. All files under `.config/gh` (`hosts.yml`, `config.yml`, token and
+  nested files) are refused while `gh/notes.txt`, `.config/other/foo.yml` and
+  `config/gh/hosts.yml` stay readable. `server/src/store.ts` (271 -> 276) creates/tightens the
+  data dir 0700 and writes state/temp 0600; `store-events.ts` (437 -> 444) makes `sessions` 0700
+  and log/compact temp/final 0600; `store-snapshots.ts` (91 -> 100) makes `snapshots` and
+  session dirs 0700 and temp/final 0600; `engine-connection.ts` (137 -> 140) makes `logs` 0700
+  and pre-creates/tightens the fx log 0600. Shared guards cover preview, search, file list/read,
+  ACP read/write and snapshot/restore. New `server/test/private-data.test.ts` (115 lines) and
+  fake-fx `/read-gh`, `/fs-write-gh`, `/write-gh`; unit tests 241 -> 245 (31 -> 32 files), server
+  TS 7,435 -> 7,500 lines (51 files), web/e2e unchanged. Measured before -> after:
+  `isSecretWorkspacePath(root, root/.config/gh/hosts.yml)` false -> true,
+  `isSecretWorkspaceRoot(root/.config/gh)` false -> true, preview of write to
+  `.config/gh/hosts.yml` leaked `oauth_token: gho_example` -> null with no `onBefore`, ACP
+  read/write allowed -> blocked/file unchanged/no snapshots/restore refused, search 0 `.config/gh`
+  hits; under umask 022 data dirs 755 -> 700 (existing 0755 tightened to 700 on open), state,
+  session log, compacted log, snapshot and fx log 644 -> 600; mutation reverts fail 4 secret
+  tests and the mode test.
+- **Done test:** branch checks: `npm test` 245/245 pass (243 pass + 2 skipped without binaries),
+  typecheck, build, roles, `npm run e2e` PASSED 54 checks, isolated seeded render-check PASSED
+  on free port 44135, `design:check` 2 baseline findings, `npm --prefix web audit` 0;
+  independent reviewer SAFE TO MERGE, no must-fix; mutation proof failed on reverted fixes.
 
 ### B34 — Dropped event logs must be visible and the lesson helper must be bounded
 - **Status:** ready
