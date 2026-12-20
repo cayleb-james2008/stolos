@@ -76,6 +76,11 @@ test("policy falls back to the TS mirror with an honest label when the binary is
     const res = evaluatePermission(weird, "a\tb", { dir, env: { ...process.env, FLEET_IDE_RATTLE_POLICY: expectedPolicy } });
     assert.equal(res.source, "ts", "unencodable field never reaches the binary");
     assert.equal(res.allowed, true);
+
+    const exotic = [{ optionId: "\fallow", name: "n", kind: "" }];
+    const exoticRes = evaluatePermission(exotic, "\fallow", { dir, env: { ...process.env, FLEET_IDE_RATTLE_POLICY: expectedPolicy } });
+    assert.equal(exoticRes.source, "ts", "exotic leading whitespace uses the JS mirror");
+    assert.equal(exoticRes.allowed, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
