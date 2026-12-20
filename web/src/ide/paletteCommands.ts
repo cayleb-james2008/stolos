@@ -1,7 +1,7 @@
 import { maskHome, resolveHome } from "@/lib/format";
 import type { AppState, ProjectRec } from "@/lib/types";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
-import type { PaletteCommand } from "@/ide/Dialogs";
+import type { PaletteCommand } from "@/ide/dialogs/PaletteDialog";
 
 export type PaletteCommandDeps = {
   state: AppState | null;
