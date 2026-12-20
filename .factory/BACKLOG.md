@@ -280,7 +280,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   cleanup, and symlink-swap refusal.
 
 ### B16 — Add missing behavior tests
-- **Status:** done (PR #61, iteration 2026-12-20); tests only, no production change
+- **Status:** done (PR #61, merge `dc05ff1`, iteration 2026-12-20); tests only, no production change
 - **Why:** `server/src/method.ts` had zero tests; e2e had no Load earlier history/live-tail test;
   `server.test.ts:130-154` lesson test asserted only 200/`{ok:true}`; web `lib` format/search/tools/
   markdown were untested; `product-rules.mjs:428-438` silently skipped `skippedCovered` controls.
@@ -373,23 +373,39 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Done test:** Tests for unknown-update notice; docs/UI match actual support.
 
 ### B23 — Design guardrails for the factory
-- **Status:** ready
+- **Status:** done (PR #62, iteration 2026-12-20); docs and dev tooling, no redesign
 - **Why:** The owner asked the factory to work from top design skills and current free UI
   libraries, with taste around Google Antigravity, Claude Desktop and OpenCode Desktop
-  (`stolos-design-taste.md`, 2026-12-20). Stolos has no design context file or standing design
+  (`stolos-design-taste.md`, 2026-12-20). Stolos had no design context file or standing design
   check, and the B12 policy label was not rendered at 390 px in a seeded run.
-- **Scope:** Add `docs/DESIGN.md` (products, audience, measured Day/Night Press tokens, 4 px
-  spacing, 1.5 px Lucide stroke, motion/reduced-motion, monospace rule, five taste rules);
-  `docs/adr/0012-design-tooling.md` (Impeccable detector/licence/version, Hallmark sloplint and
-  unslop as one-off audits, Vercel web-design-guidelines pre-ship, not-adopted list); dev-only
-  `web/scripts/design-check.mjs` running Impeccable baseline without blocking merges; design
-  duty in `.factory/QUALITY_STANDARDS.md`; verify/fix B12 policy label at 390 px without wrapping
-  the ChatHeader meta row and add a seeded screenshot check if safe. No UI redesign.
-- **Done test:** Docs link check clean; design check runs and baseline recorded; render-check and
-  e2e pass; screenshots unchanged apart from the label if it needed a fix.
+- **Scope shipped:** New `docs/DESIGN.md` (product/audience, measured Day Press and Night Press
+  tokens from `web/src/tokens.css`, 4 px spacing, 1.5 px Lucide stroke, motion values plus
+  reduced-motion fallbacks including the `TextShimmer` live-state exception, colour only for
+  state/proof, monospace only for paths/commands/models/counts/proof stamps, five taste rules,
+  reference-tool caution, Impeccable baseline). New `docs/adr/0012-design-tooling.md` (Impeccable
+  Apache-2.0, observed v4.13.16 / brief v4.13.0, 63 rules, no LLM; Hallmark sloplint MIT v2.0.0;
+  unslop CC BY 4.0; Vercel web-design-guidelines MIT; one primitive base/icon/motion library;
+  deliberately not adopted art-direction and landing-motion skills; offline fallback). New
+  dev-only `web/scripts/design-check.mjs` (`npm run design:check`, not in CI, exit 0 on findings,
+  exit 1 on tool/parse failure): baseline **2 findings**, both `overused-font` warnings on Geist
+  (`web/src/index.css:9`) and Geist Mono (`:12`). Design duty added to
+  `.factory/QUALITY_STANDARDS.md` (390/1440 light/dark critique, hover/press/focus, contrast
+  unchanged, render-check green, no new primitive/component library without owner decision).
+  B12 policy label verified in a seeded `/fs-write` run with permission approval; at 390 px it
+  wrapped the meta row (42 px), so `ChatHeader.tsx` hides provider, context % and skills count on
+  `max-sm` only when a policy label is present (desktop and no-policy phone layout unchanged).
+  New `web/scripts/policy-label-check.mjs` (`npm run design:label-check`) asserts 390 light/dark:
+  label `Policy: Rattle core · cfdb2eed`, 159x16, one 24 px meta row, no truncation/overflow,
+  screenshots in ignored `web/.shots/`. README docs table links DESIGN.md; AGENTS ADR range to
+  0012. Committed screenshots unchanged.
+- **Done test:** Docs local link check 31 (implementer check 37 across docs) links, 0 broken;
+  `npm run design:check` 2 findings at baseline; `npm run design:label-check` 2/2 pass;
+  `npm test` 211/211; typecheck, build, roles pass; e2e 43 checks; seeded render-check PASSED
+  (product). Reviewer found one doc must-fix (`TextShimmer` looping/gradient exception missing),
+  fixed in DESIGN.md and rechecked safe to merge.
 
 ### B24 — Migrate remaining Radix primitives to Base UI
-- **Status:** ready (after B23)
+- **Status:** ready (next after B23)
 - **Why:** One primitive base rule: `web/package.json` still has three Radix packages while
   `@base-ui/react` is already a dependency and the shadcn default.
 - **Scope:** Migrate the remaining Radix primitives (collapsible, dialog, use-controllable-state)
