@@ -28,6 +28,7 @@ export type EngineHost = {
   fxPath: string;
   idleMs: number;
   cancelGraceMs: number;
+  steerTimeoutMs: number;
   runtimes: Map<string, Runtime>;
   closingSessions: Set<string>;
   isDisposed: () => boolean;
@@ -120,6 +121,7 @@ export function makeOperationsCtx(host: EngineHost): OperationsCtx {
     tick: host.tick,
     ensureRuntime: host.ensureRuntime,
     getRuntime: (sessionId) => host.runtimes.get(sessionId),
+    steerTimeoutMs: host.steerTimeoutMs,
     clearIdle: (rt) => clearIdle(rt),
     clearCancel: (rt) => clearCancel(rt),
     scheduleIdle: (rt) => scheduleIdleOp(makeRuntimeCtx(host), rt),

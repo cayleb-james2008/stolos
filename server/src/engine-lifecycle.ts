@@ -1,5 +1,5 @@
 import { closeOfflineSession as closeOffline, type EngineEmit } from "./engine-recovery.ts";
-import { clearCancel, clearIdle } from "./engine-runtime.ts";
+import { cancelPendingSteers, clearCancel, clearIdle } from "./engine-runtime.ts";
 import { finishFsWriteTool } from "./engine-writes.ts";
 import type { Store } from "./store.ts";
 import type { Runtime } from "./engine-types.ts";
@@ -52,6 +52,7 @@ async function closeRuntimeInner(
   }
   if (opts.destroy) ctx.closingSessions.add(sessionId);
   rt.closing = true;
+  cancelPendingSteers(rt);
   clearIdle(rt);
   clearCancel(rt);
   if (rt.connecting) {
@@ -123,6 +124,7 @@ export function dispose(ctx: LifecycleCtx): void {
   for (const [, rt] of ctx.runtimes) {
     if (rt.creating) pendingCreates.push(rt.sessionId);
     rt.closing = true;
+    cancelPendingSteers(rt);
     clearIdle(rt);
     clearCancel(rt);
     rt.detaching = true;

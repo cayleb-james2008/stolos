@@ -3,7 +3,11 @@ import { StringDecoder } from "node:string_decoder";
 
 const MAX_ACP_LINE = 16 * 1024 * 1024;
 
-type Pending = { resolve: (value: any) => void; reject: (err: Error) => void; timer?: NodeJS.Timeout };
+type Pending = {
+  resolve: (value: any) => void;
+  reject: (err: Error) => void;
+  cleanup?: () => void;
+};
 
 /** Small JSON-RPC 2.0 client for an `fx acp` child process (newline-delimited JSON over stdio). */
 export class AcpConn {
@@ -57,12 +61,19 @@ export class AcpConn {
     });
   }
 
+  private dropPending(id: number): Pending | undefined {
+    const p = this.pending.get(id);
+    if (!p) return undefined;
+    this.pending.delete(id);
+    p.cleanup?.();
+    return p;
+  }
+
   private failAll(err: Error): void {
-    for (const [, p] of this.pending) {
-      if (p.timer) clearTimeout(p.timer);
-      p.reject(err);
+    for (const id of [...this.pending.keys()]) {
+      const p = this.dropPending(id);
+      p?.reject(err);
     }
-    this.pending.clear();
   }
 
   private write(obj: unknown): boolean {
@@ -75,23 +86,33 @@ export class AcpConn {
     }
   }
 
-  request(method: string, params?: unknown, timeoutMs = 0): Promise<any> {
+  request(method: string, params?: unknown, timeoutMs = 0, signal?: AbortSignal): Promise<any> {
     if (this.exited || this.closing) return Promise.reject(new Error("fx acp connection is closed"));
+    if (signal?.aborted) return Promise.reject(Object.assign(new Error(method + " cancelled"), { code: -32800 }));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
+      let timer: NodeJS.Timeout | undefined;
+      const onAbort = () => {
+        const p = this.dropPending(id);
+        if (p) p.reject(Object.assign(new Error(method + " cancelled"), { code: -32800 }));
+      };
       const entry: Pending = { resolve, reject };
-      if (timeoutMs > 0) {
-        entry.timer = setTimeout(() => {
-          if (!this.pending.delete(id)) return;
-          reject(new Error(method + " timed out after " + timeoutMs + "ms"));
-        }, timeoutMs);
-        entry.timer.unref?.();
-      }
+      entry.cleanup = () => {
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      };
       this.pending.set(id, entry);
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          const p = this.dropPending(id);
+          if (p) p.reject(new Error(method + " timed out after " + timeoutMs + "ms"));
+        }, timeoutMs);
+        timer.unref?.();
+      }
+      if (signal) signal.addEventListener("abort", onAbort, { once: true });
       if (!this.write({ jsonrpc: "2.0", id, method, params: params ?? {} })) {
-        this.pending.delete(id);
-        if (entry.timer) clearTimeout(entry.timer);
-        reject(new Error("fx acp stdin is closed"));
+        const p = this.dropPending(id);
+        p?.reject(new Error("fx acp stdin is closed"));
       }
     });
   }
@@ -127,10 +148,8 @@ export class AcpConn {
       return;
     }
     if (msg && typeof msg.id !== "undefined" && ("result" in msg || "error" in msg)) {
-      const p = this.pending.get(msg.id);
+      const p = this.dropPending(msg.id);
       if (!p) return;
-      this.pending.delete(msg.id);
-      if (p.timer) clearTimeout(p.timer);
       if (msg.error) {
         const err = new Error(String(msg.error.message || "JSON-RPC error"));
         (err as any).code = msg.error.code;

@@ -8,7 +8,7 @@ changes that affect them; do not estimate.
 | Metric | Value | Source |
 | --- | --- | --- |
 | Version / tag | 0.3.0 / `v0.3.0` | `package.json`, release |
-| node:test suite | 193/193 pass local with proved binaries installed after B14 (was 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 191 pass + 2 skipped in CI where no binaries exist | `npm test` |
+| node:test suite | 202/202 pass local with proved binaries installed after B15 (was 193 after B14, 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 200 pass + 2 skipped in CI where no binaries exist | `npm test` |
 | CI test run | 166 pass + 2 skipped (no Rattle binaries) | CI run 50562296523 log, `gate-core.test.ts:35`, `policy-core.test.ts:43` |
 | Browser e2e | 41 checks after B05 (plain proof snippets); 40 after B04 (real Settings host:port); 39 after B01; 3 consecutive green local runs after B17 | `npm run e2e`, `web/scripts/e2e.mjs` |
 | Render-check | PASSED (`/compact` seeded run, 4 renders + 2 reduced-motion runs) | audit run, `web/scripts/render-check.mjs` |
@@ -28,7 +28,7 @@ changes that affect them; do not estimate.
 | Web | ~10,871 lines; `AppScreen.tsx` 314, `App.tsx` 302, `SettingsDialog.tsx` 297, `tokens.css` 527 |
 | Shell classification in TS | ~995 lines across `shell*.ts` (not yet in Rattle) |
 | Rattle kernels | gate `core/rattle/src/main.rt` 178 lines; policy `core/rattle/policy/policy.rt` 236 lines |
-| Tests | 22 `server/test/*.test.ts` files |
+| Tests | 25 `server/test/*.test.ts` files (202 tests after B15) |
 
 ## Audit captures
 

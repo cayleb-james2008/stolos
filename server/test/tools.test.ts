@@ -3,7 +3,36 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { extractPassed, isCheckCommand, isCheckTool, isMutatingCommand, isSecretWorkspacePath, isMutationTool, normalizePromptImages, reportedExitFromText } from "../src/tools.ts";
+import { extractPassed, isCheckCommand, isCheckTool, isMutatingCommand, isSecretWorkspacePath, isMutationTool, normalizePromptImages, reportedExitFromText, validatePermissionOptions } from "../src/tools.ts";
+
+test("validatePermissionOptions accepts valid options and rejects malformed ones", () => {
+  const valid = validatePermissionOptions([
+    { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+    { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+  ]);
+  assert.equal(valid.length, 2);
+  assert.notEqual(valid[0], undefined);
+  for (const bad of [
+    undefined,
+    null,
+    "allow_once",
+    {},
+    [],
+    [null],
+    [[]],
+    [{ name: "Missing id" }],
+    [{ optionId: "" }],
+    [{ optionId: "   " }],
+    [{ optionId: 7 }],
+    [{ optionId: "a" }, { optionId: "a" }],
+    [{ optionId: "a", kind: 3 }],
+    [{ optionId: "a", name: {} }],
+    [{ optionId: "a", kind: "bad\nkind" }],
+    Array.from({ length: 65 }, (_, i) => ({ optionId: "o" + i })),
+  ]) {
+    assert.throws(() => validatePermissionOptions(bad), /option|array|object|duplicate|kind|name/i);
+  }
+});
 
 test("isCheckCommand accepts verification commands, including ordinary wrappers", () => {
   for (const cmd of [

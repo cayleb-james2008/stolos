@@ -37,7 +37,7 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
   `server/src/run-search.ts`, `server/src/session-paging-http.ts`,
   `server/src/engine-events.ts:60-104`, `web/src/ide/useSessionOpen.ts`, tests
   `server/test/run-search.test.ts`, `server/test/session-paging.test.ts`. Done test: `npm test`
-  passes (193/193 local with proved binaries after B14; `run-search`, `session-paging`, `store-read-cache`, `event-stream`, `policy-events`, gate/policy fallback and launcher tests included)
+  passes (202/202 local with proved binaries after B15; `run-search`, `session-paging`, `store-read-cache`, `event-stream`, `policy-events`, gate/policy fallback, launcher and file-race tests included)
   and the e2e All-runs assertion passes.
 - **R7 Fleet Method and memory.** Each turn gets the 12-rule Fleet Method kernel and vault
   decisions/lessons. Evidence: `server/src/method.ts:38-82`. Done test: currently no direct unit
