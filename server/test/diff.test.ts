@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { lineDiff, predictAfter, previewForTool } from "../src/diff.ts";
+import { lineDiff, predictAfter, previewForTool, toolCommand, toolPaths } from "../src/diff.ts";
 import { resolveWithin } from "../src/util.ts";
 
 test("line diff counts additions and deletions", () => {
@@ -43,6 +43,20 @@ test("resolveWithin confines paths to the workspace root", () => {
   assert.ok(resolveWithin(root, "ok.txt"));
   assert.equal(resolveWithin(root, "../outside.txt"), null);
   assert.equal(resolveWithin(root, "/etc/passwd"), null);
+});
+
+test("tool input helpers keep server parsing rules", () => {
+  assert.equal(toolPaths(null), null);
+  assert.equal(toolPaths({ path: "", file_path: "src/a.ts" }), "src/a.ts");
+  assert.equal(toolPaths({ path: 123, target: "t" }), "t");
+  assert.equal(toolPaths(Object.assign(["x"], { path: "weird" })), null);
+  assert.equal(toolCommand("echo hi"), "echo hi");
+  assert.equal(toolCommand({ input: "pwd" }), "pwd");
+  assert.equal(toolCommand({ command: "", cmd: "ls" }), "ls");
+  assert.equal(toolCommand({ command: ["a", 1] }), "a 1");
+  assert.equal(toolCommand({ argv: ["git", "status"] }), "git status");
+  assert.equal(toolCommand({ commands: ["a", "b"] }), "a && b");
+  assert.equal(toolCommand({ command: [], argv: ["x"] }), "");
 });
 
 test("previewForTool computes a diff preview for edits inside the workspace", () => {
