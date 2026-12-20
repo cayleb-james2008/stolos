@@ -30,8 +30,8 @@ asks before it changes them, and leaves a checked record of every turn.
 4. **Rattle for pure kernels.** Backend/domain decisions move to Rattle where it is supported,
    with a TypeScript mirror, parity tests and honest source labels. Rattle is a research preview,
    not production ready; it is never silently swapped out.
-5. **Kairos look.** Flat Night Press / Day Press themes with restrained signal accents, owned by
-   the owner and kept stable.
+5. **Kairos look.** Flat Night Press / Day Press themes (docs naming; UI label question is open
+   as D-13) with restrained signal accents, owned by the owner and kept stable.
 6. **Small and true.** Every claim in the README, docs and UI matches the code today.
 
 ## Non-goals

@@ -4,9 +4,11 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
 
 ## Product requirements
 
-- **R1 Approval before action.** File writes and shell commands that need approval show a
+- **R1 Approval before action.** File-write and shell permission requests from the engine show a
   permission card with path, command/working folder and diff; nothing is written or executed until
-  an offered option is chosen. Evidence: `server/src/engine-request.ts:39-221`,
+  an offered option is chosen. Stolos enforces client `fs/write_text_file` approval itself;
+  shell approval depends on fx sending `session/request_permission` (see D-12). Evidence:
+  `server/src/engine-request.ts:39-221,133-137`,
   `server/src/engine-permissions.ts:28-76`, `web/src/ide/PermissionCard.tsx`, e2e approval checks
   (`web/scripts/e2e.mjs:202-228`). Done test: e2e keyboard + click approvals pass; a cancelled or
   unknown option never allows (`server/test/policy-core.test.ts`).
@@ -34,8 +36,9 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
   earlier history, preserves early commands/latest metadata and keeps live events. Evidence:
   `server/src/run-search.ts`, `server/src/session-paging-http.ts`,
   `server/src/engine-events.ts:60-104`, `web/src/ide/useSessionOpen.ts`, tests
-  `server/test/run-search.test.ts`, `server/test/session-paging.test.ts`. Done test: 162+165 test
-  cases pass; e2e All runs assertion passes.
+  `server/test/run-search.test.ts`, `server/test/session-paging.test.ts`. Done test: `npm test`
+  passes (168/168 local with proved binaries; `run-search` and `session-paging` tests included)
+  and the e2e All-runs assertion passes.
 - **R7 Fleet Method and memory.** Each turn gets the 12-rule Fleet Method kernel and vault
   decisions/lessons. Evidence: `server/src/method.ts:38-82`. Done test: currently no direct unit
   test — gap tracked in backlog.

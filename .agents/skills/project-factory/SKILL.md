@@ -5,8 +5,8 @@ description: Run one bounded Stolos factory iteration from the repo records. Use
 
 # Stolos project factory — one iteration
 
-Run one bounded loop in `/home/cayleb/Desktop/Stolos` (or a scratch worktree of it). Stay inside
-the owner's standing authority and the stack contract in `AGENTS.md`.
+Run one bounded loop in a scratch worktree of the Stolos repo (see `AGENTS.md` for the repo
+location rule). Stay inside the owner's standing authority and the stack contract in `AGENTS.md`.
 
 ## 1. Read the factory records first
 
