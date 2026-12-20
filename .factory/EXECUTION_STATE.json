@@ -4,32 +4,25 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B29 (forged receipt fields and hidden shell writes cannot fake or hide proof; PR #79)",
-  "last_merge_commit": "b00de6af7e181d29e17361e7f41ad15d611b811b",
+  "last_completed_item": "B30 (workspace file I/O rejects FIFOs, writes atomically, snapshots executed edits; PR #80)",
+  "last_merge_commit": "6fcd4ce5d4000316535aba924ac3ac11bb4fa491",
   "version": "0.3.0",
   "test_counts": {
-    "unit_total": 233,
-    "unit_pass_local_with_rattle_binaries": 233,
-    "unit_pass_without_gate_and_policy_binaries": 231,
+    "unit_total": 241,
+    "unit_pass_local_with_rattle_binaries": 241,
+    "unit_pass_without_gate_and_policy_binaries": 239,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 232,
+    "unit_pass_with_policy_only": 240,
     "e2e": 43,
     "e2e_consecutive_local_runs": 3,
     "render_check": "passed",
     "design_check_findings_baseline": 2,
     "design_label_checks": 2
   },
-  "open_decisions": [
-    "D-05 Fleet coordinator / delegation scope",
-    "D-06 ACP coverage scope",
-    "D-07 Vault memory path",
-    "D-08 Real fx login probing and smoke tests",
-    "D-09 Rattle platform and distribution",
-    "D-10 Rattle expansion order",
-    "D-11 README/GitHub presentation scope",
-    "D-12 Permission-mode guarantees",
-    "D-13 Theme naming",
-    "D-14 Public visibility and repository metadata"
+  "open_decisions": [],
+  "resolved_decisions": [
+    "D-05 to D-14 resolved 2026-12-20 via Cayleb \"use your defaults\" (see DECISIONS.md; Cayleb can overrule)",
+    "B21 ProofDetail layering: Option 2 chosen; wider shared layer stays; below-the-cap dead exports stay"
   ],
-  "next_item": "B30 — Workspace file I/O must reject FIFOs, write atomically, and snapshot the executed edit (audit wave B25-B36; B29 done in PR #79; two ProofDetail layering options still await owner decision)"
+  "next_item": "B31 \u2014 Phone running composer controls must not overlap at 390 px (B04b, B06, B07, B22 are now ready; B21 ProofDetail Option 2 ready)"
 }
