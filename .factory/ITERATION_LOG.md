@@ -309,4 +309,30 @@
 - **Checks (final commit `de2182b`, implementer and independent test runner, exit 0):** `npm test`
   180/180 (0 skipped); typecheck, build, roles pass; e2e 41 checks; isolated seeded render-check
   (ports 5161/5171) PASSED (product).
+- **PR/CI:** PR #57 merged as `75463d1e3e7c7090ed84c4c211f848d423f10572`; checks green
+  (verify 29s, browser e2e 3m33s).
 - **Next item:** B13 — Complete Rattle fallback and timeout tests.
+
+## 2026-12-20 — B13 Complete Rattle fallback and timeout tests
+
+- **Why:** The gate/policy parity tables covered valid verdicts/decisions but not timeout,
+  non-zero exit, malformed stdout or malformed request for both kernels.
+- **Change:** tests only. `server/test/gate-core.test.ts` and `server/test/policy-core.test.ts`
+  add 8 fake-kernel tests (180 -> 188) covering each failure mode for both kernels. Timeout tests
+  use hanging `exec sleep 10` scripts and assert the existing bounds (gate 8 s, policy 5 s);
+  non-zero exit returns valid-looking stdout but exits 1; malformed stdout covers garbage, missing
+  line, wrong values/case and empty; malformed request covers bad gate receipt (reaches kernel,
+  exits 2 -> fallback) and unencodable policy request (TS mirror, binary never invoked, marker
+  file absent). All assert `source: "ts"`, no hash, mirror verdict/summary or allowed/always equal
+  to the TS mirror, and no bogus output leak. Existing parity tests keep their assertions; their
+  temp dirs are cleaned in `finally`. No production code or timeout bounds changed; no behavior
+  gap found.
+- **Implementer:** one implementer subagent (`factory/b13-rattle-fallback-tests`, commit `69b6cc9`,
+  merged main with `aeda018`), PR #58, base `75463d1`.
+- **Review:** independent read-only reviewer safe to merge, no must-fix. Focused gate/policy tests
+  13/13 pass (gate timeout ~8002 ms, policy ~5001 ms).
+- **Checks (final commit `aeda018`, implementer and independent test runner, exit 0):** `npm test`
+  188/188 (0 skipped, ~8.5 s); with nonexistent core/policy paths 186 pass + 2 expected parity
+  skips (~8.5 s); typecheck, build, roles pass; e2e 41 checks; isolated seeded render-check
+  (ports 5211/5223) PASSED (product).
+- **Next item:** B14 — Fix launcher stop fallback.

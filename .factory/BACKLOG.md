@@ -188,7 +188,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   reconnect), seeded render-check pass; independent reviewer safe to merge.
 
 ### B12 — Expose policy source/hash in runtime events
-- **Status:** done (PR #57, iteration 2026-12-20)
+- **Status:** done (PR #57, merge `75463d1`, iteration 2026-12-20)
 - **Why:** `evaluatePermission` returned `source`/`policyHash` (`server/src/policy.ts`), but
   `engine-permissions.ts` emitted `permission.resolved` without them, so runtime events and replay
   could not show whether the Rattle policy kernel or the TypeScript mirror decided.
@@ -211,13 +211,21 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   render-check pass; independent reviewer safe to merge.
 
 ### B13 — Complete Rattle fallback and timeout tests
-- **Status:** ready
-- **Why:** Parity tables cover verdicts but not timeout, non-zero exit, malformed stdout or
-  malformed request for both kernels (`server/test/policy-core.test.ts:17-34,59-83`,
-  `server/test/gate-core.test.ts:18-26,35-46`).
-- **Scope:** Add fallback tests with a fake kernel script for each failure mode; assert honest
-  `source`/reason; no bounds change.
-- **Done test:** New tests pass with and without local binaries; test count updated in records.
+- **Status:** done (PR #58, iteration 2026-12-20)
+- **Why:** Parity tables covered verdicts but not timeout, non-zero exit, malformed stdout or
+  malformed request for both kernels (`server/test/policy-core.test.ts`,
+  `server/test/gate-core.test.ts`).
+- **Scope shipped:** Added 8 tests (180 -> 188) with fake kernel scripts for both gate and policy:
+  timeout at the existing bounds (gate 8 s, policy 5 s; `exec sleep 10` proves the bound was
+  waited), non-zero exit with valid-looking stdout, malformed stdout (garbage, missing line,
+  wrong values/case, empty), and malformed request (bad receipt reaches gate fake and falls back;
+  unencodable policy request uses TS mirror and never invokes the binary). Each asserts
+  `source: "ts"`, no core/policy hash, mirror result/summary/reason, and no bogus output leak.
+  Temp dirs are cleaned, fake binaries are env-overridden, and parity test dirs are cleaned in
+  `finally`. No production code or timeout bounds changed; no real gap found.
+- **Done test:** `npm test` 188/188 (0 skipped); with nonexistent core/policy binaries 186 pass +
+  2 expected parity skips; typecheck, build, roles, e2e 41, seeded render-check pass; independent
+  reviewer safe to merge.
 
 ### B14 — Fix launcher stop fallback
 - **Status:** ready
