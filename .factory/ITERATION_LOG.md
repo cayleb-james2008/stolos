@@ -943,8 +943,20 @@
   reduced-motion runs); `npm run design:check` 2 findings at baseline; `git diff --check` clean;
   `core:prove`/parity not needed (no Rattle sources/mirrors changed); `CHANGELOG.md` not changed
   (no behavior or user-visible text change).
-- **Review:** pending independent read-only review after records commit; this line is updated with
-  the result before merge.
+- **Review:** independent reviewer confirmed only the 7 `.factory` records plus `web/src/App.tsx`
+  and `web/src/ide/AppScreen.tsx` changed; BACKLOG B21 has 53 numbered rows matching the base
+  fields with no missing, duplicate or empty-consumer row, and origin counts 21 local state/setters,
+  22 hook outputs, 10 derived, 0 constants; preference (b) is correct because the other hooks feed
+  effects/palette/`useRunActions`, while (a) would need leaf prop changes or a context. Reviewer
+  confirmed `AppScreenProps` 53 -> 51, `App.tsx` passthrough 53 -> 51, all 10 leaf files
+  byte-identical with unchanged prop counts, `appTheme: AppTheme` required and unpacked locally, no
+  `any`/optional widening/index signature/dependency/store/context, all 98 web export sets match
+  base, and protected paths untouched. Reviewer ran typecheck, tests (215/215), build, roles,
+  design baseline and e2e (43 checks); seeded render-check was parent-run. Found close-out items
+  (this review line, `PROJECT_STATE.md` self-reference, `METRICS.md` base wording, PR commit list);
+  all fixed in the follow-up commit before merge. Independent test runner reran `npm test` 215/215,
+  typecheck, build, roles, e2e 43 and `design:check` baseline (all exit 0) and confirmed protected
+  paths unchanged.
 - **Open decisions:** unchanged (D-05 to D-14). Quiet paper/graphite UI from PR #54 untouched; the
   ProofDetail follow-up is left alone for the orchestrator.
 - **Next item:** none for B21 core scope (slices 1-7 complete); two ProofDetail options await owner

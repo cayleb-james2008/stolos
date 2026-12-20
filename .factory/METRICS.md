@@ -38,7 +38,7 @@ Re-measure after changes that affect them; do not estimate.
 | Tool-input parsing | `shared/tool-input.ts` 19 lines (common string key lookup + array join); policy wrappers in `server/src/diff.ts` 207 and `web/src/lib/tools.ts` 68 keep their differences (B21 slice 2) |
 | Search snippets | `shared/search-text.ts` 13 lines (whitespace flatten + 48/150 lowercase snippet window); policy wrappers in `server/src/run-search.ts` 292 and `web/src/lib/search.ts` 36 keep their differences (B21 slice 3) |
 | Tool/shell placement | Reviewed in B21 slice 4 and closed as Option 1 by orchestrator: 0 files moved (`web/src/lib/tools.ts` 68, server `shell*.ts` ~995 and `shell/fleet_ide_window.py` 128 stay); `tools.ts` mid-file `shell.ts` import and 3-line barrel unchanged |
-| Web | 10,904 lines (10,909 at base after slice 7); `AppScreen.tsx` 269, `App.tsx` 300, `SettingsDialog.tsx` 297, `tokens.css` 527 |
+| Web | 10,904 lines (10,909 at base `e311ed6`); `AppScreen.tsx` 269, `App.tsx` 300, `SettingsDialog.tsx` 297, `tokens.css` 527 |
 | Shell classification in TS | ~995 lines across `shell*.ts` (not yet in Rattle) |
 | Rattle kernels | gate `core/rattle/src/main.rt` 178 lines; policy `core/rattle/policy/policy.rt` 236 lines |
 | Tests | 28 `server/test/*.test.ts` files (215 tests after B21 slice 3) |
