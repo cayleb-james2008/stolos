@@ -200,4 +200,30 @@
 - **Checks (final commit, implementer and independent test runner, exit 0):** `npm test` 171/171
   (0 skipped); typecheck, build, roles pass; e2e 41 checks; isolated seeded render-check
   (ports 4928/4931/45073) PASSED (product).
+- **PR/CI:** PR #52 merged as `e19d1891976d808f035c1a28468674ae848e4655`; checks green
+  (verify 37s, browser e2e 3m25s).
 - **Next item:** B09 — User-only temp permissions for gate receipts (assigned in this factory turn).
+
+## 2026-12-20 — B09 User-only temp permissions for gate receipts
+
+- **Why:** `evaluateReceipt` created its bridge temp dir and receipt file with default permissions,
+  which could expose paths and commands; the policy bridge already created owner-only `0700`/`0600`
+  paths.
+- **Change:** `server/src/util.ts` adds one shared `writePrivateTempFile(dir, prefix, content)`
+  helper: creates/tightens the temp dir to `0700` even when it pre-existed, creates the uniquely
+  named file with exclusive `wx` at `0600`, then chmods it `0600` before returning. `gate.ts` and
+  `policy.ts` both use it (no duplicated permission logic); gate still removes the file in
+  `finally` and keeps its TS fallback/labels.
+- **Tests:** `server/test/gate.test.ts` adds a Linux-gated test with a fake core that records live
+  `stat -c '%a'` of the receipt file (`600`) and dir (`700`) and the receipt content while running;
+  it also checks a pre-existing `0755` temp dir is tightened to `0700` and the receipt file is
+  removed. Existing gate tests and gate/policy parity tests unchanged and passing.
+- **Implementer:** one implementer subagent (`factory/b09-gate-temp-perms`, commit `65958c8`,
+  merged main with `c51e905`), PR #53.
+- **Review:** fresh security-minded independent reviewer: safe to merge, no must-fix. Minor note:
+  `chmodSync(dir)` follows a directory symlink if an attacker pre-creates that owner-controlled path;
+  temp file uses exclusive `wx`, and no settings/UI/copy changed.
+- **Checks (final commit `c51e905`, implementer and independent test runner, exit 0):** `npm test`
+  172/172 (0 skipped, gate and policy parity ran against proved Rattle binaries); typecheck, build,
+  roles pass; e2e 41 checks; isolated seeded render-check (ports 4941/4957) PASSED (product).
+- **Next item:** B10 — Bound daemon sync log reads and search cost.
