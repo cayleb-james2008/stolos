@@ -48,11 +48,16 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   phone screenshots replaced, desktop screenshots pixel-identical.
 
 ### B04 — Settings shows the real daemon port
-- **Status:** ready (top item)
-- **Why:** Settings shows hardcoded `127.0.0.1:4780` (`web/src/ide/dialogs/SettingsDialog.tsx:188`)
-  even when `FLEET_IDE_PORT` is different.
-- **Scope:** Show the actual bound host:port from runtime config/health; no copy or theme changes.
-- **Done test:** Unit/render test with a non-default port shows that port; e2e passes.
+- **Status:** done (PR #50, iteration 2026-12-20)
+- **Why:** Settings showed hardcoded `127.0.0.1:4780` (`web/src/ide/dialogs/SettingsDialog.tsx:188`)
+  even when `FLEET_IDE_PORT` was different.
+- **Scope shipped:** `/api/state` (the payload the web app already fetches) now includes
+  `server: { host, port }` from the listening socket; Settings renders `{host}:{port}`. No new
+  setting, no copy/theme changes; B04b remains untouched.
+- **Done test:** Server unit test asserts `/api/state.server` on a random non-default port and
+  that it is not 4780; e2e Settings check asserts `127.0.0.1:<actual e2e port>` is shown and
+  `4780` is absent (e2e now 40 checks). `npm test` 168/168; typecheck, build, roles, e2e 40,
+  seeded render-check pass.
 
 ### B04b — Settings copy: theme names and permission-mode wording
 - **Status:** blocked-owner (D-12, D-13)
@@ -65,7 +70,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Done test:** Render/settings e2e text assertions pass; README says the same; links valid.
 
 ### B05 — Readable all-runs proof snippets
-- **Status:** ready
+- **Status:** doing (assigned next in this factory turn)
 - **Why:** Cross-run search snippets include raw receipt tokens (`end_turn`, `edit`, `check`),
   because `receiptText` is joined into searchable text (`server/src/run-search.ts:148`). Seen in
   2026-12-20 audit capture (`audit-shots/search-all-runs-desktop-light.png`, scratch only).
@@ -181,7 +186,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Done test:** New tests fail when behavior is removed; all suites pass.
 
 ### B17 — Stop background-toast e2e race
-- **Status:** done (PR #49, iteration 2026-12-20)
+- **Status:** done (PR #49, merge `01b29e4`, iteration 2026-12-20)
 - **Why:** Known flake: the background finish toast detached while the e2e clicked "Open run"
   (`web/scripts/e2e.mjs:440-442` at the time; failed twice on PR #46). A background tab can
   throttle the Sonner enter transition, leaving the toast outside the viewport, while Sonner's
