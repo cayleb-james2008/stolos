@@ -13,6 +13,7 @@ import { decodeParam, readJson, sendJson } from "./http-io.ts";
 import { hasHiddenSegment, listProjectFolder, projectRelative, readProjectFile, requestedHasHiddenSegment } from "./project-files.ts";
 import { createRequestGuard, serveStatic } from "./static-serving.ts";
 import { openEventStream } from "./event-stream.ts";
+import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-search.ts";
 
 export type HttpOptions = {
   engine: Engine;
@@ -53,6 +54,19 @@ export function createHttpServer(opts: HttpOptions): http.Server {
       }
       if (pathname === "/api/skills" && method === "GET") {
         return sendJson(res, 200, { skills: listSkills() });
+      }
+
+      if (pathname === "/api/search/runs" && method === "GET") {
+        const parsed = parseRunSearchQuery(url.searchParams.get("q") ?? "");
+        if (!parsed.ok) return sendJson(res, 400, { error: parsed.error });
+        let limit: number | undefined;
+        const rawLimit = url.searchParams.get("limit");
+        if (rawLimit !== null) {
+          const n = Number(rawLimit);
+          if (!Number.isInteger(n) || n < 1 || n > MAX_RUN_SEARCH_LIMIT) return sendJson(res, 400, { error: "Bad limit" });
+          limit = n;
+        }
+        return sendJson(res, 200, searchRuns(store, parsed.query, { limit }));
       }
 
       if (pathname === "/api/lessons" && method === "POST") {
