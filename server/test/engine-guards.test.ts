@@ -132,7 +132,7 @@ test("snapshot restore refuses a corrupt payload instead of truncating the targe
     t.engine.dispose();
   }
 });
-test("fx readiness is reported in state for present and missing binaries", () => {
+test("fx readiness is reported true only for an existing executable binary", () => {
   const t = setup();
   try {
     assert.equal((t.engine.getState().fx as { ready?: boolean }).ready, true);
@@ -140,12 +140,25 @@ test("fx readiness is reported in state for present and missing binaries", () =>
     t.engine.dispose();
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-engine-"));
-  const store2 = new Store(path.join(dir, "data"));
-  store2.load();
-  const missing = new Engine({ store: store2, fxPath: path.join(dir, "no-such-fx") });
   try {
-    assert.equal((missing.getState().fx as { ready?: boolean }).ready, false);
+    const store2 = new Store(path.join(dir, "data"));
+    store2.load();
+    const missing = new Engine({ store: store2, fxPath: path.join(dir, "no-such-fx") });
+    try {
+      assert.equal((missing.getState().fx as { ready?: boolean }).ready, false);
+    } finally {
+      missing.dispose();
+    }
+    const nonExecutablePath = path.join(dir, "fx-not-executable");
+    fs.writeFileSync(nonExecutablePath, "#!/bin/sh\nexit 0\n");
+    fs.chmodSync(nonExecutablePath, 0o644);
+    const nonExecutable = new Engine({ store: store2, fxPath: nonExecutablePath });
+    try {
+      assert.equal((nonExecutable.getState().fx as { ready?: boolean }).ready, false);
+    } finally {
+      nonExecutable.dispose();
+    }
   } finally {
-    missing.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

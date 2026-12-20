@@ -22,7 +22,7 @@ Coding agents are fast, but two things are hard to trust: what they touched, and
 
 ## Quickstart
 
-**Requirements:** Linux, Node 26, `curl` (for `install-local.sh` and the launcher), [`fx`](https://github.com/vercel-labs/fx) 0.0.21 on `PATH` and logged in to run real agent turns. Python 3 with PyGObject and WebKit2GTK 4.1 is needed only for the native window. Without `fx`, the daemon, tests and browser suite still run. Fleet Method memory reads `decisions.md` and `lessons.md` from the vault folder. The default is `~/Work/vault`. Set it in Settings → Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting overrides the env var, which overrides the default. The vault folder is optional at the default path: missing files are omitted. A configured path that is missing, unreadable or unsafe fails the run with a visible error.
+**Requirements:** Linux, Node 26, `curl` (for `install-local.sh` and the launcher), [`fx`](https://github.com/vercel-labs/fx) 0.0.21 on `PATH` and logged in to run real agent turns. Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error. Python 3 with PyGObject and WebKit2GTK 4.1 is needed only for the native window. Without `fx`, the daemon, tests and browser suite still run. Fleet Method memory reads `decisions.md` and `lessons.md` from the vault folder. The default is `~/Work/vault`. Set it in Settings → Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting overrides the env var, which overrides the default. The vault folder is optional at the default path: missing files are omitted. A configured path that is missing, unreadable or unsafe fails the run with a visible error.
 
 Copy-paste install:
 
@@ -117,7 +117,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (256 pass, 2 skipped of 258). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (260 pass, 2 skipped of 262). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -140,7 +140,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 - **Rattle is a research preview.** It is not production ready, is not maintained or security audited, and its proved kernels target x86-64 Linux. Moving more backend logic into Rattle is planned, not done ([Rattle backend plan](docs/rattle-backend-plan.md)).
 - **Linux only today.** The native window needs GTK3 and WebKit2GTK 4.1; without them, use the browser page.
-- **Real turns need `fx`.** Stolos does not vendor the engine. Login belongs to `fx`. Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
+- **Real turns need `fx`.** Stolos does not vendor the engine. Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error. Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
 - **Vault memory is optional.** Fleet Method reads `decisions.md` and `lessons.md` from the vault path (default `~/Work/vault`). A configured path that is missing, unreadable or unsafe fails the run with an error shown in the app.
 - **Single user, single machine.** Loopback only, by design. There are no accounts, cloud sync or collaboration.
 - **What the verdict does not say.** `VERIFIED` means a recorded check command exited successfully after the last edit. It does not measure whether the agent solved the right problem.
@@ -198,14 +198,17 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (258 tests)
+npm test                    # server unit tests, node --test (262 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
 npm run e2e                 # build + isolated daemon with a fake fx + Chromium, full user path
+npm run smoke:fx            # optional local real-fx smoke (never run in CI)
 npm run seed                # create a demo run through the live API
 npm run gate                # render check against a seeded daemon on :4780 (screenshots in web/.shots/)
 ```
+
+`npm run smoke:fx` is optional and local. It starts an isolated daemon on a free loopback port with a temp workspace under `~/Work/scratch`, sends one no-tool prompt to the real `fx` binary (`FLEET_IDE_FX` or the standard lookup), and prints the result. It is never run in CI, skips cleanly when `fx` is missing, and does not touch the daemon on `:4780`, `web/dist` or vault notes. A logged-out `fx` fails with the `fx` login error.
 
 CI runs the unit tests, typecheck, build, role coverage, a gitleaks secret scan, the browser suite and the render check on pushes to `main` and on pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) for the rules the checks enforce.
 
