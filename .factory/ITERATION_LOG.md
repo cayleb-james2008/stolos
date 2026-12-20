@@ -886,8 +886,17 @@
   confirmed `Marks.tsx` bytes are identical with exports `CrownMark,VerdictStamp`, confirmed
   every Marks consumer imports the same names, confirmed no `@/ide/Marks` or `./Marks` import
   remains, and printed the edge lists: base 7 -> branch 4. Exit 0.
-- **Review:** pending independent read-only review at first commit; this line is updated after
-  review and rechecked before merge.
+- **Review:** independent reviewer confirmed the base map is 7 edges including the dynamic
+  `TurnProof.tsx:5` import and the branch map is 4 (3 `ide/` -> `components/fleet/`, 1 reverse
+  lazy edge); `Marks.tsx` rename is `R100` byte-identical with exports `CrownMark`/`VerdictStamp`,
+  all 9 consumers import the same names, no old path remains, all other web module export sets
+  match base, and protected paths are untouched. Reviewer also ran typecheck, roles, tests
+  (215/215), design baseline and e2e (43 checks) and confirmed `ProofDetail` stays for a real
+  reason. Found three records/PR wording items (duplicated PR body commit line, this review line,
+  and the explicit exception wording/line count in ARCHITECTURE); all fixed in the follow-up
+  commit before merge. Independent test runner reran `npm test` 215/215, typecheck, build, roles
+  and `design:check` baseline (all exit 0) and confirmed the diff touches only expected web files
+  and `.factory` records.
 - **Checks (real output, exit 0):** `npm test` 215/215 pass, 0 skipped; `npm run typecheck`,
   `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED; isolated seeded
   render-check (fake fx, demo + `/compact` run, free port 57707) PASSED (4 renders, 2
