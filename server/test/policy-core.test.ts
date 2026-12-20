@@ -35,6 +35,22 @@ const cases: Array<[string, PermissionOption[], string | null, boolean, boolean]
 
 const expectedPolicy = process.env.FLEET_IDE_RATTLE_POLICY || path.resolve(import.meta.dirname, "../../core/build/fleet-policy");
 
+function fakePolicy(body: string): { root: string; fake: string; tmp: string } {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-policy-fb-"));
+  const fake = path.join(root, "fleet-policy");
+  fs.writeFileSync(fake, "#!/bin/sh\n" + body);
+  fs.chmodSync(fake, 0o755);
+  return { root, fake, tmp: path.join(root, "tmp") };
+}
+
+function assertPolicyFallback(options: PermissionOption[], optionId: string | null, fake: string, tmp: string, name: string): void {
+  const mirror = classifyPermissionTS(options, optionId);
+  const res = evaluatePermission(options, optionId, { dir: tmp, env: { ...process.env, FLEET_IDE_RATTLE_POLICY: fake } });
+  assert.equal(res.source, "ts", name + " source");
+  assert.deepEqual({ allowed: res.allowed, always: res.always }, mirror, name + " reason/decision comes from TS mirror");
+  assert.equal(res.policyHash, undefined, name + " has no policy hash on fallback");
+}
+
 test("policy path resolves beside the project and reports availability", () => {
   assert.equal(resolvePolicyPath({ FLEET_IDE_RATTLE_POLICY: expectedPolicy }), expectedPolicy);
   assert.equal(policyInfo().exists, fs.existsSync(expectedPolicy));
@@ -83,5 +99,56 @@ test("policy falls back to the TS mirror with an honest label when the binary is
     assert.equal(exoticRes.allowed, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// B13: every failure mode falls back honestly to the TS mirror, never to bogus kernel output.
+test("policy timeout falls back to the TS mirror after the 5s bound", { timeout: 15000 }, () => {
+  const f = fakePolicy("exec sleep 10\n");
+  try {
+    const started = Date.now();
+    assertPolicyFallback(offered, "reject_once", f.fake, f.tmp, "timeout");
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed >= 4000 && elapsed < 10000, "timeout waited for the existing 5s bound (elapsed " + elapsed + " ms)");
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("policy non-zero exit falls back to the TS mirror even with valid-looking stdout", () => {
+  const f = fakePolicy("echo allow\necho always\nexit 1\n");
+  try {
+    // Mirror rejects reject_once; the fake says allow/always but exits non-zero, so deny must win.
+    assertPolicyFallback(offered, "reject_once", f.fake, f.tmp, "non-zero exit");
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("policy malformed stdout falls back to the TS mirror", () => {
+  for (const [name, body] of [
+    ["garbage", "echo 'BOGUS garbage'\nexit 0\n"],
+    ["missing second line", "echo allow\nexit 0\n"],
+    ["invalid first line", "echo maybe\necho once\nexit 0\n"],
+    ["invalid second line", "echo deny\necho sometimes\nexit 0\n"],
+  ] as const) {
+    const f = fakePolicy(body);
+    try {
+      // Mirror allows allow_always (true, true); malformed fake output must not leak allow/deny values.
+      assertPolicyFallback(offered, "allow_always", f.fake, f.tmp, name);
+    } finally {
+      fs.rmSync(f.root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("policy malformed request uses the TS mirror and never invokes the binary", () => {
+  const f = fakePolicy("echo invoked > \"$(dirname \"$0\")/invoked\"\necho allow\necho always\nexit 0\n");
+  try {
+    const malformed = [{ optionId: "a\tb", name: "Bad", kind: "allow_once" }];
+    assertPolicyFallback(malformed, "a\tb", f.fake, f.tmp, "malformed request");
+    assert.equal(fs.existsSync(path.join(f.root, "invoked")), false, "malformed request never reaches the binary");
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
   }
 });
