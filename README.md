@@ -192,7 +192,7 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (168 tests)
+npm test                    # server unit tests, node --test (169 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
