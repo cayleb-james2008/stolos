@@ -25,7 +25,9 @@ rest are judgement calls.
   permission left by the previous process (`connection_lost` / cancelled) so replay is honest.
   Replay reads the full log (never a silent tail cutoff), and appending after a torn last line
   terminates that line first. A structurally invalid `state.json` is quarantined, never
-  overwritten; removing a session unlinks its event and fx logs.
+  overwritten; an unreadable existing `state.json` (any read error other than `ENOENT`) stops
+  startup untouched, and a failed save stays dirty and retries with bounded backoff until a
+  rename succeeds. Removing a session unlinks its event and fx logs.
 - Treat ACP client file writes as untrusted: confine the path and re-check it when a pending
   card is approved, require an active turn, ask in ask mode (auto/full-access follow the mode),
   honor only permission options the engine actually offered, and record the edit once in the

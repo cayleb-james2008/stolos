@@ -1000,3 +1000,50 @@
   each item lists ordered acceptance so future PRs can split if scope grows.
 - **Open decisions:** unchanged (D-05 to D-14). Next item: B25. Two ProofDetail layering options
   remain untouched for the orchestrator/owner.
+
+## 2026-12-20 — B25 State load/save safety
+- **Base/PR:** base `4470274c0e01e2d6c5186b454a1e4efd7e948079` (audit wave merge); branch
+  `factory/b25-state-safety`; PR #75; code commit `0ec8c7c` plus records commits. Server side
+  only plus tests/docs; no UI, `web/dist`, live daemon `:4780`, vault, ProofDetail pair, B26+ or
+  schema/API change. Quiet PR #54 UI untouched.
+- **Why:** `Store.load()` caught every `readFileSync` error and treated existing unreadable state
+  as empty, so the next save could overwrite the owner's valid `state.json`; `Store.saveNow()`
+  swallowed write errors with no retry despite the comment claiming the next save retries.
+- **Change:** `server/src/store.ts` 236 -> 267. `load()` treats only `ENOENT` as empty and rethrows
+  other read errors (startup fails loudly, existing file untouched). `saveNow()` keeps a dirty
+  flag, clears it only after a successful write+rename, and retries failed saves with bounded
+  backoff (120 ms doubling to 2000 ms cap; unref timers). `scheduleSave()` marks dirty and keeps
+  one timer. Existing corrupt-state quarantine, secret-root filtering and running->idle behavior
+  unchanged. `server/test/store.test.ts` 305 -> 382 (+3 tests: unreadable state, missing state,
+  blocked-tmp then unblocked automatic retry); unit suite 215 -> 218. README, AGENTS and
+  CODING_STANDARDS updated for the store rule and counts.
+- **Acceptance evidence:** unreadable existing `state.json` test rejects with `EACCES` and asserts
+  file bytes and `0600`/`000` mode unchanged while load rejected (restored to 0600 in finally);
+  missing file loads empty projects/sessions and creates no state file; blocked `state.json.tmp`
+  fails once, blocker is removed, and both projects persist by automatic retry with no further
+  mutation or explicit save. Focused `node --test server/test/store.test.ts`: 19/19 pass.
+  Mutation proofs: reverting the load fix failed the unreadable-state test (`Missing expected
+  exception`); removing `scheduleRetry()` failed the blocked-tmp test with only the first project
+  persisted (exit 1). Implementer `npm test`: 218/218 with local Rattle binaries, 216 pass + 2
+  skipped without binaries; typecheck, build, roles pass.
+- **Review:** independent read-only reviewer safe to merge on code and tests, no must-fix code/test
+  findings. It verified `Store.load()` only treats `ENOENT` as empty (all other errors rethrow
+  before write/quarantine), `saveNow()` dirty/retry/timer semantics and the 3 tests with `file:line`
+  evidence, scope (14 files, no protected paths) and counts. It found 3 records close-out items: the
+  pending review/runner line in this log, the latest checks block in PROJECT_STATE still showing
+  B21, and two unclear/old wording rows in METRICS; all fixed in the follow-up records commit
+  before merge. Non-blocking notes only: `load()` does not clear a pending timer when called on an
+  already-active Store (startup uses a fresh Store); a mutation during retry backoff can wait up to
+  the 2000 ms cap, bounded with no state loss. No code change needed for B25.
+- **Checks (real output, exit 0, independent test runner on `d61b730`):** focused
+  `node --test server/test/store.test.ts` 19/19; `npm test` 218/218 pass with local Rattle
+  binaries, 216 pass + 2 skipped without binaries; `npm run typecheck` pass; `npm run build` pass
+  (297 ms); `npm run roles` `role-coverage: ok`; `npm run e2e` PASSED (43 checks); isolated
+  seeded render-check (fake fx, `/compact`, free port 57931) `render-check PASSED (product)`
+  (4 renders + 2 reduced-motion runs; lowest contrast 5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at
+  1440 and 9/9 at 390); `npm run design:check` 2 findings at baseline (Geist `:9`, Geist Mono
+  `:12`); `npm --prefix web audit` 0 vulnerabilities; `git diff --check` clean; worktree clean and
+  isolated daemon/temp dirs removed. Protected paths unchanged (no `web/`, `web/dist`, `main.ts`,
+  live daemon, vault or ProofDetail changes).
+- **Open decisions:** unchanged (D-05 to D-14); next item B26 (daemon shutdown must wait for or
+  kill the fx child).
