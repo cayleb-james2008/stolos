@@ -37,7 +37,12 @@ Last updated: 2026-12-20 (after B28 PR #78; base main `51096b7` is the B27 merge
   in turn finish order without changing receipts or verdicts. New `gate-order.test.ts` adds 1
   test (226 -> 227 tests, 31 files); `engine-turn.ts` 75 -> 93, `engine-types.ts` 215 -> 218,
   `engine-context.ts` 175 -> 176, `engine.ts` 299 -> 301, server TS 7,195 -> 7,219 lines; no
-  schema/API/UI change. Checks on B28 branch (PR #78): pending independent test runner.
+  schema/API/UI change. Checks on B28 branch (PR #78): 227 tests (227/227 with proved gate and
+  policy binaries; 225 pass + 2 honest Rattle parity skips without binaries), focused gate-order
+  1/1, typecheck, build (288 ms), roles, e2e 43/43, seeded render-check PASSED (fake fx,
+  `/compact`, free port 59037; 4 renders + 2 reduced-motion runs), design check baseline 2
+  findings, `npm audit` 0 in `web/`; mutation revert failed gate-order with reversed gate order;
+  only expected 17 files changed.
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on B26 branch (PR #76, historical):** 222 tests (222/222 with proved gate and policy binaries;
