@@ -52,8 +52,10 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; s
   redeclare overlapping context types (e.g. `engine-request.ts:11-31`). No import cycles found.
 - `server.ts` is 270 lines after B21 slice 1 moved the three project read routes into
   `routes/projects.ts` (80 lines); remaining API routes (SSE, sessions, mutations, misc GET) stay
-  inline until later slices. `tools.ts` imports `shell.ts` mid-file (`:61`) and is a grab bag;
-  `shell.ts` is a 3-line re-export barrel.
+  inline until later slices. `tools.ts` imports `shell.ts` mid-file (`:82`) and is a grab bag;
+  `shell.ts` is a 3-line re-export barrel. B21 slice 4 mapped `web/src/lib/tools.ts` (`lib`,
+  `ide` and `components/fleet` users) and the shell code against these rules and left all
+  placements unchanged pending an owner decision (two options and tradeoff in BACKLOG B21).
 - `web/src` crosses layers both ways (`components/fleet/*` imports `@/ide/Marks`, `ide/*` imports
   `@/components/fleet/*`); `App.tsx` passes a 53-field prop object to `AppScreen`
   (`AppScreen.tsx:24-78`).
