@@ -1,21 +1,21 @@
 # Stolos
 
-**Stolos (Fleet IDE) is a local-first coding workspace for developers who want an AI agent to edit files on their machine only after they approve each change, with proof after every turn that says whether a check passed.**
+**Stolos (Fleet IDE) is a local-first coding workspace for developers who want an AI agent to edit files on their machine under explicit permission modes, with proof after every turn that says whether a check passed.**
 
-**A local agent workspace with approval before edits and proof after every turn.**
+**A local agent workspace with file edit approval modes and proof after every turn.**
 
 [![CI](https://github.com/cayleb-james2008/stolos/actions/workflows/ci.yml/badge.svg)](https://github.com/cayleb-james2008/stolos/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/cayleb-james2008/stolos)](https://github.com/cayleb-james2008/stolos/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
 &nbsp;·&nbsp; [install guide](INSTALL.md) &nbsp;·&nbsp; [changelog](CHANGELOG.md) &nbsp;·&nbsp; [decisions](docs/adr/) &nbsp;·&nbsp; [Rattle backend plan](docs/rattle-backend-plan.md) &nbsp;·&nbsp; [releases](https://github.com/cayleb-james2008/stolos/releases)
 
-Stolos is for a developer working on one local folder who wants an AI agent to do real work without giving it silent write access. It runs on your machine, listens only on `127.0.0.1:4780`, keeps its data in one local folder, and shows the conversation, the approvals and the proof together in one window. The agent is called **Fleet** in the app.
+Stolos is for a developer working on one local folder who wants an AI agent to do real work without silent write access by default. It runs on your machine, listens only on `127.0.0.1:4780`, keeps its data in one local folder, and shows the conversation, the approvals and the proof together in one window. The agent is called **Fleet** in the app.
 
 ## Why Stolos
 
 Coding agents are fast, but two things are hard to trust: what they touched, and whether "done" means anything.
 
-- **You see and approve each action.** When the engine asks for permission — before a file write or shell command — a permission card shows the path, command, working folder and diff. Nothing runs until you choose an option. Stolos enforces this for its own client file-write path and relies on `fx` to ask before shell commands; auto and full-access modes can pre-approve client file writes.
+- **Approvals are explicit.** When the engine asks for permission — before a file write or shell command — a permission card shows the path, command, working folder and diff, and waits for your choice. Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
 - **You get proof, not a promise.** Stolos records the edits and checks it observed during a turn in a plain-text **proof receipt**. A small classifier called the **gate** turns the receipt into one verdict: `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. `VERIFIED` needs a passing check after the last edit. Read-only commands such as `ls`, `cat` or `git status` do not count as checks.
 - **You can undo file edits.** Before an edit made through the edit tools or the file API, the previous bytes are saved (files up to 2 MB), and the **Changes** sheet can restore them. Shell commands that write files are recorded as `shell` edits with no diff and cannot be restored.
 - **Your code stays local.** The daemon binds to loopback only, serves no remote assets, keeps state under `~/.local/share/fleet-ide/`, confines file access to the workspace and refuses secret files such as `.env` and key stores.
@@ -43,7 +43,7 @@ Install Stolos (Fleet IDE) from https://github.com/cayleb-james2008/stolos
 
 ## Screenshots
 
-The same finished run in the two themes. **Night Press** is the neutral graphite dark theme and **Day Press** is the neutral paper light theme, with monochrome ink primary buttons and one restrained teal accent ([ADR 0011](docs/adr/0011-unslop-quiet-workbench.md)).
+The same finished run in the two themes. System is the default and follows your desktop scheme. Day Press is the light theme; Night Press is the dark one. **Night Press** uses a neutral graphite dark ramp and **Day Press** uses a neutral paper light ramp, with monochrome ink primary buttons and one restrained teal accent ([ADR 0011](docs/adr/0011-unslop-quiet-workbench.md)).
 
 <table>
   <tr>
@@ -140,7 +140,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 - **Rattle is a research preview.** It is not production ready, is not maintained or security audited, and its proved kernels target x86-64 Linux. Moving more backend logic into Rattle is planned, not done ([Rattle backend plan](docs/rattle-backend-plan.md)).
 - **Linux only today.** The native window needs GTK3 and WebKit2GTK 4.1; without them, use the browser page.
-- **Real turns need `fx`.** Stolos does not vendor the engine. Login belongs to `fx`. Stolos enforces approval for its own client file-write path; shell approval depends on `fx` sending a permission request.
+- **Real turns need `fx`.** Stolos does not vendor the engine. Login belongs to `fx`. Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
 - **Vault memory path is fixed.** In this version, Fleet Method memory reads `~/Work/vault/decisions.md` and `~/Work/vault/lessons.md` if present.
 - **Single user, single machine.** Loopback only, by design. There are no accounts, cloud sync or collaboration.
 - **What the verdict does not say.** `VERIFIED` means a recorded check command exited successfully after the last edit. It does not measure whether the agent solved the right problem.
