@@ -29,6 +29,9 @@ export type AppScreenProps = {
   activeSession: SessionRec | null;
   activeProject: ProjectRec | null;
   transcript: TranscriptState;
+  hasEarlier: boolean;
+  loadingEarlier: boolean;
+  onLoadEarlier: () => void;
   perm: PermissionReq | null;
   busyPerm: boolean;
   draft: string;
@@ -83,6 +86,9 @@ export function AppScreen(props: AppScreenProps) {
     activeSession,
     activeProject,
     transcript,
+    hasEarlier,
+    loadingEarlier,
+    onLoadEarlier,
     perm,
     busyPerm,
     draft,
@@ -170,13 +176,16 @@ return (
         <Suspense fallback={<div className="min-h-0 flex-1" />}>
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
-            <ChatHeader state={state} session={activeSession} project={activeProject} transcript={transcript} />
+            <ChatHeader state={state} session={activeSession} project={activeProject} transcript={transcript} onOpenSession={(id) => void openSessionUi(id)} />
             <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Agent chat">
               <Transcript
                 transcript={transcript}
                 onSendText={sendText}
                 onStop={handleStop}
                 onSuggestion={(text) => void sendText(text)}
+                hasEarlier={hasEarlier}
+                loadingEarlier={loadingEarlier}
+                onLoadEarlier={onLoadEarlier}
               />
               <div className="shrink-0 border-t border-hairline bg-transparent px-4 pb-4 pt-3 sm:px-6">
                 <div className="mx-auto w-full max-w-[820px]">
