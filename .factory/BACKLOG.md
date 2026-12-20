@@ -810,7 +810,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   matching new tests; restored tree passed.
 
 ### B31 — Phone running composer controls must not overlap
-- **Status:** done (PR #82, iteration 2026-12-20)
+- **Status:** done (PR #82, merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`, iteration 2026-12-20)
 - **Severity:** high
 - **Why:** at 390×844 while running, Stop overlaps the model button by 34 px (`web/src/ide/Composer.tsx:247-284`);
   `elementFromPoint` on the model label returns Stop. Screenshots in the UX audit showed Stop
