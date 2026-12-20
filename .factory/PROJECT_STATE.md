@@ -1,12 +1,12 @@
 # Project state
 
-Last updated: 2026-12-20 (after B11 SSE cap, merge pending; main `bb6977c` includes B10 merge, PR #54 unslop UI and B09 merge `aaf0544`).
+Last updated: 2026-12-20 (after B12 policy label, merge pending; main `f92d51a` includes B11 merge, PR #54 unslop UI and B10 merge `bb6977c`).
 
-- **Version:** 0.3.0, main `bb6977c` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `f92d51a` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on merged main:** 177 tests after B11 (177/177 with proved gate and policy binaries
-  present; 175 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
+- **Checks on merged main:** 180 tests after B12 (180/180 with proved gate and policy binaries
+  present; 178 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
   build, roles, e2e 41/41 after B05, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on
   main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
@@ -27,13 +27,15 @@ Last updated: 2026-12-20 (after B11 SSE cap, merge pending; main `bb6977c` inclu
   Settings real host:port (B04), secret workspace roots refused (B08; residual bypasses B15 TOCTOU
   and finite block list).
 - **Known flake:** background-toast e2e fixed in B17; CI e2e passed after fix on PR #49.
-- **Top reliability/security gaps:** policy source/hash is dropped from runtime events (B12,
-  next); synchronous Rattle spawns block the daemon up to 5–8 s; `fleet-ide stop` cannot stop a
-  nohup fallback daemon; some fallback/timeout tests are missing; existing path TOCTOU (B15)
-  remains. Fixed in B11: SSE per-client queued bytes capped at 1 MB, slow clients closed and
-  reconnect/resync honestly. Fixed in B10: compacted event log cached by file stamp with bounded
-  caches and chunked tail reads for search. Fixed in B09: gate temp dir/files are owner-only
-  (0700/0600). PR #54 unslop UI pass is on main and must not be reverted.
+- **Top reliability/security gaps:** Rattle fallback/timeout tests are incomplete (B13, next);
+  synchronous Rattle spawns block the daemon up to 5–8 s; `fleet-ide stop` cannot stop a nohup
+  fallback daemon; existing path TOCTOU (B15) remains. Fixed in B12: permission.resolved events
+  and replay now carry policy source/hash, with a small `Policy: Rattle core · <hash8>` or
+  `Policy: mirror` label in ChatHeader meta. Fixed in B11: SSE per-client queued bytes capped at
+  1 MB, slow clients closed and reconnect/resync honestly. Fixed in B10: compacted event log
+  cached by file stamp with bounded caches and chunked tail reads for search. Fixed in B09: gate
+  temp dir/files are owner-only (0700/0600). PR #54 unslop UI pass is on main and must not be
+  reverted.
 - **Rattle status:** gate + policy permission slice are Bazel-proved locally (gate binary
   `5d251fdc…`, theorem `87cc3773…`; policy binary `cfdb2eed…`, theorem `da08432e…`). Theorem
   covers the MIR proof of the programs plus logic/stdlib/backend chain; compiler, AnTT checker and

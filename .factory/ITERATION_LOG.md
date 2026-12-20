@@ -282,4 +282,31 @@
 - **Checks (final commit `7d7b5b0`, implementer and independent test runner, exit 0):** `npm test`
   177/177 (0 skipped); typecheck, build, roles pass; e2e 41 checks including reconnect banner
   clear and draft kept; isolated seeded render-check (ports 4983/5113) PASSED (product).
+- **PR/CI:** PR #56 merged as `f92d51ac9b19775c3663b71488f10b154d3f7e1b`; checks green
+  (verify 25s, browser e2e 3m37s).
 - **Next item:** B12 — Expose policy source/hash in runtime events.
+
+## 2026-12-20 — B12 Expose policy source/hash in runtime events
+
+- **Why:** `evaluatePermission` already returned `source` and `policyHash`, but
+  `engine-permissions.ts` dropped them from `permission.resolved` events and replay/UI could not
+  show which policy kernel decided.
+- **Change:** both evaluated paths in `server/src/engine-permissions.ts` now carry `source` and
+  optional `policyHash`; cancel/recovery/teardown events still omit them. Added optional
+  `PolicySource`/`PermissionResolvedData` types on server and web, `lastPolicy` replay state in
+  `web/src/lib/transcript.ts`/`reduce.ts` that tolerates old records without the fields, and one
+  small label in the existing `ChatHeader.tsx` meta row: `Policy: Rattle core · <8 hex>` with full
+  hash in title, or `Policy: mirror`; legacy events show no label. No new panel, no layout churn;
+  PR #54 unslop UI tokens/spacing/icons/sentence-case kept.
+- **Tests:** new `server/test/policy-events.test.ts` (fake policy kernel env for rattle binary
+  path with 16-hex hash on fs-write and shell paths; missing binary for mirror path with no hash)
+  and `server/test/reduce.test.ts` legacy/malformed replay plus new label state; 177 -> 180 tests.
+- **Implementer:** one implementer subagent (`factory/b12-policy-source-events`, commit `de2182b`),
+  PR #57, base `f92d51a`.
+- **Review:** independent read-only reviewer safe to merge, no must-fix. Caveat: seeded
+  render-check has no permission decision, so label wrapping/truncation at 390 px was checked by
+  code inspection, not visually rendered in the seeded run.
+- **Checks (final commit `de2182b`, implementer and independent test runner, exit 0):** `npm test`
+  180/180 (0 skipped); typecheck, build, roles pass; e2e 41 checks; isolated seeded render-check
+  (ports 5161/5171) PASSED (product).
+- **Next item:** B13 — Complete Rattle fallback and timeout tests.

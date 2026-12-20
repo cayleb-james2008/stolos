@@ -29,6 +29,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
   const lastTool = tools.length ? tools[tools.length - 1] : null;
   const perm = activePermission(transcript);
   const gate = transcript.gate;
+  const policy = transcript.lastPolicy;
   const running = transcript.running;
 
   const editCount = gate ? gate.edits.length : 0;
@@ -160,6 +161,21 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
             <span>{modeLabel} mode</span>
             <span>{pct}% context</span>
             <span>{state.skills.length} skills</span>
+            {policy ? (
+              <span
+                data-testid="policy-label"
+                title={
+                  policy.source === "rattle"
+                    ? "Permission policy: Rattle core" + (policy.policyHash ? " (" + policy.policyHash + ")" : "")
+                    : "Permission policy: TypeScript mirror"
+                }
+                className="inline-flex max-w-full min-w-0 items-center"
+              >
+                <span className="truncate">
+                  {"Policy: " + (policy.source === "rattle" ? "Rattle core" + (policy.policyHash ? " · " + policy.policyHash.slice(0, 8) : "") : "mirror")}
+                </span>
+              </span>
+            ) : null}
             {changes.length > 0 ? (
               <FocusSheet
                 thing={"changes-" + session.id}
