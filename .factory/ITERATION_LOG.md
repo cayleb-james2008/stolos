@@ -705,3 +705,45 @@
   shared home needs an owner decision if wanted later.
 - **Next slice:** B21 slice 3 — search heuristics dedupe (`web/src/lib/search.ts` vs
   `run-search.ts`), then the remaining B21 items.
+
+## 2026-12-20 — B21 slice 3: deduplicate search heuristics
+- **Base/PR:** base `526e23e` (after slice 2 merge); branch `factory/b21-search-slice3`;
+  PR #69; commit `6557e31` plus this records commit. Slice 3 only; no tools/shell work.
+- **Why:** `web/src/lib/search.ts` and `server/src/run-search.ts` both flattened whitespace and
+  built the same lowercase 48-lead / 150-wide snippet window, but differ in inputs, clipping,
+  limits, ranking, tool/proof text and truncation. Sharing the whole search would change
+  behavior; only the identical snippet logic moved.
+- **Change:** New neutral `shared/search-text.ts` (13 lines) exports `flattenSearchText(text)` and
+  `searchSnippet(flat, needle)`. `web/src/lib/search.ts` (36 lines) keeps
+  `String(text || "")`, transcript ordering/kinds, 120 result limit and no per-event clip.
+  `server/src/run-search.ts` (292 lines) keeps query validation/error text (200-char limit,
+  `Bad search query`, `Search query is too long`), 24k per-event clip and `truncated` flag,
+  title/newest-first ordering, budgets, tool/proof text and B05 plain-proof display snippets.
+  No change to search results, ranking, limits, error text, API shape, dependency, UI or
+  dependencies. `shared/` is the neutral folder created by slice 2; server and web still do not
+  import each other, so only the identical flatten/window moved there and a wider shared layer
+  still needs an owner decision. Current docs/counts updated: README, AGENTS,
+  `.factory/ARCHITECTURE.md`, `QUALITY_STANDARDS.md`, `REQUIREMENTS.md`, `METRICS.md`,
+  `docs/rattle-backend-plan.md` and PR template; tests 214 -> 215, `run-search.ts` 292, web
+  `lib/search.ts` 36, shared `search-text.ts` 13, server 51 files/7,042 lines; Kairos/Day Press
+  and Night Press tokens untouched.
+- **Tests/parity:** `server/test/web-lib.test.ts` adds a combined web/server characterization
+  test for empty query, whitespace, case, punctuation, unicode, very long input, malformed/missing
+  fields, limits and ordering; `server/test/run-search.test.ts` extends query parsing edge cases
+  (null, undefined, whitespace, exact trim boundary). Temp base-vs-branch script imported base
+  `526e23e` and branch web/server search functions and compared **36 web cases + 39 server cases
+  = 75 comparisons: all matched** (covers snippet text, result order, error/truncation, title,
+  proof display, limits, malformed data and 200/201-char queries).
+- **Review:** independent reviewer compared old and new behavior case by case, shared module
+  contents, imports/build, no API/dependency/UI change and B05 plain-proof behavior. Found no
+  behavior drift; records were pending, completed in this commit and rechecked safe to merge.
+- **Checks (real output, exit 0):** `npm test` 215/215 pass, 0 skipped; `npm run typecheck`,
+  `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED; isolated seeded
+  render-check (fake fx, `/compact`, free port 39757) PASSED (4 renders, 2 reduced-motion runs);
+  `npm run design:check` 2 findings at baseline; `git diff --check` clean; `core:prove`/parity not
+  needed (no Rattle sources/mirrors changed); `CHANGELOG.md` not changed (no behavior or
+  user-visible text change).
+- **Open decisions:** unchanged (D-05 to D-14). The quiet paper/graphite UI from PR #54 is
+  untouched; a wider shared layer or different shared home still needs an owner decision.
+- **Next slice:** B21 slice 4 — `tools.ts`/`shell.ts` placement, then engine context types,
+  `ide/`/`components/fleet/` layering and `App.tsx` prop object.

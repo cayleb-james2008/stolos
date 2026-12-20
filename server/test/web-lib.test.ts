@@ -6,6 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { toolCommand, toolPaths } from "../src/diff.ts";
+import { searchRuns } from "../src/run-search.ts";
 
 // The web lib files use bundler-style extensionless imports and JSX.
 // Transform them with the Vite/Oxc toolchain already present in web/node_modules
@@ -203,6 +204,99 @@ test("searchTranscript matches case-insensitively across messages, tools, plans,
   const limited = search.searchTranscript(tr, "NEEDLE", 3);
   assert.deepEqual(limited.map((h: any) => h.id), ["m1", "m2", "m3"]);
   assert.deepEqual(search.searchTranscript(tr, "absent-term"), []);
+});
+
+test("web and server search share snippet rules but keep their own query, limits and make malformed fields safe", () => {
+  const windowText = "prefix ".repeat(12) + "NeedleInHaystack " + "tail ".repeat(40);
+  const whitespaceText = "  hello\n\t NEEDLE   world  ";
+  const tr = transcript([
+    { kind: "message", id: "m1", role: "user", text: windowText, at: 10 },
+    { kind: "message", id: "m2", role: "agent", text: whitespaceText, at: 20 },
+    { kind: "message", id: "m3", role: "agent", text: "literal a.b and CAFÉ 🧭 日本語", at: 30 },
+    { kind: "message", id: "m4", role: "agent", text: "axb café", at: 40 },
+    { kind: "message", id: "missing", role: "agent", at: 50 },
+    { kind: "message", id: "nulltext", role: "agent", text: null, at: 55 },
+    { kind: "message", id: "num", role: "agent", text: 12345, at: 57 },
+    { kind: "plan", id: "plan", entries: [{ content: null }, { content: "needle step" }], at: 60 },
+    { kind: "tool", id: "t:nope" },
+  ]);
+  const events: any[] = [
+    { seq: 1, at: 10, sessionId: "s1", type: "user.message", data: { text: windowText } },
+    { seq: 2, at: 20, sessionId: "s1", type: "notice", data: { text: whitespaceText } },
+    { seq: 3, at: 30, sessionId: "s1", type: "notice", data: { text: "literal a.b and CAFÉ 🧭 日本語" } },
+    { seq: 4, at: 40, sessionId: "s1", type: "notice", data: { text: "axb café" } },
+    { seq: 5, at: 50, sessionId: "s1", type: "notice", data: {} },
+    { seq: 6, at: 55, sessionId: "s1", type: "plan", data: { entries: "bad" } },
+    { seq: 7, at: 60, sessionId: "s1", type: "plan", data: { entries: [{ content: null }, { content: "needle step" }] } },
+    { seq: 8, at: 70, sessionId: "s1", type: "tool.call", data: { tool: null } },
+    { seq: 9, at: 80, sessionId: "s1", type: "gate", data: { result: null } },
+    { seq: 10, at: 90, sessionId: "s1", type: "message.delta", data: { role: "agent", text: 12345 } },
+  ];
+  const store = {
+    listSessions: () => [{ id: "s1", projectId: "p1", fxSessionId: null, title: "Window run", createdAt: 1, updatedAt: 1, status: "idle" as const, turns: 1 }],
+    readEvents: (id: string) => (id === "s1" ? events : []),
+  };
+  const web = (q: string, limit?: number) => search.searchTranscript(tr, q, limit).map((h: any) => [h.id, h.snippet]);
+  const srv = (q: string, opts?: any) => searchRuns(store, q, opts).results.map((r) => [r.seq, r.snippet]);
+
+  assert.deepEqual(search.searchTranscript(tr, ""), []);
+  assert.deepEqual(search.searchTranscript(tr, "  \t\n "), []);
+  assert.deepEqual(searchRuns(store, ""), { query: "", results: [], truncated: false, sessionsScanned: 0, eventsScanned: 0 });
+  assert.deepEqual(searchRuns(store, "  \t\n "), { query: "", results: [], truncated: false, sessionsScanned: 0, eventsScanned: 0 });
+
+  assert.deepEqual(web("  NeEdLe  "), web("needle"));
+  assert.deepEqual(srv("  NeEdLe  ").map((r) => r[0]), [1, 2, 7]);
+  assert.equal(searchRuns(store, "  NeEdLe  ").query, "NeEdLe", "server keeps trimmed original query case in the response");
+  const needleHits = web("needle");
+  assert.deepEqual(needleHits.map((r: any) => r[0]), ["m1", "m2", "plan"]);
+  assert.deepEqual(needleHits[1], ["m2", "hello NEEDLE world"]);
+  assert.ok(needleHits[0][1].startsWith("…refix "));
+  assert.ok(needleHits[0][1].includes("NeedleInHaystack"));
+  assert.ok(needleHits[0][1].endsWith("…"));
+  assert.equal(needleHits[0][1].length, 152);
+  const shared = srv("needle");
+  assert.deepEqual(shared.map((r) => r[0]), [1, 2, 7]);
+  assert.equal(shared[0][1], needleHits[0][1], "shared window snippet matches web for long text");
+  assert.equal(shared[1][1], web("needle")[1][1], "shared whitespace flatten matches web");
+  assert.equal(web("needle")[2][1], "· needle step", "web keeps an empty plan separator before trimming");
+  assert.equal(shared[2][1], "needle step", "server drops empty plan entries");
+
+  assert.deepEqual(web("a.b").map((r: any) => r[0]), ["m3"], "punctuation is literal, not a regex");
+  assert.deepEqual(srv("a.b").map((r) => r[0]), [3]);
+  assert.equal(srv("a.b")[0][1], web("a.b")[0][1]);
+  assert.deepEqual(web("CAFÉ").map((r: any) => r[0]), ["m3", "m4"]);
+  assert.deepEqual(srv("CAFÉ").map((r) => r[0]), [3, 4]);
+  assert.deepEqual(web("café").map((r: any) => r[0]), ["m3", "m4"]);
+  assert.deepEqual(srv("café").map((r) => r[0]), [3, 4]);
+  assert.deepEqual(web("🧭").map((r: any) => r[0]), ["m3"]);
+  assert.deepEqual(srv("🧭").map((r) => r[0]), [3]);
+  assert.deepEqual(web("日本語").map((r: any) => r[0]), ["m3"]);
+  assert.deepEqual(srv("日本語").map((r) => r[0]), [3]);
+
+  assert.deepEqual(web("12345").map((r: any) => r[0]), ["num"], "missing/null fields stay safe and numeric text is stringified");
+  assert.deepEqual(srv("12345").map((r) => r[0]), [10]);
+  assert.equal(srv("12345")[0][1], web("12345")[0][1]);
+  assert.deepEqual(web("undefined"), []);
+  assert.deepEqual(srv("undefined"), []);
+  assert.deepEqual(web("null"), []);
+  assert.deepEqual(srv("null"), []);
+
+  assert.deepEqual(web("needle", 1).map((r: any) => r[0]), ["m1"], "web keeps its own result limit");
+  assert.deepEqual(srv("needle", { limit: 1 }).map((r) => r[0]), [1], "server keeps its own result limit");
+
+  const veryLong = "a".repeat(30_000) + "NEEDLE";
+  const longTr = transcript([{ kind: "message", id: "long", role: "agent", text: veryLong, at: 1 }]);
+  const longStore = {
+    listSessions: () => [{ id: "long", projectId: "p1", fxSessionId: null, title: "Long", createdAt: 1, updatedAt: 1, status: "idle" as const, turns: 1 }],
+    readEvents: () => [{ seq: 1, at: 1, sessionId: "long", type: "notice", data: { text: veryLong } }],
+  };
+  const webLong = search.searchTranscript(longTr, "needle");
+  assert.equal(webLong.length, 1, "web has no per-event clip and finds the tail");
+  assert.ok(webLong[0].snippet.endsWith("NEEDLE"));
+  const serverLong = searchRuns(longStore, "needle");
+  assert.equal(serverLong.results.length, 0, "server keeps the 24k per-event clip");
+  assert.equal(serverLong.truncated, true);
+  assert.equal(searchRuns(longStore, "aaaa").results[0].snippet, search.searchTranscript(longTr, "aaaa")[0].snippet, "matches inside the clip keep the same window");
 });
 
 test("tool helpers extract paths, cwd, commands, output and subtitles", () => {

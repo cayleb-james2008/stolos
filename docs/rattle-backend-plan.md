@@ -57,7 +57,7 @@ Line counts in this 2026-12-19 inventory are historical; see `.factory/METRICS.m
 | `server/src/engine.ts` | 291 | Turn runtime facade; split modules live in `server/src/engine-*.ts` (17 files, 2,077 lines: state, types, fx, permissions, turn, notifications, sessions, recovery, tool updates, events, lifecycle, connection, writes, runtime, context, request, operations) | Mostly orchestration/I/O; stays TS adapter for now |
 | `server/src/server.ts` | 270 | Loopback HTTP, SSE, static files, route guards, API routes | Networking/streaming; stays TS adapter |
 | `server/src/routes/projects.ts` | 80 | Project file list/preview and workspace search read routes | HTTP glue; stays TS adapter |
-| `server/src/run-search.ts` | 236 | Bounded synchronous search across runs (title + selected events) | Pure text scan; possible later policy/search kernel, stays TS now |
+| `server/src/run-search.ts` | 292 | Bounded synchronous search across runs (title + selected events) | Pure text scan; possible later policy/search kernel, stays TS now |
 | `server/src/session-paging-http.ts` | 44 | Session replay page query parsing and paging metadata helpers | HTTP glue; stays TS |
 | `server/src/store-events.ts` | 271 | Event log append, compaction and seq helpers | I/O-heavy; pure compaction helper could move later |
 | `server/src/acp.ts` | 174 | JSON-RPC 2.0 ACP client over child stdio | Process/streaming; stays TS adapter |
