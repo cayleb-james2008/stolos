@@ -1,0 +1,236 @@
+// Fleet policy core (fleet-policy v1), written in Rattle (Rust dialect).
+// Reads a policy request file from argv[1] and prints the decision on stdout:
+// line 1 `allow` or `deny`, line 2 `always` or `once`; exit 0 on a decision.
+// Protocol (`\t` separates fields, `\n` separates lines):
+//   fleet-policy v1
+//   option<TAB>optionId<TAB>kind<TAB>name
+//   choice<TAB>optionId
+// or `none` instead of a choice line when no option was chosen.
+#![dialect(Rust)]
+
+use std::env;
+use std::fs;
+
+fn starts(value: &[u8], prefix: &[u8]) -> bool {
+    if prefix.len() > value.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < prefix.len() {
+        if value[i] != prefix[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn lower(b: u8) -> u8 {
+    if b >= b'A' && b <= b'Z' {
+        b + 32
+    } else {
+        b
+    }
+}
+
+fn ci_starts(value: &[u8], prefix: &[u8]) -> bool {
+    if prefix.len() > value.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < prefix.len() {
+        if lower(value[i]) != lower(prefix[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn ci_contains(value: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if needle.len() > value.len() {
+        return false;
+    }
+    let mut start = 0;
+    while start + needle.len() <= value.len() {
+        let mut i = 0;
+        let mut same = true;
+        while i < needle.len() {
+            if lower(value[start + i]) != lower(needle[i]) {
+                same = false;
+                break;
+            }
+            i += 1;
+        }
+        if same {
+            return true;
+        }
+        start += 1;
+    }
+    false
+}
+
+fn trim_leading_space(value: &[u8]) -> &[u8] {
+    let mut i = 0;
+    while i < value.len() && (value[i] == b' ' || value[i] == b'\t') {
+        i += 1;
+    }
+    &value[i..]
+}
+
+fn split_tabs(data: &[u8], begin: usize, end: usize) -> Vec<&[u8]> {
+    let mut fields: Vec<&[u8]> = Vec::new();
+    let mut start = begin;
+    let mut i = begin;
+    while i <= end {
+        if i == end || data[i] == b'\t' {
+            fields.push(&data[start..i]);
+            start = i + 1;
+        }
+        i += 1;
+    }
+    fields
+}
+
+fn main() -> u8 {
+    let path = match env::args().nth(1) {
+        Some(it) => it,
+        None => {
+            println!("FAILED");
+            println!("No policy request path was given.");
+            return 0;
+        }
+    };
+    let data = match fs::read(&path) {
+        Ok(it) => it,
+        Err(_) => return 1,
+    };
+
+    let mut version_seen = false;
+    let mut options: Vec<(&[u8], &[u8], &[u8])> = Vec::new();
+    let mut chosen: Option<&[u8]> = None;
+    let mut none_seen = false;
+
+    let mut line_start = 0;
+    while line_start <= data.len() {
+        let mut line_end = line_start;
+        while line_end < data.len() && data[line_end] != b'\n' {
+            line_end += 1;
+        }
+        let mut end = line_end;
+        if end > line_start && data[end - 1] == b'\r' {
+            end -= 1;
+        }
+        if end > line_start {
+            let line = &data[line_start..end];
+            if line == b"fleet-policy v1" {
+                version_seen = true;
+            } else if line == b"none" {
+                none_seen = true;
+                chosen = None;
+            } else if starts(line, b"option\t") {
+                let fields = split_tabs(&data, line_start, end);
+                if fields.len() != 4 {
+                    return 2;
+                }
+                options.push((fields[1], fields[2], fields[3]));
+            } else if starts(line, b"choice\t") {
+                let fields = split_tabs(&data, line_start, end);
+                if fields.len() != 2 {
+                    return 2;
+                }
+                none_seen = false;
+                chosen = Some(fields[1]);
+            } else {
+                return 2;
+            }
+        }
+        if line_end >= data.len() {
+            break;
+        }
+        line_start = line_end + 1;
+    }
+
+    if !version_seen {
+        return 2;
+    }
+    let choice = match chosen {
+        Some(id) => id,
+        None => {
+            if !none_seen {
+                return 2;
+            }
+            b""
+        }
+    };
+
+    if choice.is_empty() {
+        println!("deny");
+        println!("once");
+        return 0;
+    }
+
+    let mut found: Option<(&[u8], &[u8], &[u8])> = None;
+    let mut i = 0;
+    while i < options.len() {
+        let option = options[i];
+        if option.0 == choice {
+            found = Some(option);
+            break;
+        }
+        i += 1;
+    }
+
+    let (id, kind, name) = match found {
+        Some(it) => it,
+        None => {
+            println!("deny");
+            println!("once");
+            return 0;
+        }
+    };
+
+    if !kind.is_empty() {
+        if starts(kind, b"allow") {
+            println!("allow");
+        } else {
+            println!("deny");
+        }
+        if kind == b"allow_always" {
+            println!("always");
+        } else {
+            println!("once");
+        }
+        return 0;
+    }
+
+    // Fallback mirrors permissionDecision: use optionId + " " + name and case-insensitive prefixes.
+    let mut label: Vec<u8> = Vec::new();
+    let mut j = 0;
+    while j < id.len() {
+        label.push(id[j]);
+        j += 1;
+    }
+    label.push(b' ');
+    let mut k = 0;
+    while k < name.len() {
+        label.push(name[k]);
+        k += 1;
+    }
+    let leading = trim_leading_space(&label);
+    let allowed = ci_starts(id, b"allow") || ci_starts(leading, b"allow");
+    if allowed {
+        println!("allow");
+    } else {
+        println!("deny");
+    }
+    if allowed && ci_contains(&label, b"always") {
+        println!("always");
+    } else {
+        println!("once");
+    }
+    0
+}

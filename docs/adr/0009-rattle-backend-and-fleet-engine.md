@@ -32,9 +32,10 @@ snapshots, search, policy helpers) is TypeScript.
   never runs `.rt` binaries directly. New Rattle modules are invoked by the daemon through
   versioned, bounded contracts with a TypeScript mirror, parity tests and fallback; `rattle` is
   shown only when the binary ran and returned a valid result.
-- **Adopt now:** the Bazel-proved gate remains the only Rattle-owned runtime decision. Document
-  its source contract and trust limits in `core/rattle/README.md`. Do not add another `.rt`
-  runtime module or move backend behavior in this cycle.
+- **Adopt now:** the Bazel-proved gate and, added 2026-12-20, the first `fleet-policy` v1 slice
+  (permission option decisions, `core/rattle/policy/policy.rt`) are the Rattle-owned runtime
+  decisions. Document both source contracts and trust limits in `core/rattle/README.md`. Other
+  policy rules, receipt/recovery and coordinator modules wait for later slices.
 - **Migration order:** (1) pure policy kernel (`fleet-policy`: lexical secret/hidden path rules,
   tool/check classification, permission decision, image bounds) after protocol/worker design and
   parity corpus; (2) pure receipt/recovery/compaction kernel (`fleet-receipt`); (3) Fleet
