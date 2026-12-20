@@ -1,7 +1,8 @@
+import { lazy, Suspense } from "react";
 import { FocusSheet } from "@/chrome/FocusSheet";
 import type { GateResult } from "@/lib/types";
 import { VerdictStamp } from "@/ide/Marks";
-import { ProofDetail } from "@/ide/ProofDetail";
+const ProofDetail = lazy(() => import("@/ide/ProofDetail").then((m) => ({ default: m.ProofDetail })));
 
 /** A compact proof stamp inside the transcript; opens the full receipt sheet. */
 export function TurnProof({ gate, id }: { gate: GateResult; id: string }) {
@@ -21,7 +22,7 @@ export function TurnProof({ gate, id }: { gate: GateResult; id: string }) {
           </span>
         </div>
       }
-      body={(slots) => <ProofDetail slots={slots} gate={gate} quiet interrupted={false} title="Turn proof" />}
+      body={(slots) => (<Suspense fallback={null}><ProofDetail slots={slots} gate={gate} quiet interrupted={false} title="Turn proof" /></Suspense>)}
     />
   );
 }
