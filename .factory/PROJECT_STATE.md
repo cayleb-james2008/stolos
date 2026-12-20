@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B34 PR #88; merge hash recorded in the follow-up records closeout PR; base main `e3cfe23174bf22e459b0663963f6e79938da8c3c` is the B33 closeout merge and includes B33 merge `e9e0d4a5dc68f3a4ba7323ce78afc7584b695eee`; base main `aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd` is the B32 closeout merge and includes B32 merge `5a5bb46b487d95853c064fb8843ce46ecc998b93`; base main `8f41c238bb0ef37acc1a947502f5836ce3511563` is the B31 closeout merge and includes B31 merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B34 PR #88 merged as `e3936cc31425b42777e511ac669e68ea6abee629`; base main `e3cfe23174bf22e459b0663963f6e79938da8c3c` is the B33 closeout merge and includes B33 merge `e9e0d4a5dc68f3a4ba7323ce78afc7584b695eee`; base main `aa59ccbc51cf2e3d640bbac500bc32f2fbdcc8dd` is the B32 closeout merge and includes B32 merge `5a5bb46b487d95853c064fb8843ce46ecc998b93`; base main `8f41c238bb0ef37acc1a947502f5836ce3511563` is the B31 closeout merge and includes B31 merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `e3cfe23174bf22e459b0663963f6e79938da8c3c` before the B34 merge (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `e3936cc31425b42777e511ac669e68ea6abee629` after the B34 merge (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -141,7 +141,7 @@ Last updated: 2026-12-20 (after B34 PR #88; merge hash recorded in the follow-up
   typecheck, build, roles, e2e 54/54, seeded render-check PASSED on free port 44135, design
   check baseline 2 findings, `npm audit` 0; independent reviewer SAFE TO MERGE, no must-fix;
   test runner repeated the full set green. Live daemon untouched (v0.1.1).
-- **B34 (2026-12-20, PR #88):** dropped session log writes are visible and the lesson helper is
+- **B34 (2026-12-20, PR #88, merge `e3936cc31425b42777e511ac669e68ea6abee629`):** dropped session log writes are visible and the lesson helper is
   bounded. `store-events.ts` (444 -> 476) returns a structured append result, adds `logStatus()`
   with `incomplete`/`droppedEvents`/`error`, and clears the failure state on the next successful
   append; `store.ts` (276 -> 282) exposes it. `engine-events.ts` (105 -> 133) still broadcasts
