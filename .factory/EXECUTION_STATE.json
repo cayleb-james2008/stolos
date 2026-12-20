@@ -4,16 +4,16 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B06 (Vault memory path handling; D-07 implemented with vaultPath setting, FLEET_IDE_VAULT, default ~/Work/vault, absent files omitted, visible configured-path failures; PR #96, merge 43a7374)",
-  "last_merge_commit": "43a7374887028cae27feb222765c462dab1ca9ec",
+  "last_completed_item": "B07 (Real fx login guidance and real-engine smoke; D-08 implemented: no login probe, honest binary/login copy, warning behavior unchanged, optional local smoke passed with fx 0.0.21 on 2026-12-20; PR #98, merge e11267b)",
+  "last_merge_commit": "e11267bbc1d4b563bf6b19de5f1a28658def1526",
   "version": "0.3.0",
   "test_counts": {
-    "unit_total": 258,
-    "unit_pass_local_with_rattle_binaries": 258,
-    "unit_pass_without_gate_and_policy_binaries": 256,
+    "unit_total": 262,
+    "unit_pass_local_with_rattle_binaries": 262,
+    "unit_pass_without_gate_and_policy_binaries": 260,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 257,
-    "e2e": 60,
+    "unit_pass_with_policy_only": 261,
+    "e2e": 61,
     "e2e_consecutive_local_runs": 1,
     "render_check": "passed",
     "design_check_findings_baseline": 2,
@@ -27,8 +27,9 @@
   "implemented_observations": [
     "O-12 permission-mode wording (D-12) implemented in B04b",
     "O-13 theme naming (D-13) implemented in B04b",
-    "D-07 vault memory path (vaultPath setting, FLEET_IDE_VAULT, default ~/Work/vault) implemented in B06"
+    "D-07 vault memory path (vaultPath setting, FLEET_IDE_VAULT, default ~/Work/vault) implemented in B06",
+    "D-08 real fx login guidance and optional local real-fx smoke implemented in B07 (real fx 0.0.21 smoke passed 2026-12-20)"
   ],
-  "next_item": "B07 \u2014 Real fx login guidance and real-engine smoke (queued honesty items, not started: B07, B22, B21 ProofDetail Option 2)",
-  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b completed (O-12 and O-13 implemented); B06 completed (D-07 implemented); next queued honesty items, not started: B07, B22, B21 ProofDetail Option 2"
+  "next_item": "B22 \u2014 Honest coordinator and unknown update handling (queued honesty items, not started: B22, B21 ProofDetail Option 2)",
+  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b completed (O-12 and O-13 implemented); B06 completed (D-07 implemented); B07 completed (D-08 implemented); next queued honesty items, not started: B22, B21 ProofDetail Option 2"
 }
