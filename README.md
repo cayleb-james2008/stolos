@@ -117,7 +117,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (260 pass, 2 skipped of 262). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (263 pass, 2 skipped of 265). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -141,6 +141,8 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 - **Rattle is a research preview.** It is not production ready, is not maintained or security audited, and its proved kernels target x86-64 Linux. Moving more backend logic into Rattle is planned, not done ([Rattle backend plan](docs/rattle-backend-plan.md)).
 - **Linux only today.** The native window needs GTK3 and WebKit2GTK 4.1; without them, use the browser page.
 - **Real turns need `fx`.** Stolos does not vendor the engine. Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error. Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
+- **Solo runs.** Stolos runs one agent per run and does not create subagents.
+- **ACP support.** Stolos implements three inbound ACP methods: `session/request_permission`, `fs/read_text_file` and `fs/write_text_file`. Other inbound requests get a method-not-implemented error. Unknown `session/update` variants show one visible notice per variant in a run episode, naming the variant, instead of being dropped silently.
 - **Vault memory is optional.** Fleet Method reads `decisions.md` and `lessons.md` from the vault path (default `~/Work/vault`). A configured path that is missing, unreadable or unsafe fails the run with an error shown in the app.
 - **Single user, single machine.** Loopback only, by design. There are no accounts, cloud sync or collaboration.
 - **What the verdict does not say.** `VERIFIED` means a recorded check command exited successfully after the last edit. It does not measure whether the agent solved the right problem.
@@ -198,7 +200,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (262 tests)
+npm test                    # server unit tests, node --test (265 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage

@@ -25,9 +25,8 @@
 - **Policy kernel** — `fleet-policy` (`core/rattle/policy/policy.rt`), the Rattle binary behind
   permission option decisions. **Policy mirror** means `server/src/policy.ts`; results carry
   `source: "rattle"` only when the binary ran, otherwise `source: "ts"`.
-- **Fleet coordinator (planned)** — the `/fleet` planning kernel that turns a goal, owner
-  tastes, available skills/agents and budgets into a validated agent/skill/check plan. The
-  Rattle version is a future phase; actual subagent turns stay in the TypeScript/fx engine.
+- **Solo run** — all runs are solo runs: Stolos runs one agent per run and does not create subagents.
+- **ACP support** — Stolos implements three inbound ACP methods: `session/request_permission`, `fs/read_text_file` and `fs/write_text_file`. Other inbound requests get a method-not-implemented error. Unknown `session/update` variants show one visible notice per variant in a run episode, naming the variant, instead of being dropped silently.
 - **Check** — an execute tool running a known verification command (test, build, lint,
   typecheck or assertion tool). Read-only inspection (`cat`, `ls`, `grep`, `git status`,
   `git diff`), navigation, arbitrary scripts, inline interpreter bodies and file-mutating
@@ -49,7 +48,6 @@
   right rail: Orient, Sharpen, Design, Build, Prove, Review, Compound.
 - **Skills** — shared skills from `~/.agents/skills`, listed in the right rail and insertable into
   a prompt as `$name`.
-- **Delegate** — a subagent/tool step visible in the transcript and counted in the right rail.
 - **Night Press / Day Press** — the dark and light themes defined in [ADR 0011](docs/adr/0011-unslop-quiet-workbench.md).
   Night Press uses a neutral graphite ramp (`#111214` canvas) and Day Press uses neutral paper
   (`#f6f6f4` canvas), both with monochrome ink primary buttons and one restrained teal accent

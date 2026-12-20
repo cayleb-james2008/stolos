@@ -80,6 +80,17 @@ async function runTurn(id, text, images = []) {
     else respond();
     return;
   }
+  if (text === "/unknown-update") {
+    inTurn = true;
+    notify({ sessionUpdate: "future_widget_update", detail: 1 });
+    notify({ sessionUpdate: "future_widget_update", detail: 2 });
+    notify({ sessionUpdate: "another_future_update", detail: 1 });
+    notify({ sessionUpdate: "another_future_update", detail: 2 });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_unknown_ack", content: { type: "text", text: "known update ok" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text.startsWith("/rename")) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;

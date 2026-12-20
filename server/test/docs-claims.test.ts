@@ -120,4 +120,20 @@ test("user docs match the setup page, shell edit limits, curl, CI triggers and O
   );
   assert.match(install, /`npm run smoke:fx` starts an isolated daemon/);
   assert.doesNotMatch(flat(readDoc(".github/workflows/ci.yml")), /smoke:fx|smoke-real-fx/);
+
+  // README and GLOSSARY state solo runs and the three inbound ACP methods, with no coordinator claim.
+  const glossary = flat(readDoc("GLOSSARY.md"));
+  const soloRun = "Stolos runs one agent per run and does not create subagents.";
+  const acpSupport =
+    "Stolos implements three inbound ACP methods: `session/request_permission`, `fs/read_text_file` and `fs/write_text_file`. Other inbound requests get a method-not-implemented error. Unknown `session/update` variants show one visible notice per variant in a run episode, naming the variant, instead of being dropped silently.";
+  assert.ok(readme.includes(soloRun), "README states solo runs");
+  assert.ok(glossary.includes(soloRun), "GLOSSARY states solo runs");
+  assert.ok(readme.includes(acpSupport), "README states the three supported inbound ACP methods and unknown-update notice");
+  assert.ok(glossary.includes(acpSupport), "GLOSSARY states the three supported inbound ACP methods and unknown-update notice");
+  assert.doesNotMatch(readme, /\bcoordinator\b/i, "README has no coordinator claim");
+  assert.doesNotMatch(glossary, /\bcoordinator\b/i, "GLOSSARY has no coordinator claim");
+  assert.doesNotMatch(glossary, /Fleet coordinator|Delegate —/);
+  const rightRail = flat(readDoc("web/src/ide/RightRail.tsx"));
+  assert.ok(rightRail.includes("Solo run. Stolos runs one agent per run and does not create subagents."));
+  assert.doesNotMatch(rightRail, /Delegates:|Skills and delegates|\bdelegates\b/);
 });
