@@ -60,12 +60,12 @@ test("a run with two approvals ends verified with a receipt", async () => {
     const p1d = p1.data as PermissionData;
     assert.equal(p1d.options[0].kind, "allow_once");
     assert.equal((p1d.tool?.rawInput as { path?: string } | undefined)?.path, "hello.txt");
-    t.engine.resolvePermission(session.id, p1d.requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, p1d.requestId, "allow_once");
 
     const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== p1d.requestId, "second permission");
     const p2d = p2.data as PermissionData;
     assert.equal(p2d.options[0].kind, "allow_once");
-    t.engine.resolvePermission(session.id, p2d.requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, p2d.requestId, "allow_once");
 
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
@@ -105,7 +105,7 @@ test("rejecting the first approval cancels the turn and leaves nothing verified"
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "write hello");
     const p1 = await t.next((e) => e.type === "permission.request", "permission");
-    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "reject_once");
+    await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "reject_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NO_CHANGES");
@@ -127,10 +127,10 @@ test("a client fs write asks for approval, records an edit, and gates on the lat
     assert.equal(w.tool?.kind, "edit");
     assert.equal((w.tool?.rawInput as { path?: string } | undefined)?.path, "via-fs.txt");
     assert.equal(fs.existsSync(path.join(t.projectDir, "via-fs.txt")), false);
-    t.engine.resolvePermission(session.id, w.requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, w.requestId, "allow_once");
     const pShell = await t.next((e) => e.type === "permission.request" && e.data.requestId !== w.requestId, "shell permission");
     assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "from fs\n");
-    t.engine.resolvePermission(session.id, (pShell.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (pShell.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "VERIFIED");
@@ -155,7 +155,7 @@ test("rejecting a client fs write leaves the file absent", async () => {
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
-    t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "reject_once");
+    await t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "reject_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
     assert.equal(fs.existsSync(path.join(t.projectDir, "via-fs.txt")), false);
@@ -176,7 +176,7 @@ test("auto and full-access modes let client fs writes through without a syntheti
       const d = p.data as PermissionData;
       assert.equal(d.tool?.kind, "execute");
       assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "from fs\n");
-      t.engine.resolvePermission(session.id, d.requestId, "allow_once");
+      await t.engine.resolvePermission(session.id, d.requestId, "allow_once");
       const gate = await t.next((e) => e.type === "gate", mode + " gate");
       assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
     } finally {
@@ -194,7 +194,7 @@ test("a path swapped to an outside symlink while its write card is pending is re
     await t.engine.prompt(session.id, "/fs-write");
     const p = await t.next((e) => e.type === "permission.request", "fs write permission");
     fs.symlinkSync(path.join(outside, "escaped.txt"), path.join(t.projectDir, "via-fs.txt"));
-    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
     assert.equal(fs.existsSync(path.join(outside, "escaped.txt")), false);
@@ -209,7 +209,7 @@ test("an unknown permission option cannot approve a client fs write", async () =
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const p = await t.next((e) => e.type === "permission.request", "fs write permission");
-    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "totally-bogus-option");
+    await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "totally-bogus-option");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal(fs.existsSync(path.join(t.projectDir, "via-fs.txt")), false);
     assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
@@ -226,7 +226,7 @@ test("allow-for-session on a tool write still records one edit", async () => {
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/fs-approved");
     const p = await t.next((e) => e.type === "permission.request", "write permission");
-    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_always");
+    await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_always");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NEEDS_CHECK");
@@ -243,7 +243,7 @@ test("a write approved through the tool permission lets the client fs write thro
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/fs-approved");
     const pWrite = await t.next((e) => e.type === "permission.request", "write permission");
-    t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal(fs.readFileSync(path.join(t.projectDir, "auto-fs.txt"), "utf8"), "via approved\n");
     const g = (gate.data as GateData).result;
@@ -430,9 +430,9 @@ test("renaming a run while a turn is running is not overwritten by the engine ti
     const p1 = await t.next((e) => e.type === "permission.request", "first permission");
     const firstId = (p1.data as PermissionData).requestId;
     await t.engine.rename(session.id, "My explicit name");
-    t.engine.resolvePermission(session.id, firstId, "allow_once");
+    await t.engine.resolvePermission(session.id, firstId, "allow_once");
     const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== firstId, "second permission");
-    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
     await t.next((e) => e.type === "gate", "gate");
     assert.equal(t.store.getSession(session.id)?.title, "My explicit name");
     assert.equal(t.store.getSession(session.id)?.titleLocked, true);
@@ -526,9 +526,9 @@ test("an idle runtime is evicted and the next prompt resumes it without losing t
     });
     await engine.prompt(session.id, "write hello");
     const p1 = await next((e) => e.type === "permission.request", "first permission");
-    engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    await engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const p2 = await next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "second permission");
-    engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    await engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
     const gate = await next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
     assert.ok((await waitForPids(2)).length >= 2, "a fresh fx child should resume the session");
@@ -611,10 +611,10 @@ test("a pending permission keeps the runtime alive past the idle window", async 
     await t.engine.prompt(session.id, "write hello");
     const p1 = await t.next((e) => e.type === "permission.request", "first permission");
     await new Promise((r) => setTimeout(r, 160));
-    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "second permission");
     await new Promise((r) => setTimeout(r, 160));
-    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
     assert.ok(!t.events.some((e) => e.type === "notice" && /disconnected/i.test(String(e.data.text || ""))));
@@ -806,9 +806,9 @@ test("inspection-only shell commands are not counted as checks", async () => {
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/inspect-only");
     const p1 = await t.next((e) => e.type === "permission.request", "write permission");
-    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "shell permission");
-    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NEEDS_CHECK");
@@ -826,7 +826,7 @@ test("a write that leaves an existing file byte-identical is not an edit", async
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/noop-write");
     const p1 = await t.next((e) => e.type === "permission.request", "write permission");
-    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NO_CHANGES");
@@ -844,9 +844,9 @@ test("a client fs write with identical content records no edit", async () => {
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
-    t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "allow_once");
     const pShell = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (pWrite.data as PermissionData).requestId, "shell permission");
-    t.engine.resolvePermission(session.id, (pShell.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (pShell.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NO_CHANGES");
@@ -863,9 +863,9 @@ test("a failing verification command after an edit ends FAILED", async () => {
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/fail-check");
     const p1 = await t.next((e) => e.type === "permission.request", "write permission");
-    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "shell permission");
-    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "FAILED");
@@ -883,7 +883,7 @@ test("a shell command that writes a file is recorded as an edit and needs a chec
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/shell-write");
     const p1 = await t.next((e) => e.type === "permission.request", "shell permission");
-    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NEEDS_CHECK");
@@ -1042,9 +1042,9 @@ test("closeRuntime onlyIfIdle leaves an active or waiting run alone", async () =
     const p1 = await t.next((e) => e.type === "permission.request", "first permission");
     await t.engine.closeRuntime(session.id, { onlyIfIdle: true });
     assert.equal(t.events.some((e) => e.type === "notice" && /disconnected/i.test(String(e.data.text || ""))), false);
-    t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "second permission");
-    t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
     await t.engine.closeRuntime(session.id, { onlyIfIdle: true });
@@ -1098,7 +1098,7 @@ test("a failed shell command that wrote a file is recorded as a shell edit", asy
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/shell-write-fail");
     const p = await t.next((e) => e.type === "permission.request", "shell permission");
-    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NEEDS_CHECK");
@@ -1139,7 +1139,7 @@ test("a bare client fs write gets one synthetic tool card and one receipt edit",
     const p = await t.next((e) => e.type === "permission.request", "fs write permission");
     const w = p.data as PermissionData;
     assert.equal((w.tool?.rawInput as { path?: string } | undefined)?.path, "bare.txt");
-    t.engine.resolvePermission(session.id, w.requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, w.requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NEEDS_CHECK");
@@ -1185,7 +1185,7 @@ test("a path-only fx edit card picks up the fs write content and diff", async ()
     assert.equal((d.tool?.rawInput as { path?: string; content?: string } | undefined)?.content, "hello from fs\n");
     assert.equal(d.tool?.diff?.path, "note.txt");
     assert.equal(d.tool?.diff?.additions, 1);
-    t.engine.resolvePermission(session.id, d.requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, d.requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NEEDS_CHECK");
@@ -1243,7 +1243,7 @@ test("edit snapshots are saved before writes and can be restored", async () => {
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/snapshot-write");
     const p = await t.next((e) => e.type === "permission.request", "write permission");
-    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
     await t.next((e) => e.type === "gate", "gate");
     assert.equal(fs.readFileSync(path.join(t.projectDir, "snap.txt"), "utf8"), "new\n");
     const snaps = t.store.listSnapshots(session.id);
@@ -1265,9 +1265,9 @@ test("edit snapshots are saved before writes and can be restored", async () => {
       (e) => e.type === "permission.request" && Boolean((e.data.tool as ToolState | undefined)?.rawInput) && ((e.data.tool as ToolState).rawInput as { path?: string }).path === "via-fs.txt",
       "fs write permission",
     );
-    t.engine.resolvePermission(session.id, (w.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (w.data as PermissionData).requestId, "allow_once");
     const s = await t.next((e) => e.type === "permission.request" && e.seq > w.seq, "shell permission");
-    t.engine.resolvePermission(session.id, (s.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (s.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate" && e.data.turnId === fsTurn.turnId, "fs gate");
     assert.equal((gate.data as GateData).result.edits[0].path, "via-fs.txt");
     const fsSnap = t.store.listSnapshots(session.id).find((x) => x.path === "via-fs.txt");
@@ -1287,7 +1287,7 @@ test("snapshots preserve binary bytes, restore created files, and refuse symlink
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/snapshot-binary");
     const p = await t.next((e) => e.type === "permission.request", "write permission");
-    t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "NEEDS_CHECK");
     assert.deepEqual(fs.readFileSync(path.join(t.projectDir, "bin.dat")), Buffer.from([0x31, 0x32, 0x0a]));
@@ -1368,9 +1368,9 @@ test("files over 2 MB are not snapshotted", async () => {
     const { session } = await t.engine.createSession(t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const w = await t.next((e) => e.type === "permission.request", "fs write permission");
-    t.engine.resolvePermission(session.id, (w.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (w.data as PermissionData).requestId, "allow_once");
     const s = await t.next((e) => e.type === "permission.request" && e.seq > w.seq, "shell permission");
-    t.engine.resolvePermission(session.id, (s.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (s.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
     assert.equal(t.store.listSnapshots(session.id).some((snap) => snap.path === "via-fs.txt"), false);

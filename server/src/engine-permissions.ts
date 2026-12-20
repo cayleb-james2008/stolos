@@ -1,4 +1,4 @@
-import { evaluatePermission } from "./policy.ts";
+import { evaluatePermissionAsync } from "./policy.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import { isSecretWriteBlocked, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
@@ -20,18 +20,18 @@ export type PermissionCtx = {
   finishFsWriteTool: (rt: Runtime, w: PermissionWaiter, status: "completed" | "failed", text: string) => void;
 };
 
-export function resolvePermission(
+export async function resolvePermission(
   ctx: PermissionCtx,
   sessionId: string,
   requestId: string,
   optionId: string | null,
-): { ok: boolean } {
+): Promise<{ ok: boolean }> {
   const rt = ctx.getRuntime(sessionId);
   if (!rt || !rt.conn) throw new Error("Session is not connected");
   const w = rt.permissions.get(requestId);
   if (!w) throw new Error("No pending permission request: " + requestId);
   rt.permissions.delete(requestId);
-  const decision = evaluatePermission(w.options, optionId);
+  const decision = await evaluatePermissionAsync(w.options, optionId);
   const policy = { source: decision.source, ...(decision.policyHash ? { policyHash: decision.policyHash } : {}) };
   if (w.fsWrite) {
     if (decision.allowed) {
