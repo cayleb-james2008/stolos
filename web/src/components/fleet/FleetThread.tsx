@@ -49,9 +49,12 @@ export type FleetThreadProps = {
   onSendText: (text: string) => Promise<boolean | void>;
   onStop?: () => Promise<void> | void;
   onSuggestion: (text: string) => void;
+  hasEarlier?: boolean;
+  loadingEarlier?: boolean;
+  onLoadEarlier?: () => void;
 };
 
-export function FleetThread({ transcript, onSendText, onStop, onSuggestion }: FleetThreadProps) {
+export function FleetThread({ transcript, onSendText, onStop, onSuggestion, hasEarlier, loadingEarlier, onLoadEarlier }: FleetThreadProps) {
   const messages = useMemo(
     () => buildMessages(transcript),
     // rebuild whenever items or any tool payload/status changes
@@ -88,6 +91,19 @@ export function FleetThread({ transcript, onSendText, onStop, onSuggestion }: Fl
         <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
           <ThreadPrimitive.Viewport className="relative min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto flex w-full max-w-[840px] flex-col gap-4 px-4 py-4 sm:px-6">
+              {hasEarlier ? (
+                <div className="flex justify-center pb-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={loadingEarlier}
+                    onClick={onLoadEarlier}
+                    className="h-auto rounded-full border-hairline bg-surface px-3 py-1 text-xs font-normal leading-5 text-ink-2 hover:bg-track hover:text-ink"
+                  >
+                    {loadingEarlier ? "Loading earlier…" : "Load earlier history"}
+                  </Button>
+                </div>
+              ) : null}
               <ThreadPrimitive.Empty>
                 <EmptyChannel onSuggestion={onSuggestion} />
               </ThreadPrimitive.Empty>

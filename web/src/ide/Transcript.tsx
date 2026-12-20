@@ -6,8 +6,21 @@ type Props = {
   onSendText: (text: string) => Promise<boolean | void>;
   onStop: () => void;
   onSuggestion: (text: string) => void;
+  hasEarlier?: boolean;
+  loadingEarlier?: boolean;
+  onLoadEarlier?: () => void;
 };
 
-export function Transcript({ transcript, onSendText, onStop, onSuggestion }: Props) {
-  return <FleetThread transcript={transcript} onSendText={onSendText} onStop={onStop} onSuggestion={onSuggestion} />;
+export function Transcript({ transcript, onSendText, onStop, onSuggestion, hasEarlier, loadingEarlier, onLoadEarlier }: Props) {
+  return (
+    <FleetThread
+      transcript={transcript}
+      onSendText={onSendText}
+      onStop={onStop}
+      onSuggestion={onSuggestion}
+      hasEarlier={hasEarlier}
+      loadingEarlier={loadingEarlier}
+      onLoadEarlier={onLoadEarlier}
+    />
+  );
 }
