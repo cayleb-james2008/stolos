@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { permissionDecision } from "./tools.ts";
-import { sha256 } from "./util.ts";
+import { sha256, writePrivateTempFile } from "./util.ts";
 import type { PermissionOption } from "./types.ts";
 
 export type PolicySource = "rattle" | "ts";
@@ -84,20 +84,21 @@ export function evaluatePermission(
     const request = serializePolicyRequest(options, optionId);
     if (request !== null) {
       const dir = opts.dir || path.join(path.dirname(info.path), "tmp");
-      const file = path.join(dir, "policy-" + Date.now() + "-" + Math.random().toString(16).slice(2, 8) + ".txt");
+      let file: string | null = null;
       try {
-        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-        fs.writeFileSync(file, request, { mode: 0o600 });
+        file = writePrivateTempFile(dir, "policy", request);
         const res = spawnSync(info.path, [file], { encoding: "utf8", timeout: 5000 });
         const parsed = res.status === 0 ? parsePolicyOutput(res.stdout || "") : null;
         if (parsed) return { ...parsed, source: "rattle", policyHash: info.hash };
       } catch {
         // fall through to the TS mirror
       } finally {
-        try {
-          fs.unlinkSync(file);
-        } catch {
-          // ignore
+        if (file) {
+          try {
+            fs.unlinkSync(file);
+          } catch {
+            // ignore
+          }
         }
       }
     }
