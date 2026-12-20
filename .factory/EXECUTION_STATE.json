@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B16",
-  "last_merge_commit": "eb58b3fc4b93da371955abe0acdb53126d7a3d1d",
+  "last_completed_item": "B23",
+  "last_merge_commit": "dc05ff1239884261746eedfa61a794ce90791df8",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 211,
@@ -15,7 +15,9 @@
     "unit_pass_with_policy_only": 210,
     "e2e": 43,
     "e2e_consecutive_local_runs": 3,
-    "render_check": "passed"
+    "render_check": "passed",
+    "design_check_findings_baseline": 2,
+    "design_label_checks": 2
   },
   "open_decisions": [
     "D-05 Fleet coordinator / delegation scope",
@@ -29,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B23"
+  "next_item": "B24"
 }

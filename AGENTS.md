@@ -26,6 +26,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 
 - `npm --prefix web ci` — install web dependencies (server has none)
 - `npm test` — node:test suite (211 tests; Rattle parity skips honestly when binaries are absent)
+- `npm run design:check` / `npm run design:label-check` — dev-only Impeccable baseline report and 390px policy-label check (not CI gates; see `docs/DESIGN.md`)
 - `npm run typecheck` — web + server strict TypeScript
 - `npm run build` — Vite build to `web/dist`
 - `npm run roles` — house library role coverage
@@ -39,7 +40,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 
 - Product/contract: `README.md`, `INSTALL.md`, `GLOSSARY.md`, `CONTRIBUTING.md`,
   `CODING_STANDARDS.md`, `SECURITY.md`, `CHANGELOG.md`.
-- Decisions: `docs/adr/0001`–`0011`; Rattle plan `docs/rattle-backend-plan.md`.
+- Decisions: `docs/adr/0001`–`0012`; Rattle plan `docs/rattle-backend-plan.md`.
 - UI: `web/JOB.md`, `web/ROLE-COVERAGE.md`, `web/STACK.lock.md`, `web/src/tokens.css`,
   `web/src/motion.ts`.
 - Factory: `.factory/PROJECT_MISSION.md`, `PROJECT_STATE.md`, `REQUIREMENTS.md`,

@@ -19,6 +19,8 @@
     "seed": "python3 scripts/seed-demo.py",
     "core:build": "bash scripts/build-rattle-core.sh",
     "core:prove": "bash scripts/build-rattle-core-proved.sh",
-    "e2e": "npm run build && node web/scripts/e2e.mjs"
+    "e2e": "npm run build && node web/scripts/e2e.mjs",
+    "design:check": "node web/scripts/design-check.mjs",
+    "design:label-check": "node web/scripts/policy-label-check.mjs"
   }
 }

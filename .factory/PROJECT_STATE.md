@@ -1,13 +1,15 @@
 # Project state
 
-Last updated: 2026-12-20 (after B16 missing behavior tests, merge pending; main `eb58b3f` includes B15 merge, PR #54 unslop UI and B14 merge `eea2495`).
+Last updated: 2026-12-20 (after B23 design guardrails, merge pending; main `dc05ff1` includes B16 merge, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `eb58b3f` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `dc05ff1` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on merged main:** 211 tests after B16 (211/211 with proved gate and policy binaries
   present; 209 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
-  build, roles, e2e 43/43 after B16, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on
+  build, roles, e2e 43/43 after B16, seeded render-check PASSED, design check baseline 2
+  findings (`overused-font` on Geist/Geist Mono, accepted), design label check 2/2, `npm audit`
+  0 in `web/`. CI on
   main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
 - **Architecture:** server `server/src/` (49 TypeScript files, ~6,351 lines; HTTP `server.ts` 313,
@@ -30,7 +32,11 @@ Last updated: 2026-12-20 (after B16 missing behavior tests, merge pending; main 
 - **Top reliability/security gaps:** parent-directory symlink swaps between check and open still
   rely on `resolveWithin` (final-component swaps now closed by `O_NOFOLLOW`); process-group kill
   leaving fx grandchildren remains a separate later item; synchronous Rattle spawns block the
-  daemon up to 5–8 s. Fixed in B16: missing behavior tests cover method prompt/vault memory, web
+  daemon up to 5–8 s. Fixed in B23: `docs/DESIGN.md` records the quiet workbench tokens/motion/
+  taste rules, ADR 0012 records free design tooling, `npm run design:check` gives an Impeccable
+  baseline (2 accepted findings, not a CI gate), `npm run design:label-check` guards the B12
+  policy label at 390px, and the phone meta row stays one line when the label is present. Fixed
+  in B16: missing behavior tests cover method prompt/vault memory, web
   lib helpers, lesson side effects, product-rules skipped controls and e2e Load earlier history /
   live tail. Fixed in B15: permission options validated before waiter registration,
   steer waiters time out (15 s default) and clean up on timeout/cancel/close, and fs reads/writes
@@ -40,7 +46,7 @@ Last updated: 2026-12-20 (after B16 missing behavior tests, merge pending; main 
   B13: gate/policy fallback tests cover timeout, non-zero exit, malformed stdout and malformed
   request for both kernels (no production gap found). Fixed in B12: permission.resolved events and
   replay carry policy source/hash, with a small `Policy: Rattle core · <hash8>` or `Policy: mirror`
-  label in ChatHeader meta. Fixed in B11: SSE per-client queued bytes capped at 1 MB, slow clients
+  label in ChatHeader meta (390px label fit verified in B23). Fixed in B11: SSE per-client queued bytes capped at 1 MB, slow clients
   closed and reconnect/resync honestly. Fixed in B10: compacted event log cached by file stamp
   with bounded caches and chunked tail reads for search. Fixed in B09: gate temp dir/files are
   owner-only (0700/0600). PR #54 unslop UI pass is on main and must not be reverted.
