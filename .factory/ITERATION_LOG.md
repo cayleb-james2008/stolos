@@ -1294,3 +1294,70 @@
   (still 0.1.1).
 - **Open decisions:** unchanged (D-05 to D-14); next item B30 (workspace file I/O must reject
   FIFOs, write atomically, and snapshot the executed edit).
+## 2026-12-20 — B30 Workspace file I/O rejects FIFOs, writes atomically, snapshots executed edits
+
+- **Base/PR:** base main `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` (after B29 merge); branch
+  `factory/b30-file-io`; PR #80; code/docs commit `d212f50` plus this records commit.
+- **Why:** Blocking `openSync` before `isFile()` froze the daemon on a FIFO (preview/ACP
+  read/write pre-read); in-place truncate+write could destroy files >2 MB on ENOSPC/crash;
+  preview-time snapshots left restore entries after denied writes and restored stale bytes if
+  the file changed while the card was pending.
+- **Change:** `server/src/util.ts` `openReadFileNoFollow` opens with `O_NONBLOCK` (where
+  available) and rejects non-regular files with status 400 `Not a regular file` before any
+  read. `server/src/engine-writes.ts` `performFsWrite` writes a same-directory exclusive temp
+  file (`.stolos-write-<pid>-<uid>.tmp`), preserves the mode (`fchmod`), fsyncs, checks same
+  dev/ino (or absence for new files) before an atomic rename, cleans the temp on any failure,
+  and records no snapshot or edit when the write fails; the original bytes stay intact,
+  including files over 2 MB. Preview-time snapshot callbacks were removed from
+  `engine-request.ts`/`engine-tool-update.ts`; approval-gated write snapshots are taken from
+  bytes read at approval (`engine-permissions.ts`, only for allowed mutation tools, before the
+  engine is answered), refreshed from fresh bytes immediately before an actual fs write under
+  the same snapshot id (`snapshotKeys` is now key -> snapshot id), and discarded for denied and
+  no-op edits via `Store.deleteSnapshot`/`deleteSnapshotFile`. Dead `recordSnapshot` context
+  wiring was removed. Product docs updated (README, AGENTS, CODING_STANDARDS, GLOSSARY,
+  ADR 0005).
+- **Tests:** +8 (233 -> 241 tests, 31 files). `server/test/file-race.test.ts` +5: FIFO preview
+  via child `readProjectFile`, FIFO ACP `fs/read_text_file` via child mock connection, FIFO
+  `performFsWrite`, failed 3 MB write with injected short write + `ENOSPC` keeps original bytes
+  (length check + `Buffer.equals`, no Buffer `deepEqual`) and leaves no temp/snapshot/edit, and
+  atomic overwrite keeps mode `0600` and replaces the inode. `server/test/engine.test.ts` +3:
+  no-op tool write keeps no snapshot, rejected tool write leaves no snapshot or restore point,
+  and a pending `/snapshot-write` changed externally from `v1` to `v2-external` while waiting
+  snapshots `v2-external` read at execution. Existing small Buffer `deepEqual` assertions in
+  `engine.test.ts` changed to length + `Buffer.equals`.
+- **Mutation proof:** safe one-mutation-at-a-time script restoring all edited files in
+  `try/finally` (and a `SIGTERM` restore rule in `QUALITY_STANDARDS.md`): M1 remove `O_NONBLOCK`
+  -> FIFO tests time out (spawn ETIMEDOUT); M2a insert target truncate before the temp write ->
+  failed-large-write test fails (original bytes not intact); M2b copy+unlink instead of rename
+  -> atomic-overwrite test fails (inode unchanged); M3 snapshot even when denied -> rejected
+  write test fails (1 snapshot, expected 0); M4 skip no-op discard -> no-op test fails
+  (1 snapshot, expected 0); M5 preview-time snapshot + no refresh -> pending-write test fails
+  (v1 saved before approval). Restored tree passed all targeted tests. During the first M2a
+  attempt a 3 MB Buffer `deepEqual` diff exhausted host memory; the test now checks length and
+  `Buffer.equals`, and `.factory/QUALITY_STANDARDS.md` records the rule against Buffer
+  `deepEqual`/`deepStrictEqual` and for safe mutation scripts.
+- **Owner decisions:** attached `stolos-owner-decisions.md` (Cayleb: "use your defaults",
+  2026-12-20 09:56 ET) applied: D-05 to D-14, B21 ProofDetail Option 2, wider shared layer stay
+  and below-the-cap dead exports marked resolved in `.factory/DECISIONS.md` (Cayleb can
+  overrule); B04b, B06, B07 and B22 marked `ready`; B21 notes Option 2 chosen, implementation
+  ready. No decision item was implemented here.
+- **Checks (branch, real output, exit 0):** `npm test` 241 tests, 241 pass, 0 fail, 0 skipped
+  (local Rattle binaries symlinked temporarily, removed before commit); `npm run typecheck`
+  pass; `npm run build` pass; `npm run roles` `role-coverage: ok`; `npm run e2e` PASSED (43
+  checks); isolated seeded render-check (fake fx, `/compact`, free port 35329)
+  `render-check PASSED (product)` (4 renders + 2 reduced-motion runs; contrast lowest
+  5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at 1440 and 9/9 at 390); `npm run design:check` 2
+  findings at baseline (Geist `web/src/index.css:9`, Geist Mono `:12`); `npm --prefix web audit
+  --audit-level=high` 0 vulnerabilities; `git diff --check` clean. Live daemon `:4780`,
+  `web/dist` and vault untouched; host stable during final checks.
+- **Review:** first independent read-only reviewer found no code must-fix; must-fix items were
+  stale ADR 0005 snapshot wording, an extra blank line at EOF in `file-race.test.ts`, a missing
+  explicit length check before `Buffer.equals`, and incomplete records/placeholders. Fixed:
+  ADR 0005 updated to approval/execution-time snapshots and no snapshot for denied/failed fs
+  writes/no-op edits; `CODING_STANDARDS.md` wording aligned; blank line removed; length check
+  added; records updated in this PR (merge hash in follow-up closeout). Non-blocking notes:
+  `previewForTool` still accepts an unused `onBefore` parameter; auto-mode tool edits without a
+  Stolos permission request no longer get snapshots (matches B30 scope).
+- **Open decisions:** none open; D-05 to D-14 resolved from Cayleb's "use your defaults".
+- **Next item:** B31 — Phone running composer controls must not overlap at 390 px
+  (`web/src/ide/Composer.tsx:247-284`, Stop overlaps the model button by 34 px while running).

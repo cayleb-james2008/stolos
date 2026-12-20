@@ -1,8 +1,9 @@
-# Owner decisions (open)
+# Owner decisions
 
-Only Cayleb decides these. The factory records them and does not resolve them. Items marked
-"standing" are current owner decisions preserved as-is and not to be changed without a new
-explicit owner message.
+Decisions are recorded here with their date and source. Cayleb said "use your defaults" on
+2026-12-20 09:56 ET; the resolutions below apply those defaults and Cayleb can overrule any of
+them. Items marked "standing" are current owner decisions preserved as-is and not to be changed
+without a new explicit owner message.
 
 ## Standing decisions to preserve
 
@@ -13,44 +14,64 @@ explicit owner message.
 - **D-03 Old demo run data.** Do not delete or migrate the old demo run data.
 - **D-04 Kairos visual look.** Keep the Kairos look unless the owner asks to change it.
 
-## Open decisions raised by audit and records
+## Resolved decisions (2026-12-20, Cayleb: "use your defaults")
 
-- **D-05 Fleet coordinator / delegation scope.** `GLOSSARY.md:20-25` and docs describe a Fleet
-  coordinator; today delegation is only a right-rail label heuristic (`web/src/ide/RightRail.tsx:180-205`).
-  Decide: build delegation, or narrow the glossary and right-rail copy to solo runs for now.
-- **D-06 ACP coverage scope.** Stolos implements only 3 inbound ACP methods
-  (`server/src/engine-request.ts:221`) and silently drops unknown `session/update` variants
-  (`engine-notifications.ts:81-82`). Decide whether broader ACP support is planned or intentionally
-  out of scope; if out of scope, unknown updates should still surface a notice (code can do that
-  after decision).
-- **D-07 Vault memory path.** `server/src/method.ts:38-67` reads fixed `~/Work/vault/decisions.md`
-  and `lessons.md`. Decide: keep the fixed local path (document it as a local requirement), make
-  it configurable per workspace/global setting, or remove vault injection from Stolos.
-- **D-08 Real `fx` login probing and smoke tests.** Login belongs to fx
-  (`server/src/engine-fx.ts:52-66`). Decide whether Stolos should probe login before a run and
-  whether to add an optional local real-fx smoke script (no CI dependency).
-- **D-09 Rattle platform and distribution.** Proved kernels are x86-64 Linux only, built locally
-  with bootstrapped Rattle tooling and not committed (`core/build/` ignored, ADR 0009). Decide
-  whether to publish prebuilt proved binaries as release assets, build only locally, or drop
-  optional parity in CI.
-- **D-10 Rattle expansion order.** Plan slices (secret-path, check-tool, image bounds,
-  receipt/recovery, compaction/diff/search, shell classifier, coordinator) are not started
-  (`docs/rattle-backend-plan.md:108-111`). Decide the next slice, or pause Rattle expansion in
-  favour of UI/reliability items.
-- **D-11 README/GitHub presentation scope.** The queued item (B02) and GitHub hygiene (B20) need
-  decisions on: product tagline/positioning, how much of the Fleet/Method vocabulary to keep vs
-  define vs drop, homepage URL, and whether a license change or social preview branding is wanted.
-  Owner decided the wiki stays off; confirmed `has_wiki: false` on 2026-12-20. The custom social
-  preview from `docs/images/social-preview.png` still needs the owner to upload it in GitHub
-  settings.
-- **D-12 Permission-mode guarantees.** Settings says "Full access never asks"
-  (`SettingsDialog.tsx:206-208`) and README implies Stolos gates shell commands
-  (`README.md:44-46`), while Stolos only auto-approves client `fs/write_text_file` in auto/full
-  access (`engine-request.ts:133-137`) and defers shell approval to fx permission requests.
-  Decide whether Stolos should enforce shell gating itself or document the delegation.
-- **D-13 Theme naming.** UI says "Paper / Night" (`SettingsDialog.tsx:141-145,171`); docs and ADR
-  0010 say "Day Press / Night Press". Decide which names are canonical, including whether to
-  rename the UI or the docs (Kairos look untouched either way).
-- **D-14 Public visibility and repository metadata.** Repo currently has 0 stars/watchers, issue
-  forms enabled, wiki off, no homepage. Decide whether to actively promote it, set a homepage,
-  and enable discussions. Custom social preview upload remains an owner step.
+- **D-05 Fleet coordinator / delegation scope — resolved.** Do not build a coordinator now.
+  Narrow `GLOSSARY.md`, README and right-rail copy to solo runs. The right-rail delegation label
+  must not imply real delegation that does not exist.
+- **D-06 ACP coverage scope — resolved.** Keep inbound ACP support at the 3 implemented methods
+  and say so in the docs. Unknown `session/update` variants must surface a visible notice
+  instead of being dropped silently.
+- **D-07 Vault memory path — resolved.** Make the vault path configurable (setting and env var)
+  with the current `~/Work/vault` as the default. When a file is absent, omit the text entirely;
+  no "(decisions.md not available)" placeholder. Document it in README requirements.
+- **D-08 Real `fx` login probing — resolved.** Stolos does not probe login. Copy states that
+  login belongs to `fx` and a logged-out `fx` fails when a run starts. Allow an optional local
+  real-fx smoke script, not run in CI.
+- **D-09 Rattle platform and distribution — resolved.** Build kernels locally only (x86-64
+  Linux). Do not publish prebuilt binaries as release assets. Keep optional parity in CI that
+  skips when binaries are missing.
+- **D-10 Rattle expansion order — resolved.** Pause Rattle expansion for now. Reliability and
+  honesty items first. Revisit after the current wave.
+- **D-11 README/GitHub presentation scope — resolved.** Keep the current positioning, tagline
+  and vocabulary defined at first use. Keep MIT. Keep wiki off, discussions off. No homepage URL
+  and no active promotion for now. Custom social preview upload stays a Cayleb step.
+- **D-12 Permission-mode guarantees — resolved.** Stolos does not add its own shell gate. Fix
+  the misleading copy: Settings and README must say that full access skips file edit approvals,
+  and that shell command approval follows the `fx` permission requests and Stolos policy. No
+  behaviour change.
+- **D-13 Theme naming — resolved.** Day Press and Night Press are the canonical names. Update
+  the Settings UI labels (and any other user-facing "Paper / Night" text) to Day Press / Night
+  Press. The look stays the same.
+- **D-14 Public visibility and metadata — resolved.** Repo stays public with issues on. No
+  homepage, no discussions, no promotion push now. Keep the current description and topics.
+- **B21 ProofDetail layering pair — resolved: Option 2.** Keep `web/src/ide/ProofDetail.tsx` in
+  the screen layer and invert the dependency (pass the proof sheet renderer from `Transcript`
+  through `FleetThread` into `FleetCtx`/`TurnProof` or as a prop). Update the component APIs and
+  records that name the old edge. No visual or behaviour change.
+- **B21 wider shared server/web layer — resolved.** Keep the neutral `shared/` folder exactly as
+  it is. Do not add a wider shared layer now. Only logic that is byte-identical moves there.
+- **Below-the-cap dead exports — resolved.** Leave them until a later wave. Not high leverage.
+
+## Items unblocked by these decisions
+
+- B04b (D-12, D-13), B06 (D-07), B07 (D-08) and B22 (D-05, D-06) are `ready` in `BACKLOG.md`.
+- The B21 ProofDetail option is chosen (Option 2) and ready to implement.
+
+## Historical open-decision notes (kept as context before resolution)
+
+- **D-05:** `GLOSSARY.md:20-25` and docs described a Fleet coordinator; delegation was only a
+  right-rail label heuristic (`web/src/ide/RightRail.tsx:180-205`).
+- **D-06:** Stolos implemented only 3 inbound ACP methods (`server/src/engine-request.ts:221`)
+  and silently dropped unknown `session/update` variants (`engine-notifications.ts:81-82`).
+- **D-07:** `server/src/method.ts:38-67` read fixed `~/Work/vault/decisions.md` and
+  `lessons.md`.
+- **D-08:** Login belongs to fx (`server/src/engine-fx.ts:52-66`); no real-fx smoke script.
+- **D-09:** Proved kernels are x86-64 Linux only, built locally, `core/build/` ignored (ADR 0009).
+- **D-10:** Plan slices in `docs/rattle-backend-plan.md:108-111` were not started.
+- **D-11:** B02/B20 presentation, tagline, homepage, license and social-preview questions.
+- **D-12:** Settings said "Full access never asks" (`SettingsDialog.tsx:206-208`) while Stolos
+  only auto-approved client `fs/write_text_file`.
+- **D-13:** UI said "Paper / Night" (`SettingsDialog.tsx:141-145,171`); docs said Day Press /
+  Night Press.
+- **D-14:** Repo has 0 stars/watchers, issue forms enabled, wiki off, no homepage.

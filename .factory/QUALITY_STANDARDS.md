@@ -7,10 +7,10 @@ These rules come from `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `AGENTS.md`, `we
 
 Run on the branch or worktree, record exact counts, and confirm on the merged tree when asked:
 
-1. `npm test` — node:test (233 tests after B29, 227 after B28, 226 after B27, 222 after B26, 218 after B25, 215 after B21 slice 3, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13,
+1. `npm test` — node:test (241 tests after B30, 233 after B29, 227 after B28, 226 after B27, 222 after B26, 218 after B25, 215 after B21 slice 3, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13,
    180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05,
    168 at v0.3.0; Rattle parity skips honestly without local binaries; with proved binaries
-   233/233 pass, 231 pass + 2 skipped in CI).
+   241/241 pass, 239 pass + 2 skipped in CI after B30).
 2. `npm run typecheck` — web + server strict TypeScript.
 3. `npm run build` — Vite build to `web/dist`.
 4. `npm run roles` — role coverage and dead-file gate (`web/scripts/role-coverage.mjs`).
@@ -24,6 +24,16 @@ Run on the branch or worktree, record exact counts, and confirm on the merged tr
 
 CI runs tests, typecheck, build, roles, gitleaks and e2e + isolated render-check with pinned
 actions; CI has no Rattle binaries and never claims `rattle`.
+
+## Test safety
+
+- Never call `assert.deepEqual` or `assert.deepStrictEqual` on a `Buffer` or on a large object
+  that holds Buffers. Node formats Buffer diffs quadratically: a 3 MB mismatch can exhaust host
+  RAM (seen during the B30 mutation proof). Check the length first, then compare with
+  `Buffer.equals` or a SHA-256 hash.
+- Mutation-proof scripts restore every edited file in `try/finally` and on `SIGTERM`. Never
+  mutate a multi-MB file that a failing assertion might print; use a small file or a fixed-size
+  assertion instead.
 
 ## Review
 

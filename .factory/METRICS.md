@@ -22,24 +22,31 @@ lines. B29 proof honesty was measured 2026-12-20 after PR #79 (base main `b00de6
 `tools.test.ts` 461 -> 540 (+3 tests), `gate.test.ts` 95 -> 128 (+2 tests),
 `tool-honesty.test.ts` 250 -> 268 (+1 test), unit tests 227 -> 233 (31 files unchanged), server
 7,219 -> 7,324 lines (51 files), engine split 2,587 -> 2,591 lines (2,290 module lines), shell
-classification 1,054 lines across 6 files. Re-measure after changes that affect them; do not
-estimate.
+classification 1,054 lines across 6 files. B30 file I/O and snapshots were measured 2026-12-20
+after PR #80 (base main `6fcd4ce`): `engine-writes.ts` 184 -> 293, `engine-permissions.ts`
+153 -> 177, `engine-request.ts` 215 -> 211, `engine-tool-update.ts` 87 -> 89, `engine-types.ts`
+218 -> 209, `engine-context.ts` 176 -> 178, `engine.ts` 301 -> 272, `util.ts` 213 -> 215,
+`store.ts` 267 -> 271, `store-snapshots.ts` 81 -> 91, `file-race.test.ts` 121 -> 316 (+5 tests),
+`engine.test.ts` 1,409 -> 1,479 (+3 tests), unit tests 233 -> 241 (31 files unchanged), server
+7,324 -> 7,435 lines (51 files), engine split 2,591 -> 2,686 lines (2,414 module lines).
+Re-measure after changes that affect them; do not estimate.
 
 ## Product and checks
 
 | Metric | Value | Source |
 | --- | --- | --- |
 | Version / tag | 0.3.0 / `v0.3.0` | `package.json`, release |
-| node:test suite | 233/233 pass local with proved binaries after B29 (+6 B29 tests; was 227/227 after B28, 226/226 after B27, 222/222 after B26, 218/218 after B25, 215/215 after B21 slice 7, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 231 pass + 2 skipped in CI where no binaries exist | `npm test` |
-| CI test run | 231 pass + 2 skipped (233 total, no Rattle binaries) | expected from `gate-core.test.ts:35`, `policy-core.test.ts:43`; CI on PR #79 (233 tests, 31 test files, +6 B29 tests vs PR #78); docs-only audit PR #74 adds no code tests |
+| node:test suite | 241/241 pass local with proved binaries after B30 (+8 B30 tests; was 233/233 after B29, 227/227 after B28, 226/226 after B27, 222/222 after B26, 218/218 after B25, 215/215 after B21 slice 7, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 239 pass + 2 skipped in CI where no binaries exist | `npm test` |
+| CI test run | 239 pass + 2 skipped (241 total, no Rattle binaries) | expected from `gate-core.test.ts:35`, `policy-core.test.ts:43`; B30 branch/PR #80 (241 tests, 31 files, +8 B30 tests); earlier CI on PR #79 was 231 pass + 2 skipped of 233 |
 | Audit wave 2026-12-20 | baseline local: 215/215 tests, typecheck, build, roles, e2e 43 checks, design baseline 2; 12 ready items B25-B36 created; no product code changed | `.factory/AUDIT-2026-12-20.md` |
 | B25 state safety 2026-12-20 | `store.ts` 236 -> 267; `store.test.ts` 305 -> 382 (+3 tests); unit tests 215 -> 218; unreadable state load rejects EACCES and leaves bytes/mode; failed save retries after tmp blocker clears | PR #75, `server/test/store.test.ts`, `ITERATION_LOG.md` |
 | B26 shutdown safety 2026-12-20 | `acp.ts` 193 -> 210; `engine-fx.ts` 71 -> 91; `main.ts` 40 -> 45; new `daemon-shutdown.test.ts` 314 lines (+4 tests); unit tests 218 -> 222 (29 files); stubborn fx child gone, normal daemon stop ~148 ms, probe SIGKILL ~4007 ms | PR #76, `server/test/daemon-shutdown.test.ts`, `ITERATION_LOG.md` |
 | B27 permission settlement 2026-12-20 | `engine-permissions.ts` 61 -> 153; `engine-runtime.ts` 188 -> 187; `engine-lifecycle.ts` 140 -> 145; `engine-operations.ts` 229 -> 235; new `permission-race.test.ts` 218 lines (+4 tests); unit tests 222 -> 226 (30 files); slow-policy close/cancel/exit/reconnect all HTTP 200, no file, one cancelled event, no open waiter; mutation reverts fail all 4 tests | PR #77, `server/test/permission-race.test.ts`, `ITERATION_LOG.md` |
 | B28 gate ordering 2026-12-20 | `engine-turn.ts` 75 -> 93; `engine-types.ts` 215 -> 218; `engine-context.ts` 175 -> 176; `engine.ts` 299 -> 301; new `gate-order.test.ts` 130 lines (+1 test); unit tests 226 -> 227 (31 files); slow-gate A + fast B emits and persists gates A then B, proof cards A then B, reduced final gate B `NO_CHANGES`; mutation revert fails with gates B then A | PR #78, `server/test/gate-order.test.ts`, `ITERATION_LOG.md` |
+| B30 file I/O and snapshots 2026-12-20 | `engine-writes.ts` 184 -> 293; `engine-permissions.ts` 153 -> 177; `engine-request.ts` 215 -> 211; `engine-tool-update.ts` 87 -> 89; `engine-types.ts` 218 -> 209; `engine-context.ts` 176 -> 178; `engine.ts` 301 -> 272; `util.ts` 213 -> 215; `store.ts` 267 -> 271; `store-snapshots.ts` 81 -> 91; `file-race.test.ts` 121 -> 316 (+5 tests); `engine.test.ts` 1,409 -> 1,479 (+3 tests); unit tests 233 -> 241 (31 files); server 7,435 lines (51 files); engine split 2,686 total/2,414 module; FIFO/atomic/execution-snapshot tests pass; 5 mutation reverts fail each new test | PR #80, `server/test/file-race.test.ts`, `server/test/engine.test.ts`, `ITERATION_LOG.md` |
 | B29 proof honesty 2026-12-20 | `gate.ts` 187 -> 214; `tools.ts` 221 -> 239; `engine-tool-update.ts` 85 -> 87; `engine-request.ts` 213 -> 215; `shell-verdict.ts` 250 -> 247; `shell-verifiers.ts` 279 -> 338; +6 tests (31 files); malicious kind adds no check line and stays NEEDS_CHECK; plain redirect + 3 pipeline/`||` probes mutate with no verify; write inline commands not checks; normal receipts/known verifiers unchanged; mutation reverts fail each new test | PR #79, `server/test/tools.test.ts`, `server/test/gate.test.ts`, `server/test/tool-honesty.test.ts`, `ITERATION_LOG.md` |
 | Browser e2e | 43 checks after B16 (Load earlier history / live tail); 41 after B05 (plain proof snippets); 40 after B04 (real Settings host:port); 39 after B01; 3 consecutive green local runs after B16 | `npm run e2e`, `web/scripts/e2e.mjs` |
-| Render-check | PASSED (demo + `/compact` seeded run on free port 43769 after B29, 4 renders + 2 reduced-motion runs; lowest contrast 5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at 1440 and 9/9 at 390) | `web/scripts/render-check.mjs` |
+| Render-check | PASSED (demo + `/compact` seeded run on free port 35329 after B30, 4 renders + 2 reduced-motion runs; lowest contrast 5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at 1440 and 9/9 at 390; port 43769 after B29) | `web/scripts/render-check.mjs` |
 | Design check (dev-only) | 2 findings baseline after B23, both `overused-font` warnings on Geist (`web/src/index.css:9`) and Geist Mono (`:12`); Impeccable 4.13.16, 63 rules, not a CI gate | `npm run design:check` |
 | Policy label check | 2/2 checks at 390 light/dark: `Policy: Rattle core · cfdb2eed`, 159x16, one 24px meta row, no truncation/overflow | `npm run design:label-check` |
 | Direct primitive base | `@base-ui/react` 1.9.0 only after B24; 3 direct Radix packages removed (remaining `@radix-ui/*` in lock are transitive via `@assistant-ui/react` -> `radix-ui`, `cmdk`, `vaul`) | `web/package.json`, `web/package-lock.json` |
@@ -54,10 +61,10 @@ estimate.
 
 | Area | Value |
 | --- | --- |
-| Server | 51 TypeScript files, 7,324 lines (after B29; 7,219 after B28; 7,195 after B27; 7,093 after B26; 7,049 after B25; 7,018 after B21 slice 5; 7,042 after slice 3) |
-| Largest server files | `store-events.ts` 437, `shell-verifiers.ts` 338, `engine.ts` 301, `run-search.ts` 292, `server.ts` 270, `store.ts` 267, `shell-verdict.ts` 247, `shell-parse.ts` 240, `tools.ts` 239, `engine-operations.ts` 235, `engine-types.ts` 218, `engine-request.ts` 215, `gate.ts` 214 |
-| Engine split | `engine.ts` 301 + 17 `engine-*.ts` modules (2,290 lines; 2,591 total after B29) |
-| Engine context types | `engine-types.ts` 218 lines: `EngineContext`, `EngineHost`, `EngineEmit`, 12 `*Ctx` `Pick` aliases across 11 engine modules, `EngineStateCtx`; `engine-context.ts` 176 (`EngineHost` moved out); 12 local declarations deleted (B21 slice 5) |
+| Server | 51 TypeScript files, 7,435 lines (after B30; 7,324 after B29; 7,219 after B28; 7,195 after B27; 7,093 after B26; 7,049 after B25; 7,018 after B21 slice 5; 7,042 after slice 3) |
+| Largest server files | `store-events.ts` 437, `shell-verifiers.ts` 338, `engine-writes.ts` 293, `run-search.ts` 292, `engine.ts` 272, `store.ts` 271, `server.ts` 270, `shell-verdict.ts` 247, `shell-parse.ts` 240, `tools.ts` 239, `engine-operations.ts` 235, `util.ts` 215, `gate.ts` 214, `engine-request.ts` 211, `engine-types.ts` 209 |
+| Engine split | `engine.ts` 272 + 17 `engine-*.ts` modules (2,414 lines; 2,686 total after B30; 2,591 total after B29) |
+| Engine context types | `engine-types.ts` 209 lines after B30 (218 after B29): `EngineContext`, `EngineHost`, `EngineEmit`, 12 `*Ctx` `Pick` aliases across 11 engine modules, `EngineStateCtx`; `engine-context.ts` 176 (`EngineHost` moved out); 12 local declarations deleted (B21 slice 5) |
 | Web layering | B21 slice 6 moved `web/src/ide/Marks.tsx` -> `web/src/components/Marks.tsx` (76 lines, byte-identical; exports `CrownMark`, `VerdictStamp`), 9 consumers updated, `Marks` registered in `web/scripts/role-coverage.mjs`; `ide/` <-> `components/fleet/` edges 7 -> 4 (3 `ide/` -> `components/fleet/`, 1 lazy `TurnProof.tsx:5` -> `ide/ProofDetail.tsx`; two follow-up options in BACKLOG B21) |
 | Web App props | B21 slice 7: `AppScreenProps` 53 -> 51 (`themeMode`, `theme`, `setThemeMode` replaced by `appTheme: AppTheme` from the `useAppTheme` bundle); `App.tsx` 302 -> 300, `AppScreen.tsx` 272 -> 269; all 10 leaf prop sets unchanged (`AppDialogs` 29, `Sidebar` 13, `TopBar` 12, `ChatHeader` 5, `RightRail` 4, `StartPlate` 3, `Transcript` 7, `PermissionCard` 4, `Composer` 14); 0 constant props; no store or context |
 | Server route split | `server.ts` 270 lines + `routes/projects.ts` 80 lines after B21 slice 1 (three project read routes); remaining API routes inline |

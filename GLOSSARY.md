@@ -70,11 +70,12 @@
   bounded (80 matches / 1500 files / 20,000 entries), skipping hidden/secret/binary/large files
   and common build folders including their symlinked targets; truncated only when something was
   left out.
-- **Snapshot / Restore** — the previous raw bytes (base64, ≤2 MB) saved before an edit tool
-  preview observed while pending or a client fs write (`~/.local/share/fleet-ide/snapshots/<session>/`),
-  listed in Changes and restorable with a confirmation. Restore refuses secret paths, folders
-  and paths with symlink components; restoring a created file deletes it; shell writes are not
-  snapshotted.
+- **Snapshot / Restore** — the previous raw bytes (base64, ≤2 MB) saved from the file as it is
+  read at execution or approval time for an approval-gated write, or immediately before a client
+  fs write (`~/.local/share/fleet-ide/snapshots/<session>/`), listed in Changes and restorable
+  with a confirmation. A denied, failed-before-write or no-op edit keeps no snapshot; previews
+  never save one. Restore refuses secret paths, folders and paths with symlink components;
+  restoring a created file deletes it; shell writes are not snapshotted.
 - **Log compaction** — merging consecutive streamed deltas and repeated tool updates in a
   session log over 256 KB when a turn ends, and compacting replay, while keeping seq and final
   transcript state.

@@ -117,7 +117,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (231 pass, 2 skipped of 233). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and   skips the two binary parity tests (239 pass, 2 skipped of 241). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -149,7 +149,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ### What else it does
 
-- **Review and undo.** The **Changes** sheet lists every changed file with the approved diff. The previous bytes are snapshotted before an edit (files up to 2 MB) and can be restored from the same sheet.
+- **Review and undo.** The **Changes** sheet lists every changed file with the approved diff. The previous bytes are snapshotted from the file as it is read at execution time before the edit (files up to 2 MB), never from a preview before approval; a rejected or no-op edit keeps no snapshot. A snapshot can be restored from the same sheet.
 - **Files and search.** The workspace path opens a read-only file browser with text preview (512 KB cap, binary-safe) and content search. **Search** in the run header finds text in the current run, or switch to **All runs** to search every run's title, messages, tool output and proofs; results group by run and open the selected one.
 - **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and drop, sent to the engine as ACP image blocks and replayed after reload.
 - **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. A slow approval check settles once even if the run is closed, cancelled, disconnected or reconnected meanwhile, and it never writes after the approval is no longer valid. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back.
@@ -191,14 +191,14 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 - State, session logs, receipts, prompt images and undo snapshots live under `~/.local/share/fleet-ide/` and nowhere else. A corrupt `state.json` is moved aside, never overwritten. An unreadable existing `state.json` stops startup and is left untouched; a failed save keeps the state dirty and retries with bounded backoff.
 - The server binds to `127.0.0.1`, requires a loopback `Host`/`Origin`, and requires `Content-Type: application/json` for mutations. No remote assets are served.
-- File reads, writes, previews, search and snapshots are confined to the workspace, and symlink escapes are rejected. Secret files (dotenv files, key stores, credential files) are never read, listed, previewed, searched or snapshotted.
+- File reads, writes, previews, search and snapshots are confined to the workspace, and symlink escapes are rejected. Non-regular files such as FIFOs are rejected before any read, and writes replace the target through a same-directory temp file and atomic rename so a failed write leaves the original bytes intact. Secret files (dotenv files, key stores, credential files) are never read, listed, previewed, searched or snapshotted.
 - No credentials are stored here. `fx` keeps its own login.
 
 ### Develop and test
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (233 tests)
+npm test                    # server unit tests, node --test (241 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
