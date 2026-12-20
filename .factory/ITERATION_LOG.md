@@ -961,3 +961,42 @@
   ProofDetail follow-up is left alone for the orchestrator.
 - **Next item:** none for B21 core scope (slices 1-7 complete); two ProofDetail options await owner
   decision.
+
+## 2026-12-20 — Audit wave: independent diagnostic audit (no product code)
+- **Base/PR:** base `b6ce2eeca6ed74a610d89c5bf1bc0cdbe97a7af1` (B21 slice 7 merge); branch
+  `factory/audit-wave-20261220`; PR #74; records/audit commit plus review-fix commit if needed.
+  Only `.factory/` changed (`AUDIT-2026-12-20.md`, `BACKLOG.md`, and records); no product code, UI,
+  `web/dist`, `server/src/engine-types.ts`, shared modules, ProofDetail pair or B21 state-view rule
+  touched. Live daemon `:4780` untouched.
+- **Why:** B01-B24 and B21 slices 1-7 are done; remaining items are blocked on owner decisions or
+  ProofDetail options. The queue needed a fresh evidence-backed wave.
+- **Baseline (scratch worktree at `b6ce2ee`, real output):** `npm test` 215/215 pass, 0 skipped;
+  `npm run typecheck`, `npm run build` (292 ms), `npm run roles` (`role-coverage: ok`) pass;
+  `npm run e2e` PASSED (43 checks); `npm run design:check` 2 findings at baseline (Geist `:9`,
+  Geist Mono `:12`).
+- **Method:** six read-only subagent lanes (correctness, reliability, security, phone/keyboard UX,
+  test/dead-code blind spots, doc drift), each with `file:line` evidence and a proving command;
+  highest-impact probes re-run by the orchestrator. UX lane used an isolated fake-fx daemon on a
+  free port and real 390×844 light/dark screenshots. All scratch proofs/reports were under
+  `~/Work/scratch/tmp/audit-*` and were cleaned up.
+- **Findings:** full evidence in `.factory/AUDIT-2026-12-20.md`. 12 ready items B25-B36 created
+  in `BACKLOG.md`, highest value first: B25 state load/save data loss; B26 orphaned fx child on
+  shutdown; B27 permission resolution race during slow policy; B28 gate events out of turn order;
+  B29 forged receipts / hidden shell writes; B30 FIFO/file-write/snapshot safety; B31 phone
+  composer overlap; B32 modal/drawer focus and sheet reachability; B33 `.config/gh` secret and
+  data permissions; B34 dropped event-log visibility and bounded lesson helper; B35 folder
+  picker + stop/steer e2e blind spots; B36 fresh-checkout build page + doc drift. Proven
+  below-cap findings (workspace removal latency, palette/theme/HTTP-parser/image parity test
+  gaps, dead exports/registry self-check, small desktop hit targets, low doc drift) are recorded
+  in the audit file. Stale `.factory` line counts (store.ts 236, store-events.ts 437,
+  tokens.css 540, shell-parse.ts 240) were corrected in this PR.
+- **Review:** independent reviewer confirmed only the 8 `.factory/` files changed, baseline
+  numbers and key probes hold, citations match current code, BACKLOG has exactly 12 ready items
+  B25-B36 with bounded goals/acceptance/done tests, and records are consistent. Found two factual
+  wording cleanups (scratch cleanup tense in AUDIT, B29 probe wording) and this review line; all
+  fixed in the follow-up commit before merge. Independent test runner reran `npm test` 215/215,
+  typecheck, build (290 ms), roles, e2e 43 checks and `design:check` baseline (all exit 0) and
+  confirmed only `.factory/` changed. Reviewer noted B29/B30/B32/B34 bundle related sub-fixes;
+  each item lists ordered acceptance so future PRs can split if scope grows.
+- **Open decisions:** unchanged (D-05 to D-14). Next item: B25. Two ProofDetail layering options
+  remain untouched for the orchestrator/owner.

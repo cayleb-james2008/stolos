@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B21 slice 7 (App.tsx prop object; useAppTheme bundle passed as typed appTheme)",
-  "last_merge_commit": "e311ed60d5fb816e1ecbc84279409e07f1ae556b",
+  "last_completed_item": "Audit wave 2026-12-20 (AUDIT-2026-12-20.md; B25-B36 created; no product code changed)",
+  "last_merge_commit": "b6ce2eeca6ed74a610d89c5bf1bc0cdbe97a7af1",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 215,
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "none for B21 core scope (slices 1-7 complete); two ProofDetail layering options await owner decision"
+  "next_item": "B25 — State load and save failures must not lose saved workspaces (audit wave B25-B36; two ProofDetail layering options still await owner decision)"
 }
