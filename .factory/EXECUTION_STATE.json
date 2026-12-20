@@ -4,7 +4,7 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B34 (dropped event logs must be visible and the lesson helper must be bounded; PR #88)",
+  "last_completed_item": "B35 (cover first-run folder picker and stop/steer end to end; PR #90)",
   "last_merge_commit": "e3936cc31425b42777e511ac669e68ea6abee629",
   "version": "0.3.0",
   "test_counts": {
@@ -13,7 +13,7 @@
     "unit_pass_without_gate_and_policy_binaries": 247,
     "unit_skipped_without_gate_and_policy_binaries": 2,
     "unit_pass_with_policy_only": 248,
-    "e2e": 54,
+    "e2e": 57,
     "e2e_consecutive_local_runs": 1,
     "render_check": "passed",
     "design_check_findings_baseline": 2,
@@ -24,5 +24,5 @@
     "D-05 to D-14 resolved 2026-12-20 via Cayleb \"use your defaults\" (see DECISIONS.md; Cayleb can overrule)",
     "B21 ProofDetail layering: Option 2 chosen; wider shared layer stays; below-the-cap dead exports stay"
   ],
-  "next_item": "B35 \u2014 Cover first-run folder picker and stop/steer end to end"
+  "next_item": "B36 \u2014 Fresh-checkout build page and user docs must match shipped behaviour"
 }
