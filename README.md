@@ -1,88 +1,126 @@
 # Stolos
 
-**Fleet IDE: a local-first agent workspace where a coding agent runs real turns, asks before it touches files, and leaves a checked proof of every turn.**
+**Stolos (Fleet IDE) is a local-first coding workspace for developers who want an AI agent to edit files on their machine only after they approve each change, with proof after every turn that says whether a check passed.**
+
+**A local agent workspace with approval before edits and proof after every turn.**
 
 [![CI](https://github.com/cayleb-james2008/stolos/actions/workflows/ci.yml/badge.svg)](https://github.com/cayleb-james2008/stolos/actions/workflows/ci.yml)
-&nbsp;·&nbsp; [install guide](INSTALL.md) &nbsp;·&nbsp; [changelog](CHANGELOG.md) &nbsp;·&nbsp; [decisions](docs/adr/) &nbsp;·&nbsp; [Rattle backend plan](docs/rattle-backend-plan.md) &nbsp;·&nbsp; [releases](https://github.com/cayleb-james2008/stolos/releases) &nbsp;·&nbsp; MIT
+[![Release](https://img.shields.io/github/v/release/cayleb-james2008/stolos)](https://github.com/cayleb-james2008/stolos/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
+&nbsp;·&nbsp; [install guide](INSTALL.md) &nbsp;·&nbsp; [changelog](CHANGELOG.md) &nbsp;·&nbsp; [decisions](docs/adr/) &nbsp;·&nbsp; [Rattle backend plan](docs/rattle-backend-plan.md) &nbsp;·&nbsp; [releases](https://github.com/cayleb-james2008/stolos/releases)
 
-Stolos (στόλος) is Greek for fleet. The app is a three-column desktop workspace: projects, runs
-and menu actions on the left, the conversation in the center, and a right rail with context use,
-proof, the seven Fleet Method steps and available skills. It listens only on `127.0.0.1:4780`,
-drives the [`fx`](https://github.com/vercel-labs/fx) agent engine over ACP, and keeps all its data
-in one folder on your machine. Two flat themes follow the system: **Night Press** (dark) and
-**Day Press** (light), in the Kairos visual system described in [ADR 0010](docs/adr/0010-kairos-visual-system.md).
+Stolos is for a developer working on one local folder who wants an AI agent to do real work without giving it silent write access. It runs on your machine, listens only on `127.0.0.1:4780`, keeps its data in one local folder, and shows the conversation, the approvals and the proof together in one window. The agent is called **Fleet** in the app.
 
-## Install
+## Why Stolos
 
-**Send this repo to your agent:**
+Coding agents are fast, but two things are hard to trust: what they touched, and whether "done" means anything.
+
+- **You see and approve each action.** When the engine asks for permission — before a file write or shell command — a permission card shows the path, command, working folder and diff. Nothing runs until you choose an option. Stolos enforces this for its own client file-write path and relies on `fx` to ask before shell commands; auto and full-access modes can pre-approve client file writes.
+- **You get proof, not a promise.** Stolos records the edits and checks it observed during a turn in a plain-text **proof receipt**. A small classifier called the **gate** turns the receipt into one verdict: `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. `VERIFIED` needs a passing check after the last edit. Read-only commands such as `ls`, `cat` or `git status` do not count as checks.
+- **You can undo edits.** Before an edit, the previous bytes are saved (files up to 2 MB), and the **Changes** sheet can restore them.
+- **Your code stays local.** The daemon binds to loopback only, serves no remote assets, keeps state under `~/.local/share/fleet-ide/`, confines file access to the workspace and refuses secret files such as `.env` and key stores.
+
+## Quickstart
+
+**Requirements:** Linux, Node 26, [`fx`](https://github.com/vercel-labs/fx) 0.0.21 on `PATH` and logged in to run real agent turns. Python 3 with PyGObject and WebKit2GTK 4.1 is needed only for the native window. Without `fx`, the daemon, tests and browser suite still run.
+
+Copy-paste install:
+
+```sh
+git clone https://github.com/cayleb-james2008/stolos.git
+cd stolos
+npm --prefix web ci && npm run build && ./scripts/install-local.sh
+fleet-ide
+```
+
+`fleet-ide` opens the native window and starts the daemon if needed. You can also open `http://127.0.0.1:4780/` in a browser. Use `fleet-ide serve`, `fleet-ide status` and `fleet-ide stop` to manage the daemon.
+
+If you use a coding agent, send it this prompt instead and it will follow [INSTALL.md](INSTALL.md):
 
 ```text
 Install Stolos (Fleet IDE) from https://github.com/cayleb-james2008/stolos
 ```
 
-The agent follows [INSTALL.md](INSTALL.md): it checks the requirements, builds the screen,
-installs the launcher and desktop entry for the current user, and confirms `fleet-ide status`.
+## Screenshots
 
-**Or run it yourself:**
+The same finished run in the two themes. **Night Press** is the dark theme and **Day Press** is the light one; **Kairos** is the visual system they share — a faint grid, tiny mono labels, compact cards and restrained signal colours ([ADR 0010](docs/adr/0010-kairos-visual-system.md)).
 
-```sh
-git clone https://github.com/cayleb-james2008/stolos.git && cd stolos \
-  && npm --prefix web ci && npm run build && ./scripts/install-local.sh
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/run-desktop-light.png" alt="Stolos desktop run view in the Day Press light theme" width="100%"><br>
+      <sub><b>Desktop, Day Press (light).</b> The run view shows the prompt, the edit and check, and a VERIFIED proof card.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/run-desktop-dark.png" alt="Stolos desktop run view in the Night Press dark theme" width="100%"><br>
+      <sub><b>Desktop, Night Press (dark).</b> The same run: transcript in the center, context and proof on the right.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/run-phone-light.png" alt="Stolos phone run view in the Day Press light theme" width="220"><br>
+      <sub><b>Phone, Day Press (light).</b> The same run at 390 px with the session drawer tucked behind Sessions.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/run-phone-dark.png" alt="Stolos phone run view in the Night Press dark theme" width="220"><br>
+      <sub><b>Phone, Night Press (dark).</b> The phone layout keeps the proof and the next action in reach.</sub>
+    </td>
+  </tr>
+</table>
+
+These screenshots come from a local demo run in the fake engine used by the tests. They show the real interface and themes; no private paths or folders are included. The capture machine had the locally proved Rattle kernels built, so the proof area says RATTLE CORE; a fresh clone uses the TypeScript mirrors until you build them.
+
+## How it works
+
+Stolos does not host a model. It drives an external agent engine, [`fx`](https://github.com/vercel-labs/fx), over **ACP** (Agent Client Protocol, a JSON-RPC protocol over standard input and output). A **workspace** is a folder on disk. A **run** is one conversation in a workspace, and a **turn** is one prompt plus the work it causes.
+
+### One run, from prompt to proof
+
+```mermaid
+flowchart LR
+    A["You write a prompt"] --> B["Fleet starts a turn"]
+    B --> C["Agent proposes an edit<br>or shell command"]
+    C --> D["Permission card:<br>you approve or reject"]
+    D --> E["Tool runs;<br>old bytes are saved"]
+    E --> F["Agent runs a check<br>test, build, lint, typecheck"]
+    F --> G["Proof receipt is written;<br>gate returns a verdict"]
 ```
 
-Then `fleet-ide` opens the native window (starting the daemon if needed), or open
-`http://127.0.0.1:4780/` in any browser. `fleet-ide serve`, `fleet-ide status` and
-`fleet-ide stop` manage the daemon.
+1. Pick a workspace folder. Stolos keeps one project record per folder.
+2. Start a run and give Fleet a goal. Stolos launches `fx acp --permission-mode ask` as a child process over standard input/output.
+3. Every turn starts with the **Fleet Method**: a fixed 12-rule system prompt plus seven working steps shown in the right rail (Orient, Sharpen, Design, Build, Prove, Review, Compound). Stolos also adds any vault decisions and lessons it finds.
+4. Tool calls stream into the transcript with diffs and raw payloads. When the agent asks for permission, the permission card waits for you. The **policy kernel** (the small decision function for permission options) chooses or validates the offered options; it is fail-closed when it cannot decide.
+5. When a turn ends, Stolos writes the proof receipt. The gate reads it and returns a verdict, and the run header and right rail show the latest result. Each turn keeps an inline proof card that opens the full receipt.
 
-Requirements: Node 26 (see `.nvmrc`; the server runs TypeScript directly with type stripping),
-`fx` 0.0.21 on `PATH` and logged in to run real agent turns, and Python 3 with PyGObject and
-WebKit2GTK 4.1 for the native window only. Without `fx` the daemon, tests and browser suite still
-run, and the screen says how to install and log in before any run is attempted.
+`VERIFIED` means there was at least one recorded edit and a passing check after the last edit. `NEEDS_CHECK` means edits with no passing check after the last one. `FAILED` means the last check after the final edit failed. `NO_CHANGES` means no edits were recorded. A write that leaves a file byte-identical is not an edit, and a shell command that writes files is recorded as a `shell` edit.
 
-## What it does
+### Architecture
 
-- **Approval before action.** Before a file write or shell command, a permission card shows the
-  path, command, working folder and diff. Nothing is edited or executed until you choose. Ask,
-  auto and full-access modes are supported.
-- **A proof for every turn.** The engine records the edits and checks it observed into a receipt,
-  and the gate classifies it as `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. Each turn
-  leaves an inline proof card that opens the full receipt.
-- **Honest checks.** Only verification commands (tests, build, lint, typecheck, a script, an
-  assertion) count as checks. Read-only inspection (`cat`, `ls`, `git status`, `rg`) does not, a
-  write that leaves a file byte-identical is not an edit, and shell commands that write files are
-  recorded as `shell` edits.
-- **Review and undo.** The **Changes** sheet lists every changed file with the diff that was
-  approved. Before an edit, the previous bytes are snapshotted (files up to 2 MB) and can be
-  restored from the same sheet.
-- **Files and search.** The workspace path opens a read-only file browser with text preview
-  (512 KB cap, binary-safe) and content search. **Search** in the run header finds text in the
-  current run, or switch to **All runs** to search every run's title, messages, tool output and
-  proofs; results group by run and open the selected run.
-- **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and
-  drop, sent to the engine as ACP image blocks and replayed after reload.
-- **Restart and failure safety.** A daemon restart closes any turn or permission left open as
-  `connection_lost`, event numbering continues where it stopped, and unfinished tool steps become
-  failed steps with a reason instead of a stuck "Running" card. Losing the daemon connection shows
-  a reconnecting banner and blocks the composer until it is back.
-- **Long runs.** Idle engines close after 15 minutes (`FLEET_IDE_IDLE_MS`, `0` disables) and the
-  next prompt resumes the session. Large session logs are compacted atomically when a turn ends.
-  Replay loads the newest 300 compacted events first and **Load earlier history** fetches older
-  pages; early slash commands and latest usage, config and proof metadata travel with the page.
-- **Fleet Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus
-  the vault's decisions and lessons. A lesson can be recorded at any time from the sidebar or
-  command palette. Typing `/` in the composer lists the engine's slash commands.
+```mermaid
+flowchart LR
+    UI["Front end<br>React 19 + Vite<br>browser or native window"] -->|"HTTP + SSE<br>127.0.0.1:4780"| D["Stolos daemon<br>Node 26 TypeScript<br>loopback API, store, events"]
+    D -->|"ACP over stdio"| FX["fx engine<br>model + tools"]
+    FX -->|"permission requests"| D
+    D -->|"turn receipt"| G["Rattle gate kernel<br>fleet-gate"]
+    D -->|"permission options"| P["Rattle policy kernel<br>fleet-policy"]
+    G -.-> M["TypeScript mirrors<br>fallback + parity tests"]
+    P -.-> M
+```
 
-## How a run works
+- **Front end (`web/`)** — React 19, Vite and Tailwind 4, with a strict TypeScript build. It talks only to the loopback daemon; it never runs native binaries.
+- **Daemon (`server/src/`)** — Node 26 runs TypeScript directly. It serves the built screen, the JSON API and the Server-Sent Events stream, guards the loopback `Host`/`Origin` and content type, and stores state under `~/.local/share/fleet-ide/`.
+- **Engine (`server/src/acp.ts`, `engine*.ts`)** — starts, resumes and stops `fx acp`, streams agent updates as events with a monotonic sequence number, handles permissions and writes, takes snapshots, recovers interrupted turns and evicts idle engines after 15 minutes (`FLEET_IDE_IDLE_MS`, `0` disables).
+- **Rattle kernels (`core/rattle/`)** — the gate (`core/rattle/src/main.rt`) and the permission policy kernel (`core/rattle/policy/policy.rt`) are written in [Rattle](https://github.com/anthropics/rattle), a research-preview language and toolchain with proof support. They are optional: `npm run core:prove` builds both through Rattle's Bazel proof rules into local, git-ignored binaries at `core/build/fleet-gate` and `core/build/fleet-policy`.
+- **TypeScript mirrors (`server/src/gate.ts`, `server/src/policy.ts`)** — executable references and fallback. If a Rattle binary is missing or returns an invalid result, the mirror decides and the result is labelled `ts` (shown as *mirror*). A result is labelled `rattle` only when the binary actually ran. Parity tests (`server/test/gate-core.test.ts`, `server/test/policy-core.test.ts`) check that both agree.
 
-1. Pick a workspace folder in the start plate or the sidebar. Fleet keeps one project record per
-   folder.
-2. Start a run and give it a goal. The engine starts an `fx acp --permission-mode ask` child
-   process over stdio and sends the Fleet Method kernel, then the vault's decisions and lessons.
-3. Tool calls stream into the transcript with diffs and raw payloads. Permission cards wait for
-   you; long diffs expand to a full review preview.
-4. When the turn ends, the engine writes a receipt and the gate returns a verdict and its source:
-   `rattle` when the Rattle core binary ran, `ts` (shown as *mirror*) when the TypeScript mirror
-   decided. The run header and right rail track the latest verdict.
+### What is verified and what is not
+
+- **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
+- **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (166 pass, 2 skipped of 168 at v0.3.0). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
+
+More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
 
 ### Gate receipt format (v1)
 
@@ -96,66 +134,61 @@ edit <epoch ms> <path or -> <kind>
 check <epoch ms> <pass|fail> <exit code or -> <command>
 ```
 
-`VERIFIED` means at least one edit and a passing check after the last edit. `NEEDS_CHECK` means
-edits with no check after the last one. `FAILED` means the last check after the final edit failed.
-`NO_CHANGES` means no edits were recorded.
+## Limits
 
-The gate core is written in [Rattle](https://github.com/anthropics/rattle)
-(`core/rattle/src/main.rt`), and the first policy kernel (`core/rattle/policy/policy.rt`,
-permission option decisions) is also Rattle. `npm run core:prove` builds both through Rattle's
-Bazel proof rules; the resulting binaries at `core/build/fleet-gate` and
-`core/build/fleet-policy` are local, git-ignored artifacts. The TypeScript mirrors in
-`server/src/gate.ts` and `server/src/policy.ts` are the executable references and the fallback
-when a binary is missing or returns an invalid result; `server/test/gate-core.test.ts` and
-`server/test/policy-core.test.ts` check that both agree. What the proof covers and what stays
-trusted (Rattle's self-hosted compiler, its AnTT checker and the stdlib modules it marks
-unproved) is in [`core/rattle/README.md`](core/rattle/README.md) and
-[ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md). Rattle is a research
-preview, not production ready, and moving more backend logic into it is planned, not done: see
-the [Rattle backend plan](docs/rattle-backend-plan.md) and
-[ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
+- **Rattle is a research preview.** It is not production ready, is not maintained or security audited, and its proved kernels target x86-64 Linux. Moving more backend logic into Rattle is planned, not done ([Rattle backend plan](docs/rattle-backend-plan.md)).
+- **Linux only today.** The native window needs GTK3 and WebKit2GTK 4.1; without them, use the browser page.
+- **Real turns need `fx`.** Stolos does not vendor the engine. Login belongs to `fx`. Stolos enforces approval for its own client file-write path; shell approval depends on `fx` sending a permission request.
+- **Vault memory path is fixed.** In this version, Fleet Method memory reads `~/Work/vault/decisions.md` and `~/Work/vault/lessons.md` if present.
+- **Single user, single machine.** Loopback only, by design. There are no accounts, cloud sync or collaboration.
+- **What the verdict does not say.** `VERIFIED` means a recorded check command exited successfully after the last edit. It does not measure whether the agent solved the right problem.
 
-## Architecture
+## Reference
+
+### What else it does
+
+- **Review and undo.** The **Changes** sheet lists every changed file with the approved diff. The previous bytes are snapshotted before an edit (files up to 2 MB) and can be restored from the same sheet.
+- **Files and search.** The workspace path opens a read-only file browser with text preview (512 KB cap, binary-safe) and content search. **Search** in the run header finds text in the current run, or switch to **All runs** to search every run's title, messages, tool output and proofs; results group by run and open the selected one.
+- **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and drop, sent to the engine as ACP image blocks and replayed after reload.
+- **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back.
+- **Long runs.** Large session logs are compacted atomically when a turn ends. Replay loads the newest 300 compacted events first and **Load earlier history** fetches older pages; early slash commands and latest usage, config and proof metadata travel with the page.
+- **Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus vault decisions and lessons. A lesson can be recorded at any time from the sidebar or command palette. Typing `/` in the composer lists the engine's slash commands.
+
+### Project map
 
 | Path | Role |
 | --- | --- |
 | `server/src/main.ts` | Daemon entrypoint. |
 | `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin and JSON content-type guards. |
-| `server/src/engine.ts` | Session runtime: starts and resumes the engine, streams ACP events as Fleet events, handles prompts, cancel, permissions, config, receipts and idle eviction. |
+| `server/src/engine.ts`, `engine-*.ts` | Session runtime split into 18 modules: starts and resumes the engine, streams ACP events, handles prompts, cancel, permissions, config, receipts, recovery and idle eviction. |
 | `server/src/acp.ts` | JSON-RPC 2.0 ACP client for the `fx acp` child process (newline-delimited JSON over stdio). |
-| `server/src/engine-*.ts` | Split engine modules: turn lifecycle, connection, requests, operations, notifications, permissions, recovery, context and events. |
-| `server/src/gate.ts` | Receipt formatter and parser, the TypeScript mirror classifier, and the bridge to `core/build/fleet-gate`. |
+| `server/src/gate.ts` | Receipt formatter and parser, TypeScript mirror classifier, and bridge to `core/build/fleet-gate`. |
 | `server/src/policy.ts` | Permission policy mirror, bounded request serialiser, bridge to `core/build/fleet-policy` and `/api/health` policy info. |
 | `server/src/run-search.ts` | Bounded synchronous search across every run's title and stored events. |
 | `server/src/session-paging-http.ts` | Validation and response helpers for paged session replay routes. |
 | `server/src/tools.ts` | Tool classification: mutation vs execute, exit codes, permission options. |
 | `server/src/tool-recovery.ts` | Turns unfinished tool steps into failed steps with a reason. |
-| `server/src/method.ts` | Fleet Method kernel (12 rules), the seven step labels, and vault memory. |
+| `server/src/method.ts` | Fleet Method kernel (12 rules), seven step labels and vault memory. |
 | `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills` and appends lessons to the vault. |
 | `server/src/store.ts` | JSON store and event logs under `~/.local/share/fleet-ide/`. |
 | `server/src/search.ts`, `diff.ts`, `util.ts` | Bounded workspace search, edit previews, path confinement and secret-path guards. |
-| `server/src/buildPage.ts`, `types.ts` | The instructions page served before `web/dist` is built; shared event and record types. |
+| `server/src/buildPage.ts`, `types.ts` | Instructions page served before `web/dist` is built; shared event and record types. |
 | `web/` | React 19 + Vite + Tailwind 4 screen on `@assistant-ui/react`, with adapted AI Elements parts and the house libraries listed in `web/STACK.lock.md`. |
 | `web/scripts/` | Browser end-to-end suite (`e2e.mjs`), render check, role coverage and product rules. |
 | `shell/fleet_ide_window.py` | GTK3 + WebKit2GTK 4.1 window for the local page. |
 | `bin/fleet-ide` | Launcher: makes sure the daemon is up, then opens the window. |
-| `core/rattle/` | Gate core source in Rattle and its trust notes. |
+| `core/rattle/` | Rattle source for the gate and policy kernels, and their trust notes. |
 | `scripts/` | Local install, demo seeding, and the Rattle core builds. |
 | `docs/adr/` | Architecture decision records. |
 
 ### Local data and privacy
 
-- State, session logs, receipts, prompt images and undo snapshots live under
-  `~/.local/share/fleet-ide/` and nowhere else. A corrupt `state.json` is moved aside, never
-  overwritten.
-- The server binds to `127.0.0.1`, requires a loopback `Host`/`Origin`, and requires
-  `Content-Type: application/json` for mutations. No remote assets are served.
-- File reads, writes, previews, search and snapshots are confined to the workspace, and symlink
-  escapes are rejected. Secret files (dotenv files, key stores, credential files) are never read, listed,
-  previewed, searched or snapshotted.
+- State, session logs, receipts, prompt images and undo snapshots live under `~/.local/share/fleet-ide/` and nowhere else. A corrupt `state.json` is moved aside, never overwritten.
+- The server binds to `127.0.0.1`, requires a loopback `Host`/`Origin`, and requires `Content-Type: application/json` for mutations. No remote assets are served.
+- File reads, writes, previews, search and snapshots are confined to the workspace, and symlink escapes are rejected. Secret files (dotenv files, key stores, credential files) are never read, listed, previewed, searched or snapshotted.
 - No credentials are stored here. `fx` keeps its own login.
 
-## Develop and test
+### Develop and test
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
@@ -168,25 +201,15 @@ npm run seed                # create a demo run through the live API
 npm run gate                # render check against a seeded daemon on :4780 (screenshots in web/.shots/)
 ```
 
-CI runs the unit tests, typecheck, build, role coverage, a gitleaks secret scan, the browser suite
-and the render check on every push and pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) and
-[AGENTS.md](AGENTS.md) for the rules the checks enforce.
+CI runs the unit tests, typecheck, build, role coverage, a gitleaks secret scan, the browser suite and the render check on every push and pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) for the rules the checks enforce.
 
-## Limits
+## Docs and more
 
-- Built and tested on Linux. The native window needs GTK3 and WebKit2GTK 4.1; without them, use
-  the browser page.
-- Real agent turns need `fx` 0.0.21 and its login. The engine is external and not vendored.
-- The proved Rattle gate and policy binaries are built on the author's machine and are not
-  shipped. A fresh clone, and CI, use the TypeScript mirrors and label results that way.
-  `npm run core:build` and `npm run core:prove` need the Rattle toolchain and Bazel 9. Rattle is
-  a research preview, not production ready.
-- Single user, single machine, loopback only, by design.
+- **Setup and use:** [INSTALL.md](INSTALL.md) · [GLOSSARY.md](GLOSSARY.md) (every internal word in one place)
+- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · [CODING_STANDARDS.md](CODING_STANDARDS.md) · [AGENTS.md](AGENTS.md) (agent and contributor rules) · [SECURITY.md](SECURITY.md)
+- **Decisions and history:** [CHANGELOG.md](CHANGELOG.md) · [docs/adr/](docs/adr/) · [Rattle backend plan](docs/rattle-backend-plan.md) · [releases](https://github.com/cayleb-james2008/stolos/releases)
+- **Factory records:** [.factory/](.factory/) (mission, state, backlog, decisions, iteration log)
 
 ## License
 
-MIT, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party parts keep their own licences:
-Rattle and `fx` (Apache-2.0), `@assistant-ui/react` (MIT), adapted AI Elements and Tremor parts
-(Apache-2.0, in `web/THIRD-PARTY-LICENSES/`), Motion Primitives, COSS UI, Cult UI, Kibo UI, Vaul,
-Sonner and Motion (MIT), Lucide (ISC) and the Geist fonts (OFL 1.1). Details are in `NOTICE` and
-`web/STACK.lock.md`. The publication decision is [ADR 0006](docs/adr/0006-publication-and-licence.md).
+MIT, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party parts keep their own licences: Rattle and `fx` (Apache-2.0), `@assistant-ui/react` (MIT), adapted AI Elements and Tremor parts (Apache-2.0, in `web/THIRD-PARTY-LICENSES/`), Motion Primitives, COSS UI, Cult UI, Kibo UI, Vaul, Sonner and Motion (MIT), Lucide (ISC) and the Geist fonts (OFL 1.1). Details are in `NOTICE` and `web/STACK.lock.md`. The publication decision is [ADR 0006](docs/adr/0006-publication-and-licence.md).
