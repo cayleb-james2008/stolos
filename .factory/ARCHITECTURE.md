@@ -1,7 +1,7 @@
 # Architecture
 
 Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
-ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3, engine context types after B21 slice 5, web layering after B21 slice 6, web App props after B21 slice 7, store/test counts after B25, shutdown/test counts after B26, and permission-race/test counts
+ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3, engine context types after B21 slice 5, web layering after B21 slice 6 and ProofDetail Option 2, web App props after B21 slice 7, store/test counts after B25, shutdown/test counts after B26, and permission-race/test counts
 after B27, gate-order/test counts after B28, proof-honesty/test counts after B29,
 file-I/O/snapshot/test counts after B30, phone-composer/e2e counts after B31, modal-focus counts
 after B32, secret/data-mode/test counts after B33, and event-log/lesson-helper/test counts after
@@ -70,20 +70,21 @@ B34.
   closed placement as Option 1 (keep current placement; no documented rule demands a move and
   moving would add cross-layer imports for no behaviour gain), leaving the mid-file import and
   barrel unchanged.
-- Web layering (explicit after B21 slice 6): `web/src/ide/` is the screen layer; house components
-  and shared visual primitives live in `web/src/components/`. Screens may import components;
-  house components must not import screen helpers, with one recorded exception until the owner
-  picks a follow-up option. Base `7f88d4f` had 7 edges between `ide/` and
-  `components/fleet/`: 4 `components/fleet/` -> `ide/` (`FleetParts.tsx:13`, `FleetThread.tsx:13`,
-  `TurnProof.tsx:4` to `@/ide/Marks`; `TurnProof.tsx:5` lazy `@/ide/ProofDetail`) and 3 `ide/` ->
-  `components/fleet/` (`Transcript.tsx:1` `FleetThread`; `PermissionCard.tsx:6`, `RunChanges.tsx:6`
-  `DiffView`). Slice 6 moved the shared `ide/Marks.tsx` to `components/Marks.tsx` (byte-identical,
-  76 lines; exports `CrownMark`, `VerdictStamp`), updated 9 consumers and registered `Marks` in
-  `web/scripts/role-coverage.mjs`. Now 4 cross-folder edges remain: 3 `ide/` -> `components/fleet/`
-  and 1 reverse lazy edge `components/fleet/TurnProof.tsx:5` -> `ide/ProofDetail`. `ProofDetail`
-  stays in `ide/` because the screen scan is the only place `npm run roles` credits Cult UI
-  `Expandable`, and inverting the dependency needs an API change; the two follow-up options are
-  recorded in BACKLOG B21.
+- Web layering (explicit after B21 slice 6; ProofDetail Option 2 landed): `web/src/ide/` is the
+  screen layer; house components and shared visual primitives live in `web/src/components/`.
+  Screens may import components; house components must not import screen helpers. Base `7f88d4f`
+  had 7 edges between `ide/` and `components/fleet/`: 4 `components/fleet/` -> `ide/`
+  (`FleetParts.tsx:13`, `FleetThread.tsx:13`, `TurnProof.tsx:4` to `@/ide/Marks`;
+  `TurnProof.tsx:5` lazy `@/ide/ProofDetail`) and 3 `ide/` -> `components/fleet/`
+  (`Transcript.tsx:1` `FleetThread`; `PermissionCard.tsx:6`, `RunChanges.tsx:6` `DiffView`). Slice 6
+  moved the shared `ide/Marks.tsx` to `components/Marks.tsx` (byte-identical, 76 lines; exports
+  `CrownMark`, `VerdictStamp`), updated 9 consumers and registered `Marks` in
+  `web/scripts/role-coverage.mjs`. Option 2 inverted the last reverse edge: `ProofDetail` stays in
+  `ide/`, `TurnProof` accepts a required `ProofRenderer` prop, and `Transcript` passes the lazy
+  `ProofDetail` component through `FleetThread` into `FleetCtx`/`TurnProof`. Now 3 cross-folder
+  edges remain, all `ide/` -> `components/fleet/`, and **zero** `components/fleet/` -> `ide/`
+  edges; `server/test/web-layering.test.ts` guards this and the required renderer type.
+  `ProofDetail` keeps its Cult UI `Expandable` screen credit in `npm run roles`.
 - Web state views (explicit after B21 slice 7): `AppScreen` receives one flat typed
   `AppScreenProps` object (`web/src/ide/AppScreen.tsx:19-71`; 51 fields after slice 7, base
   `e311ed6` had 53). Group only a field set that an existing typed hook returns as one bundle

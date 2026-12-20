@@ -11,11 +11,17 @@ import type { GateResult, ToolState } from "@/lib/types";
 import { toolOutputText, toolSubtitle } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import { CrownMark } from "@/components/Marks";
-import { TurnProof } from "./TurnProof";
+import { TurnProof, type ProofRenderer } from "./TurnProof";
 import { DiffView } from "./DiffView";
 
-type FleetCtxValue = { tools: Record<string, ToolState>; waiting: Set<string> };
-const FleetCtx = createContext<FleetCtxValue>({ tools: {}, waiting: new Set() });
+type FleetCtxValue = { tools: Record<string, ToolState>; waiting: Set<string>; renderProof: ProofRenderer };
+const FleetCtx = createContext<FleetCtxValue | null>(null);
+
+function useFleetCtx(): FleetCtxValue {
+  const ctx = useContext(FleetCtx);
+  if (!ctx) throw new Error("FleetCtx is missing: FleetThread must provide transcript tools and the proof renderer.");
+  return ctx;
+}
 
 const KIND_ICON: Record<string, ComponentType<{ className?: string }>> = {
   read: FileText,
@@ -54,7 +60,7 @@ function PartReasoning({ text, status }: { text?: string; status?: { type?: stri
 }
 
 function PartTool(props: { toolCallId?: string; toolName?: string }) {
-  const { tools, waiting } = useContext(FleetCtx);
+  const { tools, waiting } = useFleetCtx();
   const id = props.toolCallId || "";
   const tool = tools[id];
   if (!tool) return null;
@@ -169,8 +175,9 @@ function PartSteer() {
 }
 
 function PartProof({ data }: { data?: { gate?: GateResult; id?: string } }) {
+  const { renderProof } = useFleetCtx();
   if (!data?.gate) return null;
-  return <TurnProof gate={data.gate} id={data.id || String(data.gate.at)} />;
+  return <TurnProof gate={data.gate} id={data.id || String(data.gate.at)} renderProof={renderProof} />;
 }
 
 function UserText({ text }: { text?: string }) {
