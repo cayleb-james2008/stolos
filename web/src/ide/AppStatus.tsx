@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { CrownMark } from "@/ide/Marks";
+import { CrownMark } from "@/components/Marks";
 
 export function AppBooting() {
   return (

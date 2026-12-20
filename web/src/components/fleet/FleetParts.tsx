@@ -10,7 +10,7 @@ import { toolKindLabel } from "@/lib/reduce";
 import type { GateResult, ToolState } from "@/lib/types";
 import { toolOutputText, toolSubtitle } from "@/lib/tools";
 import { cn } from "@/lib/utils";
-import { CrownMark } from "@/ide/Marks";
+import { CrownMark } from "@/components/Marks";
 import { TurnProof } from "./TurnProof";
 import { DiffView } from "./DiffView";
 

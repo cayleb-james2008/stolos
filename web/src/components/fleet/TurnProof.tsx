@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { FocusSheet } from "@/chrome/FocusSheet";
 import type { GateResult } from "@/lib/types";
-import { VerdictStamp } from "@/ide/Marks";
+import { VerdictStamp } from "@/components/Marks";
 const ProofDetail = lazy(() => import("@/ide/ProofDetail").then((m) => ({ default: m.ProofDetail })));
 
 /** A compact proof stamp inside the transcript; opens the full receipt sheet. */
