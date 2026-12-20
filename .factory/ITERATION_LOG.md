@@ -591,3 +591,39 @@
   --stat` only 6 markdown files. Parity tests and `core:prove` not changed/needed (no `.rt` or
   mirrors/receipts changed).
 - **Next item:** B20 — GitHub hygiene polish (may need owner/browser for social preview/wiki).
+
+## 2026-12-20 — B20 GitHub hygiene polish
+- **Base/PR:** base `2655a2d` (after B19 merge); branch `factory/b20-github-hygiene`; PR #66;
+  commit `b3519c1` (templates, issue forms, CONTRIBUTING) plus this records commit.
+- **Why:** B20 asked for a full PR template, optional issue-form config, a short contribution
+  section, and confirmation of wiki/social-preview repository settings. No README, screenshots,
+  `docs/images` or product code changed.
+- **Change:** `.github/pull_request_template.md` now has What and why, Task, checks for
+  `npm test`, `npm run typecheck`, `npm run build`, `npm run roles`, `npm run e2e`, seeded
+  render-check, `npm run design:check` (baseline 2 findings), docs/CHANGELOG, sanitized screenshots
+  if UI changed, `.factory/` records, and Could not run. Replaced `bug_report.md` and
+  `feature_request.md` with issue forms `bug_report.yml` (steps, expected, actual, version, OS,
+  logs; security notice) and `feature_request.yml` (gap, done, alternatives). Added
+  `.github/ISSUE_TEMPLATE/config.yml` with `blank_issues_enabled: true` and contact links to
+  `SECURITY.md` and `CONTRIBUTING.md` on `main`. `CONTRIBUTING.md` gained one short Reporting
+  issues and pull requests section that matches the template; existing setup/rules text kept.
+- **Settings checked:** GitHub API reports `has_wiki: false` and GraphQL
+  `hasWikiEnabled: false`, so wiki is already off as the owner decided; no change needed.
+  GraphQL reports `usesCustomOpenGraphImage: false` and the default
+  `opengraph.githubassets.com` image, so the custom preview is not applied. Upload needs the
+  owner in GitHub settings and was not attempted.
+- **Review:** independent reviewer checked template script names against `package.json` and
+  `ci.yml`, issue form fields/config, and scope. Found one must-fix: unquoted `description` with a
+  colon in `bug_report.yml` broke YAML parsing. Quoted it; PyYAML parse and field schema checks
+  pass, and reviewer rechecked safe to merge. Labels `bug` and `enhancement` exist in the repo.
+- **Checks (real output, exit 0):** `npm test` 212/212 pass, 0 skipped; `npm run typecheck`,
+  `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED; isolated seeded
+  render-check (fake fx, `/compact`, free port 37355) PASSED (4 renders, 2 reduced-motion runs);
+  `npm run design:check` 2 findings at baseline; issue form YAML parse/schema valid;
+  `git diff --check` clean; working tree removed `web/.shots` and temp dirs. `CHANGELOG.md` not
+  changed (no behavior or user-visible text change); `core:prove`/parity not needed (no Rattle
+  sources changed).
+- **Open decisions:** unchanged (D-05 to D-14). Wiki confirmed off per owner decision; custom
+  social preview upload remains an owner step.
+- **Next item:** B21 — Structural cleanup after features (first slice: extract one route group
+  from `server.ts` and deduplicate tool-input parsing).

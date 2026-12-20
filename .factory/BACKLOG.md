@@ -363,17 +363,26 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   PASSED, design check 2 baseline findings. Next ready item: B20.
  
 ### B20 — GitHub hygiene polish
-- **Status:** ready
+- **Status:** done (PR #66, iteration 2026-12-20); owner step remains for custom social preview
 - **Why:** B02 set the description, homepage and topics and committed
   `docs/images/social-preview.png`, but the custom social preview is not applied in GitHub
-  settings yet, the wiki is enabled but empty, and the PR template
-  (`.github/pull_request_template.md:1-14`) and issue-template config are thin.
-- **Scope:** Apply `docs/images/social-preview.png` as the repository social preview (owner or
-  browser session needed for GitHub settings), disable the empty wiki if the owner agrees,
-  expand the PR template (docs/changelog/version/render-check/could-not-run), and add optional
-  issue-template config. Do not change README or screenshots again.
-- **Done test:** Custom social preview shows on the repo, wiki state decided, PR template lists
-  full checks, optional issue config committed.
+  settings yet, the wiki record was stale, and the PR template
+  (`.github/pull_request_template.md:1-14`) and issue-template config were thin.
+- **Scope shipped:** Expanded `.github/pull_request_template.md` to What and why, Task, checks
+  (`npm test`, `typecheck`, `build`, `roles`, `e2e`, seeded render-check, `design:check` baseline
+  2, docs/changelog, screenshots if UI, `.factory/` records) and Could not run. Replaced Markdown
+  issue templates with GitHub issue forms `bug_report.yml` (steps, expected, actual, version, OS,
+  logs) and `feature_request.yml`, plus `config.yml` with `blank_issues_enabled: true` and
+  contact links to `SECURITY.md` and `CONTRIBUTING.md`. Added one short reporting/PR section to
+  `CONTRIBUTING.md`. Checked repository state: `has_wiki: false` (already off per owner decision)
+  and `usesCustomOpenGraphImage: false` (custom preview not applied; upload is an owner step in
+  GitHub settings and was not attempted). `CHANGELOG.md` not changed because no behavior or
+  user-visible text changed. No README, `docs/images`, screenshots or product code changed.
+- **Done test:** PR template lists full checks matching `package.json` and CI; issue YAML parses
+  and passes field schema validation; CI green. `npm test` 212/212, typecheck/build/roles pass,
+  e2e 43 checks, seeded render-check PASSED, `design:check` at baseline 2 findings; independent
+  reviewer found one YAML quoting must-fix, fixed and rechecked safe to merge. Custom social
+  preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
 - **Status:** ready (only after B01–B18; keep bounded slices)

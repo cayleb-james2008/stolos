@@ -1,11 +1,11 @@
 # Project state
 
-Last updated: 2026-12-20 (after B19 stale-docs fixes on PR #65; main `e842727` includes B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B20 GitHub hygiene on PR #66; main `2655a2d` includes B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `e842727` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `2655a2d` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on B19 branch (PR #65, same counts):** 212 tests after B18 (212/212 with proved gate and policy binaries
+- **Checks on B20 branch (PR #66, same counts):** 212 tests after B18 (212/212 with proved gate and policy binaries
   present; 210 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
   build, roles, e2e 43/43 after B16, seeded render-check PASSED, design check baseline 2
   findings (`overused-font` on Geist/Geist Mono, accepted), design label check 2/2, direct
@@ -72,5 +72,5 @@ Last updated: 2026-12-20 (after B19 stale-docs fixes on PR #65; main `e842727` i
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy source label shown in ChatHeader when a permission decision carries source/hash (B12/B23) |
 | Web run view | Working incl. paging/search/dialogs (Base UI primitives after B24); phone header compact at 135 px/390 px (B03); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
 | Proof/changes/files/snapshots | Working, e2e covered; final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based; Rattle gate/policy bridges async on runtime paths (B18) |
-| Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); stale Rattle/paging/split status and B18 async bridge wording corrected in B19; docs link check 0 broken; GitHub hygiene remains B20 |
+| Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); stale Rattle/paging/split status and B18 async bridge wording corrected in B19; docs link check 0 broken; B20 expanded PR template, added issue forms/config and CONTRIBUTING section; wiki confirmed off; custom social preview still needs owner upload |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |
