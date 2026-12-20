@@ -421,7 +421,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
-- **Status:** doing (slices 1-7 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, PR #71 engine context types, PR #72 web layering, and PR #73 `App.tsx` prop object; core B21 scope complete; ProofDetail Option 2 implemented on this branch, merge/closeout pending)
+- **Status:** done (slices 1-7 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, PR #71 engine context types, PR #72 web layering, PR #73 `App.tsx` prop object, and slice 8 ProofDetail Option 2 PR #102, merge `75a7571702fc93198deb2d09c44ba396f6c1d985`, iteration 2026-12-20; all B21 scope complete)
 - **Why:** `server.ts` had 318 lines with inline routes >300-line rule (now 270 after slice 1);
   `tools.ts` imports `shell.ts` mid-file (`:82`) and mixes concerns; tool-input parsing was
   duplicated (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`, shared in slice 2) and search
@@ -607,7 +607,17 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   asserts Checks and Edits headings, Raw receipt and Escape close. `npm run roles` still credits
   Cult UI `Expandable` in `ProofDetail`.
 - **Remaining slice:** none in the core B21 scope (slices 1-7 done; ProofDetail Option 2 implemented
-  on this branch, merge/closeout pending). No follow-up options remain.
+  in PR #102, merge `75a7571702fc93198deb2d09c44ba396f6c1d985`). No follow-up options remain.
+- **Option 2 checks and revert proofs:** before/after fleet -> ide import edges 1 -> 0 (main
+  `ded244e` had `TurnProof.tsx:5` lazy `@/ide/ProofDetail`; branch has zero; 3 ide -> fleet edges
+  remain). `server/test/web-layering.test.ts` 2/2; revert proofs failed: reintroduced fleet -> ide
+  import (found 1), optional `renderProof` (type error and type fixture), `renderProof={() => null}`
+  (e2e proof dialog did not open). `npm test` 267/267 with proved binaries (265 pass + 2 skipped in
+  CI), typecheck, build, roles (`role-coverage: ok`, Cult UI `Expandable` credited in
+  `src/ide/ProofDetail.tsx`), e2e 62/62 with strengthened proof sheet check, seeded render-check
+  PASSED on free port 41495, design baseline 2, web audit 0, links 39 files/40 local links/0
+  broken. Main-vs-branch opened proof sheet screenshots at 1440x900 and 390x844 light/dark were
+  byte-identical (4/4). Live daemon untouched (v0.1.1).
 - **Done test:** `npm test` 215/215, typecheck, build, roles, e2e 43 checks, seeded render-check
   PASSED, `design:check` 2 baseline findings; line counts and ARCHITECTURE.md updated; no new
   cycles. Slice 1 verified with route parity; slices 2 and 3 verified with parser/search parity and
