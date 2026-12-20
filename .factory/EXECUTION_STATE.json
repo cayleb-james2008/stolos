@@ -5,7 +5,7 @@
   "control_owner": "owner-assistant",
   "current_item": null,
   "last_completed_item": "B30 (workspace file I/O rejects FIFOs, writes atomically, snapshots executed edits; PR #80)",
-  "last_merge_commit": "6fcd4ce5d4000316535aba924ac3ac11bb4fa491",
+  "last_merge_commit": "9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 241,
