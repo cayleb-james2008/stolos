@@ -43,8 +43,10 @@ these steps without prompting for extra choices. Nothing here needs root or touc
    fleet-ide status
    ```
 
-   `status` prints the health JSON. If `fx.ready` is `false`, tell the user to install `fx` and log
-   in (`fx login codex`) before running agent turns. `fx.ready` only says the binary was found; the login itself belongs to `fx`.
+   `status` prints the health JSON. If `fx.ready` is `false`, tell the user to install `fx` and
+   restart the daemon before running agent turns. `fx.ready` only checks that the binary exists and
+   is executable. Stolos checks that the `fx` binary exists and is executable; login belongs to
+   `fx` itself. If you are not logged in, a run fails with the `fx` login error.
 
 5. Report back: the install folder, the health output, and that `fleet-ide` opens the native window
    or `http://127.0.0.1:4780/` opens the same screen in a browser.
@@ -54,7 +56,7 @@ these steps without prompting for extra choices. Nothing here needs root or touc
 - **Node.js 26+.** The server runs TypeScript directly with type stripping and has no npm
   dependencies of its own; the screen's dependencies live in `web/`.
 - **`curl`** on `PATH`. `install-local.sh` and the launcher's health checks use it.
-- **`fx` 0.0.21** on `PATH`, logged in, to run real agent turns. Everything else works without it.
+- **`fx` 0.0.21** on `PATH`, logged in, to run real agent turns. Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error. Everything else works without it.
 - **Python 3 with PyGObject and WebKit2GTK 4.1** for the native window only. Without them, use the
   browser page.
 - **Vault memory (optional).** Fleet Method reads `decisions.md` and `lessons.md` from
@@ -62,6 +64,14 @@ these steps without prompting for extra choices. Nothing here needs root or touc
   `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting
   overrides the env var, which overrides the default. A configured path that is missing,
   unreadable or unsafe is refused.
+
+## Optional real fx smoke
+
+With real `fx` installed, `npm run smoke:fx` starts an isolated daemon on a free loopback port and
+sends one no-tool prompt through it in a temp workspace under `~/Work/scratch`. It is local and
+optional, is never run in CI, skips cleanly when `fx` is missing, and does not touch the daemon on
+`:4780`, `web/dist` or vault notes. Set `FLEET_IDE_FX` to choose the binary. A logged-out `fx`
+fails with the `fx` login error.
 
 ## Update
 
