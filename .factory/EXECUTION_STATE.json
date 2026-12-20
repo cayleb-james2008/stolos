@@ -4,15 +4,15 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B21 slice 2",
-  "last_merge_commit": "1b107db05d6e48a7fb4d8dd94488f7955a406a79",
+  "last_completed_item": "B21 slice 3",
+  "last_merge_commit": "526e23ebf36c38e08ff6799cbc8a740d27e52221",
   "version": "0.3.0",
   "test_counts": {
-    "unit_total": 214,
-    "unit_pass_local_with_rattle_binaries": 214,
-    "unit_pass_without_gate_and_policy_binaries": 212,
+    "unit_total": 215,
+    "unit_pass_local_with_rattle_binaries": 215,
+    "unit_pass_without_gate_and_policy_binaries": 213,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 213,
+    "unit_pass_with_policy_only": 214,
     "e2e": 43,
     "e2e_consecutive_local_runs": 3,
     "render_check": "passed",
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B21 slice 3 (search heuristics dedupe)"
+  "next_item": "B21 slice 4 (tools.ts/shell.ts placement)"
 }
