@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B21 slice 3",
-  "last_merge_commit": "526e23ebf36c38e08ff6799cbc8a740d27e52221",
+  "last_completed_item": "B21 slice 4 (placement review; left for owner decision)",
+  "last_merge_commit": "9de9667e13107bf63b130ed819d7db366da966cc",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 215,
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B21 slice 4 (tools.ts/shell.ts placement)"
+  "next_item": "B21 slice 5 (engine context types)"
 }

@@ -8,9 +8,10 @@ The factory is controlled from outside this chat.
 - Current machine-readable state lives in `.factory/EXECUTION_STATE.json` (`control`,
   `current_item`, `last_completed_item`, `last_merge_commit`, `version`, `test_counts`,
   `open_decisions`, `next_item`).
-- Record after B21 slice 3 (2026-12-20): state `running`, no owner control change during B21
-  slice 3, `last_completed_item` B21 slice 3, `next_item` B21 slice 4 (tools.ts/shell.ts
-  placement). Wiki stays off per owner decision (confirmed off).
+- Record after B21 slice 4 (2026-12-20): state `running`, no owner control change during B21
+  slice 4, `last_completed_item` B21 slice 4 (placement review; left for owner decision),
+  `next_item` B21 slice 5 (engine context types). Wiki stays off per owner decision (confirmed
+  off).
 
 ## How to follow a control message
 
