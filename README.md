@@ -117,7 +117,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (216 pass, 2 skipped of 218). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (220 pass, 2 skipped of 222). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -150,7 +150,7 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 - **Review and undo.** The **Changes** sheet lists every changed file with the approved diff. The previous bytes are snapshotted before an edit (files up to 2 MB) and can be restored from the same sheet.
 - **Files and search.** The workspace path opens a read-only file browser with text preview (512 KB cap, binary-safe) and content search. **Search** in the run header finds text in the current run, or switch to **All runs** to search every run's title, messages, tool output and proofs; results group by run and open the selected one.
 - **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and drop, sent to the engine as ACP image blocks and replayed after reload.
-- **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back.
+- **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back.
 - **Long runs.** Large session logs are compacted atomically when a turn ends. Replay loads the newest 300 compacted events first and **Load earlier history** fetches older pages; early slash commands and latest usage, config and proof metadata travel with the page.
 - **Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus vault decisions and lessons. A lesson can be recorded at any time from the sidebar or command palette. Typing `/` in the composer lists the engine's slash commands.
 
@@ -196,7 +196,7 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (218 tests)
+npm test                    # server unit tests, node --test (222 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
