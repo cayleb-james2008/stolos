@@ -219,6 +219,11 @@ export class Store {
     return this.logs.readEvents(sessionId, limit);
   }
 
+  /** Read the cached compacted log used by paging and replay. */
+  readCompactedEvents(sessionId: string): FleetEvent[] {
+    return this.logs.readCompactedEvents(sessionId);
+  }
+
   /** Highest event seq persisted across all session logs, so a restarted engine keeps seq monotonic. */
   maxEventSeq(): number {
     return this.logs.maxEventSeq();

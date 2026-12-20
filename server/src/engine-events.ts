@@ -1,4 +1,4 @@
-import { compactEvents, type Store } from "./store.ts";
+import type { Store } from "./store.ts";
 import type { FleetEvent } from "./types.ts";
 
 export const EVENT_PAGE_DEFAULT = 300;
@@ -75,7 +75,8 @@ export class EngineEvents {
   }
 
   eventsFor(sessionId: string): FleetEvent[] {
-    return compactEvents(this.store.readEvents(sessionId));
+    // Cached compacted log keyed by the file stamp; invalidated on append/compact/forget.
+    return this.store.readCompactedEvents(sessionId);
   }
 
   /** Return one bounded page of compacted events, newest page by default. */
