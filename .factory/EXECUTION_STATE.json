@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B30 (workspace file I/O rejects FIFOs, writes atomically, snapshots executed edits; PR #80)",
-  "last_merge_commit": "9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4",
+  "last_completed_item": "B31 (phone running composer controls no longer overlap at 390 px; PR #82)",
+  "last_merge_commit": "898af1ad09afa5bf981cf849c12a3c1ae42a3f36",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 241,
@@ -13,7 +13,7 @@
     "unit_pass_without_gate_and_policy_binaries": 239,
     "unit_skipped_without_gate_and_policy_binaries": 2,
     "unit_pass_with_policy_only": 240,
-    "e2e": 43,
+    "e2e": 48,
     "e2e_consecutive_local_runs": 3,
     "render_check": "passed",
     "design_check_findings_baseline": 2,
@@ -24,5 +24,5 @@
     "D-05 to D-14 resolved 2026-12-20 via Cayleb \"use your defaults\" (see DECISIONS.md; Cayleb can overrule)",
     "B21 ProofDetail layering: Option 2 chosen; wider shared layer stays; below-the-cap dead exports stay"
   ],
-  "next_item": "B31 \u2014 Phone running composer controls must not overlap at 390 px (B04b, B06, B07, B22 are now ready; B21 ProofDetail Option 2 ready)"
+  "next_item": "B32 \u2014 Modal dialogs and phone sheets must contain focus and keep content reachable"
 }
