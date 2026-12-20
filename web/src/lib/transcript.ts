@@ -2,6 +2,7 @@ import type {
   ConfigOption,
   GateResult,
   PermissionOption,
+  PolicyDecision,
   PromptImage,
   ToolState,
 } from "./types";
@@ -39,6 +40,8 @@ export type Transcript = {
   tools: Record<string, ToolState>;
   toolOrder: string[];
   permissions: PermissionReq[];
+  /** Latest evaluated permission decision; null for old records without source/hash. */
+  lastPolicy: PolicyDecision | null;
   gate: GateResult | null;
   usage: { used: number | null; size: number | null };
   lastTurnUsage: TurnUsage;

@@ -49,6 +49,18 @@ export type PermissionOption = {
   kind: "allow_once" | "allow_always" | "reject_once" | "reject_always" | string;
 };
 
+export type PolicySource = "rattle" | "ts";
+
+/** `permission.resolved` payload. Source/hash are optional so older stored records still parse. */
+export type PermissionResolvedData = {
+  requestId: string;
+  optionId: string | null;
+  cancelled: boolean;
+  source?: PolicySource;
+  policyHash?: string;
+  recovered?: boolean;
+};
+
 export type ToolState = {
   toolCallId: string;
   name?: string;
