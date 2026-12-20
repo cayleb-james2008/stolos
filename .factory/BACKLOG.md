@@ -608,14 +608,38 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   reviewer check.
 
 ### B22 — Unimplemented ACP/feature honesty
-- **Status:** ready (D-05 and D-06 resolved 2026-12-20; Cayleb said "use your defaults")
+- **Status:** done (PR #100, merge `a0cac50399d4b489fb0c291cd94a03c888f481a3`, iteration 2026-12-20)
 - **Why:** Only 3 inbound ACP methods (`server/src/engine-request.ts:221`); unknown
-  `session/update` silently dropped (`engine-notifications.ts:81-82`); delegate count is a label
-  heuristic (`web/src/ide/RightRail.tsx:180-205`); Fleet coordinator is planned only
+  `session/update` silently dropped (`engine-notifications.ts:81-82`); delegate count was a label
+  heuristic (`web/src/ide/RightRail.tsx:180-205`); Fleet coordinator was planned only
   (`GLOSSARY.md:20-25`).
-- **Scope:** Based on owner decision, either implement supported inbound methods/coordinator or
-  adjust docs/UI copy to scope honestly.
-- **Done test:** Tests for unknown-update notice; docs/UI match actual support.
+- **Scope shipped:** D-05 applied. No coordinator built; runs stay solo. Removed the right-rail
+  delegate heuristic/count and its `Skills and delegates` label; the section is `Skills` and the
+  paragraph reads "Solo run. Stolos runs one agent per run and does not create subagents."
+  `GLOSSARY.md` now has `Solo run` and `ACP support` entries (planned Fleet coordinator and
+  Delegate entries removed); README limits state solo runs and the same ACP support text:
+  "Stolos implements three inbound ACP methods: `session/request_permission`, `fs/read_text_file`
+  and `fs/write_text_file`. Other inbound requests get a method-not-implemented error. Unknown
+  `session/update` variants show one visible notice per variant in a run episode, naming the
+  variant, instead of being dropped silently." D-06 applied. Inbound ACP stays at those 3 methods
+  (`engine-request.ts` unchanged). Unknown `session/update` variants emit one visible `warn`
+  notice per variant per runtime episode via the existing notice/event-log path:
+  `Unknown ACP session/update variant "<name>" was ignored.` (`oneLine`-bounded to 120 chars,
+  missing becomes `(missing)`). Known variants are unchanged. New runtime/session resets dedupe.
+  No other behavior change; PR #54 UI/Day Press/Night Press kept.
+- **Done test:** New `server/test/acp-honesty.test.ts` (3 tests) proves an unknown variant produces
+  one live and persisted notice naming it while a known `agent_message_chunk` produces none and
+  still reaches the transcript; repeated unknown updates in one runtime episode do not add
+  notices while a fresh session shows them again; right-rail source has no delegate count and
+  states solo runs. `server/test/docs-claims.test.ts` pins README/GLOSSARY solo runs plus the
+  3 methods and notice sentence with no coordinator claim, and right-rail copy/no delegate label.
+  `web/scripts/e2e.mjs` 62 checks adds rendered right-rail solo copy, no `Delegates:`, no
+  `Skills and delegates`, and present `Skills` section. Revert proofs failed: silent unknown
+  return (`actual: 0, expected: 2`), dedupe removal (`actual: 4, expected: 2`), shared-set across
+  runtimes (`actual: 0, expected: 2`), old right-rail copy (acp-honesty + docs-claims), reverted
+  README ACP sentence (docs-claims). `npm test` 265/265 with proved binaries (263 pass + 2 skipped
+  in CI), typecheck, build, roles, e2e 62/62, seeded render-check PASSED on free port 35633,
+  design baseline 2, web audit 0, links 39 files/40 local links/0 broken, `git diff --check` clean.
 
 ### B23 — Design guardrails for the factory
 - **Status:** done (PR #62, iteration 2026-12-20); docs and dev tooling, no redesign
