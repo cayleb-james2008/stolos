@@ -181,9 +181,27 @@ test("global lesson recording validates input and calls the Fleet helper", async
       const malformed = await request(port, "POST", "/api/lessons", { headers, body });
       assert.equal(malformed.status, 400, "body " + body);
     }
-    const ok = await request(port, "POST", "/api/lessons", { headers, body: JSON.stringify({ note: "check licences first" }) });
+    const log = path.join(repo, "calls.log");
+    fs.writeFileSync(
+      path.join(repo, "scripts", "lessons.py"),
+      "import sys\nprint('recorded:', '|'.join(sys.argv[1:]))\nopen(" + JSON.stringify(log) + ", 'a').write('|'.join(sys.argv[1:]) + '\\n')\n",
+    );
+    const ok = await request(port, "POST", "/api/lessons", {
+      headers,
+      body: JSON.stringify({ note: "  check licences first  " }),
+    });
     assert.equal(ok.status, 200);
-    assert.equal(JSON.parse(ok.text).ok, true);
+    const body = JSON.parse(ok.text);
+    assert.equal(body.ok, true);
+    assert.equal(body.output, "recorded: add|check licences first", "helper stdout is returned with the trimmed note");
+    assert.equal(fs.readFileSync(log, "utf8"), "add|check licences first\n", "helper really received the add command and trimmed note");
+    const capped = await request(port, "POST", "/api/lessons", {
+      headers,
+      body: JSON.stringify({ note: "x".repeat(700) }),
+    });
+    assert.equal(capped.status, 200);
+    assert.equal(JSON.parse(capped.text).ok, true);
+    assert.equal(fs.readFileSync(log, "utf8").trim().split("\n").pop(), "add|" + "x".repeat(600), "note is capped at 600 characters");
   } finally {
     if (prev === undefined) delete process.env.FLEET_IDE_FLEET_REPO;
     else process.env.FLEET_IDE_FLEET_REPO = prev;

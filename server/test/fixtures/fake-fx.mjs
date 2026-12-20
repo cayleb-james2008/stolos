@@ -46,6 +46,22 @@ function askPermission(toolCall, options) {
 }
 
 async function runTurn(id, text, images = []) {
+  if (text === "/history-long") {
+    inTurn = true;
+    for (let i = 1; i <= 305; i++) {
+      notify({ sessionUpdate: "agent_message_chunk", messageId: "history_" + i, content: { type: "text", text: "history message " + i } });
+    }
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/history-tail") {
+    inTurn = true;
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_history_tail", content: { type: "text", text: "live tail probe arrived" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/image-check" || (!text && images.length)) {
     inTurn = true;
     notify({

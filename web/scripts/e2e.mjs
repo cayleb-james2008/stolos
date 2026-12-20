@@ -622,6 +622,44 @@ try {
   await tablet.close();
   await tabletContext.close();
 
+  // Load earlier history: a long run opens with the newest 300 events, paging fetches
+  // the older page, and a live event after paging still reaches the same transcript.
+  await page.getByRole("button", { name: "New run" }).click();
+  const historyDialog = page.getByRole("dialog");
+  await historyDialog.getByText("Start a run").waitFor();
+  const historyCreated = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/sessions",
+  );
+  await historyDialog.getByRole("button", { name: "Start run" }).click();
+  const historySession = (await (await historyCreated).json()).session;
+  await page.locator('aside button[aria-current="true"]').filter({ hasText: "Untitled run" }).waitFor({ timeout: 8000 });
+  await prompt.waitFor();
+  await setPrompt("/history-long");
+  await prompt.press("Enter");
+  await page.locator(".bubble-user", { hasText: "/history-long" }).waitFor();
+  let historyPage = null;
+  for (let i = 0; i < 100; i++) {
+    historyPage = await api("GET", "/api/sessions/" + historySession.id);
+    if (historyPage.paging?.hasEarlier && historyPage.session.status !== "running") break;
+    await sleep(100);
+  }
+  assert.equal(historyPage?.paging?.hasEarlier, true, "long-history run has an earlier page");
+  await page.reload({ waitUntil: "networkidle" });
+  await prompt.waitFor();
+  const loadEarlierButton = page.getByRole("button", { name: "Load earlier history" });
+  await loadEarlierButton.waitFor({ timeout: 8000 });
+  assert.equal(await page.getByText("history message 1", { exact: true }).count(), 0, "oldest message is not on the newest page");
+  await loadEarlierButton.click();
+  await page.getByText("history message 1", { exact: true }).waitFor({ timeout: 8000 });
+  await loadEarlierButton.waitFor({ state: "detached", timeout: 8000 });
+  ok("Load earlier history fetches the older page and removes the control when nothing is earlier");
+  await api("POST", "/api/sessions/" + historySession.id + "/prompt", { text: "/history-tail" });
+  await page.getByText("live tail probe arrived").last().waitFor({ timeout: 8000 });
+  await page.getByText("history message 1", { exact: true }).waitFor();
+  ok("live tail after loading earlier history keeps the older page and shows the new event");
+  await page.locator("aside button", { hasText: "write hello and check it" }).first().click();
+  await page.locator("h1", { hasText: "write hello and check it" }).waitFor({ timeout: 8000 });
+
   // Selecting a project with no runs opens a fresh run there (no drop to the picker).
   const ws2Dir = path.join(tempRoot, "second-workspace");
   fs.mkdirSync(ws2Dir, { recursive: true });
