@@ -26,8 +26,11 @@ test("secret workspace roots are refused on add, load and read", () => {
   const git = path.join(base, ".git");
   const envDir = path.join(base, ".env");
   const envLocal = path.join(base, ".env.local");
+  const gh = path.join(base, ".config", "gh");
+  const ghSub = path.join(gh, "nested");
   const normal = path.join(base, "project");
   fs.mkdirSync(sshSub, { recursive: true });
+  fs.mkdirSync(ghSub, { recursive: true });
   fs.mkdirSync(git);
   fs.mkdirSync(envDir);
   fs.mkdirSync(envLocal);
@@ -40,7 +43,7 @@ test("secret workspace roots are refused on add, load and read", () => {
   fs.symlinkSync(envDir, envLink);
 
   const store = new Store(tempDir("fleet-store-"));
-  for (const dir of [ssh, sshSub, git, link, subLink, envDir, envLocal, envLink]) {
+  for (const dir of [ssh, sshSub, git, link, subLink, envDir, envLocal, envLink, gh, ghSub]) {
     assert.throws(
       () => store.addProject(dir),
       (err: Error & { status?: number }) => err.status === 400 && /secret folders/i.test(err.message),
@@ -65,6 +68,8 @@ test("secret workspace roots are refused on add, load and read", () => {
       { id: "prj_env", path: envDir, name: ".env", addedAt: 6 },
       { id: "prj_env_local", path: envLocal, name: ".env.local", addedAt: 7 },
       { id: "prj_env_link", path: envLink, name: "env-linked", addedAt: 8 },
+      { id: "prj_gh", path: gh, name: "gh", addedAt: 10 },
+      { id: "prj_gh_sub", path: ghSub, name: "nested", addedAt: 11 },
       { id: "prj_ok", path: normal, name: "project", addedAt: 9 },
     ],
     sessions: [
@@ -79,7 +84,7 @@ test("secret workspace roots are refused on add, load and read", () => {
   loaded.load();
   assert.deepEqual(loaded.listProjects().map((p) => p.id), ["prj_ok"]);
   assert.deepEqual(loaded.listSessions().map((s) => s.id), ["ses_ok"]);
-  for (const id of ["prj_ssh", "prj_sub", "prj_git", "prj_link", "prj_sub_link", "prj_env", "prj_env_local", "prj_env_link"]) {
+  for (const id of ["prj_ssh", "prj_sub", "prj_git", "prj_link", "prj_sub_link", "prj_env", "prj_env_local", "prj_env_link", "prj_gh", "prj_gh_sub"]) {
     assert.equal(loaded.getProject(id), undefined, "secret root " + id + " is refused on read");
   }
   assert.equal(loaded.getProject("prj_ok")?.path, normal);

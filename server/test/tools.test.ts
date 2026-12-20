@@ -364,11 +364,16 @@ test("isSecretWorkspacePath blocks dotenv files, key stores and credential files
     "auth-token.json",
     "private.json",
     "key.json",
+    ".config/gh/hosts.yml",
+    ".config/gh/config.yml",
+    ".config/gh/token",
+    ".config/gh/nested/secret.txt",
+    "home/.config/gh/hosts.yml",
   ];
   for (const rel of blocked) {
     assert.equal(isSecretWorkspacePath(root, path.join(root, rel)), true, rel);
   }
-  for (const rel of [".gitignore", "src/index.ts", "README.md", "docs/key-notes.md"]) {
+  for (const rel of [".gitignore", "src/index.ts", "README.md", "docs/key-notes.md", ".config/other/foo.yml", "gh/notes.txt", "config/gh/hosts.yml"]) {
     assert.equal(isSecretWorkspacePath(root, path.join(root, rel)), false, rel);
   }
 });
