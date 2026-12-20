@@ -1272,7 +1272,25 @@
   -> tools sanitization + `/forged-kind` 0 pass/2 fail; M4 revert shell-verdict pipeline/script
   change -> pipeline and inline tests 0 pass/2 fail (3 tests run); M5 revert shell-verifiers
   inline change -> inline test 0 pass/1 fail (pipeline passed); restored source 5/5 pass.
-- **Review:** pending independent read-only review; close-out commit will record the verdict
-  with file:line evidence and independent test-runner results.
+- **Review:** independent read-only reviewer verdict safe to merge, no must-fix findings. It
+  verified with file:line evidence: receipt token/command escaping and safe parse
+  (`gate.ts:8-49`, `gate.test.ts:97-128`), ACP kind/name validation and ingestion use
+  (`tools.ts:71-87`, `engine-tool-update.ts:20-21`, `engine-request.ts:34-35`,
+  `tools.test.ts:292-303`, `tool-honesty.test.ts:253-268`), pipeline/`||` mutation scan and
+  verify suppression (`shell-verdict.ts:198-236`, `tools.test.ts:238-266`), arbitrary/inline
+  classification and known verifiers (`shell-verdict.ts:15-29,193-194`,
+  `shell-verifiers.ts:136-191`, `tools.test.ts:268-290`), fake-fx/e2e update to `node --test`,
+  protected paths untouched, `.rt` unchanged and parity held, and counts (233 tests, 31 files,
+  51 server files/7,324 lines, engine 2,591 total/2,290 module, shell 1,054 across 6 files).
+  Direct probes confirmed forged kind => 0 check lines/0 checks/NEEDS_CHECK and plain redirect +
+  all three pipeline/`||` probes => mutation, not verify. Non-blocking notes only: temporary
+  untracked `core/build` symlink, pending-review placeholder, duplicate `node -e` rejection entry;
+  reviewer did not independently re-run source-revert mutation proof; parent re-ran it above.
+  No code change. Independent test runner on `146da0f` ran the full set: `npm test` 233/233
+  pass, focused 41/41, typecheck, build (286 ms), roles, e2e 43/43, seeded render-check on free
+  port 45851 `render-check PASSED (product)` (4 renders + 2 reduced-motion runs, contrast
+  5.08/5.24/5.41/5.81, S1-S7 0, A1 16/16 at 1440 and 9/9 at 390), design:check baseline 2,
+  `npm audit` 0; no tracked changes, no leftover daemon/temp, live daemon `:4780` untouched
+  (still 0.1.1).
 - **Open decisions:** unchanged (D-05 to D-14); next item B30 (workspace file I/O must reject
   FIFOs, write atomically, and snapshot the executed edit).
