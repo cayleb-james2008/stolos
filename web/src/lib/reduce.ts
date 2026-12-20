@@ -30,6 +30,7 @@ export function emptyTranscript(): Transcript {
     tools: {},
     toolOrder: [],
     permissions: [],
+    lastPolicy: null,
     gate: null,
     usage: { used: null, size: null },
     lastTurnUsage: null,
@@ -197,8 +198,22 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         tools: req.tool && req.tool.toolCallId ? { ...next.tools, [req.tool.toolCallId]: req.tool } : next.tools,
       };
     }
-    case "permission.resolved":
-      return { ...next, permissions: next.permissions.filter((p) => p.requestId !== d.requestId) };
+    case "permission.resolved": {
+      const source = d.source === "rattle" || d.source === "ts" ? d.source : null;
+      const permissions = next.permissions.filter((p) => p.requestId !== d.requestId);
+      if (!source) return { ...next, permissions };
+      const policyHash = typeof d.policyHash === "string" && d.policyHash.trim() ? d.policyHash : undefined;
+      return {
+        ...next,
+        permissions,
+        lastPolicy: {
+          source,
+          ...(policyHash ? { policyHash } : {}),
+          ...(typeof d.requestId === "string" ? { requestId: d.requestId } : {}),
+          at: ev.at,
+        },
+      };
+    }
     case "usage":
       return { ...next, usage: { used: d.used ?? null, size: d.size ?? null } };
     case "config":

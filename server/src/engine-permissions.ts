@@ -32,6 +32,7 @@ export function resolvePermission(
   if (!w) throw new Error("No pending permission request: " + requestId);
   rt.permissions.delete(requestId);
   const decision = evaluatePermission(w.options, optionId);
+  const policy = { source: decision.source, ...(decision.policyHash ? { policyHash: decision.policyHash } : {}) };
   if (w.fsWrite) {
     if (decision.allowed) {
       const rec = ctx.store.getSession(sessionId);
@@ -53,7 +54,7 @@ export function resolvePermission(
       rt.conn.respondError(w.rpcId, -32003, "Write denied by user");
       ctx.finishFsWriteTool(rt, w, "failed", "Write denied by user");
     }
-    ctx.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !decision.allowed });
+    ctx.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !decision.allowed, ...policy });
     if (rt.turn) {
       const rec = ctx.store.updateSession(sessionId, { status: "running", updatedAt: Date.now() });
       if (rec) ctx.emit(sessionId, "session.updated", { session: rec });
@@ -69,7 +70,7 @@ export function resolvePermission(
     if (decision.always) rt.allowAllWrites = true;
     rt.approvedWritePaths.set(w.mutationPath, w.toolCallId);
   }
-  ctx.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !optionId || !chosen });
+  ctx.emit(sessionId, "permission.resolved", { requestId, optionId: optionId || null, cancelled: !optionId || !chosen, ...policy });
   if (rt.turn) {
     const rec = ctx.store.updateSession(sessionId, { status: "running", updatedAt: Date.now() });
     if (rec) ctx.emit(sessionId, "session.updated", { session: rec });

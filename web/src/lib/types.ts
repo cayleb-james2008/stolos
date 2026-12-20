@@ -31,6 +31,7 @@ export type DiffPreview = {
 };
 
 export type PermissionOption = { optionId: string; name: string; kind: string };
+export type PolicySource = "rattle" | "ts";
 
 export type ToolState = {
   toolCallId: string;
@@ -59,6 +60,13 @@ export type GateResult = {
   checks: ReceiptCheck[];
   edits: ReceiptEdit[];
   receiptText: string;
+  at: number;
+};
+
+export type PolicyDecision = {
+  source: PolicySource;
+  policyHash?: string;
+  requestId?: string;
   at: number;
 };
 
