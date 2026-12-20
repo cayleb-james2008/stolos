@@ -7,17 +7,18 @@ These rules come from `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `AGENTS.md`, `we
 
 Run on the branch or worktree, record exact counts, and confirm on the merged tree when asked:
 
-1. `npm test` — node:test (251 tests after B04b and B36; B04b added assertions to the existing docs-claims test, 249 after B34, 245 after B33, 241 after B30, 233 after B29, 227 after B28, 226 after B27, 222 after B26, 218 after B25, 215 after B21 slice 3, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13,
+1. `npm test` — node:test (258 tests after B06; +7 B06 tests, 251 after B04b/B36, 249 after B34, 245 after B33, 241 after B30, 233 after B29, 227 after B28, 226 after B27, 222 after B26, 218 after B25, 215 after B21 slice 3, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13,
    180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05,
    168 at v0.3.0; Rattle parity skips honestly without local binaries; with proved binaries
-   251/251 pass, 249 pass + 2 skipped in CI after B04b/B36).
+   258/258 pass, 256 pass + 2 skipped in CI after B06).
 2. `npm run typecheck` — web + server strict TypeScript.
 3. `npm run build` — Vite build to `web/dist`.
 4. `npm run roles` — role coverage and dead-file gate (`web/scripts/role-coverage.mjs`).
-5. `npm run e2e` — full browser path against an isolated fake-fx daemon (59 checks after B04b:
-   57 after B35 plus 2 Settings theme/permission-copy/persistence checks; 54 after B32 plus 3
-   real-UI folder-picker/steer/Stop checks; 48 after B31 plus 6
-   modal-focus/sheet-scroll checks; 43 after B16 plus 5 phone composer checks; 38 at v0.3.0).
+5. `npm run e2e` — full browser path against an isolated fake-fx daemon (60 checks after B06:
+   59 after B04b plus the Settings vault path control/default check; 57 after B35 plus 2
+   Settings theme/permission-copy/persistence checks; 54 after B32 plus 3 real-UI
+   folder-picker/steer/Stop checks; 48 after B31 plus 6 modal-focus/sheet-scroll checks; 43 after
+   B16 plus 5 phone composer checks; 38 at v0.3.0).
 6. Isolated seeded render-check on a free port (fake fx, `/compact`, `FLEET_IDE_BASE`) — first
    fold, spacing, contrast, controls, 4 renders + 2 reduced-motion runs.
 7. When `.rt`, gate/policy mirrors or receipts change: `npm run core:prove` and both parity
