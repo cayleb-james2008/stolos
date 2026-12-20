@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B21 slice 5 (engine context types; slice 4 placement closed as Option 1)",
-  "last_merge_commit": "f026f6cfefa33740548a76ec06c57246841fecd0",
+  "last_completed_item": "B21 slice 6 (ide/components/fleet layering; shared Marks moved to components)",
+  "last_merge_commit": "7f88d4f6e656dc9a0e85a29f32a7f7db287d5805",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 215,
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B21 remaining slices (ide/components/fleet layering, App.tsx prop object)"
+  "next_item": "B21 remaining slice (App.tsx prop object; ProofDetail layering options recorded in BACKLOG B21)"
 }

@@ -385,7 +385,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
-- **Status:** doing (slices 1-5 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, and PR #71 engine context types; remaining slices listed below)
+- **Status:** doing (slices 1-6 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, PR #71 engine context types, and PR #72 web layering; remaining slice listed below)
 - **Why:** `server.ts` had 318 lines with inline routes >300-line rule (now 270 after slice 1);
   `tools.ts` imports `shell.ts` mid-file (`:82`) and mixes concerns; tool-input parsing was
   duplicated (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`, shared in slice 2) and search
@@ -453,15 +453,45 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   chose Option 1 because no documented architecture rule demands a move and Option 2 would add
   cross-layer imports for no behaviour gain. The mid-file `shell.ts` import in
   `server/src/tools.ts` and the 3-line `shell.ts` barrel stay unchanged.
-- **Remaining slices:** `ide/`/`components/fleet/` layering and `App.tsx` prop object. Behavior and
-  API unchanged in each slice.
+- **Scope shipped (slice 6 — `ide/` vs `components/fleet/` layering):** Mapped every import edge
+  between the two folders, including dynamic imports. Base `7f88d4f` had **7 edges**:
+  `components/fleet/` -> `ide/` **4** — `FleetParts.tsx:13`, `FleetThread.tsx:13`, `TurnProof.tsx:4`
+  import `CrownMark`/`VerdictStamp` from `@/ide/Marks`, and `TurnProof.tsx:5` lazy-imports
+  `@/ide/ProofDetail`; `ide/` -> `components/fleet/` **3** — `Transcript.tsx:1` imports
+  `FleetThread`, `PermissionCard.tsx:6` and `RunChanges.tsx:6` import `DiffView`. ARCHITECTURE.md
+  documented the both-way crossing as structural debt, and CODING_STANDARDS.md names `src/ide/`
+  as the screen layer and `src/components/` as house primitives, so the direction did not match a
+  one-way screen-to-component layering. Smallest real fix: moved the shared visual primitive
+  `web/src/ide/Marks.tsx` to `web/src/components/Marks.tsx` (byte-identical, 76 lines; exports
+  `CrownMark`, `VerdictStamp` unchanged), updated all 9 consumers to import `@/components/Marks`
+  and registered `Marks` in `web/scripts/role-coverage.mjs`. No runtime, API, dependency, visual
+  or UI change. After the fix, **4 edges** remain between the folders: 3 `ide/` ->
+  `components/fleet/` (allowed screen-to-component direction) and 1 reverse lazy edge
+  `components/fleet/TurnProof.tsx:5` -> `@/ide/ProofDetail`. `Marks` now has 6 `ide/` consumers and
+  3 `components/fleet/` consumers.
+- **Slice 6 follow-up options (ProofDetail reverse edge, not done here):** moving
+  `web/src/ide/ProofDetail.tsx` out of `ide/` removes the last reverse edge, but it is the only
+  screen file that credits Cult UI `Expandable`, so moving it without a role-tooling change makes
+  `npm run roles` fail (verified in a scratch test), and inverting it needs a prop/context API
+  change. Options:
+  1. **Move ProofDetail to the component layer and update role tooling:** move
+     `ide/ProofDetail.tsx` to `components/fleet/ProofDetail.tsx`, update `ChatHeader`/`TurnProof`
+     imports, and teach `web/scripts/role-coverage.mjs` / `ROLE-COVERAGE.md` to credit library
+     parts rendered by component files. Tradeoff: moves a screen sheet and changes the dev role
+     scan.
+  2. **Keep ProofDetail in `ide/` and invert the dependency:** pass a proof-sheet renderer from
+     `ide/Transcript` through `FleetThread` into `FleetCtx`/`TurnProof` (or as a prop). Tradeoff:
+     changes public component props/context across several files and needs API/review updates.
+- **Remaining slice:** `App.tsx` prop object (plus the two ProofDetail layering options above if
+  the owner wants that edge removed). Behavior and API unchanged in each slice.
 - **Done test:** `npm test` 215/215, typecheck, build, roles, e2e 43 checks, seeded render-check
   PASSED, `design:check` 2 baseline findings; line counts and ARCHITECTURE.md updated; no new
   cycles. Slice 1 verified with route parity; slices 2 and 3 verified with parser/search parity and
   independent case-by-case review; slice 4 verified with the import map, 0 source-file changes and
   153 base-vs-branch helper comparisons; slice 5 verified with a base-vs-branch type-equality
   fixture across all 14 old type declarations plus the `engineState` view and independent
-  field-by-field review.
+  field-by-field review; slice 6 verified with base-vs-branch import/export parity (7 -> 4 edges,
+  identical `Marks` bytes/exports, no old import paths) and independent reviewer check.
 
 ### B22 — Unimplemented ACP/feature honesty
 - **Status:** blocked-owner (D-05/D-06)
