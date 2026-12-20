@@ -958,7 +958,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   termination tests (SIGKILL downgraded to SIGTERM).
 
 ### B35 — Cover first-run folder picker and stop/steer end to end
-- **Status:** ready
+- **Status:** done (PR #90, iteration 2026-12-20)
 - **Severity:** high (test risk)
 - **Why:** e2e creates projects via `POST /api/projects` (`web/scripts/e2e.mjs:170,666`) and has 0
   references to `FolderBrowser`, `onPickFolder`, `Open this workspace`, `steer` or `/stuck`. A
@@ -970,7 +970,22 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   the run. No product behavior change.
 - **Acceptance criteria:** new e2e checks pass and fail if `FolderBrowser`/`onPickFolder` or the
   Stop/cancel route breaks; e2e count increases above 43.
-- **Done test:** `npm run e2e` passes with the new checks; full baseline stays green.
+- **Scope shipped:** `web/scripts/e2e.mjs` 1,175 -> 1,315 lines, +3 checks (54 -> 57), no product
+  behavior change: (1) empty start plate opens real `FolderBrowser`, clicks a temp workspace
+  under home, clicks `Open this workspace`, asserts stored project path/name, new empty idle run,
+  workspace in sidebar, enabled composer, then removes project/temp dir and returns to the start
+  plate; (2) fresh run starts `/stuck` from the real composer, submits steer through the real
+  `Steer` button, asserts server `turn.steered` and UI steer text plus `Steer` marker; (3) clicks
+  real `Stop`, waits for `turn.cancel.requested` and cancelled `turn.ended` (default 15 s cancel
+  grace), asserts Stop/Steer gone, Send visible, composer enabled, session idle, then sends a
+  follow-up `/history-tail` prompt to `end_turn`.
+- **Done test:** branch checks: `npm test` 249/249 pass, typecheck, build, roles, `npm run e2e`
+  PASSED 57 checks, seeded render-check PASSED on free port 44237, `design:check` 2 baseline
+  findings, `npm --prefix web audit` 0; independent reviewer approved; mutation proofs in a
+  scratch copy: broken `FolderBrowser` pick failed `picked workspace is stored with its real
+  path`, broken Stop POST failed `Stop requests a cancel` after steer passed, broken steer POST
+  failed `server records turn.steered with the composer text while the turn runs`; all breaks
+  removed and worktree clean except the intended diff.
 
 ### B36 — Fresh-checkout build page and user docs must match shipped behaviour
 - **Status:** ready
