@@ -7,9 +7,9 @@ These rules come from `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `AGENTS.md`, `we
 
 Run on the branch or worktree, record exact counts, and confirm on the merged tree when asked:
 
-1. `npm test` — node:test (171 tests after B08, 169 after B05, 168 at v0.3.0; Rattle parity
-   skips honestly without local binaries; with proved binaries 171/171 pass, 169 pass + 2
-   skipped in CI).
+1. `npm test` — node:test (172 tests after B09, 171 after B08, 169 after B05, 168 at v0.3.0;
+   Rattle parity skips honestly without local binaries; with proved binaries 172/172 pass, 170
+   pass + 2 skipped in CI).
 2. `npm run typecheck` — web + server strict TypeScript.
 3. `npm run build` — Vite build to `web/dist`.
 4. `npm run roles` — role coverage and dead-file gate (`web/scripts/role-coverage.mjs`).
