@@ -166,11 +166,11 @@ function MethodSection({ state }: { state: AppState }) {
   );
 }
 
-function SkillsSection({ state, delegates }: { state: AppState; delegates: string[] }) {
+function SkillsSection({ state }: { state: AppState }) {
   const shown = state.skills.slice(0, 6);
   const rest = Math.max(0, state.skills.length - shown.length);
   return (
-    <section className="rounded-xl border border-hairline bg-surface p-4" aria-label="Skills and delegates">
+    <section className="rounded-xl border border-hairline bg-surface p-4" aria-label="Skills">
       <h2 className="text-xs font-medium text-ink-3">Skills</h2>
       <div className="mt-3 flex flex-wrap gap-2">
         {shown.map((s) => (
@@ -181,24 +181,20 @@ function SkillsSection({ state, delegates }: { state: AppState; delegates: strin
         {rest > 0 ? <span className="text-xs leading-5 tabular-nums text-ink-3">+{rest} more</span> : null}
       </div>
       <p className="mt-3 text-xs leading-5 text-ink-3">
-        {delegates.length ? "Delegates: " + delegates.join(", ") : "Solo run. Subagents appear here when a run delegates."}
+        Solo run. Stolos runs one agent per run and does not create subagents.
       </p>
     </section>
   );
 }
 
 export function RightRail({ state, transcript, onCompact }: Props) {
-  const delegates = transcript.toolOrder
-    .map((id) => transcript.tools[id])
-    .filter((t) => t && /subagent|delegate|spawn_agent|agent_/i.test((t.name || "") + " " + (t.title || "")))
-    .map((t) => t.title || t.name || "delegate");
   return (
     <aside className="relative z-10 hidden w-[304px] shrink-0 overflow-y-auto border-l border-hairline bg-board lg:block" aria-label="Run telemetry">
       <div className="space-y-4 p-4">
         <ContextSection transcript={transcript} onCompact={onCompact} />
         <ProofSection gate={transcript.gate} running={transcript.running} interrupted={transcript.stopReason === "connection_lost" && !transcript.running} />
         <MethodSection state={state} />
-        <SkillsSection state={state} delegates={delegates} />
+        <SkillsSection state={state} />
       </div>
     </aside>
   );

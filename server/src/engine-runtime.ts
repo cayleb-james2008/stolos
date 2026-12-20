@@ -13,6 +13,7 @@ export function newRuntime(rec: SessionRec): Runtime {
     capabilities: null,
     configOptions: [],
     commands: [],
+    unknownUpdateVariants: new Set(),
     tools: new Map(),
     turn: null,
     permissions: new Map(),

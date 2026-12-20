@@ -20,6 +20,7 @@ export type Runtime = {
   capabilities: any;
   configOptions: ConfigOption[];
   commands: Array<{ name: string; description?: string }>;
+  unknownUpdateVariants: Set<string>;
   tools: Map<string, ToolState>;
   turn: TurnRuntime | null;
   permissions: Map<string, PermissionWaiter>;

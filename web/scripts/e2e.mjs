@@ -248,6 +248,18 @@ try {
   assert.ok(sid, "new run should create a session");
   ok("new run opens an empty channel");
 
+  const rightRail = page.locator('aside[aria-label="Run telemetry"]');
+  await rightRail.waitFor({ timeout: 8000 });
+  const rightRailText = (await rightRail.innerText()).replace(/\s+/g, " ");
+  assert.ok(
+    rightRailText.includes("Solo run. Stolos runs one agent per run and does not create subagents."),
+    "right rail states solo runs",
+  );
+  assert.equal(await rightRail.getByText("Delegates:", { exact: false }).count(), 0, "right rail has no delegate count");
+  assert.equal(await page.locator('section[aria-label="Skills and delegates"]').count(), 0, "right rail no longer claims delegates");
+  assert.equal(await page.locator('section[aria-label="Skills"]').count(), 1, "right rail skills section is present");
+  ok("right rail states solo runs with no delegate count");
+
   await page.getByTestId("run-search-trigger").waitFor();
   await page.getByTestId("run-search-trigger").click();
   const emptySearchDialog = page.getByRole("dialog");
