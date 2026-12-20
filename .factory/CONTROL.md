@@ -8,10 +8,12 @@ The factory is controlled from outside this chat.
 - Current machine-readable state lives in `.factory/EXECUTION_STATE.json` (`control`,
   `current_item`, `last_completed_item`, `last_merge_commit`, `version`, `test_counts`,
   `open_decisions`, `next_item`).
-- Record after B31 2026-12-20: state `running`; no owner control change during this iteration.
-  `last_completed_item` B31 (phone running composer controls must not overlap at 390 px,
-  PR #82, merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`); `next_item` B32 (modal dialogs and phone sheets must contain focus and keep content
-  reachable). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
+- Record after B32 2026-12-20: state `running`; no owner control change during this iteration.
+  `last_completed_item` B32 (modal dialogs and phone sheets contain focus and keep content
+  reachable, PR #84, merge hash recorded in the follow-up records closeout PR); `next_item` B33
+  (local secrets and data files need tighter boundaries: the secret guard misses `.config/gh` so
+  an ACP read/preview can expose a GitHub OAuth token, and local data files are created
+  world-readable). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
   below-the-cap dead exports were resolved on 2026-12-20 from Cayleb's "use your defaults"
   (recorded in `DECISIONS.md`; Cayleb can overrule). B04b, B06, B07 and B22 are now `ready`.
   B21 slices 1-7 are complete; B21 slice 4 placement was closed as Option 1 by the orchestrator.

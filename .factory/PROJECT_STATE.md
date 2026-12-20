@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B31 PR #82 merged as `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B32 PR #84; merge hash recorded in the follow-up records closeout PR; base main `8f41c238bb0ef37acc1a947502f5836ce3511563` is the B31 closeout merge and includes B31 merge `71e1606512bd8895a5a37f20f02d7a2dc37391e8`; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `71e1606512bd8895a5a37f20f02d7a2dc37391e8` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `8f41c238bb0ef37acc1a947502f5836ce3511563` before the B32 merge (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -96,6 +96,29 @@ Last updated: 2026-12-20 (after B31 PR #82 merged as `71e1606512bd8895a5a37f20f0
   (239 pass + 2 skipped without), typecheck, build, roles, e2e 48/48, seeded render-check
   PASSED on port 34605, design check baseline 2 findings, `npm audit` 0; independent reviewer
   safe to merge, no must-fix; test runner repeated the full set green. Live daemon untouched.
+- **B32 (2026-12-20, PR #84):** modal dialogs and phone sheets now contain focus and keep content
+  reachable. New `web/src/lib/modal-focus.ts` (164 lines) saves the opener, focuses inside on
+  open, traps Tab/Shift+Tab and stray focus, marks `#root` inert + `aria-hidden` while open,
+  restores both on close and returns focus to the opener or remaining top layer.
+  `dialog.tsx` (132 -> 157) applies it to shared `DialogContent`, adds `aria-modal="true"` and
+  makes the close control 36×36 centered around the same 16 px icon with `aria-label="Close"`.
+  `FocusSheet.tsx` (119 -> 143) applies the same layer to the phone Vaul drawer with
+  `role="dialog"`/`aria-modal="true"` and trigger/open-focus restore, sizes the sheet body
+  with `calc(96dvh - var(--snap-point-height, 0px))`, removes scrollport `pb-24` so `h-full`
+  bodies get the full visible height, and marks the scroll body `data-vaul-no-drag` +
+  `touch-pan-y` so wheel/touch scroll while handle drag still changes snaps. Desktop
+  `MorphingDialog` unchanged; no new dependency. Measured 390×844 before -> after: close 16×16 ->
+  36×36; Settings/Palette/Sessions Tab escape -> contained (Settings 12/12, Palette 8/8, drawer
+  14/14 cycles); root inert/aria-hidden false/null -> true/true and restored on close; Proof
+  sheet scroll range 0 (`clientHeight=scrollHeight=791`, bottom y=958..998) -> 278 (wheel and
+  touch reach `scrollTop=278`, bottom y=680..720); long Files inner scroll range 1260; handle
+  drag drawer top 354.5 -> 33.8 full snap -> 354.5; `New run` 366×36 fully visible at open (review
+  must-fix after first `pb-24` fix). `e2e.mjs` 842 -> 1175 (+6 checks, 48 -> 54); web `src/`
+  10,910 -> 11,123. Checks on B32 branch (PR #84): `npm test` 241/241 with proved binaries (239
+  pass + 2 skipped without), typecheck, build, roles, e2e 54/54, seeded render-check PASSED on
+  free port 34785, design check baseline 2 findings, `npm audit` 0; fresh 390 light/dark
+  screenshots reviewed; independent reviewer re-reviewed final diff SAFE TO MERGE, no must-fix;
+  test runner repeated the full set green. Live daemon untouched (v0.1.1).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on B26 branch (PR #76, historical):** 222 tests (222/222 with proved gate and policy binaries;
@@ -130,7 +153,7 @@ Last updated: 2026-12-20 (after B31 PR #82 merged as `71e1606512bd8895a5a37f20f0
   server `run-search.ts` 292 and web `lib/search.ts` 36 (both pairs keep their real differences;
   wider shared layer stays as is per the 2026-12-20 decision); B21 slice 4 reviewed `web/src/lib/tools.ts` (68),
   server `shell*.ts` (1,054 across 6 files) and `shell/fleet_ide_window.py` (128); the orchestrator closed
-  placement as Option 1 and all placements stay unchanged (rationale and scope in BACKLOG B21); B21 slice 6 moved shared `web/src/ide/Marks.tsx` (76 lines) to `web/src/components/Marks.tsx` (byte-identical exports), leaving 4 cross-folder edges between `ide/` and `components/fleet/` (3 screen-to-component, 1 lazy `TurnProof` -> `ProofDetail`; two options in BACKLOG B21); B21 slice 7 recorded the 53-prop `AppScreenProps` inventory (full table in BACKLOG B21), replaced `themeMode`/`theme`/`setThemeMode` with `appTheme: AppTheme` from `useAppTheme` (53 -> 51 props; leaf props unchanged), and made the state-view rule explicit in ARCHITECTURE.md; web `web/src/` (10,910 lines after B31, React + Vite + Tailwind 4,
+  placement as Option 1 and all placements stay unchanged (rationale and scope in BACKLOG B21); B21 slice 6 moved shared `web/src/ide/Marks.tsx` (76 lines) to `web/src/components/Marks.tsx` (byte-identical exports), leaving 4 cross-folder edges between `ide/` and `components/fleet/` (3 screen-to-component, 1 lazy `TurnProof` -> `ProofDetail`; two options in BACKLOG B21); B21 slice 7 recorded the 53-prop `AppScreenProps` inventory (full table in BACKLOG B21), replaced `themeMode`/`theme`/`setThemeMode` with `appTheme: AppTheme` from `useAppTheme` (53 -> 51 props; leaf props unchanged), and made the state-view rule explicit in ARCHITECTURE.md; web `web/src/` (11,123 lines after B32; 10,910 after B31; `modal-focus.ts` 164, React + Vite + Tailwind 4,
   Kairos token sheet 527 lines); Rattle `core/rattle/src/main.rt` (178) and
   `core/rattle/policy/policy.rt` (236, proved permission kernel v1 with TS fallback).
 - **What works end to end (seen in audit and tests):** workspace add/open, run create, prompt,
@@ -189,7 +212,7 @@ Last updated: 2026-12-20 (after B31 PR #82 merged as `71e1606512bd8895a5a37f20f0
 | Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps |
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy source label shown in ChatHeader when a permission decision carries source/hash (B12/B23) |
-| Web run view | Working incl. paging/search/dialogs (Base UI primitives after B24); phone header compact at 135 px/390 px (B03); phone running composer controls no longer overlap at 390 px with 44 px targets (B31); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
+| Web run view | Working incl. paging/search/dialogs (Base UI primitives after B24); modal dialogs and phone drawer trap focus, restore focus, inert root and scroll all content at the 62% snap (B32); phone header compact at 135 px/390 px (B03); phone running composer controls do not overlap at 390 px with 44 px targets (B31); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
 | Proof/changes/files/snapshots | Working, e2e covered; non-blocking non-regular file rejection, atomic temp writes and execution-time snapshots (B30); final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based; Rattle gate/policy bridges async on runtime paths (B18) |
 | Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); stale Rattle/paging/split status and B18 async bridge wording corrected in B19; docs link check 0 broken; B20 expanded PR template, added issue forms/config and CONTRIBUTING section; wiki confirmed off; custom social preview still needs owner upload |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |
