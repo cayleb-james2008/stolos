@@ -243,8 +243,8 @@ export function Composer({
             className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-surface"
           />
         </PromptInputBody>
-        <PromptInputFooter>
-          <PromptInputTools>
+        <PromptInputFooter className="min-w-0">
+          <PromptInputTools className="min-w-0 flex-1">
             <PromptInputButton
               type="button"
               onClick={() => {
@@ -254,13 +254,19 @@ export function Composer({
               disabled={running || blocked || busy}
               aria-label="Attach image"
               title="Attach image"
+              className="max-sm:h-11 max-sm:min-w-11"
             >
               <Paperclip className="size-4" aria-hidden="true" />
             </PromptInputButton>
             {modelHint ? (
-              <PromptInputButton type="button" onClick={onOpenPalette} aria-label="Change model or permission mode">
+              <PromptInputButton
+                type="button"
+                onClick={onOpenPalette}
+                aria-label="Change model or permission mode"
+                className="max-sm:h-11 max-sm:min-w-11 max-sm:shrink"
+              >
                 <Cpu className="size-4" aria-hidden="true" />
-                <span className="font-mono">{modelHint}</span>
+                <span className="truncate font-mono">{modelHint}</span>
               </PromptInputButton>
             ) : null}
             <span className="hidden items-center gap-1.5 text-xs text-ink-3 md:inline-flex">
@@ -268,9 +274,9 @@ export function Composer({
               <span>{running ? "steer" : "send"}</span>
             </span>
           </PromptInputTools>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {running ? (
-              <Button type="button" variant="destructive-outline" size="sm" onClick={onStop} disabled={blocked} className="h-8 rounded-md px-3 text-xs">
+              <Button type="button" variant="destructive-outline" size="sm" onClick={onStop} disabled={blocked} className="h-8 rounded-md px-3 text-xs max-sm:h-11 max-sm:min-w-11 max-sm:px-4">
                 <Square className="size-3.5" aria-hidden="true" />
                 Stop
               </Button>
@@ -278,7 +284,7 @@ export function Composer({
             <PromptInputSubmit
               disabled={busy || blocked || !hasContent}
               status={running ? "streaming" : "ready"}
-              className="h-8 rounded-md px-3.5 text-sm font-medium"
+              className="h-8 rounded-md px-3.5 text-sm font-medium max-sm:h-11 max-sm:min-w-11 max-sm:px-4"
             >
               {running ? "Steer" : "Send"}
             </PromptInputSubmit>
