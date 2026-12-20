@@ -22,6 +22,9 @@ export function resolveFxPath(): string {
   return "fx";
 }
 
+const PROBE_TIMEOUT_MS = 2500;
+const PROBE_KILL_GRACE_MS = 1500;
+
 export function probeFxVersion(fxPath: string, setVersion: (version: string) => void): void {
   let child: ReturnType<typeof spawn>;
   try {
@@ -30,20 +33,37 @@ export function probeFxVersion(fxPath: string, setVersion: (version: string) => 
     return;
   }
   let out = "";
-  const timer = setTimeout(() => {
+  let termTimer: ReturnType<typeof setTimeout> | null = null;
+  let killTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearTimers = () => {
+    if (termTimer) clearTimeout(termTimer);
+    if (killTimer) clearTimeout(killTimer);
+    termTimer = null;
+    killTimer = null;
+  };
+  termTimer = setTimeout(() => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
     try {
       child.kill("SIGTERM");
     } catch {
       // ignore
     }
-  }, 2500);
-  timer.unref?.();
+    // Keep the kill timer referenced while waiting for a stubborn probe child to exit.
+    killTimer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // ignore
+      }
+    }, PROBE_KILL_GRACE_MS);
+  }, PROBE_TIMEOUT_MS);
+  termTimer.unref?.();
   child.stdout?.on("data", (d: Buffer) => {
     out += d.toString();
   });
-  child.on("error", () => clearTimeout(timer));
+  child.on("error", clearTimers);
   child.on("close", () => {
-    clearTimeout(timer);
+    clearTimers();
     const m = /(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.]+)?)/.exec(out.trim());
     if (m) setVersion(m[1]);
   });

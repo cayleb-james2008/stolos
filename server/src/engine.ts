@@ -293,7 +293,7 @@ export class Engine extends EngineEvents {
     return closeRuntimeOp(makeLifecycleCtx(this.ctxHost), sessionId, opts);
   }
 
-  dispose(): void {
-    disposeOp(makeLifecycleCtx(this.ctxHost));
+  dispose(): Promise<void> {
+    return disposeOp(makeLifecycleCtx(this.ctxHost));
   }
 }

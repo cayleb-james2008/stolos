@@ -105,9 +105,10 @@ async function closeRuntimeInner(
   if (opts.destroy && !closedOnWire && rec) await closeOfflineSession(ctx, rec);
 }
 
-export function dispose(ctx: LifecycleCtx): void {
+export async function dispose(ctx: LifecycleCtx): Promise<void> {
   ctx.setDisposed();
   const pendingCreates: string[] = [];
+  const closing: Promise<void>[] = [];
   for (const [, rt] of ctx.runtimes) {
     if (rt.creating) pendingCreates.push(rt.sessionId);
     rt.closing = true;
@@ -126,7 +127,7 @@ export function dispose(ctx: LifecycleCtx): void {
     const conn = rt.conn;
     rt.conn = null;
     try {
-      conn?.close();
+      if (conn) closing.push(conn.close());
     } catch {
       // ignore
     }
@@ -135,4 +136,5 @@ export function dispose(ctx: LifecycleCtx): void {
   ctx.runtimes.clear();
   ctx.closingSessions.clear();
   ctx.store.saveNow();
+  await Promise.allSettled(closing);
 }

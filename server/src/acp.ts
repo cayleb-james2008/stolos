@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 
 const MAX_ACP_LINE = 16 * 1024 * 1024;
+const CLOSE_KILL_GRACE_MS = 1500;
 
 type Pending = {
   resolve: (value: any) => void;
@@ -17,6 +18,7 @@ export class AcpConn {
   private lineBuf = "";
   private decoder = new StringDecoder("utf8");
   private closing = false;
+  private closePromise: Promise<void> | null = null;
   exited = false;
 
   onNotification?: (method: string, params: any) => void;
@@ -166,28 +168,43 @@ export class AcpConn {
     }
   }
 
-  /** Graceful stop, then hard kill after a short grace period. */
-  close(): void {
+  /** Graceful stop, then hard kill after a short grace period. Resolves when the child has exited. */
+  close(): Promise<void> {
+    if (this.exited) return Promise.resolve();
+    if (this.closePromise) return this.closePromise;
     this.closing = true;
     try {
       this.proc.stdin.end();
     } catch {
       // ignore
     }
-    try {
-      this.proc.kill("SIGTERM");
-    } catch {
-      // ignore
-    }
-    const timer = setTimeout(() => {
-      if (!this.exited) {
-        try {
-          this.proc.kill("SIGKILL");
-        } catch {
-          // ignore
-        }
+    this.closePromise = new Promise<void>((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+      };
+      this.proc.once("exit", finish);
+      this.proc.once("error", finish);
+      try {
+        this.proc.kill("SIGTERM");
+      } catch {
+        // ignore
       }
-    }, 1500);
-    timer.unref?.();
+      // Keep the kill timer referenced while a caller waits for child exit (daemon shutdown).
+      timer = setTimeout(() => {
+        if (!this.exited) {
+          try {
+            this.proc.kill("SIGKILL");
+          } catch {
+            // ignore
+          }
+        }
+      }, CLOSE_KILL_GRACE_MS);
+    });
+    return this.closePromise;
   }
 }
