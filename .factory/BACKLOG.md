@@ -778,7 +778,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   No schema/API/UI change. Full evidence in `ITERATION_LOG.md`.
 
 ### B30 — Workspace file I/O must reject FIFOs, write atomically, and snapshot the executed edit
-- **Status:** done (PR #PENDING, merge `MERGE_PENDING`, iteration 2026-12-20)
+- **Status:** done (PR #80, iteration 2026-12-20)
 - **Scope shipped:** `openReadFileNoFollow` opens with `O_NONBLOCK` and rejects non-regular files
   with a normal 400 error before reading, covering preview, ACP read and write pre-read.
   `performFsWrite` writes a same-directory temp file (exclusive create, mode preserved with

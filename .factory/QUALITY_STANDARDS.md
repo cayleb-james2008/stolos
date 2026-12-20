@@ -10,7 +10,7 @@ Run on the branch or worktree, record exact counts, and confirm on the merged tr
 1. `npm test` — node:test (241 tests after B30, 233 after B29, 227 after B28, 226 after B27, 222 after B26, 218 after B25, 215 after B21 slice 3, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13,
    180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05,
    168 at v0.3.0; Rattle parity skips honestly without local binaries; with proved binaries
-   241/241 pass, 239 pass + 2 skipped in CI).
+   241/241 pass, 239 pass + 2 skipped in CI after B30).
 2. `npm run typecheck` — web + server strict TypeScript.
 3. `npm run build` — Vite build to `web/dist`.
 4. `npm run roles` — role coverage and dead-file gate (`web/scripts/role-coverage.mjs`).
