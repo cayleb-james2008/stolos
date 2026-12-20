@@ -1622,7 +1622,7 @@
 ## 2026-12-20 — B35 Cover first-run folder picker and stop/steer end to end
 
 - **Base/PR:** base main `85b05a0eef7504cb6a67d75fbcfad90053385256` (B34 closeout merge); branch
-  `factory/b35-e2e-picker-stop-steer`; PR #90; implementation commit `720a755`.
+  `factory/b35-e2e-picker-stop-steer`; PR #90 merged as `527914a4b1ef7d765bbe2130dc5c560adf053af3`; commits `720a755` (tests), `de0aa1b` (records).
 - **Why:** e2e created projects directly through `POST /api/projects` and had no reference to
   `FolderBrowser`, `onPickFolder`, `Open this workspace`, `steer` or `/stuck`, so a broken
   first-run picker or Stop/steer control could ship green.
