@@ -22,9 +22,9 @@ The proof gate and the first policy slice (permission decisions) are written in 
 | --- | --- |
 | `core/rattle/src/main.rt` | 178 lines. Reads `argv[1]` receipt file, parses `edit`/`check` lines, prints verdict line 1 and summary line 2, exits 0 on a decision. |
 | `core/rattle/policy/policy.rt` | Permission policy kernel (`fleet-policy` v1). Reads `argv[1]` canonical request file (`option`/`choice`/`none` tab-separated lines), prints `allow`/`deny` then `always`/`once`, exits 0 on a decision and 2 on malformed input. |
-| `server/src/policy.ts` | TS mirror (`classifyPermissionTS` = `permissionDecision` in `tools.ts`), request serialiser with 64-option/512-char/32 KB bounds, binary bridge `evaluatePermission()`, and `policyInfo()` for `/api/health`. Falls back labelled `source: "ts"` when the binary is missing/invalid or fields cannot be encoded. Used by `engine-permissions.ts`. |
+| `server/src/policy.ts` | TS mirror (`classifyPermissionTS` = `permissionDecision` in `tools.ts`), request serialiser with 64-option/512-char/32 KB bounds, runtime bridge `evaluatePermissionAsync()`, synchronous parity/unit helper `evaluatePermission()`, and `policyInfo()` for `/api/health`. Runtime uses async spawn via `server/src/kernel-spawn.ts` with the 5 s timeout, 1 MB stdout cap and private 0700/0600 request file removed in `finally` (B18); falls back labelled `source: "ts"` when the binary is missing/invalid or fields cannot be encoded. Used by `engine-permissions.ts`. |
 | `server/test/policy-core.test.ts` | Permission parity table (16 cases) against the built core; skips honestly when absent. Covers fallback labels and unencodable input. |
-| `server/src/gate.ts` | Executable reference and TS mirror (`classifyTS`, `formatReceipt`, `parseReceipt`). `evaluateReceipt()` spawns `core/build/fleet-gate` with the receipt file, accepts a valid verdict, and labels it `source: "rattle"` with the core hash; otherwise falls back to the TS mirror with `source: "ts"`. |
+| `server/src/gate.ts` | Executable reference and TS mirror (`classifyTS`, `formatReceipt`, `parseReceipt`). Runtime uses `evaluateReceiptAsync()` with async spawn via `server/src/kernel-spawn.ts` (8 s timeout, 1 MB stdout cap) and a private 0700/0600 receipt file removed in `finally` (B18); accepts a valid verdict and labels it `source: "rattle"` with the core hash, otherwise falls back to the TS mirror with `source: "ts"`. Synchronous `evaluateReceipt()` remains only for the parity/unit tests. |
 | `server/test/gate-core.test.ts` | Parity table (7 cases) against the built core; skips honestly when the binary is absent. `server/test/gate.test.ts` pins the TS reference. |
 | `scripts/build-rattle-core.sh` | Fast **unproved** build (`--unproved`) of `fleet-gate` and `fleet-policy` with the bundled compiler/artifacts in git-ignored `core/rattle-build/`. |
 | `scripts/build-rattle-core-proved.sh` | Bazel proof build in git-ignored `core/rattle-proved-build/`; builds `//:fleet_gate` and `//policy:fleet_policy`, verifies parity with both TS mirrors before installing `core/build/fleet-gate` + `fleet-gate.theorem` and `core/build/fleet-policy` + `fleet-policy.theorem` (previous binaries kept as `.prev`). |
@@ -32,11 +32,16 @@ The proof gate and the first policy slice (permission decisions) are written in 
 | CI | Does not have the Rattle toolchain or binary. It runs the TS mirror suites and skips core parity; CI never claims `rattle`. |
 
 What the front end uses today: the React screen calls the TypeScript loopback daemon over HTTP
-JSON plus the `/api/events` SSE stream (`server/src/server.ts`). Turn gates are evaluated inside
-`server/src/engine.ts` through `evaluateReceipt()`; the verdict and `source` label travel as
-`gate` events to the UI. No front-end code invokes Rattle directly.
+JSON plus the `/api/events` SSE stream (`server/src/server.ts`). Runtime turn-end gate
+evaluation is in `server/src/engine-turn.ts` through awaited `evaluateReceiptAsync()`
+(`server/src/engine.ts` is the facade), and permission decisions await
+`evaluatePermissionAsync()` via `server/src/engine-permissions.ts`; the verdict, `source`,
+`coreHash`/`policyHash` labels travel in events to the UI. No front-end code invokes Rattle
+directly.
 
 ### Backend surface (inventory)
+
+Line counts in this 2026-12-19 inventory are historical; see `.factory/METRICS.md` for current size.
 
 | Module | Lines | Nature | Rattle fit today |
 | --- | ---: | --- | --- |
@@ -71,7 +76,7 @@ TypeScript daemon adapter (server/)
   ├─ ACP/fx child process, process supervision, timers
   ├─ store, snapshots, file/secret OS checks
   ├─ gate bridge ───────────────► fleet-gate       (Rattle, proved; today)
-  ├─ policy bridge ─────────────► fleet-policy     (Rattle, proved v1 permission slice; phase 1 later slices wait)
+  ├─ policy bridge ─────────────► fleet-policy     (Rattle, proved v1 permission slice shipped; later slices wait)
   ├─ receipt/recovery (future) ─► fleet-receipt    (Rattle phase 2)
   └─ /fleet coordinator bridge ─► fleet-coordinator (Rattle phase 3, shadow → opt-in)
 ```
@@ -96,6 +101,11 @@ Design rules:
    are removed after use. Until a bounded JSON parser is written and proved in Rattle, modules
    with simple values may use a canonical line protocol instead (as the gate does with receipt
    lines).
+
+   *Updated (2026-12-20):* the shipped `fleet-policy` v1 slice does not use JSON Lines yet. It is
+   permission-only and reads an `argv[1]` file of canonical tab-separated lines (`fleet-policy
+   v1`, `option`, `choice`/`none`). Both runtime bridges use async spawn (`server/src/kernel-spawn.ts`)
+   with the 5 s policy / 8 s gate timeouts; JSON Lines remains the target for future modules.
 5. **No new unproved default.** `npm run core:build` stays an author-only unproved build. A new
    module cannot be called `proved` unless it came through the Bazel theorem path, and the
    docs/UI must keep the same trust wording as the gate.
@@ -109,6 +119,11 @@ Design rules:
 | `fleet-receipt` — phase 2 | Canonical receipt formatting/parsing plus pure turn-recovery helpers (`openToolsFromEvents`, `failOpenTool`, compaction merge rules) | File path for receipt text; JSON Lines for event batches | Receipt extension decisions from engine, store append, event emission, compaction fs writes |
 | `fleet-coordinator` — phase 3 | `/fleet` planning kernel: choose agents, assign skills, set budgets/quality gates, define merge and proof order, account for owner taste/profile and available capabilities | JSON request `{v:1, goal, constraints, tastes, skills[], agents[], limits}` → plan `{v:1, agents[], assignments[], skillRefs[], checks[], mergeOrder[], budget}` plus refusal on unsatisfiable constraints | Turning the plan into fx ACP turns/subagents, worktrees, concurrency, retries, permissions, telemetry, cancellation, proof collection |
 | Daemon/HTTP/SSE/store/ACP — **waits** | Transport, persistence, process and filesystem I/O | Existing REST/SSE stays | Everything until Rattle proves networking/async/process supervision and shipping path |
+
+*Implemented (2026-12-20):* only the permission-decision slice shipped so far. `fleet-policy v1`
+uses the `argv[1]` canonical tab/line file protocol (not JSON Lines/stdin), with the 5 s timeout,
+async runtime bridge and honest `source`/`policyHash` labels. The other ops, JSON Lines/worker
+shape and the rest of the row remain proposed future work.
 
 ### Contract invariants worth proving in Rattle
 
@@ -164,6 +179,15 @@ Adopted slice: permission option decisions in `core/rattle/policy/policy.rt` wit
 protocol, TS mirror, parity table, fallback label and `/api/health` `policy` info; proved through
 `npm run core:prove` together with the gate. Remaining Phase 1 items (secret-path,
 check-tool classification, image bounds; measured worker/overhead tuning) wait for later slices.
+
+*Implemented (2026-12-20, v1 slice):* `fleet-policy v1` is permission-only, reads the canonical
+tab/line request file given as `argv[1]`, and is attempted whenever the binary is present and
+executable (setting `FLEET_IDE_RATTLE_POLICY` overrides the binary path; it is not an opt-in
+switch). Valid output is labelled `source: "rattle"` with `policyHash`; missing/invalid output or
+timeout falls back to the TS mirror labelled `source: "ts"`. The runtime bridge is async
+(`server/src/kernel-spawn.ts`, 5 s timeout); `/api/health` reports policy path/existence/hash and
+`server/test/policy-core.test.ts` plus `policy-events.test.ts` cover parity and labels. The
+numbered steps below are the original plan; items not covered above still wait.
 
 1. Choose a small bounded slice of `server/src/tools.ts` + lexical `server/src/util.ts` rules
    (secret-path classification, permission decision, check-tool classification).
@@ -245,15 +269,24 @@ Consequences:
 
 ## 9. What is adopted now and what waits
 
-**Adopted now:** the Bazel-proved Rattle gate remains the only Rattle-owned runtime decision. Its
-source contract, proof limits, unproved build warning, parity test and honest `rattle`/`ts`
-labels are documented in `core/rattle/README.md` and ADR 0009. No other backend module moves in
-this cycle.
+*Updated 2026-12-20:* the original 2026-12-19 text of this section said the gate was the only
+Rattle-owned runtime decision and that `fleet-policy` waited. The `fleet-policy` v1 permission
+slice was adopted on 2026-12-20 (see Phase 1 above), so the current state is below.
+
+**Adopted now:** the Bazel-proved Rattle gate and the Bazel-proved `fleet-policy` v1 permission
+slice are the Rattle-owned runtime decisions. Both have TypeScript mirrors, parity tests, honest
+`rattle`/`ts` labels, private temp files, and async runtime bridges (`server/src/kernel-spawn.ts`)
+with 5 s policy / 8 s gate bounds so a slow or malformed binary falls back without blocking HTTP
+or SSE. Their source contracts, proof limits, unproved build warnings and parity tests are
+documented in `core/rattle/README.md`, ADR 0009 and the build notes above. No other backend module
+is adopted yet.
 
 **Waits, with reasons:**
 
-- `fleet-policy` waits for the pure-kernel protocol/worker design and parity corpus; moving
-  regex/path heuristics without that would risk confinement regressions.
+- The remaining `fleet-policy` phase 1 slices (secret-path and hidden-name rules, check-tool
+  classification, image bounds, worker/protocol design and overhead measurements) wait for
+  bounded contracts and parity corpora; moving regex/path heuristics without those would risk
+  confinement regressions.
 - `fleet-receipt`/recovery/compaction wait for phase 1's protocol and worker measurements.
 - `fleet-coordinator` waits for the fleet agent/skill manifest and plan schema; its execution
   half depends on fx ACP orchestration, which belongs in the TS engine.
