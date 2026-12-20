@@ -27,6 +27,7 @@ export type State = {
   version: 1;
   projects: ProjectRec[];
   sessions: SessionRec[];
+  settings?: { vaultPath?: string };
 };
 
 export type DiffLine = { t: "ctx" | "add" | "del" | "hunk"; text: string };

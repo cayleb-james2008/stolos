@@ -791,6 +791,13 @@ rl.on("line", (line) => {
       out({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "systemPrompt must be an array of content blocks" } });
       return;
     }
+    if (process.env.FAKE_FX_PROMPT_FILE) {
+      try {
+        fs.appendFileSync(process.env.FAKE_FX_PROMPT_FILE, JSON.stringify(msg.params?.systemPrompt ?? null) + "\n");
+      } catch {
+        // ignore
+      }
+    }
     if (msg.method === "session/resume") {
       if (closed || process.env.FAKE_FX_FAIL_RESUME === "1") {
         out({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "Session not found" } });

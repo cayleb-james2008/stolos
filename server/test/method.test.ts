@@ -3,19 +3,47 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { FLEET_METHOD_KERNEL, METHOD_STEPS, buildSystemPrompt, readVaultMemory } from "../src/method.ts";
+import {
+  FLEET_METHOD_KERNEL,
+  METHOD_STEPS,
+  buildSystemPrompt,
+  defaultVaultPath,
+  readVaultMemory,
+  resolveVaultPath,
+  validateConfiguredVaultPath,
+  vaultSettings,
+} from "../src/method.ts";
+
+const PLACEHOLDER = /\((?:decisions|lessons)\.md not available\)/;
+
+function assertNoPlaceholders(prompt: string): void {
+  assert.doesNotMatch(prompt, PLACEHOLDER, "no unavailable-file placeholder leaks into the prompt");
+  assert.doesNotMatch(prompt, /\([^)\n]*not available[^)\n]*\)/, "no parenthetical unavailable text leaks into the prompt");
+}
+
+function tempDir(prefix: string): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
 
 function withVault<T>(setup: (vault: string) => void, run: (vault: string) => T): T {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-method-"));
-  const prev = process.env.FLEET_IDE_VAULT;
+  const dir = tempDir("fleet-method-");
   try {
     setup(dir);
-    process.env.FLEET_IDE_VAULT = dir;
     return run(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function withVaultEnv<T>(value: string | undefined, run: () => T): T {
+  const prev = process.env.FLEET_IDE_VAULT;
+  if (value === undefined) delete process.env.FLEET_IDE_VAULT;
+  else process.env.FLEET_IDE_VAULT = value;
+  try {
+    return run();
   } finally {
     if (prev === undefined) delete process.env.FLEET_IDE_VAULT;
     else process.env.FLEET_IDE_VAULT = prev;
-    fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -32,11 +60,12 @@ test("METHOD_STEPS lists the seven Fleet steps with labels and hints", () => {
     assert.ok(step.hint.length > 20, step.id + " has a useful hint");
     assert.ok(!step.hint.includes("undefined"));
   }
-  assert.match(METHOD_STEPS[0].hint, /Project note, glossary, ADRs, code/);
+  assert.match(METHOD_STEPS[0].hint, /README, glossary, ADRs, code/);
+  assert.doesNotMatch(METHOD_STEPS[0].hint, /project note/i);
   assert.match(METHOD_STEPS[4].hint, /Receipt: check after the last edit/);
 });
 
-test("FLEET_METHOD_KERNEL names all twelve rules and the working conventions", () => {
+test("FLEET_METHOD_KERNEL names all twelve rules and the working conventions without a project note", () => {
   for (let n = 1; n <= 12; n++) {
     assert.match(FLEET_METHOD_KERNEL, new RegExp("(^|\\n)" + n + "\\. "), "rule " + n);
   }
@@ -48,11 +77,13 @@ test("FLEET_METHOD_KERNEL names all twelve rules and the working conventions", (
   assert.match(FLEET_METHOD_KERNEL, /permission cards/);
   assert.match(FLEET_METHOD_KERNEL, /Verify the exact artifact you ship/);
   assert.match(FLEET_METHOD_KERNEL, /Mark anything assumed or left unverified/);
+  assert.doesNotMatch(FLEET_METHOD_KERNEL, /project note/i, "the kernel does not tell the agent to read a project note");
+  assert.match(FLEET_METHOD_KERNEL, /Read the README, GLOSSARY\.md, docs\/adr, SCOPE\.md/);
+  assert.match(FLEET_METHOD_KERNEL, /Read the vault's decisions and lessons/);
 });
 
 test("readVaultMemory extracts the Now decisions and ranked lessons and counts their bytes", () => {
-  const vault = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-method-"));
-  const prev = process.env.FLEET_IDE_VAULT;
+  const vault = tempDir("fleet-method-");
   try {
     fs.writeFileSync(
       path.join(vault, "decisions.md"),
@@ -82,8 +113,7 @@ test("readVaultMemory extracts the Now decisions and ranked lessons and counts t
         ...Array.from({ length: 12 }, (_, i) => "- [2x] extra " + (i + 1)),
       ].join("\n"),
     );
-    process.env.FLEET_IDE_VAULT = vault;
-    const mem = readVaultMemory();
+    const mem = readVaultMemory({ env: { FLEET_IDE_VAULT: vault } });
     assert.equal(
       mem.decisions,
       "- D-1 keep inputs small\n- D-2 prove before claim\n- D-3 third\n- D-4 fourth\n- D-5 fifth",
@@ -96,13 +126,11 @@ test("readVaultMemory extracts the Now decisions and ranked lessons and counts t
     assert.equal(mem.lessons.includes("extra 11"), false);
     assert.equal(mem.bytes, mem.decisions.length + mem.lessons.length);
   } finally {
-    if (prev === undefined) delete process.env.FLEET_IDE_VAULT;
-    else process.env.FLEET_IDE_VAULT = prev;
     fs.rmSync(vault, { recursive: true, force: true });
   }
 });
 
-test("readVaultMemory caps long lines, falls back without Now, and reports missing files", () => {
+test("readVaultMemory caps long lines, falls back without Now, and omits missing files", () => {
   const longDecision = "- " + "d".repeat(800);
   const longLesson = "- [9x] " + "l".repeat(500);
   withVault(
@@ -110,8 +138,8 @@ test("readVaultMemory caps long lines, falls back without Now, and reports missi
       fs.writeFileSync(path.join(vault, "decisions.md"), "# Decisions\n- D-a first\n" + longDecision + "\n- " + "x".repeat(5000) + "\n");
       fs.writeFileSync(path.join(vault, "lessons.md"), "- [9x] " + "l".repeat(500) + "\n");
     },
-    () => {
-      const mem = readVaultMemory();
+    (vault) => {
+      const mem = readVaultMemory({ env: { FLEET_IDE_VAULT: vault } });
       assert.equal(mem.decisions.split("\n").length, 3, "no Now section falls back to the head bullets");
       assert.ok(mem.decisions.split("\n").every((line) => line.length <= 700), "decision lines cap at 700");
       assert.equal(mem.lessons.length, 420, "lesson lines cap at 420");
@@ -121,37 +149,197 @@ test("readVaultMemory caps long lines, falls back without Now, and reports missi
   );
   withVault(
     () => {},
-    () => {
-      const mem = readVaultMemory();
-      assert.equal(mem.decisions, "(decisions.md not available)");
-      assert.equal(mem.lessons, "(lessons.md not available)");
-      assert.equal(mem.bytes, mem.decisions.length + mem.lessons.length);
+    (vault) => {
+      const mem = readVaultMemory({ env: { FLEET_IDE_VAULT: vault } });
+      assert.equal(mem.decisions, "");
+      assert.equal(mem.lessons, "");
+      assert.equal(mem.bytes, 0);
     },
   );
 });
 
-test("buildSystemPrompt includes the project and live vault memory", () => {
+test("buildSystemPrompt includes present files, a custom configured path, and omits absent sections", () => {
   withVault(
     (vault) => {
       fs.writeFileSync(path.join(vault, "decisions.md"), "## Now\n- D-1 settle on TS\n");
       fs.writeFileSync(path.join(vault, "lessons.md"), "- [4x] write the check first\n");
     },
-    () => {
-      const prompt = buildSystemPrompt("Stolos", "/home/cayleb/Desktop/Stolos");
+    (vault) => {
+      const prompt = buildSystemPrompt("Stolos", "/home/cayleb/Desktop/Stolos", { vaultPath: vault, env: {} });
       assert.ok(prompt.startsWith(FLEET_METHOD_KERNEL), "kernel comes first");
       assert.match(prompt, /# Session memory \(loaded at start from the Fleet vault\)/);
       assert.match(prompt, /Project: Stolos \(\/home\/cayleb\/Desktop\/Stolos\)/);
       assert.match(prompt, /## Standing decisions \(top\)\n- D-1 settle on TS/);
       assert.match(prompt, /## Ranked lessons \(top\)\n- \[4x\] write the check first/);
       assert.match(prompt, /Use this memory; it is settled\./);
+      assertNoPlaceholders(prompt);
     },
   );
+
+  withVault(
+    (vault) => {
+      fs.writeFileSync(path.join(vault, "lessons.md"), "- [2x] only lessons here\n");
+    },
+    (vault) => {
+      const prompt = buildSystemPrompt("OnlyLessons", "/tmp/only-lessons", { vaultPath: vault, env: {} });
+      assert.doesNotMatch(prompt, /## Standing decisions/);
+      assert.doesNotMatch(prompt, /decisions\.md/);
+      assert.match(prompt, /## Ranked lessons \(top\)\n- \[2x\] only lessons here/);
+      assertNoPlaceholders(prompt);
+    },
+  );
+
+  withVault(
+    (vault) => {
+      fs.writeFileSync(path.join(vault, "decisions.md"), "## Now\n- D-2 only decisions here\n");
+    },
+    (vault) => {
+      const prompt = buildSystemPrompt("OnlyDecisions", "/tmp/only-decisions", { vaultPath: vault, env: {} });
+      assert.doesNotMatch(prompt, /## Ranked lessons/);
+      assert.doesNotMatch(prompt, /lessons\.md/);
+      assert.match(prompt, /## Standing decisions \(top\)\n- D-2 only decisions here/);
+      assertNoPlaceholders(prompt);
+    },
+  );
+});
+
+test("buildSystemPrompt omits memory when the default vault folder is absent", () => {
+  const home = tempDir("fleet-method-home-");
+  try {
+    const prompt = buildSystemPrompt("Empty", "/tmp/empty", { env: {}, home });
+    assert.ok(prompt.startsWith(FLEET_METHOD_KERNEL));
+    assert.match(prompt, /Project: Empty \(\/tmp\/empty\)/);
+    assert.doesNotMatch(prompt, /## Standing decisions/);
+    assert.doesNotMatch(prompt, /## Ranked lessons/);
+    assert.doesNotMatch(prompt, /Use this memory; it is settled\./);
+    assertNoPlaceholders(prompt);
+    assert.equal(fs.existsSync(path.join(home, "Work", "vault")), false);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("vault path precedence is saved setting over env over the default", () => {
+  withVault(
+    (settingVault) => {
+      fs.writeFileSync(path.join(settingVault, "decisions.md"), "## Now\n- D-setting wins\n");
+    },
+    (settingVault) => {
+      withVault(
+        (envVault) => {
+          fs.writeFileSync(path.join(envVault, "decisions.md"), "## Now\n- D-env used when no setting\n");
+        },
+        (envVault) => {
+          const selected = resolveVaultPath(settingVault, { FLEET_IDE_VAULT: envVault }, "/nonexistent-home");
+          assert.deepEqual(selected, { path: settingVault, source: "setting" });
+          const fromEnv = resolveVaultPath("   ", { FLEET_IDE_VAULT: envVault }, "/nonexistent-home");
+          assert.deepEqual(fromEnv, { path: envVault, source: "env" });
+          const fallback = resolveVaultPath(undefined, {}, "/tmp/home-for-default");
+          assert.deepEqual(fallback, { path: path.join("/tmp/home-for-default", "Work", "vault"), source: "default" });
+
+          const settingPrompt = buildSystemPrompt("Precedence", "/tmp/proj", { vaultPath: settingVault, env: { FLEET_IDE_VAULT: envVault } });
+          assert.match(settingPrompt, /D-setting wins/);
+          assert.doesNotMatch(settingPrompt, /D-env used when no setting/);
+          assertNoPlaceholders(settingPrompt);
+
+          const envPrompt = buildSystemPrompt("Precedence", "/tmp/proj", { vaultPath: "  ", env: { FLEET_IDE_VAULT: envVault } });
+          assert.match(envPrompt, /D-env used when no setting/);
+          assert.doesNotMatch(envPrompt, /D-setting wins/);
+          assertNoPlaceholders(envPrompt);
+        },
+      );
+    },
+  );
+});
+
+test("vaultSettings reports the effective path, real default and source", () => {
+  const expectedHome = os.homedir();
+  withVaultEnv(undefined, () => {
+    const def = vaultSettings(undefined);
+    assert.equal(def.vaultPath, defaultVaultPath(expectedHome));
+    assert.equal(def.defaultVaultPath, path.join(expectedHome, "Work", "vault"));
+    assert.equal(def.source, "default");
+  });
+  withVaultEnv("/tmp/env-vault", () => {
+    const env = vaultSettings(" ");
+    assert.equal(env.vaultPath, "/tmp/env-vault");
+    assert.equal(env.source, "env");
+  });
+  withVaultEnv("/tmp/env-vault", () => {
+    const saved = vaultSettings("/tmp/saved-vault");
+    assert.equal(saved.vaultPath, "/tmp/saved-vault");
+    assert.equal(saved.source, "setting");
+  });
+});
+
+test("configured vault paths are refused when relative, missing, secret or unreadable", () => {
   withVault(
     () => {},
-    () => {
-      const prompt = buildSystemPrompt("Empty", "/tmp/empty");
-      assert.match(prompt, /## Standing decisions \(top\)\n\(decisions\.md not available\)/);
-      assert.match(prompt, /## Ranked lessons \(top\)\n\(lessons\.md not available\)/);
+    (base) => {
+      assert.throws(
+        () => readVaultMemory({ vaultPath: "relative/vault", env: {} }),
+        (err: Error & { status?: number }) => err.status === 400 && /absolute path or start with ~\//.test(err.message),
+      );
+      const missing = path.join(base, "missing-vault");
+      assert.throws(
+        () => readVaultMemory({ vaultPath: missing, env: {} }),
+        (err: Error & { status?: number }) => err.status === 400 && /Vault setting does not exist/.test(err.message),
+      );
+      assert.throws(
+        () => readVaultMemory({ env: { FLEET_IDE_VAULT: missing } }),
+        (err: Error & { status?: number }) => err.status === 400 && /FLEET_IDE_VAULT does not exist/.test(err.message),
+      );
+
+      const ssh = path.join(base, ".ssh");
+      fs.mkdirSync(ssh);
+      const linked = path.join(base, "linked-vault");
+      fs.symlinkSync(ssh, linked);
+      for (const secret of [ssh, linked]) {
+        assert.throws(
+          () => readVaultMemory({ vaultPath: secret, env: {} }),
+          (err: Error & { status?: number }) => err.status === 400 && /Secret folders cannot be used as the vault path/.test(err.message),
+        );
+      }
+
+      const unreadable = path.join(base, "unreadable-vault");
+      fs.mkdirSync(unreadable);
+      fs.chmodSync(unreadable, 0o000);
+      try {
+        assert.throws(
+          () => validateConfiguredVaultPath(unreadable, "Vault setting"),
+          (err: Error & { status?: number }) => err.status === 400 && /not readable/.test(err.message),
+        );
+      } finally {
+        fs.chmodSync(unreadable, 0o755);
+      }
+
+      const notFolder = path.join(base, "vault-file");
+      fs.writeFileSync(notFolder, "not a folder\n");
+      assert.throws(
+        () => readVaultMemory({ vaultPath: notFolder, env: {} }),
+        (err: Error & { status?: number }) => err.status === 400 && /is not a folder/.test(err.message),
+      );
     },
   );
+});
+
+test("missing default vault is allowed, but unsafe or unreadable files fail visibly", () => {
+  const home = tempDir("fleet-method-home-");
+  try {
+    const missingDefault = defaultVaultPath(home);
+    assert.equal(validateConfiguredVaultPath(missingDefault, "Vault path", home), path.resolve(missingDefault));
+    assert.deepEqual(readVaultMemory({ env: {}, home }), { decisions: "", lessons: "", bytes: 0 });
+
+    const vault = path.join(home, "Work", "vault");
+    fs.mkdirSync(vault, { recursive: true });
+    const outside = path.join(home, "outside-decisions.md");
+    fs.writeFileSync(outside, "## Now\n- D-secret-outside\n");
+    fs.symlinkSync(outside, path.join(vault, "decisions.md"));
+    assert.throws(
+      () => readVaultMemory({ env: {}, home }),
+      (err: Error & { status?: number }) => err.status === 400 && /Cannot read vault file decisions\.md:.*Symbolic link refused/.test(err.message),
+    );
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

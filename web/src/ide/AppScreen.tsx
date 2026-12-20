@@ -66,6 +66,7 @@ export type AppScreenProps = {
   handleComposerCommand: (name: string) => void;
   handleCompact: () => Promise<boolean>;
   handleSetConfig: (configId: string, value: string) => Promise<void>;
+  handleSetVaultPath: (vaultPath: string) => Promise<void>;
   handleRetro: (note: string) => Promise<{ ok: boolean; output: string }>;
   insertSkill: (name: string) => void;
 };
@@ -121,6 +122,7 @@ export function AppScreen(props: AppScreenProps) {
     handleComposerCommand,
     handleCompact,
     handleSetConfig,
+    handleSetVaultPath,
     handleRetro,
     insertSkill,
   } = props;
@@ -248,6 +250,7 @@ return (
       handleRenameSession={handleRenameSession}
       handleRemoveSession={handleRemoveSession}
       handleSetConfig={handleSetConfig}
+      handleSetVaultPath={handleSetVaultPath}
       handleRetro={handleRetro}
       insertSkill={insertSkill}
     />

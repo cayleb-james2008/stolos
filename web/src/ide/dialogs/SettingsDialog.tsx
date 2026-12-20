@@ -7,9 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
+import { maskHome, resolveHome } from "@/lib/format";
 import type { AppState, ConfigOption, SessionRec } from "@/lib/types";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
-import { SHELL, type ThemeMode } from "./shared";
+import { SHELL, errorText, type ThemeMode } from "./shared";
 
 function FreeValueOption({
   label,
@@ -102,6 +103,7 @@ export function SettingsDialog({
   themeMode,
   onThemeMode,
   onSetConfig,
+  onSetVaultPath,
   onRetro,
   onInsertSkill,
 }: {
@@ -113,13 +115,37 @@ export function SettingsDialog({
   themeMode: ThemeMode;
   onThemeMode: (mode: ThemeMode) => void;
   onSetConfig: (configId: string, value: string) => Promise<void>;
+  onSetVaultPath: (vaultPath: string) => Promise<void>;
   onRetro: () => void;
   onInsertSkill: (name: string) => void;
 }) {
   const [q, setQ] = useState("");
+  const [vaultPath, setVaultPath] = useState("");
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const [vaultError, setVaultError] = useState<string | null>(null);
+  const home = resolveHome(state);
+  const effectiveVaultPath = maskHome(state.settings.vaultPath, home) || state.settings.vaultPath;
+  const defaultVaultPath = maskHome(state.settings.defaultVaultPath, home) || "~/Work/vault";
   useEffect(() => {
-    if (!open) setQ("");
-  }, [open]);
+    if (!open) {
+      setQ("");
+      return;
+    }
+    setVaultPath(effectiveVaultPath);
+    setVaultError(null);
+  }, [open, effectiveVaultPath]);
+
+  const saveVaultPath = async () => {
+    setVaultBusy(true);
+    setVaultError(null);
+    try {
+      await onSetVaultPath(vaultPath.trim());
+    } catch (e) {
+      setVaultError(errorText(e));
+    } finally {
+      setVaultBusy(false);
+    }
+  };
 
   const cfg = transcript.configOptions;
   const provider = cfg.find((o) => o.id === "provider");
@@ -235,6 +261,35 @@ export function SettingsDialog({
           </TabsPanel>
 
           <TabsPanel value="method" className="space-y-4 pt-3">
+            <div>
+              <h3 className="text-sm font-medium text-ink">Vault memory path</h3>
+              <p className="mt-0.5 text-xs leading-5 text-ink-3">
+                Fleet Method reads decisions.md and lessons.md from this folder. Default: {defaultVaultPath}. The saved vaultPath setting overrides FLEET_IDE_VAULT, which overrides the default.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <Input
+                  value={vaultPath}
+                  onChange={(e) => setVaultPath(e.target.value)}
+                  aria-label="Vault path"
+                  className="h-8 font-mono text-sm"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label="Apply vault path"
+                  onClick={() => void saveVaultPath()}
+                  disabled={!vaultPath.trim() || vaultBusy}
+                  className="bg-track/50 text-ink"
+                >
+                  Apply
+                </Button>
+              </div>
+              {vaultError ? (
+                <p role="alert" className="mt-2 text-xs leading-5 text-destructive-foreground">
+                  {vaultError}
+                </p>
+              ) : null}
+            </div>
             <ol className="space-y-3">
               {state.method.steps.map((s, i) => (
                 <li key={s.id} className="flex gap-3">

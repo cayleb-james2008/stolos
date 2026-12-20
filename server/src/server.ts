@@ -5,6 +5,7 @@ import path from "node:path";
 import { coreInfo } from "./gate.ts";
 import { policyInfo } from "./policy.ts";
 import { listSkills } from "./fleet.ts";
+import { validateConfiguredVaultPath } from "./method.ts";
 import { APP_VERSION, type Engine } from "./engine.ts";
 import { normalizePromptImages } from "./tools.ts";
 import { expandHome, resolveWithin } from "./util.ts";
@@ -60,6 +61,13 @@ export function createHttpServer(opts: HttpOptions): http.Server {
             ? { host: bound.address, port: bound.port }
             : { host: "127.0.0.1", port };
         return sendJson(res, 200, { ...engine.getState(), server: serverAddr });
+      }
+      if (pathname === "/api/settings" && method === "POST") {
+        const body = await readJson(req);
+        if (typeof body.vaultPath !== "string") return sendJson(res, 400, { error: "Missing vaultPath" });
+        const vaultPath = validateConfiguredVaultPath(body.vaultPath, "Vault path");
+        store.setVaultPath(vaultPath);
+        return sendJson(res, 200, { settings: engine.getState().settings });
       }
       if (pathname === "/api/skills" && method === "GET") {
         return sendJson(res, 200, { skills: listSkills() });

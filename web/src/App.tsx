@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import type { AppState, FleetEvent, PromptImage } from "@/lib/types";
@@ -211,6 +211,12 @@ export default function App() {
     handleRenameSession,
   });
 
+  const handleSetVaultPath = useCallback(async (vaultPath: string) => {
+    const res = await api<{ settings: AppState["settings"] }>("/api/settings", { body: { vaultPath } });
+    setState((prev) => (prev ? { ...prev, settings: res.settings } : prev));
+    toast("Vault memory path updated");
+  }, []);
+
   const modelLabel = useMemo(
     () => modelLabelFor(transcript.configOptions, activeSession),
     [transcript.configOptions, activeSession],
@@ -293,6 +299,7 @@ export default function App() {
       handleComposerCommand={handleComposerCommand}
       handleCompact={handleCompact}
       handleSetConfig={handleSetConfig}
+      handleSetVaultPath={handleSetVaultPath}
       handleRetro={handleRetro}
       insertSkill={insertSkill}
     />

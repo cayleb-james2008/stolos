@@ -102,11 +102,18 @@ export type MethodStep = { id: string; label: string; hint: string };
 
 export type CoreInfo = { path: string; exists: boolean; hash?: string };
 
+export type VaultSettings = {
+  vaultPath: string;
+  defaultVaultPath: string;
+  source: "setting" | "env" | "default";
+};
+
 export type AppState = {
   app: { name: string; version: string };
   projects: ProjectRec[];
   sessions: SessionRec[];
   method: { steps: MethodStep[] };
+  settings: VaultSettings;
   skills: SkillInfo[];
   core: CoreInfo;
   fx: { path: string; version?: string | null; ready?: boolean };

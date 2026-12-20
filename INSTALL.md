@@ -57,6 +57,11 @@ these steps without prompting for extra choices. Nothing here needs root or touc
 - **`fx` 0.0.21** on `PATH`, logged in, to run real agent turns. Everything else works without it.
 - **Python 3 with PyGObject and WebKit2GTK 4.1** for the native window only. Without them, use the
   browser page.
+- **Vault memory (optional).** Fleet Method reads `decisions.md` and `lessons.md` from
+  `~/Work/vault` by default. Set another folder in Settings → Method → Vault path (saved as the
+  `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting
+  overrides the env var, which overrides the default. A configured path that is missing,
+  unreadable or unsafe is refused.
 
 ## Update
 

@@ -68,4 +68,32 @@ test("user docs match the setup page, shell edit limits, curl, CI triggers and O
   const adr2 = flat(readDoc("docs/adr/0002-flat-night-press-visual-system.md"));
   assert.match(adr2, /Settings dialog switches System \/ Day Press \/ Night Press\./);
   assert.doesNotMatch(adr2, /System \/ Paper \/ Night/);
+
+  // Vault memory path requirement, setting/env names and default are documented.
+  const vaultRequirement =
+    "Fleet Method memory reads `decisions.md` and `lessons.md` from the vault folder. The default is `~/Work/vault`. Set it in Settings → Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting overrides the env var, which overrides the default. The vault folder is optional at the default path: missing files are omitted. A configured path that is missing, unreadable or unsafe fails the run with a visible error.";
+  assert.ok(readme.includes(vaultRequirement), "README states the vault requirement, both ways to set it and the default");
+  assert.match(readme, /`vaultPath` setting/);
+  assert.match(readme, /`FLEET_IDE_VAULT` environment variable/);
+  assert.match(readme, /`~\/Work\/vault`/);
+  assert.match(readme, /Vault memory is optional\./);
+  assert.doesNotMatch(readme, /Vault memory path is fixed\./);
+  assert.match(install, /Vault memory \(optional\)\./);
+  assert.match(install, /`vaultPath` setting/);
+  assert.match(install, /`FLEET_IDE_VAULT` environment variable/);
+  assert.match(install, /`~\/Work\/vault`/);
+  assert.match(settings, />Vault memory path</);
+  assert.match(settings, /aria-label="Vault path"/);
+  assert.ok(
+    settings.includes('const defaultVaultPath = maskHome(state.settings.defaultVaultPath, home) || "~/Work/vault";'),
+    "Settings derives the displayed default from the server's real default",
+  );
+  assert.ok(
+    settings.includes('const effectiveVaultPath = maskHome(state.settings.vaultPath, home) || state.settings.vaultPath;'),
+    "Settings initializes the control from the server's effective vault path",
+  );
+  assert.ok(
+    settings.includes("Default: {defaultVaultPath}. The saved vaultPath setting overrides FLEET_IDE_VAULT, which overrides the default."),
+    "Settings helper copy shows the real default and names the setting/env precedence",
+  );
 });
