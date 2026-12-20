@@ -11,6 +11,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 RATTLE_SRC="${RATTLE_SRC:-$HOME/Work/scratch/rattle-src/rattle}"
 BUILD_DIR="$ROOT/core/rattle-proved-build"
 OUT="$ROOT/core/build/fleet-gate"
+OUT_POLICY="$ROOT/core/build/fleet-policy"
 
 find_bazel() {
   if [ -n "${BAZEL:-}" ] && [ -x "${BAZEL}" ]; then echo "${BAZEL}"; return 0; fi
@@ -52,8 +53,9 @@ if [ -L "$BUILD_DIR" ]; then
   exit 1
 fi
 rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR/src" "$BUILD_DIR/antt-override"
+mkdir -p "$BUILD_DIR/src" "$BUILD_DIR/policy/src" "$BUILD_DIR/antt-override"
 cp "$ROOT/core/rattle/src/main.rt" "$BUILD_DIR/src/main.rt"
+cp "$ROOT/core/rattle/policy/policy.rt" "$BUILD_DIR/policy/src/main.rt"
 
 cat > "$BUILD_DIR/MODULE.bazel" <<EOF
 bazel_dep(name = "rattle")
@@ -68,6 +70,15 @@ load("@rattle//bazel:rules.bzl", "rattle_binary")
 
 rattle_binary(
     name = "fleet_gate",
+    deps = ["@rattle//library/std"],
+)
+EOF
+
+cat > "$BUILD_DIR/policy/BUILD.bazel" <<'EOF'
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "fleet_policy",
     deps = ["@rattle//library/std"],
 )
 EOF
@@ -90,14 +101,16 @@ chmod +x "$BUILD_DIR/antt-override/antt.sh"
 
 echo "[rattle-proved] bazel: $BAZEL_BIN"
 echo "[rattle-proved] rattle src: $RATTLE_SRC"
-echo "[rattle-proved] building proved //:fleet_gate (this checks the logic and stdlib proofs)"
+echo "[rattle-proved] building proved //:fleet_gate //policy:fleet_policy (this checks the logic and stdlib proofs)"
 (
   cd "$BUILD_DIR"
-  "$BAZEL_BIN" build "--override_repository=rattle+antt_src=$BUILD_DIR/antt-override" //:fleet_gate
+  "$BAZEL_BIN" build "--override_repository=rattle+antt_src=$BUILD_DIR/antt-override" //:fleet_gate //policy:fleet_policy
 )
 
 TARGET="$BUILD_DIR/bazel-bin/fleet_gate"
 THEOREM="$BUILD_DIR/bazel-bin/fleet_gate.theorem"
+TARGET_POLICY="$BUILD_DIR/bazel-bin/policy/fleet_policy"
+THEOREM_POLICY="$BUILD_DIR/bazel-bin/policy/fleet_policy.theorem"
 if [ ! -x "$TARGET" ]; then
   echo "build-rattle-core-proved: bazel did not produce $TARGET" >&2
   exit 1
@@ -106,10 +119,18 @@ if [ ! -s "$THEOREM" ]; then
   echo "build-rattle-core-proved: theorem artifact missing or empty ($THEOREM)" >&2
   exit 1
 fi
-# Verify the candidate against the TypeScript mirror BEFORE installing anything.
+if [ ! -x "$TARGET_POLICY" ]; then
+  echo "build-rattle-core-proved: bazel did not produce $TARGET_POLICY" >&2
+  exit 1
+fi
+if [ ! -s "$THEOREM_POLICY" ]; then
+  echo "build-rattle-core-proved: theorem artifact missing or empty ($THEOREM_POLICY)" >&2
+  exit 1
+fi
+# Verify the candidates against the TypeScript mirrors BEFORE installing anything.
 if command -v node >/dev/null 2>&1; then
-  echo "[rattle-proved] checking candidate parity with the TypeScript mirror"
-  (cd "$ROOT" && FLEET_IDE_RATTLE_CORE="$TARGET" node --test server/test/gate-core.test.ts)
+  echo "[rattle-proved] checking candidate parity with the TypeScript mirrors"
+  (cd "$ROOT" && FLEET_IDE_RATTLE_CORE="$TARGET" FLEET_IDE_RATTLE_POLICY="$TARGET_POLICY" node --test server/test/gate-core.test.ts server/test/policy-core.test.ts)
 fi
 mkdir -p "$ROOT/core/build"
 if [ -f "$OUT" ] && ! cmp -s "$OUT" "$TARGET"; then
@@ -123,3 +144,14 @@ chmod 644 "$ROOT/core/build/fleet-gate.theorem"
 echo "[rattle-proved] binary sha256: $(sha256sum "$OUT" | awk '{print $1}')"
 echo "[rattle-proved] theorem sha256: $(sha256sum "$THEOREM" | awk '{print $1}')"
 echo "[rattle-proved] installed $OUT (previous kept at $OUT.prev)"
+if [ -f "$OUT_POLICY" ] && ! cmp -s "$OUT_POLICY" "$TARGET_POLICY"; then
+  cp -f "$OUT_POLICY" "$OUT_POLICY.prev"
+  chmod 755 "$OUT_POLICY.prev" 2>/dev/null || true
+fi
+cp -f "$TARGET_POLICY" "$OUT_POLICY"
+chmod 755 "$OUT_POLICY"
+cp -f "$THEOREM_POLICY" "$ROOT/core/build/fleet-policy.theorem"
+chmod 644 "$ROOT/core/build/fleet-policy.theorem"
+echo "[rattle-proved] policy binary sha256: $(sha256sum "$OUT_POLICY" | awk '{print $1}')"
+echo "[rattle-proved] policy theorem sha256: $(sha256sum "$THEOREM_POLICY" | awk '{print $1}')"
+echo "[rattle-proved] installed $OUT_POLICY (previous kept at $OUT_POLICY.prev)"

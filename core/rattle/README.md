@@ -1,7 +1,8 @@
-# Rattle core (Fleet gate)
+# Rattle core (Fleet gate and policy)
 
-This folder holds the only runtime code currently written in Rattle: the proof-gate
-classifier at `src/main.rt`. The wider backend migration plan is
+This folder holds the runtime code written in Rattle: the proof-gate classifier at
+`src/main.rt` (`fleet-gate`) and the permission policy kernel at `policy/policy.rt`
+(`fleet-policy`). The wider backend migration plan is
 [`docs/rattle-backend-plan.md`](../../docs/rattle-backend-plan.md), with the decision record in
 [ADR 0009](../../docs/adr/0009-rattle-backend-and-fleet-engine.md).
 
@@ -19,29 +20,48 @@ classifier at `src/main.rt`. The wider backend migration plan is
   when the binary actually ran and returned a valid verdict. Otherwise it falls back to the
   TypeScript mirror and labels the result `source: "ts"` (shown as mirror in the UI).
 
+## Contract: fleet-policy (v1)
+
+- Input: path to a request file as `argv[1]`, tab-separated canonical lines:
+  `fleet-policy v1`, then `option<TAB>optionId<TAB>kind<TAB>name` lines, then either
+  `choice<TAB>optionId` or `none` when no option was chosen.
+- Output: `allow` or `deny` on stdout line 1, then `always` or `once` on line 2. Exit 0 for a
+  decision; exit 2 for a malformed request; non-zero for a missing/unreadable file.
+- Reference contract: `permissionDecision()` in `server/src/tools.ts` is the executable reference;
+  `classifyPermissionTS()` in `server/src/policy.ts` is its mirror. `server/test/policy-core.test.ts`
+  holds both to the same permission table plus fallback cases.
+- Caller: `evaluatePermission()` in `server/src/policy.ts` writes a user-only temporary request file,
+  runs `core/build/fleet-policy`, and labels the result `source: "rattle"` with the binary hash only
+  when the binary ran and returned a valid decision. Fields that cannot be encoded losslessly or a
+  missing/invalid binary fall back to the TS mirror labelled `source: "ts"`. `/api/health` reports
+  `policy` path/existence/hash beside `core`.
+- Scope for v1: permission option decisions only; hidden/secret path rules and tool classification
+  wait for later slices.
+
 ## Build and trust
 
-- `npm run core:build` (`scripts/build-rattle-core.sh`) rebuilds the **unproved** CLI binary with
-  the bootstrapped compiler and library artifacts bundled in git-ignored `core/rattle-build/`.
-  Label that output "Rattle-built core", never proved.
-- `npm run core:prove` (`scripts/build-rattle-core-proved.sh`) builds through Rattle's Bazel
-  proof rules (`rattle_binary`, `@rattle//library/std`) using a local Rattle checkout +
-  bootstrapped compiler/AnTT + Bazel 9. It checks parity before installing
-  `core/build/fleet-gate` and writes `core/build/fleet-gate.theorem`; the previous binary is kept
-  as `fleet-gate.prev`.
-- What the theorem covers: Rattle's MIR proof verdict for the gate program and the
+- `npm run core:build` (`scripts/build-rattle-core.sh`) rebuilds the **unproved** CLI binaries
+  (`core/build/fleet-gate`, `core/build/fleet-policy`) with the bootstrapped compiler and library
+  artifacts bundled in git-ignored `core/rattle-build/`. Label that output "Rattle-built core",
+  never proved.
+- `npm run core:prove` (`scripts/build-rattle-core-proved.sh`) builds both targets through Rattle's
+  Bazel proof rules (`rattle_binary`, `@rattle//library/std`) using a local Rattle checkout +
+  bootstrapped compiler/AnTT + Bazel 9. It checks parity of both candidates with the TS mirrors
+  before installing `core/build/fleet-gate` + `core/build/fleet-policy` and writing their
+  `.theorem` artifacts; previous binaries are kept as `.prev`.
+- What the theorem covers: Rattle's MIR proof verdict for the gate and policy programs and the
   logic/stdlib/backend theorem chain. Rattle's README leaves the self-hosted compiler, the AnTT
   checker implementation and explicitly unproved stdlib modules trusted. Parity with the
   TypeScript mirror is tested, not formally proved.
 - `core/build/` and `core/rattle-build/` are git-ignored local artifacts. CI does not have the
-  binary; the parity test skips honestly there when it is absent, and CI never claims `rattle`.
+  binaries; the parity tests skip honestly there when they are absent, and CI never claims `rattle`.
 - Upstream facts (checked 2026-12-19): Rattle is Apache-2.0, a research preview published
   2026-12-17, not maintained, not accepting contributions, not security audited; it targets
   x86-64 Linux only and is built from source with Bazel (roughly 4-6 hours on 12 cores / 32 GiB).
 
 ## Adding another Rattle module
 
-Do not add a second `.rt` binary until the new module meets all of these:
+Do not add another `.rt` binary until the new module meets all of these:
 
 1. The decision is pure or has a narrow, bounded file/line contract (no network, concurrency,
    process supervision or long-lived mutable state).
