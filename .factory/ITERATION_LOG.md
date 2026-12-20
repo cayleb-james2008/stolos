@@ -747,3 +747,46 @@
   untouched; a wider shared layer or different shared home still needs an owner decision.
 - **Next slice:** B21 slice 4 — `tools.ts`/`shell.ts` placement, then engine context types,
   `ide/`/`components/fleet/` layering and `App.tsx` prop object.
+
+## 2026-12-20 — B21 slice 4: tools.ts / shell.ts placement review
+- **Base/PR:** base `9de9667` (after slice 3 merge); branch `factory/b21-placement-slice4`;
+  PR #70; records-only commit, no source file changed. Slice 4 only.
+- **Why:** the backlog asked whether `web/src/lib/tools.ts` and the shell code sit in the wrong
+  layer against ARCHITECTURE.md. No documented rule moved them, so this slice recorded the
+  finding and left placement for an owner decision instead of forcing a move.
+- **Mapping:** `web/src/lib/tools.ts` (68 lines) formats tool path/cwd/command/output/input/
+  subtitle text and is used by `web/src/lib/search.ts`, `web/src/ide/ChatHeader.tsx`,
+  `web/src/ide/PermissionCard.tsx` and `web/src/components/fleet/FleetParts.tsx`; `lib/` is the
+  neutral helper layer those three areas already import. `shell/fleet_ide_window.py` (128 lines)
+  is the GTK/WebKit window launcher in the Entry/launcher row, called by `bin/fleet-ide:170`.
+  `server/src/shell-parse.ts` (240), `shell-flags.ts` (164), `shell-vocab.ts` (62),
+  `shell-verifiers.ts` (279), `shell-verdict.ts` (250) are the pure shell classifier in the
+  Proof/policy row; `shell.ts` (3) re-exports `isCheckCommand`/`isMutatingCommand` from
+  `shell-verdict.ts`; `server/src/tools.ts` (221) imports it mid-file at line 82 and re-exports
+  both, and no other module imports `shell.ts` directly.
+- **Decision:** no move and no code change. Documented layer rules do not clearly place
+  `web/src/lib/tools.ts` or the shell code elsewhere: moving web tools to `ide/` would make
+  `lib/search.ts` and `components/fleet/FleetParts.tsx` import the screen layer (more crossing);
+  `shell/` already matches the launcher row and `server/src/shell*.ts` matches Proof/policy, and
+  moving them to `shared/` or `core/` would break server/web separation or mix TS with Rattle
+  kernels. BACKLOG B21 now records two options and their tradeoff and marks placement as an
+  owner decision. ARCHITECTURE.md notes the review and unchanged placement.
+- **Parity evidence:** `git diff --name-only 9de9667 -- server web/src shared` = 0 files. Temp
+  base-vs-branch script imported base and branch `web/src/lib/tools.ts`, `server/src/shell-verdict.ts`
+  and `server/src/tools.ts` and compared **153 cases across the mapped functions** (tool path/cwd/
+  command/output/input/subtitle; shell check/mutation commands; check/mutation/execute tool,
+  exit-code, passed and normalized-path helpers): all matched.
+- **Review:** independent reviewer confirmed no source change, import map and documented rules
+  match the finding, existing `shared/tool-input.ts`/`shared/search-text.ts` and UI untouched.
+  Found two records must-fix items (CI PR label in METRICS and premature review wording in
+  this log); both fixed in the follow-up commit.
+- **Checks (real output, exit 0):** `npm test` 215/215 pass, 0 skipped; `npm run typecheck`,
+  `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED; isolated seeded
+  render-check (fake fx, `/compact`, free port 36063) PASSED (4 renders, 2 reduced-motion runs);
+  `npm run design:check` 2 findings at baseline; `git diff --check` clean; `core:prove`/parity not
+  needed (no Rattle sources/mirrors changed); `CHANGELOG.md` not changed (no behavior or
+  user-visible text change).
+- **Open decisions:** unchanged (D-05 to D-14) plus the new B21 slice 4 placement decision
+  recorded in BACKLOG B21. The quiet paper/graphite UI from PR #54 is untouched.
+- **Next slice:** B21 slice 5 — engine context types, then `ide/`/`components/fleet/` layering
+  and `App.tsx` prop object.
