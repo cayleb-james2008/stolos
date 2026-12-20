@@ -17,6 +17,11 @@ function fakeStore(entries: Array<{ session: SessionRec; events: FleetEvent[] }>
 test("run search validates queries and returns nothing for an empty query", () => {
   const store = fakeStore([{ session: session("s1", "Run", 1), events: [{ seq: 1, at: 1, sessionId: "s1", type: "notice", data: { text: "needle" } }] }]);
   assert.deepEqual(parseRunSearchQuery("  needle  "), { ok: true, query: "needle" });
+  assert.deepEqual(parseRunSearchQuery(null), { ok: true, query: "" });
+  assert.deepEqual(parseRunSearchQuery(undefined), { ok: true, query: "" });
+  assert.deepEqual(parseRunSearchQuery("   "), { ok: true, query: "" });
+  assert.deepEqual(parseRunSearchQuery("x".repeat(MAX_RUN_SEARCH_QUERY)), { ok: true, query: "x".repeat(MAX_RUN_SEARCH_QUERY) });
+  assert.deepEqual(parseRunSearchQuery(" " + "x".repeat(MAX_RUN_SEARCH_QUERY) + " "), { ok: true, query: "x".repeat(MAX_RUN_SEARCH_QUERY) }, "length is checked after trim");
   assert.equal(parseRunSearchQuery(123).ok, false);
   assert.equal(parseRunSearchQuery("x".repeat(MAX_RUN_SEARCH_QUERY + 1)).ok, false);
   const empty = searchRuns(store, "   ");

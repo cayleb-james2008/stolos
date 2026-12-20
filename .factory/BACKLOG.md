@@ -385,13 +385,13 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
-- **Status:** doing (slices 1-2 done PR #67 and PR #68, iteration 2026-12-20; remaining slices listed below)
+- **Status:** doing (slices 1-3 done PR #67, PR #68 and PR #69, iteration 2026-12-20; remaining slices listed below)
 - **Why:** `server.ts` had 318 lines with inline routes >300-line rule (now 270 after slice 1);
   `tools.ts` imports `shell.ts` mid-file (`:61`) and mixes concerns; tool-input parsing was
   duplicated (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`, shared in slice 2) and search
-  heuristics still duplicate (`web/src/lib/search.ts` vs `run-search.ts`); engine context types
-  redeclared across 12 modules; layer blur between `ide/` and `components/fleet/`; `App.tsx`
-  53-field prop object.
+  snippet heuristics were duplicated (`web/src/lib/search.ts` vs `run-search.ts`, shared in
+  slice 3); engine context types redeclared across 12 modules; layer blur between `ide/` and
+  `components/fleet/`; `App.tsx` 53-field prop object.
 - **Scope shipped (slice 1):** Moved the three project read routes
   (`GET /api/projects/:id/files`, `/file`, `/search`) from `server/src/server.ts` into
   `server/src/routes/projects.ts` (80 lines) with one entry function
@@ -412,13 +412,25 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   each other, so only the identical lookup/join moved to the neutral module. A wider shared layer
   or different shared home needs an owner decision. Tests 212 -> 214 pin both sides and all
   documented differences; 33 cases x 4 functions = 132 base-vs-branch comparisons matched.
-- **Remaining slices:** search heuristics (`web/src/lib/search.ts` vs `run-search.ts`), then
-  `tools.ts`/`shell.ts` placement, engine context types, `ide/`/`components/fleet/` layering and
-  `App.tsx` prop object. Behavior and API unchanged in each slice.
-- **Done test:** `npm test` 214/214, typecheck, build, roles, e2e 43 checks, seeded render-check
+- **Scope shipped (slice 3):** New neutral `shared/search-text.ts` (13 lines) with the common
+  whitespace flatten and lowercase 48-lead / 150-wide snippet window. `web/src/lib/search.ts`
+  (36 lines) keeps `String(text || "")`, transcript ordering/kinds, 120 result limit and no
+  per-event clip. `server/src/run-search.ts` (292 lines) keeps query validation and error text
+  (200-char limit, `Bad search query`, `Search query is too long`), 24k per-event clip and
+  `truncated` flag, title/newest-first ordering, budgets, tool/proof text and B05 plain-proof
+  display snippets. No change to search results, ranking, limits, error text, API shape,
+  dependency, UI or dependencies. The neutral `shared/` folder from slice 2 was used; server and
+  web still do not import each other, so only the identical snippet logic moved and a wider
+  shared layer still needs an owner decision. Tests 214 -> 215 pin both callers on empty query,
+  whitespace, case, punctuation, unicode, long input, malformed/missing fields, limits and order;
+  36 web + 39 server = 75 base-vs-branch comparisons matched.
+- **Remaining slices:** `tools.ts`/`shell.ts` placement, then engine context types,
+  `ide/`/`components/fleet/` layering and `App.tsx` prop object. Behavior and API unchanged in
+  each slice.
+- **Done test:** `npm test` 215/215, typecheck, build, roles, e2e 43 checks, seeded render-check
   PASSED, `design:check` 2 baseline findings; line counts and ARCHITECTURE.md updated; no new
-  cycles. Slice 1 verified with route parity; slice 2 verified with parser parity and independent
-  case-by-case review.
+  cycles. Slice 1 verified with route parity; slices 2 and 3 verified with parser/search parity and
+  independent case-by-case review.
 
 ### B22 — Unimplemented ACP/feature honesty
 - **Status:** blocked-owner (D-05/D-06)

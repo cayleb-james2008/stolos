@@ -1,7 +1,7 @@
 # Architecture
 
 Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
-ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split and shared tool-input module re-measured 2026-12-20 after B21 slices 1-2.
+ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3.
 
 ## Module map
 
@@ -12,13 +12,13 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; s
 | Engine/ACP | `server/src/acp.ts` (193), `engine.ts` + 17 `engine-*.ts` (~2,100 total) | fx ACP child over stdio; turns, permissions, writes, recovery, notifications, requests, context relay; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes |
 | Store | `store.ts` (221), `store-events.ts` (271), `store-snapshots.ts`, `store-schema.ts` | JSON state, event logs + compaction, snapshots, atomic writes |
 | Proof/policy | `kernel-spawn.ts` (new async runner), `gate.ts`, `policy.ts`, `tools.ts`, `shell*.ts` (~995 across 5 files) | TS mirrors + async Rattle binary bridges (5 s/8 s timeout, private temp files, honest fallback); permission option validation; shell command classification still pure TS |
-| Search/files | `search.ts` (116), `run-search.ts` (236), `project-files.ts` (104), `diff.ts` (207), `util.ts` (213), `shared/tool-input.ts` (19) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards, `O_NOFOLLOW`/fd helpers; shared tool-input string key lookup/array join |
+| Search/files | `search.ts` (116), `run-search.ts` (292), `project-files.ts` (104), `diff.ts` (207), `util.ts` (213), `shared/tool-input.ts` (19), `shared/search-text.ts` (13) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards, `O_NOFOLLOW`/fd helpers; shared tool-input string key lookup/array join and shared search whitespace flatten/snippet window |
 | Fleet/memory | `method.ts` (80), `fleet.ts` (83) | Fleet Method prompt, skills discovery, lessons helper |
 | Rattle | `core/rattle/src/main.rt` (178), `core/rattle/policy/policy.rt` (236) | Proved gate and permission kernel; built by `scripts/build-rattle-core-proved.sh` |
 | Web app | `web/src/App.tsx` (302), `ide/AppScreen.tsx` (314), `ide/*`, `components/fleet/*`, `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App |
 | Tokens/styles | `web/src/tokens.css` (527), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
 | Checks | `web/scripts/e2e.mjs` (668), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (264) | Browser e2e, render/spacing/contrast rules, role/dead-file gate |
-| Tests | `server/test/*.test.ts` (28 files, 214 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser behavior |
+| Tests | `server/test/*.test.ts` (28 files, 215 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser and search snippet behavior |
 
 ## Data flow
 
@@ -60,9 +60,12 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; s
 - Server/web tool-input string key lookup and array join are shared in neutral
   `shared/tool-input.ts` (B21 slice 2), while `diff.ts` and `web/src/lib/tools.ts` keep their
   real policy differences (empty-string handling, raw command strings, `input`/`argv`/`commands`,
-  array and return-type rules). Search snippet/kind logic (`web/src/lib/search.ts` vs
-  `run-search.ts`) still duplicates heuristics; API types are mirrored manually
-  (`server/src/types.ts` vs `web/src/lib/types.ts`). A wider shared layer needs an owner decision.
+  array and return-type rules). Search whitespace flatten and the 48/150 snippet window are
+  shared in `shared/search-text.ts` (B21 slice 3), while `web/src/lib/search.ts` and
+  `run-search.ts` keep their different input handling, clipping (web none, server 24k per
+  event), limits, title/proof/tool text, ordering and truncation rules; API types are mirrored
+  manually (`server/src/types.ts` vs `web/src/lib/types.ts`). A wider shared layer needs an
+  owner decision.
 - Hot paths still read/compact full event logs synchronously (`engine-events.ts:77-83`,
   `store-events.ts:171-201`, `run-search.ts:158-236`). Rattle bridge calls use async spawn
   (`kernel-spawn.ts`) with 5 s policy / 8 s gate timeouts; sync helpers remain only for the
