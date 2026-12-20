@@ -1,0 +1,63 @@
+# Quality standards
+
+These rules come from `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `AGENTS.md`, `web/JOB.md`,
+`web/ROLE-COVERAGE.md` and the ADRs. They are not negotiable to make a check pass.
+
+## Check gate (every change)
+
+Run on the branch or worktree, record exact counts, and confirm on the merged tree when asked:
+
+1. `npm test` — node:test (168 tests at v0.3.0; Rattle parity skips honestly without local
+   binaries; with proved binaries 168/168 pass).
+2. `npm run typecheck` — web + server strict TypeScript.
+3. `npm run build` — Vite build to `web/dist`.
+4. `npm run roles` — role coverage and dead-file gate (`web/scripts/role-coverage.mjs`).
+5. `npm run e2e` — full browser path against an isolated fake-fx daemon (38 checks at v0.3.0).
+6. Isolated seeded render-check on a free port (fake fx, `/compact`, `FLEET_IDE_BASE`) — first
+   fold, spacing, contrast, controls, 4 renders + 2 reduced-motion runs.
+7. When `.rt`, gate/policy mirrors or receipts change: `npm run core:prove` and both parity
+   tables (`server/test/gate-core.test.ts`, `server/test/policy-core.test.ts`).
+8. `npm --prefix web audit` — expected 0 vulnerabilities.
+
+CI runs tests, typecheck, build, roles, gitleaks and e2e + isolated render-check with pinned
+actions; CI has no Rattle binaries and never claims `rattle`.
+
+## Review
+
+- Independent read-only review before each merge. Reviewer gives file:line evidence and a clear
+  safe-to-merge or must-fix verdict. Fix real findings and re-check; do not merge with unresolved
+  must-fix findings.
+- One implementer at a time. Keep PRs small and bounded; one item from the backlog.
+- Never relax a test, assertion, guard, contrast token or threshold. Fix the cause.
+
+## Honesty
+
+- Use the honest source labels: `rattle` only when the binary actually ran and returned a valid
+  result; otherwise `ts` / mirror. Rattle is a research preview, not production ready, x86-64
+  Linux only, not maintained or security audited. State what the theorem does not cover
+  (compiler, AnTT checker, unproved stdlib) and that parity is tested, not proved.
+- README, docs, UI copy and check results must match reality today. Say what you could not run.
+- Known flake: the background-toast e2e click can detach under load (`web/scripts/e2e.mjs:440-442`,
+  Sonner auto-dismiss without explicit duration in `AppScreen.tsx:300-311`). Rerun a failed job
+  once only when the failure is that exact detach; otherwise fix the cause.
+
+## UI and accessibility
+
+- Kairos look unchanged unless the owner asks: flat surfaces, `--scrim` overlays, no blur/glass,
+  tokens only (`web/src/tokens.css`), motion from `web/src/motion.ts`, no bounce, reduced motion
+  respected, text ≥12 px, body contrast ≥4.5:1, focus-visible outlines, 1440x900 and 390x844
+  first-fold questions from `web/JOB.md`.
+- Real screenshots must be sanitized (no home directory listings or private folders).
+
+## Security and reliability
+
+- Loopback only; Host/Origin + JSON content-type guards; `resolveWithin`/`expandHome` for paths;
+  secret files/directories refused; no credentials anywhere; no secrets on argv; user-only temp
+  files; bounded request bodies and search/paging budgets; atomic writes; honest recovery of
+  unfinished tools/turns/permissions.
+
+## Documentation
+
+- Any change that makes README, GLOSSARY, AGENTS, CODING_STANDARDS, plan/ADR, module map or test
+  count wrong updates it in the same PR. Internal links must resolve. Only one version across
+  `package.json`, `web/package.json` + lock, `server/src/version.ts`, `CHANGELOG.md` and tags.
