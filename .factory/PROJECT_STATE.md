@@ -1,0 +1,51 @@
+# Project state
+
+Last updated: 2026-12-20 (factory bootstrap, after v0.3.0).
+
+- **Version:** 0.3.0, main `76e5e16` (release tag `v0.3.0`).
+- **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
+  screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
+- **Checks on merged main:** 168 tests (168/168 with proved gate and policy binaries present;
+  166 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck, build, roles,
+  e2e 38/38, seeded render-check PASSED, `npm audit` 0 in `web/`. CI on main green; CI takes about
+  4 minutes (verify ~30 s, browser job ~4 min).
+- **Architecture:** server `server/src/` (49 TypeScript files, ~6,351 lines; HTTP `server.ts` 313,
+  engine facade `engine.ts` 291 plus 17 `engine-*.ts` modules, store/events, gate/policy bridges,
+  shell classifier, run search, paging); web `web/src/` (~10,871 lines, React + Vite + Tailwind 4,
+  Kairos token sheet 527 lines); Rattle `core/rattle/src/main.rt` (178) and
+  `core/rattle/policy/policy.rt` (236, proved permission kernel v1 with TS fallback).
+- **What works end to end (seen in audit and tests):** workspace add/open, run create, prompt,
+  streamed transcript, permission cards (keyboard too), file snapshots/restore, Changes sheet,
+  proof sheet and replay, paged long-run replay with live tail, This run / All runs search,
+  attachments, settings/config, slash commands, second-window sync, background approval/finish
+  toasts, phone sessions drawer, reconnect after daemon restart, fake-fx browser suite and renders.
+- **Top owner-visible gaps:** Search (including All runs) is unreachable on an empty run; phone
+  run header takes ~40% of the viewport; Settings theme labels ("Paper / Night") and hardcoded
+  `:4780` copy disagree with docs; all-runs proof snippets include raw receipt tokens; README has
+  no real screenshots/diagrams and uses internal terms before defining them; vault memory reads
+  fixed `~/Work/vault` paths and injects "(not available)" text when absent.
+- **Top reliability/security gaps:** project roots inside secret directories can bypass relative
+  secret-path checks; gate receipt temp files use default permissions; full event-log reads and
+  synchronous compaction still run on every page/search request; synchronous Rattle spawns block
+  the daemon up to 5–8 s; SSE has no backpressure; `fleet-ide stop` cannot stop a nohup fallback
+  daemon; policy source label is dropped from runtime events; some fallback/timeout tests are
+  missing.
+- **Rattle status:** gate + policy permission slice are Bazel-proved locally (gate binary
+  `5d251fdc…`, theorem `87cc3773…`; policy binary `cfdb2eed…`, theorem `da08432e…`). Theorem
+  covers the MIR proof of the programs plus logic/stdlib/backend chain; compiler, AnTT checker and
+  unproved stdlib stay trusted; parity is tested, not proved. CI has no Rattle binaries and never
+  claims `rattle`. Remaining plan slices (secret path, check-tool, image bounds, receipt/recovery,
+  coordinator) are not started.
+- **Open owner decisions:** see `DECISIONS.md`.
+
+## Where things stand by surface
+
+| Surface | State |
+| --- | --- |
+| Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps |
+| Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
+| Rattle gate + policy | Proved locally, TS mirror fallback honest; policy label not shown at runtime |
+| Web run view | Working incl. paging/search/dialogs; phone header tall, empty-run search hidden |
+| Proof/changes/files/snapshots | Working, e2e covered; restore/open checks are path-based (TOCTOU) |
+| Docs/repo presentation | Good reference docs and links; README lacks screenshots/diagrams and some docs are stale |
+| CI | Green, Playwright cache added; Rattle parity skipped without local binaries |

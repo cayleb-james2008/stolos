@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-20",
+  "control": "running",
+  "control_owner": "owner-assistant",
+  "current_item": null,
+  "last_completed_item": "factory-bootstrap",
+  "last_merge_commit": "76e5e16",
+  "version": "0.3.0",
+  "test_counts": {
+    "unit_total": 168,
+    "unit_pass_local_with_rattle_binaries": 168,
+    "unit_pass_without_gate_and_policy_binaries": 166,
+    "unit_skipped_without_gate_and_policy_binaries": 2,
+    "unit_pass_with_policy_only": 167,
+    "e2e": 38,
+    "render_check": "passed"
+  },
+  "open_decisions": [
+    "D-05 Fleet coordinator / delegation scope",
+    "D-06 ACP coverage scope",
+    "D-07 Vault memory path",
+    "D-08 Real fx login probing and smoke tests",
+    "D-09 Rattle platform and distribution",
+    "D-10 Rattle expansion order",
+    "D-11 README/GitHub presentation scope",
+    "D-12 Permission-mode guarantees",
+    "D-13 Theme naming",
+    "D-14 Public visibility and repository metadata"
+  ],
+  "next_item": "B01"
+}
