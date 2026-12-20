@@ -39,8 +39,10 @@ explicit owner message.
   favour of UI/reliability items.
 - **D-11 README/GitHub presentation scope.** The queued item (B02) and GitHub hygiene (B20) need
   decisions on: product tagline/positioning, how much of the Fleet/Method vocabulary to keep vs
-  define vs drop, whether to disable the empty wiki, homepage URL, and whether a license change
-  or social preview branding is wanted.
+  define vs drop, homepage URL, and whether a license change or social preview branding is wanted.
+  Owner decided the wiki stays off; confirmed `has_wiki: false` on 2026-12-20. The custom social
+  preview from `docs/images/social-preview.png` still needs the owner to upload it in GitHub
+  settings.
 - **D-12 Permission-mode guarantees.** Settings says "Full access never asks"
   (`SettingsDialog.tsx:206-208`) and README implies Stolos gates shell commands
   (`README.md:44-46`), while Stolos only auto-approves client `fs/write_text_file` in auto/full
@@ -50,5 +52,5 @@ explicit owner message.
   0010 say "Day Press / Night Press". Decide which names are canonical, including whether to
   rename the UI or the docs (Kairos look untouched either way).
 - **D-14 Public visibility and repository metadata.** Repo currently has 0 stars/watchers, issue
-  templates enabled, wiki enabled but empty, no homepage. Decide whether to actively promote it,
-  set a homepage, and enable discussions.
+  forms enabled, wiki off, no homepage. Decide whether to actively promote it, set a homepage,
+  and enable discussions. Custom social preview upload remains an owner step.
