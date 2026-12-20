@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (B02 README polish on PR #46; before that B01 merge `1e598ba`, factory PR #43 `d91e591`).
+Last updated: 2026-12-20 (B02 README polish merged as PR #46 `95b10da`; before that B01 merge `1e598ba`, factory PR #43 `d91e591`).
 
-- **Version:** 0.3.0, main `1e598ba` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `95b10da` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on merged main:** 168 tests (168/168 with proved gate and policy binaries present;

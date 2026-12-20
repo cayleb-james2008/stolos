@@ -16,7 +16,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   (`npm run e2e`), plus `npm test`, typecheck, build, roles, seeded render-check all pass.
 
 ### B02 — Bring README and GitHub presence to taste-skill polish (queued by owner)
-- **Status:** done (PR #46, iteration 2026-12-20)
+- **Status:** done (PR #46, merge `95b10da`, iteration 2026-12-20)
 - **Why:** A newcomer cannot understand in one read why to use Stolos or how it works. README opens
   with etymology (`README.md:8-13`), lists features before audience (`:42-73`), uses undefined
   terms (Fleet Method, proof receipt, gate, Night Press, Day Press, Kairos, Rattle, ACP), has no
