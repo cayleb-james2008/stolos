@@ -48,7 +48,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   phone screenshots replaced, desktop screenshots pixel-identical.
 
 ### B04 — Settings shows the real daemon port
-- **Status:** done (PR #50, iteration 2026-12-20)
+- **Status:** done (PR #50, merge `066f54a`, iteration 2026-12-20)
 - **Why:** Settings showed hardcoded `127.0.0.1:4780` (`web/src/ide/dialogs/SettingsDialog.tsx:188`)
   even when `FLEET_IDE_PORT` was different.
 - **Scope shipped:** `/api/state` (the payload the web app already fetches) now includes
@@ -70,17 +70,22 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Done test:** Render/settings e2e text assertions pass; README says the same; links valid.
 
 ### B05 — Readable all-runs proof snippets
-- **Status:** doing (assigned next in this factory turn)
-- **Why:** Cross-run search snippets include raw receipt tokens (`end_turn`, `edit`, `check`),
-  because `receiptText` is joined into searchable text (`server/src/run-search.ts:148`). Seen in
-  2026-12-20 audit capture (`audit-shots/search-all-runs-desktop-light.png`, scratch only).
-- **Scope:** Exclude raw receipt tokens from displayed snippets or map them to plain words in the
-  web search UI; keep search matching semantics. Update `server/test/run-search.test.ts`.
-- **Done test:** Unit test proves a receipt keyword hit still matches but snippet is plain prose;
-  e2e All-runs search passes.
+- **Status:** done (PR #51, iteration 2026-12-20)
+- **Why:** Cross-run search snippets included raw receipt tokens (`end_turn`, `edit`, `check`),
+  because `receiptText` was joined into searchable and displayed text (`server/src/run-search.ts`).
+- **Scope shipped:** Gate events still match against verdict + summary + raw receipt text, so
+  receipt-keyword search semantics are unchanged; the returned Proof snippet is plain prose
+  built from verdict, summary, structured edits/checks, with a safe fallback for legacy
+  receipt-only stored events. No raw receipt header/tokens in snippets. Response contract
+  unchanged; e2e now checks plain snippets (41 checks).
+- **Done test:** `server/test/run-search.test.ts` proves `end_turn`, `edit` and `check` still
+  match a Proof result and the snippet has plain words with no raw receipt tokens (incl. legacy
+  receipt-only event). e2e fills `end_turn` in All runs, waits for the Proof result and asserts
+  no `end_turn`/`fleet-gate-receipt` and plain "Last check passed" prose, with no retry loop.
+  `npm test` 169/169; typecheck, build, roles, e2e 41, seeded render-check pass.
 
 ### B06 — Vault memory path handling
-- **Status:** ready (depends on owner decision D-07 for path policy)
+- **Status:** blocked-owner (D-07; path policy decision needed; next unblocked item is B08)
 - **Why:** Every turn reads fixed `~/Work/vault/decisions.md` and `lessons.md` and injects literal
   "(decisions.md not available)"/"(lessons.md not available)" when missing (`server/src/method.ts:38-67`),
   environment-specific and not stated in README requirements. Project note is not read although
@@ -103,7 +108,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 ## Reliability and security
 
 ### B08 — Refuse project roots inside secret directories
-- **Status:** ready
+- **Status:** ready (top item)
 - **Why:** Secret-directory check is relative to a project root; a root that is itself `~/.ssh`
   or `~/.git` can bypass it (`server/src/server.ts:122-127`, `server/src/store.ts:89-104`,
   `server/src/util.ts:87-101`).
