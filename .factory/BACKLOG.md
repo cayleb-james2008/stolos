@@ -881,7 +881,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   Files reviewed.
 
 ### B33 — Local secrets and data files need tighter boundaries
-- **Status:** done
+- **Status:** done (PR #86, merge `e9e0d4a`, iteration 2026-12-20)
 - **Severity:** medium
 - **Why:** `.config/gh/hosts.yml` and root `.config/gh` are not secret (`server/src/util.ts:118-129,159-173`;
   preview probe leaked `oauth_token: gho_example` via `server/src/diff.ts:174-182`). Data dir and
