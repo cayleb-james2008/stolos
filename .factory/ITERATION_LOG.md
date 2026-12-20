@@ -68,7 +68,10 @@
   workspace and renamed demo run; I inspected all four captures before commit; no private paths.
   The phone run header is still tall (known B03), recorded rather than fixed here.
 - **Checks:** docs link check 29 local links 0 missing; `npm test` 168/168, 0 skipped; typecheck,
-  build, roles pass; CI on PR #46: verify pass 32s, browser e2e pass 3m53s.
+  build, roles pass. CI on PR #46: verify pass 26s; browser e2e failed twice on the known
+  background-toast flake at `web/scripts/e2e.mjs:440-442` (toast detached while clicking Open
+  run) and passed on rerun in 3m58s; first commit's CI run had passed in 3m53s. No product code
+  changed. PR #46 merged as `95b10dad6dbe425e01ebad6064abe635d3d3c671`.
 - **Review:** independent first-time-engineer review of PR #46 found 4 docs/records must-fix
   items (lead line audience, Why overstating approval for shell/auto modes, policy kernel gloss
   at first use, stale B02/B20 records and unapplied social preview); all fixed before merge.
