@@ -279,9 +279,17 @@ try {
   await allRunsDialog.getByLabel("Search all runs").fill("node check");
   await allRunsDialog.getByText(/across 1 run/).waitFor({ timeout: 5000 });
   await allRunsDialog.getByRole("button", { name: /Open .* Tool result/ }).first().waitFor();
+  ok("all-runs search finds matches across runs");
+  await allRunsDialog.getByLabel("Search all runs").fill("end_turn");
+  const receiptHit = allRunsDialog.getByRole("button", { name: /Open .* Proof result/ }).first();
+  await receiptHit.waitFor({ timeout: 5000 });
+  const receiptSnippet = await receiptHit.innerText();
+  assert.ok(!receiptSnippet.includes("end_turn"), "receipt keyword snippet hides the raw end_turn token");
+  assert.ok(!receiptSnippet.includes("fleet-gate-receipt"), "receipt keyword snippet hides the raw receipt header");
+  assert.ok(receiptSnippet.includes("Last check passed"), "receipt keyword snippet is plain prose");
+  ok("all-runs proof snippets show plain words for receipt keywords");
   await page.keyboard.press("Escape");
   await allRunsDialog.waitFor({ state: "detached", timeout: 5000 });
-  ok("all-runs search finds matches across runs");
 
   await page.reload({ waitUntil: "networkidle" });
   await prompt.waitFor();

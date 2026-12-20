@@ -147,4 +147,31 @@
   4915/4920 PASSED (product).
 - **Review:** fresh read-only reviewer (did not write code): safe to merge; no must-fix findings.
   Minor note: bracket IPv6 host if the daemon ever binds `::1` (today fixed 127.0.0.1).
+- **PR/CI:** PR #50 merged as `066f54a79b4837ac39aa6ae253ca431ea5b0bae6`; CI verify pass 24s,
+  browser e2e pass 3m25s.
 - **Next item:** B05 — Readable all-runs proof snippets (assigned in this factory turn).
+
+## 2026-12-20 — B05 Readable all-runs proof snippets
+
+- **Why:** All-runs search snippets showed raw receipt tokens (`end_turn`, `edit`, `check`,
+  `fleet-gate-receipt v1`) because `receiptText` was joined into displayed text.
+- **Change:** `server/src/run-search.ts` keeps matching against the same verdict + summary + raw
+  receipt text, but returns a plain-prose Proof snippet from the verdict, summary and structured
+  edits/checks (`Edited hello.txt`, `Checked node check.mjs passed (exit 0)`), with a safe
+  parse fallback for older receipt-only stored gate events. Response contract unchanged.
+- **Tests:** `server/test/run-search.test.ts` proves `end_turn`, `edit` and `check` still match a
+  Proof result and the snippet has no raw receipt patterns, including legacy receipt-only
+  events. `web/scripts/e2e.mjs` adds one deterministic All-runs check: fill `end_turn`, wait on
+  the rendered Proof result, assert no `end_turn`/`fleet-gate-receipt` and plain "Last check
+  passed" prose (no retry loop; wait on visible result). e2e now 41 checks.
+- **Implementer:** one implementer subagent, branch `factory/b05-proof-snippets`, commit
+  `a349743`, PR #51.
+- **Checks (implementer and independent test runner, exit 0):** `npm test` 169/169 (0 skipped);
+  typecheck, build, roles pass; `npm run e2e` PASSED 41 checks (single run, no retry); isolated
+  seeded render-check on ports 4922/4925 PASSED (product).
+- **Review:** fresh read-only reviewer (did not write code): safe to merge. Minor notes: legacy
+  parsing turns receipt-escaped underscores in paths into spaces (structured events unaffected);
+  large composed display text can set `truncated`; e2e checks `end_turn` and receipt header while
+  unit tests cover raw edit/check line patterns.
+- **B06 status:** marked blocked-owner (D-07 path policy); next unblocked item is B08.
+- **Next item:** B08 — Refuse project roots inside secret directories.
