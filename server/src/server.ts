@@ -260,7 +260,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
             case "permission": {
               if (typeof body.requestId !== "string") return sendJson(res, 400, { error: "Missing requestId" });
               const optionId = typeof body.optionId === "string" && body.optionId ? body.optionId : null;
-              return sendJson(res, 200, engine.resolvePermission(id, body.requestId, optionId));
+              return sendJson(res, 200, await engine.resolvePermission(id, body.requestId, optionId));
             }
             case "config": {
               if (typeof body.configId !== "string" || body.value === undefined) return sendJson(res, 400, { error: "Missing configId or value" });

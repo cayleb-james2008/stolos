@@ -1,19 +1,19 @@
 # Project state
 
-Last updated: 2026-12-20 (after B24 Base UI migration on PR #63; main `c504775` includes B23 merge, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B18 async bridge on PR #64; main `0cd9c5c` includes B24 merge, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `c504775` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `0cd9c5c` (release tag `v0.3.0`).
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
-- **Checks on B24 branch (PR #63, same counts):** 211 tests after B16 (211/211 with proved gate and policy binaries
-  present; 209 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
+- **Checks on B18 branch (PR #64):** 212 tests after B18 (212/212 with proved gate and policy binaries
+  present; 210 pass + 2 honest Rattle parity skips in CI where no binaries exist), typecheck,
   build, roles, e2e 43/43 after B16, seeded render-check PASSED, design check baseline 2
   findings (`overused-font` on Geist/Geist Mono, accepted), design label check 2/2, direct
   Radix dependencies 0 (Base UI is the one primitive base; remaining `@radix-ui/*` are transitive
   via `@assistant-ui/react` `radix-ui`, `cmdk`, `vaul`), `npm audit` 0 in `web/`. CI on
   main green; CI takes about
   4 minutes (verify ~30 s, browser job ~4 min).
-- **Architecture:** server `server/src/` (49 TypeScript files, ~6,351 lines; HTTP `server.ts` 313,
+- **Architecture:** server `server/src/` (50 TypeScript files, ~7,016 lines; HTTP `server.ts` 313,
   engine facade `engine.ts` 291 plus 17 `engine-*.ts` modules, store/events, gate/policy bridges,
   shell classifier, run search, paging); web `web/src/` (~10,871 lines, React + Vite + Tailwind 4,
   Kairos token sheet 527 lines); Rattle `core/rattle/src/main.rt` (178) and
@@ -32,10 +32,12 @@ Last updated: 2026-12-20 (after B24 Base UI migration on PR #63; main `c504775` 
 - **Known flake:** background-toast e2e fixed in B17; CI e2e passed after fix on PR #49.
 - **Top reliability/security gaps:** parent-directory symlink swaps between check and open still
   rely on `resolveWithin` (final-component swaps now closed by `O_NOFOLLOW`); process-group kill
-  leaving fx grandchildren remains a separate later item;   synchronous Rattle spawns block the
-  daemon up to 5–8 s. B24 moved the last direct Radix primitives (collapsible, dialog,
-  controllable state) to Base UI with no visual change and removed the three packages from
-  `web/package.json`; ADR 0012 records Base UI as the one primitive base dated 2026-12-20. Fixed in B23: `docs/DESIGN.md` records the quiet workbench tokens/motion/
+  leaving fx grandchildren remains a separate later item. Fixed in B18: gate and policy bridge
+  calls on runtime paths use async spawn with the same 5 s / 8 s timeouts, parsing, fallback
+  labels and private temp cleanup, so a slow kernel cannot block HTTP or SSE. Fixed in B24:
+  collapsible, dialog and controllable state moved to Base UI with no visual change; the three
+  direct Radix packages were removed from `web/package.json` and ADR 0012 records Base UI as
+  the one primitive base dated 2026-12-20. Fixed in B23: `docs/DESIGN.md` records the quiet workbench tokens/motion/
   taste rules, ADR 0012 records free design tooling, `npm run design:check` gives an Impeccable
   baseline (2 accepted findings, not a CI gate), `npm run design:label-check` guards the B12
   policy label at 390px, and the phone meta row stays one line when the label is present. Fixed
@@ -69,6 +71,6 @@ Last updated: 2026-12-20 (after B24 Base UI migration on PR #63; main `c504775` 
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy label not shown at runtime |
 | Web run view | Working incl. paging/search/dialogs (Base UI primitives after B24); phone header compact at 135 px/390 px (B03); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
-| Proof/changes/files/snapshots | Working, e2e covered; final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based |
+| Proof/changes/files/snapshots | Working, e2e covered; final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based; Rattle gate/policy bridges async on runtime paths (B18) |
 | Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); some reference docs are still stale (B19) |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |

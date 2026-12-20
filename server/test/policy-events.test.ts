@@ -61,7 +61,7 @@ test("permission.resolved records the Rattle policy source and binary hash on bo
     await t.engine.prompt(session.id, "/fs-write");
     const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
     const w = pWrite.data as PermissionData;
-    t.engine.resolvePermission(session.id, w.requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, w.requestId, "allow_once");
     const firstResolved = await t.next(
       (e) => e.type === "permission.resolved" && e.data.requestId === w.requestId,
       "fs write resolved",
@@ -70,7 +70,7 @@ test("permission.resolved records the Rattle policy source and binary hash on bo
       (e) => e.type === "permission.request" && e.data.requestId !== w.requestId,
       "shell permission",
     );
-    t.engine.resolvePermission(session.id, (pShell.data as PermissionData).requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, (pShell.data as PermissionData).requestId, "allow_once");
     const secondResolved = await t.next(
       (e) => e.type === "permission.resolved" && e.data.requestId === (pShell.data as PermissionData).requestId,
       "shell resolved",
@@ -105,7 +105,7 @@ test("permission.resolved records the TS mirror source and omits policyHash on f
     await t.engine.prompt(session.id, "/shell-write");
     const pShell = await t.next((e) => e.type === "permission.request", "shell permission");
     const requestId = (pShell.data as PermissionData).requestId;
-    t.engine.resolvePermission(session.id, requestId, "allow_once");
+    await t.engine.resolvePermission(session.id, requestId, "allow_once");
     const resolved = await t.next(
       (e) => e.type === "permission.resolved" && e.data.requestId === requestId,
       "shell resolved",

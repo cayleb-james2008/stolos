@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { runKernelAsync } from "./kernel-spawn.ts";
 import { permissionDecision } from "./tools.ts";
 import { sha256, writePrivateTempFile } from "./util.ts";
 import type { PermissionOption } from "./types.ts";
@@ -71,7 +72,42 @@ function parsePolicyOutput(stdout: string): { allowed: boolean; always: boolean 
   return { allowed: lines[0] === "allow", always: lines[1] === "always" };
 }
 
-/** Decide a permission option. Uses the Rattle policy kernel when present and valid; the TS mirror otherwise (labelled). */
+/** Decide a permission option. Runtime paths await this async bridge so a hanging kernel cannot block the daemon loop. */
+export async function evaluatePermissionAsync(
+  options: PermissionOption[],
+  optionId: string | null,
+  opts: { dir?: string; env?: NodeJS.ProcessEnv } = {},
+): Promise<PermissionPolicyResult> {
+  const env = opts.env || process.env;
+  const mirror = classifyPermissionTS(options, optionId);
+  const info = policyInfo(env);
+  if (info.exists) {
+    const request = serializePolicyRequest(options, optionId);
+    if (request !== null) {
+      const dir = opts.dir || path.join(path.dirname(info.path), "tmp");
+      let file: string | null = null;
+      try {
+        file = writePrivateTempFile(dir, "policy", request);
+        const res = await runKernelAsync(info.path, [file], 5000);
+        const parsed = res.status === 0 ? parsePolicyOutput(res.stdout || "") : null;
+        if (parsed) return { ...parsed, source: "rattle", policyHash: info.hash };
+      } catch {
+        // fall through to the TS mirror
+      } finally {
+        if (file) {
+          try {
+            await fs.promises.unlink(file);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+  }
+  return { ...mirror, source: "ts" };
+}
+
+/** Synchronous helper for the parity/unit suites. Runtime paths use evaluatePermissionAsync. */
 export function evaluatePermission(
   options: PermissionOption[],
   optionId: string | null,

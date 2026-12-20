@@ -1,5 +1,5 @@
 import path from "node:path";
-import { evaluateReceipt, formatReceipt } from "./gate.ts";
+import { evaluateReceiptAsync, formatReceipt } from "./gate.ts";
 import type { Store } from "./store.ts";
 import type { GateResult, SessionRec } from "./types.ts";
 import type { Runtime, TurnRuntime } from "./engine-types.ts";
@@ -18,7 +18,7 @@ export type TurnCtx = {
 };
 
 /** Finish an in-flight turn after the connection is gone, with the receipt seen so far. */
-export function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: string, status: SessionRec["status"]): void {
+export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: string, status: SessionRec["status"]): Promise<void> {
   if (ctx.isDisposed() || !rt.turn || rt.turn.done) return;
   ctx.clearCancel(rt);
   cancelPendingSteers(rt);
@@ -37,7 +37,8 @@ export function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: string, 
   ctx.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason, usage: null });
   const endedAt = ctx.tick();
   const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks);
-  const g = evaluateReceipt(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
+  const g = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
+  if (ctx.isDisposed()) return;
   g.checks = turn.checks;
   g.edits = turn.edits;
   ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
@@ -49,7 +50,7 @@ export function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: string, 
   }
 }
 
-export function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, result: any, err: Error | null): void {
+export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, result: any, err: Error | null): Promise<void> {
   if (ctx.isDisposed() || turn.done) return;
   ctx.clearCancel(rt);
   cancelPendingSteers(rt);
@@ -72,7 +73,8 @@ export function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, result:
     error: err ? String(err.message || err) : undefined,
   });
   const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks);
-  const g: GateResult = evaluateReceipt(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
+  const g: GateResult = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
+  if (ctx.isDisposed()) return;
   g.checks = turn.checks;
   g.edits = turn.edits;
   ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });

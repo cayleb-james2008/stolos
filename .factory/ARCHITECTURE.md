@@ -11,14 +11,14 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16`.
 | HTTP/SSE | `server/src/server.ts` (313), `http-io.ts`, `static-serving.ts`, `event-stream.ts`, `session-paging-http.ts` | Loopback guards, JSON API, static `web/dist`, SSE, paging helpers; 20+ inline routes |
 | Engine/ACP | `server/src/acp.ts` (193), `engine.ts` + 17 `engine-*.ts` (~2,100 total) | fx ACP child over stdio; turns, permissions, writes, recovery, notifications, requests, context relay; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes |
 | Store | `store.ts` (221), `store-events.ts` (271), `store-snapshots.ts`, `store-schema.ts` | JSON state, event logs + compaction, snapshots, atomic writes |
-| Proof/policy | `gate.ts` (147), `policy.ts` (106), `tools.ts` (221), `shell*.ts` (~995 across 5 files) | TS mirrors + Rattle binary bridges; permission option validation; shell command classification still pure TS |
+| Proof/policy | `kernel-spawn.ts` (new async runner), `gate.ts`, `policy.ts`, `tools.ts`, `shell*.ts` (~995 across 5 files) | TS mirrors + async Rattle binary bridges (5 s/8 s timeout, private temp files, honest fallback); permission option validation; shell command classification still pure TS |
 | Search/files | `search.ts` (116), `run-search.ts` (236), `project-files.ts` (104), `diff.ts` (209), `util.ts` (213) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards, `O_NOFOLLOW`/fd helpers |
 | Fleet/memory | `method.ts` (80), `fleet.ts` (83) | Fleet Method prompt, skills discovery, lessons helper |
 | Rattle | `core/rattle/src/main.rt` (178), `core/rattle/policy/policy.rt` (236) | Proved gate and permission kernel; built by `scripts/build-rattle-core-proved.sh` |
 | Web app | `web/src/App.tsx` (302), `ide/AppScreen.tsx` (314), `ide/*`, `components/fleet/*`, `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App |
 | Tokens/styles | `web/src/tokens.css` (527), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
 | Checks | `web/scripts/e2e.mjs` (668), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (264) | Browser e2e, render/spacing/contrast rules, role/dead-file gate |
-| Tests | `server/test/*.test.ts` (27 files, 211 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `file-race.test.ts`, `method.test.ts`, `web-lib.test.ts` added |
+| Tests | `server/test/*.test.ts` (28 files, 212 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback |
 
 ## Data flow
 
@@ -36,8 +36,9 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16`.
 
 - **In Rattle (proved locally):** receipt verdict (`core/rattle/src/main.rt`), permission option
   decision (`core/rattle/policy/policy.rt`, canonical tab/line protocol).
-- **Adapters in TS:** binary path resolution, temp files, spawn/timeout, hashing, fallback labels
-  (`gate.ts`, `policy.ts`), runtime wiring (`engine-permissions.ts`).
+- **Adapters in TS:** binary path resolution, temp files, async spawn/timeout, hashing, fallback
+  labels (`gate.ts`, `policy.ts`, `kernel-spawn.ts`), runtime wiring (`engine-permissions.ts`,
+  `engine-turn.ts`).
 - **Still TS though pure and planned for Rattle:** secret-path lexical rules (`util.ts:75-112`),
   tool mutation/execute/check classification (`tools.ts:50-72`), image bounds (`tools.ts:76-104`),
   shell classifier (~995 lines in `shell-*.ts`), receipt format/parse (`gate.ts:7-91`), recovery
@@ -59,8 +60,9 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16`.
   different key sets; API types are mirrored manually (`server/src/types.ts` vs
   `web/src/lib/types.ts`).
 - Hot paths still read/compact full event logs synchronously (`engine-events.ts:77-83`,
-  `store-events.ts:171-201`, `run-search.ts:158-236`); Rattle bridge calls use `spawnSync`
-  (`policy.ts:91` up to 5 s, `gate.ts:121` up to 8 s).
+  `store-events.ts:171-201`, `run-search.ts:158-236`). Rattle bridge calls use async spawn
+  (`kernel-spawn.ts`) with 5 s policy / 8 s gate timeouts; sync helpers remain only for the
+  synchronous parity/unit suites.
 
 ## Invariants
 

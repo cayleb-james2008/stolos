@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { runKernelAsync } from "./kernel-spawn.ts";
 import { sha256, writePrivateTempFile } from "./util.ts";
 import type { GateResult, GateVerdict, Receipt, ReceiptCheck, ReceiptEdit } from "./types.ts";
 
@@ -107,7 +108,57 @@ export function coreInfo(env: NodeJS.ProcessEnv = process.env): CoreInfo {
   }
 }
 
-/** Evaluate a receipt. Uses the Rattle-verified binary when present; the TS mirror otherwise (clearly labelled). */
+type GateOutput = { verdict: GateVerdict; summary: string };
+
+function parseGateOutput(stdout: string): GateOutput | null {
+  const out = stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+  const verdict = out[0] as GateVerdict;
+  if (!["VERIFIED", "NEEDS_CHECK", "FAILED", "NO_CHANGES"].includes(verdict)) return null;
+  return { verdict, summary: out.slice(1).join(" ") };
+}
+
+function gateResult(text: string, source: "rattle" | "ts", summary: string, info?: CoreInfo, parsed?: GateOutput): GateResult {
+  return {
+    verdict: parsed ? parsed.verdict : classifyTS(text).verdict,
+    source,
+    ...(source === "rattle" && info?.hash ? { coreHash: info.hash } : {}),
+    summary,
+    checks: [],
+    edits: [],
+    receiptText: text,
+    at: Date.now(),
+  };
+}
+
+/** Evaluate a receipt. Runtime paths await this async bridge so a hanging kernel cannot block the daemon loop. */
+export async function evaluateReceiptAsync(text: string, opts: { dir?: string; env?: NodeJS.ProcessEnv } = {}): Promise<GateResult> {
+  const env = opts.env || process.env;
+  const info = coreInfo(env);
+  const ts = classifyTS(text);
+  if (info.exists) {
+    const dir = opts.dir || path.join(path.dirname(info.path), "tmp");
+    let file: string | null = null;
+    try {
+      file = writePrivateTempFile(dir, "receipt", text);
+      const res = await runKernelAsync(info.path, [file], 8000);
+      const parsed = res.status === 0 ? parseGateOutput(res.stdout || "") : null;
+      if (parsed) return gateResult(text, "rattle", parsed.summary || ts.summary, info, parsed);
+    } catch {
+      // fall through to the mirror
+    } finally {
+      if (file) {
+        try {
+          await fs.promises.unlink(file);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+  return { verdict: ts.verdict, source: "ts", summary: ts.summary, checks: [], edits: [], receiptText: text, at: Date.now() };
+}
+
+/** Synchronous helper for the parity/unit suites. Runtime paths use evaluateReceiptAsync. */
 export function evaluateReceipt(text: string, opts: { dir?: string; env?: NodeJS.ProcessEnv } = {}): GateResult {
   const env = opts.env || process.env;
   const info = coreInfo(env);
@@ -118,20 +169,8 @@ export function evaluateReceipt(text: string, opts: { dir?: string; env?: NodeJS
     try {
       file = writePrivateTempFile(dir, "receipt", text);
       const res = spawnSync(info.path, [file], { encoding: "utf8", timeout: 8000 });
-      const out = (res.stdout || "").split("\n").map((l) => l.trim()).filter(Boolean);
-      const verdict = out[0] as GateVerdict;
-      if (res.status === 0 && ["VERIFIED", "NEEDS_CHECK", "FAILED", "NO_CHANGES"].includes(verdict)) {
-        return {
-          verdict,
-          source: "rattle",
-          coreHash: info.hash,
-          summary: out.slice(1).join(" ") || ts.summary,
-          checks: [],
-          edits: [],
-          receiptText: text,
-          at: Date.now(),
-        };
-      }
+      const parsed = res.status === 0 ? parseGateOutput(res.stdout || "") : null;
+      if (parsed) return gateResult(text, "rattle", parsed.summary || ts.summary, info, parsed);
     } catch {
       // fall through to the mirror
     } finally {
