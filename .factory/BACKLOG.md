@@ -664,7 +664,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   removing the retry fails the blocked-tmp test; full baseline checks in `ITERATION_LOG.md`.
 
 ### B26 — Daemon shutdown must wait for or kill the fx child
-- **Status:** ready
+- **Status:** done (PR #76, iteration 2026-12-20)
 - **Severity:** high
 - **Why:** `shutdown()`/`dispose()` do not await child close and exit before the unref'd 1500 ms
   SIGKILL timer (`server/src/main.ts:19-33`, `engine-lifecycle.ts:126-132`, `acp.ts:169-192`).
@@ -675,8 +675,19 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   `probeFxVersion`.
 - **Acceptance criteria:** after daemon SIGTERM/SIGINT with a stubborn fx, no fx child survives;
   normal stop remains prompt; no events after dispose.
-- **Done test:** test with a SIGTERM-ignoring fake fx asserts child gone within the bound; full
-  baseline stays green.
+- **Scope shipped (PR #76, 2026-12-20):** `AcpConn.close()` returns an idempotent Promise that
+  resolves on child exit/error, sends SIGTERM, and keeps the 1500 ms SIGKILL timer referenced and
+  clears it on exit/error. `dispose()`/`Engine.dispose()` are async and await all closed
+  connections with existing cleanup/save/no-events behavior preserved. `main.ts` shutdown awaits
+  `engine.dispose()` before server close or exit; the old early 1200 ms timer is removed, with a
+  1000 ms post-dispose fallback for lingering server connections. `probeFxVersion()` sends
+  SIGTERM at 2500 ms then referenced SIGKILL after 1500 ms and clears both timers on close/error.
+  4 new shutdown/probe tests in `server/test/daemon-shutdown.test.ts` (218 -> 222 tests, 29 test
+  files); README/AGENTS/CODING_STANDARDS text and counts updated. No schema/API/UI change; PR #54
+  UI untouched. Full evidence in `ITERATION_LOG.md`.
+- **Done test:** focused `node --test server/test/daemon-shutdown.test.ts` 4/4; stubborn child
+  gone after daemon SIGTERM and normal stop < 1200 ms; probe child gone within timeout + grace;
+  normal probe still reports `0.0.21-fake`; full baseline checks in `ITERATION_LOG.md`.
 
 ### B27 — Approval resolution must survive close, cancel or reconnect during slow policy
 - **Status:** ready
