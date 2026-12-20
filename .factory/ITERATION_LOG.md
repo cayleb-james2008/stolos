@@ -851,3 +851,50 @@
   untouched.
 - **Next slice:** B21 remaining slices — `ide/`/`components/fleet/` layering and `App.tsx` prop
   object.
+
+## 2026-12-20 — B21 slice 6: `ide/` vs `components/fleet/` layering
+- **Base/PR:** base `7f88d4f` (after slice 5 merge); branch
+  `factory/b21-ide-fleet-layering-slice6`; PR #72; code commit `a2eae33` plus this records
+  commit. Slice 6 only. `server/src/engine-types.ts`, `shared/tool-input.ts`,
+  `shared/search-text.ts` and the quiet paper/graphite UI from PR #54 are untouched.
+- **Mapping (base `7f88d4f`, all edges including dynamic imports):** **7 edges total** between the
+  folders. `components/fleet/` -> `ide/` **4**: `components/fleet/FleetParts.tsx:13`
+  `CrownMark` from `@/ide/Marks`; `components/fleet/FleetThread.tsx:13` `CrownMark` from
+  `@/ide/Marks`; `components/fleet/TurnProof.tsx:4` `VerdictStamp` from `@/ide/Marks`;
+  `components/fleet/TurnProof.tsx:5` lazy `import("@/ide/ProofDetail")`. `ide/` ->
+  `components/fleet/` **3**: `ide/Transcript.tsx:1` `FleetThread` from `@/components/fleet/FleetThread`;
+  `ide/PermissionCard.tsx:6` `DiffView` from `@/components/fleet/DiffView`;
+  `ide/RunChanges.tsx:6` `DiffView` from `@/components/fleet/DiffView`.
+- **Rule comparison:** `ARCHITECTURE.md` recorded `web/src` crossing layers both ways as known
+  structural debt (and named `@/ide/Marks` and `@/components/fleet/*`), and
+  `CODING_STANDARDS.md` names `src/ide/` as the screen layer and `src/components/` as house
+  primitives. The current direction did not match one-way screen-to-component layering: 4 edges
+  went from house components back into the screen layer.
+- **Change:** moved the shared visual primitive `web/src/ide/Marks.tsx` to
+  `web/src/components/Marks.tsx` (76 lines, byte-identical; exports `CrownMark` and
+  `VerdictStamp` unchanged), updated 9 consumers to import `@/components/Marks`
+  (`FleetParts`, `FleetThread`, `TurnProof`, `AppStatus`, `ChatHeader`, `ProofDetail`, `Sidebar`,
+  `StartPlate`, `TopBar`) and registered `Marks` in `web/scripts/role-coverage.mjs`. After the
+  fix there are **4 edges** between the folders: 3 `ide/` -> `components/fleet/` (screen uses
+  house components; allowed) and 1 reverse lazy edge `TurnProof.tsx:5` -> `ide/ProofDetail`.
+  `ProofDetail` stays in `ide/`: moving it out of the screen scan hides Cult UI `Expandable`
+  from `npm run roles` (scratch test failed with Cult UI uncovered), and inverting it needs a
+  prop/context API change. No runtime, API, dependency or visual change; the markup and classes
+  are unchanged. Two follow-up options for the remaining `ProofDetail` edge are in BACKLOG B21.
+- **Parity evidence:** temp base-vs-branch script compared all web module export-name sets
+  (identical except the intentional `ide/Marks.tsx` -> `components/Marks.tsx` path move),
+  confirmed `Marks.tsx` bytes are identical with exports `CrownMark,VerdictStamp`, confirmed
+  every Marks consumer imports the same names, confirmed no `@/ide/Marks` or `./Marks` import
+  remains, and printed the edge lists: base 7 -> branch 4. Exit 0.
+- **Review:** pending independent read-only review at first commit; this line is updated after
+  review and rechecked before merge.
+- **Checks (real output, exit 0):** `npm test` 215/215 pass, 0 skipped; `npm run typecheck`,
+  `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED; isolated seeded
+  render-check (fake fx, demo + `/compact` run, free port 57707) PASSED (4 renders, 2
+  reduced-motion runs); `npm run design:check` 2 findings at baseline; `git diff --check` clean;
+  `core:prove`/parity not needed (no Rattle sources/mirrors changed); `CHANGELOG.md` not changed
+  (no behavior or user-visible text change).
+- **Open decisions:** unchanged (D-05 to D-14). The two `ProofDetail` layering options are
+  recorded in BACKLOG B21; the quiet paper/graphite UI from PR #54 is untouched.
+- **Next slice:** B21 remaining slice — `App.tsx` prop object (plus the ProofDetail options if
+  the owner wants that edge removed).
