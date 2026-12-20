@@ -151,6 +151,51 @@ test("run search reports clipping of long or deep content as truncated", () => {
   assert.equal(deepRes.truncated, true);
 });
 
+test("run search matches raw receipt keywords but returns plain-proof snippets", () => {
+  const receiptText = [
+    "fleet-gate-receipt v1",
+    "turn t1",
+    "started_at 1",
+    "ended_at 2",
+    "stop end_turn",
+    "edit 1 hello.txt edit",
+    "check 2 pass 0 node check.mjs",
+    "",
+  ].join("\n");
+  const result = {
+    verdict: "VERIFIED",
+    summary: "Last check passed after the final edit (exit 0).",
+    receiptText,
+    edits: [{ at: 1, path: "hello.txt", kind: "edit" }],
+    checks: [{ at: 2, passed: true, exitCode: 0, command: "node check.mjs" }],
+  };
+  const rawPattern = /fleet-gate-receipt|end_turn|started_at|ended_at|\bedit \d+\b|\bcheck \d+\b/;
+  const store = fakeStore([
+    {
+      session: session("s1", "Proof run", 1),
+      events: [{ seq: 1, at: 2, sessionId: "s1", type: "gate", data: { result } }],
+    },
+  ]);
+  for (const query of ["end_turn", "edit", "check"]) {
+    const res = searchRuns(store, query);
+    assert.equal(res.results.length, 1, "query " + query + " still matches the proof");
+    assert.equal(res.results[0].kind, "Proof");
+    assert.match(res.results[0].snippet, /Last check passed after the final edit|Edited hello\.txt|Checked node check\.mjs/);
+    assert.doesNotMatch(res.results[0].snippet, rawPattern, "snippet for " + query + " is plain prose");
+  }
+  const legacyResult = { verdict: "VERIFIED", summary: "Last check passed after the final edit (exit 0).", receiptText };
+  const legacy = fakeStore([
+    {
+      session: session("s2", "Legacy proof", 1),
+      events: [{ seq: 1, at: 2, sessionId: "s2", type: "gate", data: { result: legacyResult } }],
+    },
+  ]);
+  const legacyRes = searchRuns(legacy, "end_turn");
+  assert.equal(legacyRes.results.length, 1, "receipt-only stored proof still matches");
+  assert.match(legacyRes.results[0].snippet, /Last check passed after the final edit/);
+  assert.doesNotMatch(legacyRes.results[0].snippet, rawPattern);
+});
+
 test("run search follows a second session when the first is capped", () => {
   const store = fakeStore([
     { session: session("a", "A", 2), events: [{ seq: 1, at: 1, sessionId: "a", type: "notice", data: { text: "needle a1" } }, { seq: 2, at: 2, sessionId: "a", type: "notice", data: { text: "needle a2" } }] },
