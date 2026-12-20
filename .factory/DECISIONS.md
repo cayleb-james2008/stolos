@@ -57,18 +57,20 @@ without a new explicit owner message.
   `4f049dd207b34fa5b73a8bd45678d1f2ef3bee26`).
 - **D-14 Public visibility and metadata — resolved.** Repo stays public with issues on. No
   homepage, no discussions, no promotion push now. Keep the current description and topics.
-- **B21 ProofDetail layering pair — resolved: Option 2.** Keep `web/src/ide/ProofDetail.tsx` in
+- **B21 ProofDetail layering pair — resolved: Option 2; implemented in B21 slice 8 (PR #102,
+  merge `75a7571702fc93198deb2d09c44ba396f6c1d985`).** Keep `web/src/ide/ProofDetail.tsx` in
   the screen layer and invert the dependency (pass the proof sheet renderer from `Transcript`
   through `FleetThread` into `FleetCtx`/`TurnProof` or as a prop). Update the component APIs and
-  records that name the old edge. No visual or behaviour change.
+  records that name the old edge. No visual or behaviour change. Shipped: required `renderProof`
+  prop through `Transcript` -> `FleetThread` -> `FleetCtx` -> `TurnProof`; fleet -> ide imports
+  1 -> 0; ProofDetail keeps its screen credit.
 - **B21 wider shared server/web layer — resolved.** Keep the neutral `shared/` folder exactly as
   it is. Do not add a wider shared layer now. Only logic that is byte-identical moves there.
 - **Below-the-cap dead exports — resolved.** Leave them until a later wave. Not high leverage.
 
 ## Items unblocked by these decisions
 
-- B04b (D-12, D-13), B06 (D-07), B07 (D-08) and B22 (D-05, D-06) are done.
-- The B21 ProofDetail option is chosen (Option 2) and ready to implement.
+- B04b (D-12, D-13), B06 (D-07), B07 (D-08), B22 (D-05, D-06) and B21 (ProofDetail Option 2) are done.
 
 ## Historical open-decision notes (kept as context before resolution)
 
