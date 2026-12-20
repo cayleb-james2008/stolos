@@ -64,9 +64,13 @@ function ok(message) {
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-e2e-"));
 const projectDir = path.join(tempRoot, "workspace-demo");
 const dataDir = path.join(tempRoot, "data");
-fs.mkdirSync(path.join(projectDir, "src"), { recursive: true });
+fs.mkdirSync(path.join(projectDir, "src", "long"), { recursive: true });
 fs.writeFileSync(path.join(projectDir, "README.md"), "# E2E workspace\n");
 fs.writeFileSync(path.join(projectDir, "src", "notes.txt"), "notes from disk\n");
+for (let i = 1; i <= 45; i++) {
+  const name = "file-" + String(i).padStart(2, "0") + "-" + "long-name-segment".repeat(2) + ".txt";
+  fs.writeFileSync(path.join(projectDir, "src", "long", name), "line\n".repeat(80));
+}
 
 const port = await freePort();
 const base = "http://127.0.0.1:" + port + "/";
@@ -778,6 +782,335 @@ try {
     });
   }
   await api("POST", "/api/sessions/" + stuckSession.id + "/cancel", {});
+
+  // B32: modal focus containment, close hit box and phone sheet scroll reachability.
+  const b32Session = (await api("POST", "/api/sessions", { projectId: project.id })).session;
+  await api("POST", "/api/sessions/" + b32Session.id + "/prompt", { text: "write hello and check it" });
+  const b32Answered = new Set();
+  let b32Verified = false;
+  for (let i = 0; i < 150 && !b32Verified; i++) {
+    const snap = await api("GET", "/api/sessions/" + b32Session.id);
+    const resolved = new Set(
+      snap.events.filter((e) => e.type === "permission.resolved").map((e) => e.data.requestId),
+    );
+    for (const e of snap.events) {
+      if (
+        e.type === "permission.request" &&
+        !resolved.has(e.data.requestId) &&
+        !b32Answered.has(e.data.requestId)
+      ) {
+        b32Answered.add(e.data.requestId);
+        const options = Array.isArray(e.data.options) ? e.data.options : [];
+        const allow =
+          options.find((o) => String(o.optionId).startsWith("allow") && String(o.optionId).includes("always")) ||
+          options.find((o) => String(o.optionId).startsWith("allow")) ||
+          options[0];
+        await api("POST", "/api/sessions/" + b32Session.id + "/permission", {
+          requestId: e.data.requestId,
+          optionId: String(allow?.optionId || "allow_once"),
+        });
+      }
+    }
+    b32Verified = snap.events.some((e) => e.type === "gate" && e.data?.result?.verdict === "VERIFIED");
+    if (!b32Verified) await sleep(100);
+  }
+  assert.ok(b32Verified, "B32 fixture run should end VERIFIED");
+  const b32Context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    colorScheme: "light",
+    deviceScaleFactor: 1,
+    hasTouch: true,
+  });
+  const b32Page = await b32Context.newPage();
+  trackPage(b32Page, "b32-phone");
+  const b32Cdp = await b32Context.newCDPSession(b32Page);
+  const activeState = () =>
+    b32Page.evaluate(() => {
+      const active = document.activeElement;
+      const dialog = document.querySelector('[role="dialog"]');
+      return {
+        label: active
+          ? (active.getAttribute("aria-label") || active.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60)
+          : "",
+        inside: !!dialog && !!active && dialog.contains(active),
+      };
+    });
+  const modalState = () =>
+    b32Page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      const root = document.getElementById("root");
+      return {
+        ariaModal: dialog?.getAttribute("aria-modal") ?? null,
+        rootAriaHidden: root?.getAttribute("aria-hidden") ?? null,
+        rootInertProp: root?.inert === true,
+      };
+    });
+  const rectOf = (locator) =>
+    locator.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { w: r.width, h: r.height };
+    });
+  const assertFocusTrap = async (name, tabs, shiftTabs) => {
+    for (let i = 0; i < tabs; i++) {
+      await b32Page.keyboard.press("Tab");
+      const state = await activeState();
+      assert.equal(state.inside, true, `${name}: Tab ${i + 1} must stay inside the dialog`);
+    }
+    for (let i = 0; i < shiftTabs; i++) {
+      await b32Page.keyboard.press("Shift+Tab");
+      const state = await activeState();
+      assert.equal(state.inside, true, `${name}: Shift+Tab ${i + 1} must stay inside the dialog`);
+    }
+  };
+  const b32TouchSwipe = async (x, y1, y2, steps = 12) => {
+    await b32Cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y1, id: 1 }] });
+    for (let i = 1; i <= steps; i++) {
+      const y = y1 + ((y2 - y1) * i) / steps;
+      await b32Cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
+      await sleep(16);
+    }
+    await b32Cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await b32Page.waitForTimeout(400);
+  };
+  const b32Scrollables = () =>
+    b32Page.evaluate(() =>
+      [...document.querySelectorAll("[data-vaul-drawer] .overflow-y-auto")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          top: el.scrollTop,
+          max: el.scrollHeight - el.clientHeight,
+          clientHeight: el.clientHeight,
+          scrollHeight: el.scrollHeight,
+          x: r.left + r.width / 2,
+          y: r.top + Math.min(r.height / 2, 80),
+          topEdge: r.top,
+          bottomEdge: r.bottom,
+        };
+      }),
+    );
+  try {
+    await b32Page.goto(base, { waitUntil: "networkidle" });
+    await b32Page.getByLabel("Prompt").waitFor({ timeout: 8000 });
+    await b32Page.getByRole("button", { name: "Settings", exact: true }).click();
+    const b32Settings = b32Page.getByRole("dialog");
+    await b32Settings.waitFor({ timeout: 5000 });
+    await b32Page.waitForTimeout(150);
+    let modal = await modalState();
+    assert.equal(modal.ariaModal, "true", "Settings has aria-modal");
+    assert.equal(modal.rootInertProp, true, "Settings makes the app root inert");
+    assert.equal(modal.rootAriaHidden, "true", "Settings hides the app root from assistive tech");
+    assert.equal((await activeState()).inside, true, "focus enters Settings on open");
+    const b32SettingsClose = b32Settings.getByRole("button", { name: "Close", exact: true });
+    const settingsCloseBox = await rectOf(b32SettingsClose);
+    assert.ok(
+      settingsCloseBox.w >= 24 && settingsCloseBox.h >= 24,
+      `Settings close hit box is at least 24x24 (got ${settingsCloseBox.w}x${settingsCloseBox.h})`,
+    );
+    await assertFocusTrap("Settings", 12, 12);
+    await b32Page.keyboard.press("Escape");
+    await b32Settings.waitFor({ state: "detached", timeout: 5000 });
+    assert.equal((await activeState()).label, "Settings", "Escape on Settings returns focus to the trigger");
+    await b32Page.getByRole("button", { name: "Settings", exact: true }).click();
+    const b32SettingsAgain = b32Page.getByRole("dialog");
+    await b32SettingsAgain.waitFor({ timeout: 5000 });
+    await b32SettingsAgain.getByRole("button", { name: "Close", exact: true }).click();
+    await b32SettingsAgain.waitFor({ state: "detached", timeout: 5000 });
+    assert.equal((await activeState()).label, "Settings", "Close on Settings returns focus to the trigger");
+    const settingsRootRestored = await b32Page.evaluate(() => {
+      const root = document.getElementById("root");
+      return { inert: root?.inert === true, ariaHidden: root?.getAttribute("aria-hidden") ?? null };
+    });
+    assert.equal(settingsRootRestored.inert, false, "closing Settings restores root interactivity");
+    assert.equal(settingsRootRestored.ariaHidden, null, "closing Settings removes root aria-hidden");
+    ok("Settings: aria-modal, inert background, Tab/Shift+Tab trap, 36 px close and focus restore");
+
+    await b32Page.getByRole("button", { name: "Open the command palette" }).click();
+    const b32Palette = b32Page.getByRole("dialog");
+    await b32Palette.waitFor({ timeout: 5000 });
+    await b32Page.waitForTimeout(150);
+    modal = await modalState();
+    assert.equal(modal.ariaModal, "true", "Palette has aria-modal");
+    assert.equal(modal.rootInertProp, true, "Palette makes the app root inert");
+    assert.equal(modal.rootAriaHidden, "true", "Palette hides the app root from assistive tech");
+    assert.equal((await activeState()).inside, true, "focus enters Palette on open");
+    const paletteCloseBox = await rectOf(b32Palette.getByRole("button", { name: "Close", exact: true }));
+    assert.ok(
+      paletteCloseBox.w >= 24 && paletteCloseBox.h >= 24,
+      `Palette close hit box is at least 24x24 (got ${paletteCloseBox.w}x${paletteCloseBox.h})`,
+    );
+    await assertFocusTrap("Palette", 8, 8);
+    await b32Page.keyboard.press("Escape");
+    await b32Palette.waitFor({ state: "detached", timeout: 5000 });
+    assert.equal(
+      (await activeState()).label,
+      "Open the command palette",
+      "Escape on Palette returns focus to the trigger",
+    );
+    ok("Palette: aria-modal, inert background, Tab/Shift+Tab trap, 36 px close and focus restore");
+
+    await b32Page.getByRole("button", { name: "Sessions", exact: true }).click();
+    const b32Drawer = b32Page.locator("[data-vaul-drawer]");
+    await b32Drawer.waitFor({ timeout: 5000 });
+    await b32Page.waitForTimeout(450);
+    modal = await modalState();
+    assert.equal(modal.ariaModal, "true", "Sessions drawer has aria-modal");
+    assert.equal(modal.rootInertProp, true, "Sessions drawer makes the app root inert");
+    assert.equal(modal.rootAriaHidden, "true", "Sessions drawer hides the app root from assistive tech");
+    assert.equal((await activeState()).inside, true, "focus enters the Sessions drawer on open");
+    const newRunFit = await b32Drawer.getByRole("button", { name: "New run", exact: true }).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      let clip = { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight };
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const style = getComputedStyle(p);
+        if (/(auto|scroll|hidden|clip)/.test(style.overflowX + style.overflowY)) {
+          const pr = p.getBoundingClientRect();
+          clip = {
+            top: Math.max(clip.top, pr.top),
+            left: Math.max(clip.left, pr.left),
+            right: Math.min(clip.right, pr.right),
+            bottom: Math.min(clip.bottom, pr.bottom),
+          };
+        }
+      }
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return {
+        top: r.top,
+        bottom: r.bottom,
+        clip,
+        fully: r.top >= clip.top - 0.5 && r.bottom <= clip.bottom + 0.5 && r.left >= clip.left - 0.5 && r.right <= clip.right + 0.5,
+        hit: !!hit && (hit === el || el.contains(hit)),
+      };
+    });
+    assert.ok(
+      newRunFit.fully && newRunFit.hit,
+      `New run must be fully visible and clickable at drawer open (button y=${newRunFit.top.toFixed(1)}..${newRunFit.bottom.toFixed(1)}, clip y=${newRunFit.clip.top.toFixed(1)}..${newRunFit.clip.bottom.toFixed(1)})`,
+    );
+    const drawerCloseBox = await rectOf(b32Drawer.getByRole("button", { name: "Close", exact: true }));
+    assert.ok(
+      drawerCloseBox.w >= 24 && drawerCloseBox.h >= 24,
+      `Sessions drawer close hit box is at least 24x24 (got ${drawerCloseBox.w}x${drawerCloseBox.h})`,
+    );
+    await assertFocusTrap("Sessions drawer", 14, 14);
+    await b32Page.keyboard.press("Escape");
+    await b32Drawer.waitFor({ state: "hidden", timeout: 5000 });
+    assert.equal((await activeState()).label, "Sessions", "closing the Sessions drawer returns focus to the trigger");
+    ok("Sessions drawer: focus enters, Tab/Shift+Tab trap, aria-modal/inert and focus restore");
+
+    await b32Page.getByRole("button", { name: "Sessions", exact: true }).click();
+    await b32Drawer.waitFor({ timeout: 5000 });
+    await b32Drawer.getByRole("button", { name: /^Open session / }).first().click();
+    await b32Drawer.waitFor({ state: "hidden", timeout: 5000 });
+    await b32Page.getByTestId("turn-proof").first().waitFor({ timeout: 8000 });
+
+    await b32Page.getByTestId("turn-proof").first().click();
+    const b32Proof = b32Page.locator("[data-vaul-drawer]");
+    await b32Proof.waitFor({ timeout: 5000 });
+    await b32Page.waitForTimeout(450);
+    const b32ProofDialog = b32Page.getByRole("dialog");
+    await b32ProofDialog.getByRole("button", { name: "Toggle expand" }).click();
+    await b32ProofDialog.getByText("fleet-gate-receipt v1", { exact: true }).waitFor({ state: "visible" });
+    await b32Page.waitForTimeout(550);
+    const proofScrollInfo = () =>
+      b32Proof.evaluate((el) => {
+        const scroll = el.querySelector(".overflow-y-auto");
+        const lines = [...el.querySelectorAll("p")].filter((p) => p.textContent?.includes("Decided by"));
+        const last = lines[lines.length - 1]?.getBoundingClientRect();
+        return {
+          top: scroll?.scrollTop ?? 0,
+          max: scroll ? scroll.scrollHeight - scroll.clientHeight : 0,
+          lastVisible: !!last && last.top >= 0 && last.bottom <= innerHeight,
+        };
+      });
+    const proofStart = await proofScrollInfo();
+    assert.ok(proofStart.max > 0, "expanded Proof fits the sheet snap and has scroll range");
+    const proofPoint = await b32Proof.evaluate((el) => {
+      const s = el.querySelector(".overflow-y-auto");
+      const r = s.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 80) };
+    });
+    await b32Page.mouse.move(proofPoint.x, proofPoint.y);
+    await b32Page.mouse.wheel(0, 1400);
+    await b32Page.waitForTimeout(450);
+    const proofWheel = await proofScrollInfo();
+    assert.ok(proofWheel.top > 0, "wheel scrolls expanded Proof inside the open sheet snap");
+    assert.equal(proofWheel.lastVisible, true, "wheel reaches the bottom of expanded Proof without dragging the handle");
+    await b32Proof.evaluate((el) => {
+      const s = el.querySelector(".overflow-y-auto");
+      if (s) s.scrollTop = 0;
+    });
+    await b32Page.waitForTimeout(100);
+    await b32TouchSwipe(195, 760, 420);
+    const proofTouch = await proofScrollInfo();
+    assert.ok(proofTouch.top > 0, "touch scrolls expanded Proof inside the open sheet snap");
+    assert.equal(proofTouch.lastVisible, true, "touch reaches the bottom of expanded Proof without dragging the handle");
+    ok("expanded Proof scrolls by wheel and touch inside the 62% sheet snap without handle drag");
+
+    const handle = b32Proof.locator("[data-vaul-handle]");
+    const snapBefore = await b32Proof.boundingBox();
+    const handleBox = await handle.boundingBox();
+    await b32Page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await b32Page.mouse.down();
+    for (let i = 1; i <= 12; i++) {
+      await b32Page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2 - (260 * i) / 12);
+      await sleep(16);
+    }
+    await b32Page.mouse.up();
+    await b32Page.waitForTimeout(650);
+    const snapUp = await b32Proof.boundingBox();
+    assert.ok(snapUp.y < snapBefore.y - 100, "dragging the handle up still moves the sheet to the full snap");
+    const handleBox2 = await handle.boundingBox();
+    await b32Page.mouse.move(handleBox2.x + handleBox2.width / 2, handleBox2.y + handleBox2.height / 2);
+    await b32Page.mouse.down();
+    for (let i = 1; i <= 12; i++) {
+      await b32Page.mouse.move(handleBox2.x + handleBox2.width / 2, handleBox2.y + handleBox2.height / 2 + (220 * i) / 12);
+      await sleep(16);
+    }
+    await b32Page.mouse.up();
+    await b32Page.waitForTimeout(650);
+    const snapDown = await b32Proof.boundingBox();
+    assert.ok(snapDown.y > snapUp.y + 100, "dragging the handle down still moves the sheet back to the 62% snap");
+    ok("phone sheet handle drag still moves between the 62% and full snaps");
+    await b32Page.keyboard.press("Escape");
+    await b32Proof.waitFor({ state: "hidden", timeout: 5000 });
+
+    await b32Page.locator('[data-thing^="files-"]').first().click();
+    const b32Files = b32Page.locator("[data-vaul-drawer]");
+    await b32Files.waitFor({ timeout: 5000 });
+    await b32Page.waitForTimeout(450);
+    const b32FilesDialog = b32Page.getByRole("dialog");
+    await b32FilesDialog.getByRole("button", { name: "src", exact: true }).click();
+    await b32FilesDialog.getByRole("button", { name: "long", exact: true }).click();
+    await b32FilesDialog.getByRole("button", { name: /file-01/ }).waitFor({ timeout: 8000 });
+    await b32Page.waitForTimeout(300);
+    const fileScrollables = await b32Scrollables();
+    const fileListScroll = fileScrollables[fileScrollables.length - 1];
+    assert.ok(fileListScroll && fileListScroll.max > 0, "long Files list has a scroll range inside the sheet snap");
+    await b32Page.mouse.move(fileListScroll.x, fileListScroll.y + 80);
+    await b32Page.mouse.wheel(0, 1000);
+    await b32Page.waitForTimeout(400);
+    const fileAfterWheel = await b32Scrollables();
+    const fileWheel = fileAfterWheel[fileAfterWheel.length - 1];
+    assert.ok(fileWheel.top > 0, "wheel scrolls the long Files list inside the open sheet snap");
+    await b32Files.evaluate((el) => {
+      const all = [...el.querySelectorAll(".overflow-y-auto")];
+      for (const s of all) s.scrollTop = 0;
+    });
+    await b32Page.waitForTimeout(100);
+    const fileSwipeStart = await b32Scrollables();
+    const inner = fileSwipeStart[fileSwipeStart.length - 1];
+    const swipeY = Math.min(760, inner.bottomEdge - 20);
+    await b32TouchSwipe(195, swipeY, Math.max(inner.topEdge + 20, swipeY - 340));
+    const fileAfterTouch = await b32Scrollables();
+    const fileTouch = fileAfterTouch[fileAfterTouch.length - 1];
+    assert.ok(fileTouch.top > 0, "touch scrolls the long Files list inside the open sheet snap");
+    ok("long Files list scrolls by wheel and touch inside the 62% sheet snap without handle drag");
+    await b32Page.keyboard.press("Escape");
+    await b32Files.waitFor({ state: "hidden", timeout: 5000 });
+  } finally {
+    await b32Page.close().catch(() => {});
+    await b32Context.close().catch(() => {});
+  }
+
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();

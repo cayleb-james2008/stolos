@@ -33,7 +33,13 @@ B31 phone composer was measured 2026-12-20 after PR #82 (base main `898af1a`):
 `Composer.tsx` 291 -> 297, `web/scripts/e2e.mjs` 737 -> 842 (+5 e2e checks, 43 -> 48), web
 `src/` 10,904 -> 10,910 lines, unit tests 241 (31 files unchanged), server lines unchanged;
 measured 390×844 model `67..235`/Stop `201..269` (33.9 px overlap) before, `81..181`/`189..265`
-with Steer `273..361` (0 overlap, 44 px tall) after. Re-measure after changes that affect them;
+with Steer `273..361` (0 overlap, 44 px tall) after. B32 modal focus was measured 2026-12-20
+after PR #84 (base main `8f41c23`): new `web/src/lib/modal-focus.ts` 164 lines,
+`dialog.tsx` 132 -> 157, `FocusSheet.tsx` 119 -> 143, `web/scripts/e2e.mjs` 842 -> 1175
+(+6 e2e checks, 48 -> 54), web `src/` 10,910 -> 11,123 lines, unit tests 241 (31 files
+unchanged), server lines unchanged; measured 390×844 dialog close 16×16 -> 36×36,
+Settings/Palette/drawer focus escaped -> contained, sheet scroll range 0 -> Proof 278/Files 1260,
+Proof bottom y=958..998 -> visible y=680..720. Re-measure after changes that affect them;
 do not estimate.
 
 ## Product and checks
@@ -49,10 +55,11 @@ do not estimate.
 | B27 permission settlement 2026-12-20 | `engine-permissions.ts` 61 -> 153; `engine-runtime.ts` 188 -> 187; `engine-lifecycle.ts` 140 -> 145; `engine-operations.ts` 229 -> 235; new `permission-race.test.ts` 218 lines (+4 tests); unit tests 222 -> 226 (30 files); slow-policy close/cancel/exit/reconnect all HTTP 200, no file, one cancelled event, no open waiter; mutation reverts fail all 4 tests | PR #77, `server/test/permission-race.test.ts`, `ITERATION_LOG.md` |
 | B28 gate ordering 2026-12-20 | `engine-turn.ts` 75 -> 93; `engine-types.ts` 215 -> 218; `engine-context.ts` 175 -> 176; `engine.ts` 299 -> 301; new `gate-order.test.ts` 130 lines (+1 test); unit tests 226 -> 227 (31 files); slow-gate A + fast B emits and persists gates A then B, proof cards A then B, reduced final gate B `NO_CHANGES`; mutation revert fails with gates B then A | PR #78, `server/test/gate-order.test.ts`, `ITERATION_LOG.md` |
 | B31 phone composer 2026-12-20 | `Composer.tsx` 291 -> 297; `web/scripts/e2e.mjs` 737 -> 842 (+5 checks); web `src/` 10,904 -> 10,910; e2e 43 -> 48; 390×844 model `67..235`/Stop `201..269` (33.9 px overlap) -> model `81..181`/Stop `189..265`/Steer `273..361` (0 overlap, 44 px tall); 360 px no overlap | PR #82, `web/scripts/e2e.mjs`, `ITERATION_LOG.md` |
+| B32 modal focus/scroll 2026-12-20 | new `modal-focus.ts` 164; `dialog.tsx` 132 -> 157; `FocusSheet.tsx` 119 -> 143; `e2e.mjs` 842 -> 1175 (+6 checks); web `src/` 10,910 -> 11,123; e2e 48 -> 54; 390×844 close 16×16 -> 36×36; Settings/Palette/drawer Tab escape -> contained; sheet scroll range 0 -> Proof 278/Files 1260; Proof bottom y=958..998 -> y=680..720; New run 366×36 fully visible | PR #84, `web/scripts/e2e.mjs`, `ITERATION_LOG.md` |
 | B30 file I/O and snapshots 2026-12-20 | `engine-writes.ts` 184 -> 293; `engine-permissions.ts` 153 -> 177; `engine-request.ts` 215 -> 211; `engine-tool-update.ts` 87 -> 89; `engine-types.ts` 218 -> 209; `engine-context.ts` 176 -> 178; `engine.ts` 301 -> 272; `util.ts` 213 -> 215; `store.ts` 267 -> 271; `store-snapshots.ts` 81 -> 91; `file-race.test.ts` 121 -> 316 (+5 tests); `engine.test.ts` 1,409 -> 1,479 (+3 tests); unit tests 233 -> 241 (31 files); server 7,435 lines (51 files); engine split 2,686 total/2,414 module; FIFO/atomic/execution-snapshot tests pass; 5 mutation reverts fail each new test | PR #80, `server/test/file-race.test.ts`, `server/test/engine.test.ts`, `ITERATION_LOG.md` |
 | B29 proof honesty 2026-12-20 | `gate.ts` 187 -> 214; `tools.ts` 221 -> 239; `engine-tool-update.ts` 85 -> 87; `engine-request.ts` 213 -> 215; `shell-verdict.ts` 250 -> 247; `shell-verifiers.ts` 279 -> 338; +6 tests (31 files); malicious kind adds no check line and stays NEEDS_CHECK; plain redirect + 3 pipeline/`||` probes mutate with no verify; write inline commands not checks; normal receipts/known verifiers unchanged; mutation reverts fail each new test | PR #79, `server/test/tools.test.ts`, `server/test/gate.test.ts`, `server/test/tool-honesty.test.ts`, `ITERATION_LOG.md` |
-| Browser e2e | 48 checks after B31 (+5 phone composer overlap/44 px checks at 390 light/dark running+pending and 360); 43 after B16 (Load earlier history / live tail); 41 after B05 (plain proof snippets); 40 after B04 (real Settings host:port); 39 after B01; 3 consecutive green local runs after B16 | `npm run e2e`, `web/scripts/e2e.mjs` |
-| Render-check | PASSED (demo + `/compact` seeded run on free port 34605 after B31, 4 renders + 2 reduced-motion runs; lowest contrast 5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at 1440 and 9/9 at 390; port 35329 after B30, 43769 after B29) | `web/scripts/render-check.mjs` |
+| Browser e2e | 54 checks after B32 (+6 modal focus/inert/close-box/sheet-scroll/snap/New-run checks); 48 after B31 (+5 phone composer overlap/44 px checks at 390 light/dark running+pending and 360); 43 after B16 (Load earlier history / live tail); 41 after B05 (plain proof snippets); 40 after B04 (real Settings host:port); 39 after B01; 3 consecutive green local runs after B16 | `npm run e2e`, `web/scripts/e2e.mjs` |
+| Render-check | PASSED (demo + `/compact` seeded run on free port 34785 after B32, 4 renders + 2 reduced-motion runs; lowest contrast 5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at 1440 and 9/9 at 390; port 34605 after B31, 35329 after B30, 43769 after B29) | `web/scripts/render-check.mjs` |
 | Design check (dev-only) | 2 findings baseline after B23, both `overused-font` warnings on Geist (`web/src/index.css:9`) and Geist Mono (`:12`); Impeccable 4.13.16, 63 rules, not a CI gate | `npm run design:check` |
 | Policy label check | 2/2 checks at 390 light/dark: `Policy: Rattle core · cfdb2eed`, 159x16, one 24px meta row, no truncation/overflow | `npm run design:label-check` |
 | Direct primitive base | `@base-ui/react` 1.9.0 only after B24; 3 direct Radix packages removed (remaining `@radix-ui/*` in lock are transitive via `@assistant-ui/react` -> `radix-ui`, `cmdk`, `vaul`) | `web/package.json`, `web/package-lock.json` |
@@ -77,7 +84,7 @@ do not estimate.
 | Tool-input parsing | `shared/tool-input.ts` 19 lines (common string key lookup + array join); policy wrappers in `server/src/diff.ts` 207 and `web/src/lib/tools.ts` 68 keep their differences (B21 slice 2) |
 | Search snippets | `shared/search-text.ts` 13 lines (whitespace flatten + 48/150 lowercase snippet window); policy wrappers in `server/src/run-search.ts` 292 and `web/src/lib/search.ts` 36 keep their differences (B21 slice 3) |
 | Tool/shell placement | Reviewed in B21 slice 4 and closed as Option 1 by orchestrator: 0 files moved (`web/src/lib/tools.ts` 68, server `shell*.ts` ~995 and `shell/fleet_ide_window.py` 128 stay); `tools.ts` mid-file `shell.ts` import and 3-line barrel unchanged |
-| Web | 10,904 lines (10,909 at base `e311ed6`); `AppScreen.tsx` 269, `App.tsx` 300, `SettingsDialog.tsx` 297, `tokens.css` 540 |
+| Web | 11,123 lines after B32 (10,910 after B31; 10,909 at base `e311ed6`); `AppScreen.tsx` 269, `App.tsx` 300, `SettingsDialog.tsx` 297, `tokens.css` 540, `modal-focus.ts` 164 |
 | Shell classification in TS | 1,054 lines across 6 `shell*.ts` files (not yet in Rattle) |
 | Rattle kernels | gate `core/rattle/src/main.rt` 178 lines; policy `core/rattle/policy/policy.rt` 236 lines |
 | Tests | 31 `server/test/*.test.ts` files (233 tests after B29; 227 after B28; 226 after B27; 222 after B26; 218 after B25; 215 after B21 slice 3) |

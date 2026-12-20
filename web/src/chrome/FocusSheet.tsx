@@ -10,6 +10,7 @@ import {
   useMorphingDialog,
 } from "@/components/ui/morphing-dialog";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { activateModalFocus } from "@/lib/modal-focus";
 import * as preset from "@/motion";
 
 export type Slots = {
@@ -62,6 +63,9 @@ export function FocusSheet({ thing, trigger, body, describedBy, blocked, radius 
   const phone = useMediaQuery("(max-width: 767px)");
   const [snap, setSnap] = useState<number | string | null>(SNAPS[0]);
   const [open, setOpen] = useState(false);
+  const [drawerNode, setDrawerNode] = useState<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const dismissRef = useRef<() => void>(() => {});
 
   // Do not let an open drawer reappear if the viewport crosses into desktop and back.
@@ -69,27 +73,47 @@ export function FocusSheet({ thing, trigger, body, describedBy, blocked, radius 
     if (!phone) setOpen(false);
   }, [phone]);
 
+  useEffect(() => {
+    if (!phone || !open || !drawerNode) return;
+    return activateModalFocus(drawerNode, { opener: triggerRef.current ?? openerRef.current });
+  }, [phone, open, drawerNode]);
+
   if (phone) {
     const phoneSlots: Slots = { ...drawerSlots, dismiss: () => setOpen(false) };
     return (
       <Drawer.Root
         open={open}
         onOpenChange={(next) => {
+          if (next) {
+            const active = document.activeElement;
+            openerRef.current =
+              active instanceof HTMLElement && active !== document.body ? active : triggerRef.current;
+            setSnap(SNAPS[0]);
+          }
           setOpen(next);
-          if (next) setSnap(SNAPS[0]);
         }}
         snapPoints={SNAPS}
         activeSnapPoint={snap}
         setActiveSnapPoint={setSnap}
       >
         <Drawer.Trigger asChild onClick={(e) => blocked && e.preventDefault()}>
-          <button type="button" data-thing={thing} aria-describedby={describedBy} className={`${triggerClassName} cursor-pointer`}>{trigger}</button>
+          <button ref={triggerRef} type="button" data-thing={thing} aria-describedby={describedBy} className={`${triggerClassName} cursor-pointer`}>{trigger}</button>
         </Drawer.Trigger>
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-50 bg-scrim" />
-          <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex h-full max-h-[96dvh] flex-col rounded-t-panel border-t border-hairline bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue">
-            <Drawer.Handle className="mt-3 !h-1.5 !w-10 !bg-track" />
-            <div className="min-h-0 flex-1 overflow-y-auto pb-24">{body(phoneSlots)}</div>
+          <Drawer.Content
+            ref={setDrawerNode}
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-x-0 bottom-0 z-50 flex h-full max-h-[96dvh] flex-col rounded-t-panel border-t border-hairline bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue"
+          >
+            <div
+              className="flex min-h-0 flex-col"
+              style={{ height: "calc(96dvh - var(--snap-point-height, 0px))" }}
+            >
+              <Drawer.Handle className="mt-3 !h-1.5 !w-10 !bg-track" />
+              <div data-vaul-no-drag="" className="min-h-0 flex-1 touch-pan-y overflow-y-auto">{body(phoneSlots)}</div>
+            </div>
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>
