@@ -10,7 +10,7 @@ The factory is controlled from outside this chat.
   `open_decisions`, `next_item`).
 - Record after B30 2026-12-20: state `running`; no owner control change during this iteration.
   `last_completed_item` B30 (workspace file I/O rejects FIFOs, writes atomically, snapshots
-  executed edits, PR #80); `next_item` B31 (phone running composer controls must not overlap at
+  executed edits, PR #80, merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`); `next_item` B31 (phone running composer controls must not overlap at
   390 px). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
   below-the-cap dead exports were resolved on 2026-12-20 from Cayleb's "use your defaults"
   (recorded in `DECISIONS.md`; Cayleb can overrule). B04b, B06, B07 and B22 are now `ready`.
