@@ -57,6 +57,10 @@ export function compactEvents(events: FleetEvent[]): FleetEvent[] {
   return out;
 }
 
+export type AppendTransition = "none" | "failed" | "recovered";
+export type AppendResult = { ok: boolean; droppedEvents: number; transition: AppendTransition; error?: string };
+export type LogStatus = { incomplete: boolean; droppedEvents: number; error: string | null };
+
 type FileStamp = { dev: number; ino: number; size: number; mtimeMs: number; ctimeMs: number };
 type CacheEntry = { stamp: FileStamp; events: FleetEvent[]; sourceBytes: number };
 type CacheTotals = { events: number; sourceBytes: number };
@@ -136,6 +140,8 @@ export class EventLog {
   private logStates = new Map<string, { size: number; mtimeMs: number }>();
   private mergeCandidates = new Map<string, number>();
   private lastAppendError = "";
+  private loggedAppendError = "";
+  private droppedEvents = 0;
   // Both caches are keyed by session id and validated by the file stamp (dev, ino, size,
   // mtimeMs, ctimeMs). Explicit invalidation on append/compact/forget plus stat checks on every
   // read mean a new event or rewrite can never be hidden behind a stale cache entry.
@@ -152,22 +158,47 @@ export class EventLog {
     return path.join(this.dir, "sessions", sessionId + ".jsonl");
   }
 
-  appendEvent(ev: FleetEvent): void {
+  appendEvent(ev: FleetEvent): AppendResult {
     try {
-      this.appendEventInner(ev);
+      if (!this.appendEventInner(ev)) {
+        return { ok: true, droppedEvents: this.droppedEvents, transition: "none" };
+      }
+      const recovered = this.droppedEvents;
+      this.droppedEvents = 0;
       this.lastAppendError = "";
+      this.loggedAppendError = "";
+      return { ok: true, droppedEvents: recovered, transition: recovered > 0 ? "recovered" : "none" };
     } catch (err) {
       // Logging must never crash the daemon (disk full etc.): drop this append, warn once per error.
       const msg = String((err as Error)?.message || err);
-      if (msg !== this.lastAppendError) {
-        this.lastAppendError = msg;
+      const firstFailure = this.droppedEvents === 0;
+      this.droppedEvents += 1;
+      this.lastAppendError = msg;
+      if (msg !== this.loggedAppendError) {
+        this.loggedAppendError = msg;
         console.error("[fleet-ide] session log append failed (event dropped): " + msg);
       }
+      return {
+        ok: false,
+        droppedEvents: this.droppedEvents,
+        transition: firstFailure ? "failed" : "none",
+        error: msg,
+      };
     }
   }
 
-  private appendEventInner(ev: FleetEvent): void {
-    if (!ev.sessionId) return;
+  /** Current append failure state; `incomplete` clears on the next successful append. */
+  logStatus(): LogStatus {
+    const incomplete = this.droppedEvents > 0;
+    return {
+      incomplete,
+      droppedEvents: this.droppedEvents,
+      error: incomplete ? this.lastAppendError || null : null,
+    };
+  }
+
+  private appendEventInner(ev: FleetEvent): boolean {
+    if (!ev.sessionId) return false;
     const file = this.sessionLogPath(ev.sessionId);
     ensurePrivateDir(path.dirname(file));
     const line = JSON.stringify(ev) + "\n";
@@ -207,6 +238,7 @@ export class EventLog {
     if (ev.type === "message.delta" || ev.type === "tool.update") {
       this.mergeCandidates.set(ev.sessionId, (this.mergeCandidates.get(ev.sessionId) || 0) + 1);
     }
+    return true;
   }
 
   /** Rewrite a session log with consecutive deltas/tool updates merged; returns true if it shrank. */
