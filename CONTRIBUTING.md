@@ -43,8 +43,14 @@ running seeded daemon on `:4780`; screenshots land in `web/.shots/`.
 - The Rattle core binary is git-ignored and never committed. Label verdicts `rattle` only when
   the binary actually ran; otherwise the TypeScript mirror is the honest label.
 
-## Pull requests
+## Reporting issues and pull requests
 
-Run the setup block above, keep the change as small as fully solves the problem, and say in the
-PR what you ran and what you could not run. One clean, descriptive commit series; no AI
-co-author trailers needed.
+Report bugs and feature requests through the issue forms. For a security problem, follow
+`SECURITY.md`; do not post vulnerability details in a public issue.
+
+A pull request should solve one small problem and fill in the PR template: what changed and why,
+a task link, and the checks you ran. Run `npm test`, `npm run typecheck`, `npm run build`,
+`npm run roles`, `npm run e2e`, the seeded render-check, and `npm run design:check` (baseline
+2 findings). Update docs and `CHANGELOG.md` when behavior changes, replace sanitized screenshots
+when the UI changes, and update `.factory/` records for factory work. Say what you could not run
+and why. One clean, descriptive commit series; no AI co-author trailers needed.

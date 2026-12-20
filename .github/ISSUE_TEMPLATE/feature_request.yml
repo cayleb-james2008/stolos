@@ -1,0 +1,26 @@
+name: Feature request
+description: A capability the IDE is missing
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: gap
+    attributes:
+      label: The gap
+      description: What can you not do today, or what takes too many steps?
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: What done looks like
+      description: The user-visible behavior you want, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives tried
+    validations:
+      required: false
