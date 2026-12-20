@@ -385,16 +385,28 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
-- **Status:** ready (only after B01–B18; keep bounded slices)
-- **Why:** `server.ts` 313 lines with inline routes >300-line rule; `tools.ts` imports `shell.ts`
-  mid-file (`:61`) and mixes concerns; duplicated tool-input parsing (`diff.ts:103-126` vs
-  `web/src/lib/tools.ts:3-29`) and search heuristics (`web/src/lib/search.ts` vs
-  `run-search.ts`); engine context types redeclared across 12 modules; layer blur between
+- **Status:** doing (slice 1 done PR #67, iteration 2026-12-20; slice 2 tool-input parsing dedupe remains)
+- **Why:** `server.ts` had 318 lines with inline routes >300-line rule (now 270 after slice 1);
+  `tools.ts` imports `shell.ts` mid-file (`:61`) and mixes concerns; duplicated tool-input parsing
+  (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`) and search heuristics (`web/src/lib/search.ts`
+  vs `run-search.ts`); engine context types redeclared across 12 modules; layer blur between
   `ide/` and `components/fleet/`; `App.tsx` 53-field prop object.
-- **Scope:** One slice per iteration, starting with extracting one route group from `server.ts`
-  and deduplicating tool-input parsing; behavior and API unchanged.
-- **Done test:** `npm test`, typecheck, build, roles, e2e, render-check pass; line counts and
-  ARCHITECTURE.md updated; no new cycles.
+- **Scope shipped (slice 1):** Moved the three project read routes
+  (`GET /api/projects/:id/files`, `/file`, `/search`) from `server/src/server.ts` into
+  `server/src/routes/projects.ts` (80 lines) with one entry function
+  `createProjectRoutes({ store })`; `server.ts` is 270 lines. No router dependency, framework,
+  route change, status/header/JSON change, engine protocol/event change or web change. Route
+  matcher set/order unchanged; 20/20 base-vs-branch responses matched across success, refusal and
+  not-found cases. Docs line counts updated in README, `.factory/ARCHITECTURE.md`,
+  `docs/rattle-backend-plan.md` and ADR 0007's current note; `docs/ARCHITECTURE.md` does not
+  exist. No new cycles.
+- **Remaining slices:** next slice deduplicates tool-input parsing (`diff.ts:103-126` vs
+  `web/src/lib/tools.ts:3-29`); then search heuristics, `tools.ts`/`shell.ts` placement, engine
+  context types, `ide/`/`components/fleet/` layering and `App.tsx` prop object. Behavior and API
+  unchanged in each slice.
+- **Done test:** `npm test` 212/212, typecheck, build, roles, e2e 43 checks, seeded render-check
+  PASSED, `design:check` 2 baseline findings; line counts and ARCHITECTURE.md updated; no new
+  cycles. Slice 1 also verified with route parity and independent line-by-line review.
 
 ### B22 — Unimplemented ACP/feature honesty
 - **Status:** blocked-owner (D-05/D-06)

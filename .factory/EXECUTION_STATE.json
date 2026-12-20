@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B20",
-  "last_merge_commit": "2655a2dee7077cba9d0c6fafa8b863c5efe9c646",
+  "last_completed_item": "B21 slice 1",
+  "last_merge_commit": "e88a9934e08debe24e828a91d00abe35bb3b100a",
   "version": "0.3.0",
   "test_counts": {
     "unit_total": 212,
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B21"
+  "next_item": "B21 slice 2 (tool-input parsing dedupe)"
 }
