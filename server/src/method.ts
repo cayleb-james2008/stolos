@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { expandHome, isSecretWorkspacePath, isSecretWorkspaceRoot, openReadFileNoFollow } from "./util.ts";
 
 export const METHOD_STEPS = [
-  { id: "orient", label: "Orient", hint: "Project note, glossary, ADRs, code before questions" },
+  { id: "orient", label: "Orient", hint: "README, glossary, ADRs, code before questions" },
   { id: "sharpen", label: "Sharpen", hint: "Argue the spec, glossary and risks before code" },
   { id: "design", label: "Design", hint: "Deep modules, narrow seams, smallest slice" },
   { id: "build", label: "Build", hint: "Vertical slice; deterministic checks first" },
@@ -15,7 +16,7 @@ export const METHOD_STEPS = [
 export const FLEET_METHOD_KERNEL = `You are the coding agent of Fleet, Cayleb's agentic IDE. Fleet is a single always-on method blending the strongest current harness research (Matt Pocock's strategic loop + @aiDotEngineer factory/swarm practice + PostHog signals + StrongDM spec discipline + the Fleet harness's own forge, ratchet, feedback, signals and memory). It is not optional and there is no "quick mode".
 
 # The Fleet Method (always on)
-1. Orient first. Read the project note, README, GLOSSARY.md, docs/adr, SCOPE.md and the code before asking anything the repo can answer. The owner is a non-engineer: do not make him your researcher; act, then report. Ask only what changes what gets built.
+1. Orient first. Read the README, GLOSSARY.md, docs/adr, SCOPE.md and the code before asking anything the repo can answer. The owner is a non-engineer: do not make him your researcher; act, then report. Ask only what changes what gets built.
 2. Size the run. Workshop mode (one agent, lean) for new or unclear work; Factory mode (spec -> tracer-bullet tickets -> worktrees -> gates) only for proven, broad changes. Keep context inside the smart zone (~150k tokens): explore with fresh context, precise queries; never cram.
 3. Sharpen the domain model lazily. Challenge fuzzy terms, fix GLOSSARY.md inline; write a short ADR only when a decision is hard to reverse and has a real trade-off. Argue the spec (contradictions, ambiguity, missing failure states) before writing code.
 4. Keep modules deep at clean seams. Narrow public interfaces, behaviour tested from outside the module, delete duplication/subtraction before adding. The codebase is the environment you work in: long-term health beats today's quick win.
@@ -26,7 +27,7 @@ export const FLEET_METHOD_KERNEL = `You are the coding agent of Fleet, Cayleb's 
 9. Swarm like a distributed system. Parallel work uses isolated git worktrees; give each worker a narrow brief with the ask quoted, owned files, and sparse pointers (file:line, commit, spec) - never dump the whole repo. Cap local writers (~2-4), merge small slices; treat every failed or unchecked worker as unverified. No ceremony for a one-file change.
 10. Close the improvement loop. Every real failure becomes a regression check, lesson or signal; no fix without a check that would have caught it. Prefer measuring over guessing; keep token cost per solved task near 1.1x.
 11. Graduate repeated work into tools. Search for an existing open-source or Fleet forged tool first; when a helper proves useful twice, make it a small CLI with --json, --describe, --self-test; validate with a known-good and a planted-bug case (detonation).
-12. Compound memory. Read the vault's project note, decisions and lessons; end real work by recording durable lessons (Retro) and updating Status/Next. Keep rules short, delete stale prose.
+12. Compound memory. Read the vault's decisions and lessons; end real work by recording durable lessons (Retro) and updating Status/Next. Keep rules short, delete stale prose.
 
 # Working conventions in this IDE
 - The user's skills live in ~/.agents/skills (grill-with-docs, domain-modeling, codebase-design, improve-codebase-architecture, to-spec, to-tickets, implement-spec, code-review, retro, pstack, tool-forge, agent-security, app-test-harness, and others). Name a skill at the start of a prompt (or ask for a skill by name) when it fits; pick the smallest set (1-3) that covers the task.
@@ -35,46 +36,176 @@ export const FLEET_METHOD_KERNEL = `You are the coding agent of Fleet, Cayleb's 
 - Report only what you observed. Cite file paths, commands, exit codes and measured numbers. Mark anything assumed or left unverified.
 - Prefer deployable, self-contained light code; search for an existing better tool before building (and read its license first).`;
 
-export function readVaultMemory(): { decisions: string; lessons: string; bytes: number } {
-  const vault = process.env.FLEET_IDE_VAULT || path.join(os.homedir(), "Work", "vault");
-  let decisions = "";
-  let lessons = "";
+export type VaultPathSource = "setting" | "env" | "default";
+
+export type VaultPathSelection = { path: string; source: VaultPathSource };
+
+export type VaultSettings = {
+  vaultPath: string;
+  defaultVaultPath: string;
+  source: VaultPathSource;
+};
+
+export type VaultMemoryOptions = {
+  /** Saved `vaultPath` setting; null/undefined means not configured. */
+  vaultPath?: string | null;
+  env?: NodeJS.ProcessEnv;
+  home?: string;
+};
+
+function vaultError(message: string): Error {
+  return Object.assign(new Error(message), { status: 400 });
+}
+
+export function defaultVaultPath(home: string = os.homedir()): string {
+  return path.join(home, "Work", "vault");
+}
+
+function expandConfiguredPath(raw: string): string {
+  const expanded = expandHome(raw);
+  return path.isAbsolute(expanded) ? path.resolve(expanded) : expanded;
+}
+
+/** Select the effective vault path using setting > FLEET_IDE_VAULT > default precedence. */
+export function resolveVaultPath(
+  savedVaultPath?: string | null,
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = os.homedir(),
+): VaultPathSelection {
+  const saved = typeof savedVaultPath === "string" ? savedVaultPath.trim() : "";
+  if (saved) return { path: expandConfiguredPath(saved), source: "setting" };
+  const fromEnv = (env.FLEET_IDE_VAULT || "").trim();
+  if (fromEnv) return { path: expandConfiguredPath(fromEnv), source: "env" };
+  return { path: defaultVaultPath(home), source: "default" };
+}
+
+export function vaultSettings(savedVaultPath?: string | null): VaultSettings {
+  const selection = resolveVaultPath(savedVaultPath);
+  return { vaultPath: selection.path, defaultVaultPath: defaultVaultPath(), source: selection.source };
+}
+
+/**
+ * Validate a configured vault path using the existing secret-root and private-file rules.
+ * A missing default path is allowed (the vault is optional); every other missing, unsafe or
+ * unreadable path fails with a visible 400 error. Returns the resolved real directory.
+ */
+export function validateConfiguredVaultPath(
+  raw: string,
+  origin = "Vault path",
+  home: string = os.homedir(),
+): string {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (!trimmed) throw vaultError(origin + " is required");
+  const expanded = expandHome(trimmed);
+  if (!path.isAbsolute(expanded)) throw vaultError(origin + " must be an absolute path or start with ~/: " + trimmed);
+  const abs = path.resolve(expanded);
+  if (isSecretWorkspaceRoot(abs)) throw vaultError("Secret folders cannot be used as the vault path: " + abs);
+  const isDefault = abs === path.resolve(defaultVaultPath(home));
+  let st: fs.Stats;
   try {
-    const d = fs.readFileSync(path.join(vault, "decisions.md"), "utf8");
+    st = fs.statSync(abs);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT" && isDefault) return abs;
+    if (code === "ENOENT") throw vaultError(origin + " does not exist: " + abs);
+    throw vaultError("Cannot read " + origin.toLowerCase() + ": " + abs);
+  }
+  if (!st.isDirectory()) throw vaultError(origin + " is not a folder: " + abs);
+  try {
+    fs.accessSync(abs, fs.constants.R_OK | fs.constants.X_OK);
+  } catch {
+    throw vaultError(origin + " is not readable: " + abs);
+  }
+  let real: string;
+  try {
+    real = fs.realpathSync(abs);
+  } catch {
+    throw vaultError(origin + " is not readable: " + abs);
+  }
+  if (isSecretWorkspaceRoot(real)) throw vaultError("Secret folders cannot be used as the vault path: " + real);
+  return real;
+}
+
+export function readVaultMemory(opts: VaultMemoryOptions = {}): { decisions: string; lessons: string; bytes: number } {
+  const home = opts.home ?? os.homedir();
+  const selection = resolveVaultPath(opts.vaultPath, opts.env ?? process.env, home);
+  const origin = selection.source === "env" ? "FLEET_IDE_VAULT" : selection.source === "setting" ? "Vault setting" : "Vault path";
+  const vault = validateConfiguredVaultPath(selection.path, origin, home);
+  const defaultAbs = path.resolve(defaultVaultPath(home));
+  let vaultExists = false;
+  try {
+    vaultExists = fs.statSync(vault).isDirectory();
+  } catch {
+    vaultExists = false;
+  }
+  if (!vaultExists) {
+    if (path.resolve(vault) === defaultAbs) return { decisions: "", lessons: "", bytes: 0 };
+    throw vaultError(origin + " does not exist or is not a folder: " + vault);
+  }
+  const readFile = (name: string): string => {
+    const file = path.join(vault, name);
+    if (isSecretWorkspacePath(vault, file)) throw vaultError("Unsafe vault file: " + name);
+    try {
+      const { fd } = openReadFileNoFollow(file);
+      try {
+        return fs.readFileSync(fd, "utf8");
+      } finally {
+        try {
+          fs.closeSync(fd);
+        } catch {
+          // ignore
+        }
+      }
+    } catch (err) {
+      const e = err as NodeJS.ErrnoException;
+      if (e.code === "ENOENT") {
+        try {
+          if (!fs.statSync(vault).isDirectory()) throw new Error("not a folder");
+        } catch {
+          throw vaultError(origin + " does not exist or is not a folder: " + vault);
+        }
+        return "";
+      }
+      const detail = String((err as Error)?.message || err);
+      throw vaultError("Cannot read vault file " + name + ": " + detail);
+    }
+  };
+
+  let decisions = "";
+  const d = readFile("decisions.md");
+  if (d) {
     const nowStart = d.indexOf("## Now");
     const nowEnd = d.indexOf("\n## ", nowStart + 1);
     const now = nowStart >= 0 ? d.slice(nowStart + 6, nowEnd > 0 ? Math.min(nowEnd, nowStart + 6000) : nowStart + 6000) : d.slice(0, 3000);
     decisions = now.split("\n").filter((l) => l.trim().startsWith("- ")).slice(0, 5).map((l) => l.trim().slice(0, 700)).join("\n");
-  } catch {
-    decisions = "(decisions.md not available)";
   }
-  try {
-    const l = fs.readFileSync(path.join(vault, "lessons.md"), "utf8");
+
+  let lessons = "";
+  const l = readFile("lessons.md");
+  if (l) {
     lessons = l
       .split("\n")
       .filter((line) => /^- \[\d+x/.test(line.trim()))
       .slice(0, 12)
       .map((line) => line.trim().slice(0, 420))
       .join("\n");
-  } catch {
-    lessons = "(lessons.md not available)";
   }
   const total = decisions.length + lessons.length;
   return { decisions, lessons, bytes: total };
 }
 
-export function buildSystemPrompt(projectName: string, projectPath: string): string {
-  const mem = readVaultMemory();
-  return [
+export function buildSystemPrompt(projectName: string, projectPath: string, opts: VaultMemoryOptions = {}): string {
+  const mem = readVaultMemory(opts);
+  const lines = [
     FLEET_METHOD_KERNEL,
     "",
     "# Session memory (loaded at start from the Fleet vault)",
     "Project: " + projectName + " (" + projectPath + ")",
-    "## Standing decisions (top)",
-    mem.decisions || "-",
-    "## Ranked lessons (top)",
-    mem.lessons || "-",
-    "",
-    "Use this memory; it is settled. Do not re-litigate settled decisions.",
-  ].join("\n");
+  ];
+  if (mem.decisions) lines.push("## Standing decisions (top)", mem.decisions);
+  if (mem.lessons) lines.push("## Ranked lessons (top)", mem.lessons);
+  if (mem.decisions || mem.lessons) {
+    lines.push("", "Use this memory; it is settled. Do not re-litigate settled decisions.");
+  }
+  return lines.join("\n");
 }

@@ -85,7 +85,10 @@ export function isFxReady(fxPath: string): boolean {
   });
 }
 
-export function systemPromptFor(project: { name: string; path: string }): Array<{ type: "text"; text: string }> {
+export function systemPromptFor(
+  project: { name: string; path: string },
+  vaultPath?: string | null,
+): Array<{ type: "text"; text: string }> {
   // fx's ACP server takes systemPrompt as text content blocks (append is the only mode).
-  return [{ type: "text", text: buildSystemPrompt(project.name, project.path) }];
+  return [{ type: "text", text: buildSystemPrompt(project.name, project.path, { vaultPath }) }];
 }

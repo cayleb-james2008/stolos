@@ -67,7 +67,7 @@ export function makeConnectionCtx(host: EngineHost): ConnectionCtx {
     isDisposed: host.isDisposed,
     closingSessions: host.closingSessions,
     scheduleIdle: (rt) => scheduleIdleOp(makeRuntimeCtx(host), rt),
-    systemPromptFor,
+    systemPromptFor: (project) => systemPromptFor(project, host.store.state.settings?.vaultPath ?? null),
     applyConfig: host.applyConfig,
     onNotification: host.onNotification,
     onRequest: host.onRequest,
