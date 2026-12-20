@@ -161,7 +161,7 @@ return (
       {activeSession ? (
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
-            <ChatHeader state={state} session={activeSession} project={activeProject} transcript={transcript} />
+            <ChatHeader state={state} session={activeSession} project={activeProject} transcript={transcript} onOpenSession={(id) => void openSessionUi(id)} />
             <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Agent chat">
               <Transcript
                 transcript={transcript}

@@ -19,9 +19,10 @@ type Props = {
   session: SessionRec;
   project: ProjectRec | null;
   transcript: TranscriptState;
+  onOpenSession?: (id: string) => void;
 };
 
-export function ChatHeader({ state, session, project, transcript }: Props) {
+export function ChatHeader({ state, session, project, transcript, onOpenSession }: Props) {
   const home = resolveHome(state);
   const tools = transcript.toolOrder.map((id) => transcript.tools[id]).filter(Boolean);
   const lastTool = tools.length ? tools[tools.length - 1] : null;
@@ -181,7 +182,7 @@ export function ChatHeader({ state, session, project, transcript }: Props) {
                     Search
                   </span>
                 }
-                body={(slots) => <RunSearch slots={slots} transcript={transcript} title={title} />}
+                body={(slots) => <RunSearch slots={slots} transcript={transcript} title={title} projects={state.projects} onOpenSession={onOpenSession} />}
               />
             ) : null}
           </div>

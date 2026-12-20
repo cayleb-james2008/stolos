@@ -262,6 +262,17 @@ try {
   await searchDialog.waitFor({ state: "detached", timeout: 5000 });
   ok("run search finds tool and proof text");
 
+  await page.getByTestId("run-search-trigger").click();
+  const allRunsDialog = page.getByRole("dialog");
+  await allRunsDialog.getByText("Search run").first().waitFor();
+  await allRunsDialog.getByRole("button", { name: "All runs" }).click();
+  await allRunsDialog.getByLabel("Search all runs").fill("node check");
+  await allRunsDialog.getByText(/across 1 run/).waitFor({ timeout: 5000 });
+  await allRunsDialog.getByRole("button", { name: /Open .* Tool result/ }).first().waitFor();
+  await page.keyboard.press("Escape");
+  await allRunsDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("all-runs search finds matches across runs");
+
   await page.reload({ waitUntil: "networkidle" });
   await prompt.waitFor();
   await page.locator(".bubble-user", { hasText: "write hello and check it" }).waitFor();
