@@ -159,7 +159,7 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 | Path | Role |
 | --- | --- |
 | `server/src/main.ts` | Daemon entrypoint. |
-| `server/src/server.ts` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin and JSON content-type guards. |
+| `server/src/server.ts`, `server/src/routes/` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin and JSON content-type guards; project file/search read routes live in `routes/projects.ts` (270 lines in `server.ts` after B21 slice 1). |
 | `server/src/engine.ts`, `engine-*.ts` | Session runtime split into 18 modules: starts and resumes the engine, streams ACP events, handles prompts, cancel, permissions, config, receipts, recovery and idle eviction. |
 | `server/src/acp.ts` | JSON-RPC 2.0 ACP client for the `fx acp` child process (newline-delimited JSON over stdio). |
 | `server/src/gate.ts` | Receipt formatter and parser, TypeScript mirror classifier, async bridge (`evaluateReceiptAsync()`, 8 s timeout) to `core/build/fleet-gate`, and a synchronous helper for parity tests. |
