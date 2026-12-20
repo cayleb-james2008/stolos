@@ -1,0 +1,241 @@
+# Backlog
+
+Prioritized: owner-visible gaps first, then reliability/security, then polish. One item per
+iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `76e5e16`.
+
+## Owner-visible gaps
+
+### B01 — Search and All runs available from an empty run
+- **Status:** ready (top item)
+- **Why:** A fresh run has no Search button because the trigger is gated on
+  `transcript.items.length > 0` (`web/src/ide/ChatHeader.tsx:177-190`). All-runs search cannot be
+  reached from the most common starting state, although README advertises run-header search.
+- **Scope:** Make the run-search trigger available for every existing run, including an empty one,
+  and keep the sheet usable with zero items. No new search features.
+- **Done test:** e2e opens a new empty run, sees and opens the search trigger and All runs
+  (`npm run e2e`), plus `npm test`, typecheck, build, roles, seeded render-check all pass.
+
+### B02 — Bring README and GitHub presence to taste-skill polish (queued by owner)
+- **Status:** ready (queued near top)
+- **Why:** A newcomer cannot understand in one read why to use Stolos or how it works. README opens
+  with etymology (`README.md:8-13`), lists features before audience (`:42-73`), uses undefined
+  terms (Fleet Method, proof receipt, gate, Night Press, Day Press, Kairos, Rattle, ACP), has no
+  real screenshots or diagrams, and its only proof of product is git-ignored `web/.shots/`.
+  Benchmark: https://github.com/Leonxlnx/taste-skill (one-line value, one install command,
+  desktop+phone visual grid, FAQ/security/changelog/contributing).
+- **Scope:** Rewrite README top for one-read comprehension; define or drop internal words; add
+  committed real screenshots (desktop and phone, light and dark, sanitized) and 2–3 simple
+  diagrams (flow, proof gate, Rattle boundary) under `docs/assets/` or similar. GitHub metadata,
+  wiki, templates and social preview are B20. Docs links must stay valid.
+- **Done test:** README has bold one-sentence value, install command near top, defined terms,
+  ≥4 real screenshots (desktop/phone × light/dark) and diagrams committed; 0 broken links;
+  render-check/e2e unaffected; independent review checks images contain no private paths and
+  match the UI.
+
+### B03 — Phone run header compact
+- **Status:** ready
+- **Why:** At 390×844 the top bar plus run header take 339 px (~40% of the viewport): proof card
+  and meta always render on phone (`web/src/ide/ChatHeader.tsx:98,195-229`). Seen in
+  2026-12-20 audit capture (phone screenshots; they will be committed under `docs/assets/` in
+  B02).
+- **Scope:** Compact the header at phone width (collapse proof card/meta behind the existing proof
+  sheet trigger); keep desktop unchanged.
+- **Done test:** Render-check at 390×844 asserts transcript starts in the first fold; screenshots
+  phone light/dark; e2e unchanged.
+
+### B04 — Settings shows the real daemon port
+- **Status:** ready
+- **Why:** Settings shows hardcoded `127.0.0.1:4780` (`web/src/ide/dialogs/SettingsDialog.tsx:188`)
+  even when `FLEET_IDE_PORT` is different.
+- **Scope:** Show the actual bound host:port from runtime config/health; no copy or theme changes.
+- **Done test:** Unit/render test with a non-default port shows that port; e2e passes.
+
+### B04b — Settings copy: theme names and permission-mode wording
+- **Status:** blocked-owner (D-12, D-13)
+- **Why:** Settings says "Paper / Night" (`web/src/ide/dialogs/SettingsDialog.tsx:141-145,171`)
+  while docs say Day Press / Night Press; says "Full access never asks" (`:206-208`) although only
+  client `fs/write_text_file` auto-approval is enforced in Stolos
+  (`server/src/engine-request.ts:133-137`) and shell approval depends on fx permission requests.
+- **Scope:** One copy/label pass in Settings and README once D-12/D-13 are decided. No behavior
+  change.
+- **Done test:** Render/settings e2e text assertions pass; README says the same; links valid.
+
+### B05 — Readable all-runs proof snippets
+- **Status:** ready
+- **Why:** Cross-run search snippets include raw receipt tokens (`end_turn`, `edit`, `check`),
+  because `receiptText` is joined into searchable text (`server/src/run-search.ts:148`). Seen in
+  2026-12-20 audit capture (`search-all-runs-desktop-light.png`, to be committed in B02).
+- **Scope:** Exclude raw receipt tokens from displayed snippets or map them to plain words in the
+  web search UI; keep search matching semantics. Update `server/test/run-search.test.ts`.
+- **Done test:** Unit test proves a receipt keyword hit still matches but snippet is plain prose;
+  e2e All-runs search passes.
+
+### B06 — Vault memory path handling
+- **Status:** ready (depends on owner decision D-07 for path policy)
+- **Why:** Every turn reads fixed `~/Work/vault/decisions.md` and `lessons.md` and injects literal
+  "(decisions.md not available)"/"(lessons.md not available)" when missing (`server/src/method.ts:38-67`),
+  environment-specific and not stated in README requirements. Project note is not read although
+  the kernel tells the agent to read it (`server/src/method.ts:18`).
+- **Scope:** Omit unavailable-vault placeholder text, document the requirement or make the path
+  configurable per D-07. No new memory system.
+- **Done test:** Unit tests for `buildMethodPrompt` cover present/absent files and assert no
+  parenthetical placeholder leaks.
+
+### B07 — Real `fx` login guidance and real-engine smoke
+- **Status:** blocked-owner (D-08)
+- **Why:** Start warning checks only `state.fx.ready === false` (binary missing/executable), not a
+  failed login (`server/src/engine-fx.ts:52-66`, `web/src/ide/StartPlate.tsx:32-37`); a logged-out
+  fx fails only when a run starts. No test uses real `fx` (all fake-fx:
+  `server/test/engine.test.ts:13-14`, `web/scripts/e2e.mjs:16-17`).
+- **Scope:** Decide whether Stolos probes login or states the fx responsibility; if owner
+  approves, add an optional local real-fx smoke script (not CI-gated).
+- **Done test:** Copy matches actual detection; optional smoke documented and run once locally.
+
+## Reliability and security
+
+### B08 — Refuse project roots inside secret directories
+- **Status:** ready
+- **Why:** Secret-directory check is relative to a project root; a root that is itself `~/.ssh`
+  or `~/.git` can bypass it (`server/src/server.ts:122-127`, `server/src/store.ts:89-104`,
+  `server/src/util.ts:87-101`).
+- **Scope:** Normalize and reject a workspace root inside secret directories before storing or
+  reading; cover symlink to secret dir; unit tests.
+- **Done test:** Tests prove adding/reading a project rooted at `.ssh`/`.git` refused, including
+  via symlink; existing file tests pass.
+
+### B09 — User-only temp permissions for gate receipts
+- **Status:** ready
+- **Why:** `evaluateReceipt` creates temp files with default mode (`server/src/gate.ts:116-121`),
+  exposing paths/commands; policy bridge uses `0700`/`0600` (`server/src/policy.ts:89-90`).
+- **Scope:** Use user-only temp dir/file perms for the gate bridge, matching policy.
+- **Done test:** Unit test checks mode bits of temp files/dirs (or implementation asserts 0600/0700
+  on a probe) and gate parity suite still passes.
+
+### B10 — Bound daemon sync log reads and search cost
+- **Status:** ready (verify paged replay/compaction cache once new paging client is in browsers)
+- **Why:** Full event logs are read and compacted synchronously per paging/search request
+  (`server/src/store-events.ts:65,171-207`, `server/src/engine-events.ts:77-83`,
+  `server/src/run-search.ts:40,158-236`); up to 32 sessions are read/event-cached.
+- **Scope:** Cache compacted logs or slice incrementally with bounded memory; add a large-log
+  test. No protocol change.
+- **Done test:** Large synthetic log test (e.g. 50k events) under a documented time/memory bound;
+  paging and search tests pass.
+
+### B11 — Bound SSE buffering and daemon memory on slow clients
+- **Status:** ready
+- **Why:** Per-client SSE queues have no cap (`server/src/event-stream.ts:14-18`); a slow client
+  can grow daemon memory.
+- **Scope:** Cap queued bytes/events per SSE client and close/resync slow clients honestly.
+- **Done test:** Unit test writes faster than a paused socket and asserts bounded queue + close;
+  e2e reconnect still passes.
+
+### B12 — Expose policy source/hash in runtime events
+- **Status:** ready
+- **Why:** `evaluatePermission` returns `source`/`policyHash` (`server/src/policy.ts:9,93,105`),
+  but `engine-permissions.ts:34` keeps only allowed/always and `permission.resolved` events omit
+  them (`server/src/engine-permissions.ts:56,72`); plan exit asks health/docs to expose source.
+- **Scope:** Carry `source` and `policyHash` into permission-resolved events and UI/replay as a
+  small label; update types and tests.
+- **Done test:** Unit test asserts event fields for binary and mirror; e2e/replay unchanged.
+
+### B13 — Complete Rattle fallback and timeout tests
+- **Status:** ready
+- **Why:** Parity tables cover verdicts but not timeout, non-zero exit, malformed stdout or
+  malformed request for both kernels (`server/test/policy-core.test.ts:17-34,59-83`,
+  `server/test/gate-core.test.ts:18-26,35-46`).
+- **Scope:** Add fallback tests with a fake kernel script for each failure mode; assert honest
+  `source`/reason; no bounds change.
+- **Done test:** New tests pass with and without local binaries; test count updated in records.
+
+### B14 — Fix launcher stop fallback
+- **Status:** ready
+- **Why:** `ensure_server` falls back to `nohup` when `systemd-run` is absent (`bin/fleet-ide:41-47`)
+  but `stop` only calls `systemctl --user stop` and then fails "daemon is still running"
+  (`bin/fleet-ide:68-76`); systemd-run failure is swallowed with `|| true` (`:41-44`).
+- **Scope:** Record/identify nohup daemon (pid file) and stop it via TERM with timeout; fall back
+  from failed systemd-run. No live daemon restart during tests.
+- **Done test:** Script test with stubbed `systemctl`/`systemd-run` covers start/stop both paths.
+
+### B15 — Path TOCTOU and permission/steer robustness
+- **Status:** ready (split if too large; prefer smallest slice first)
+- **Why:** File writes/reads re-check paths then open by path (`server/src/project-files.ts:78-83`,
+  `engine-request.ts:103-140`, `engine-writes.ts:79,141-164`); pending steer/permission waiters
+  lack timeout/cleanup and malformed options resolve before validation
+  (`engine-operations.ts:88-100`, `acp.ts:78`, `engine-permissions.ts:33-34`, `tools.ts:38-40`).
+  Process-group kill leaves fx grandchildren (`acp.ts:151-170`).
+- **Scope:** First slice: validate permission options before taking waiter; clean steer waiter on
+  timeout/close; open with `O_NOFOLLOW` where available. Separate item for process group kill.
+- **Done test:** Unit tests for malformed options, steer timeout, symlink swap refusal; e2e passes.
+
+### B16 — Add missing behavior tests
+- **Status:** ready
+- **Why:** `server/src/method.ts` has zero tests; e2e has no Load earlier history/live-tail test;
+  `server.test.ts:130-154` lesson test asserts only 200/`{ok:true}`; web `lib` format/search/tools/
+  markdown are untested; `product-rules.mjs:428-438` silently skips `skippedCovered` controls.
+- **Scope:** Add focused unit tests for `method.ts` and web lib helpers; assert
+  `skippedCovered === 0` in product rules; add one e2e Load earlier history case.
+- **Done test:** New tests fail when behavior is removed; all suites pass.
+
+### B17 — Stop background-toast e2e race
+- **Status:** ready
+- **Why:** Known flake: e2e clicks toasts while Sonner auto-dismiss (~4 s, no explicit duration in
+  `AppScreen.tsx:300-311`) detaches them (`web/scripts/e2e.mjs:400-401,440-442`). Timer sleeps
+  elsewhere (`engine.test.ts:606-665`, `store.test.ts:211-224`, `e2e.mjs:412,542,622,626`).
+- **Scope:** Give background toasts an explicit duration and stable action; replace click-near-
+  dismiss with deterministic wait/action; keep production UX.
+- **Done test:** e2e background-approval/finish checks pass repeatedly (e.g. 5 local runs) with no
+  detach; unit tests pass.
+
+### B18 — Gate/policy spawn off the event loop and smaller temp handling
+- **Status:** ready
+- **Why:** `spawnSync` blocks the daemon loop up to 5 s (policy, `server/src/policy.ts:91`) or 8 s
+  (gate, `gate.ts:121`); malformed/hanging binary stalls every request.
+- **Scope:** Use async spawn with timeout for bridge calls on request paths; keep sync helper only
+  where already synchronous internally or refactor callers.
+- **Done test:** Unit test with a slow fake kernel proves other HTTP/SSE work completes during
+  evaluation; parity tests pass.
+
+## Polish and documentation
+
+### B19 — Fix stale docs contradictions
+- **Status:** ready
+- **Why:** `docs/rattle-backend-plan.md:246-251,255-256` says the gate is the only Rattle runtime
+  decision and policy waits, contradicting the shipped policy slice (`:163-166`,
+  `core/rattle/README.md:23-39`); `:108` proposes JSONL ops while shipped protocol is
+  permission-only tab/line. ADR 0007 `:51-62` lists paging/splits as deferred though shipped in
+  v0.3.0. README table `:124,142` omits policy kernel and engine split.
+- **Scope:** Add "Updated"/"Implemented" notes and correct current-state sections without
+  rewriting history; fix README table rows and CI test count note (166 pass + 2 skipped in CI).
+- **Done test:** Docs link check 0 broken; independent read confirms no current-state
+  contradiction with code.
+ 
+### B20 — GitHub hygiene polish
+- **Status:** ready
+- **Why:** Repo has empty homepage, enabled empty wiki, no social preview, thin PR template
+  (`.github/pull_request_template.md:1-14`), no issue-template config, no screenshots.
+- **Scope:** Fill homepage, disable empty wiki, add social preview/OG image, expand PR template
+  (docs/changelog/version/render-check/could-not-run), optional issue config. Coordinates with
+  B02.
+- **Done test:** `gh repo view` fields set; PR template lists full checks; asset committed.
+
+### B21 — Structural cleanup after features
+- **Status:** ready (only after B01–B18; keep bounded slices)
+- **Why:** `server.ts` 313 lines with inline routes >300-line rule; `tools.ts` imports `shell.ts`
+  mid-file (`:61`) and mixes concerns; duplicated tool-input parsing (`diff.ts:103-126` vs
+  `web/src/lib/tools.ts:3-29`) and search heuristics (`web/src/lib/search.ts` vs
+  `run-search.ts`); engine context types redeclared across 12 modules; layer blur between
+  `ide/` and `components/fleet/`; `App.tsx` 53-field prop object.
+- **Scope:** One slice per iteration, starting with extracting one route group from `server.ts`
+  and deduplicating tool-input parsing; behavior and API unchanged.
+- **Done test:** `npm test`, typecheck, build, roles, e2e, render-check pass; line counts and
+  ARCHITECTURE.md updated; no new cycles.
+
+### B22 — Unimplemented ACP/feature honesty
+- **Status:** blocked-owner (D-05/D-06)
+- **Why:** Only 3 inbound ACP methods (`server/src/engine-request.ts:221`); unknown
+  `session/update` silently dropped (`engine-notifications.ts:81-82`); delegate count is a label
+  heuristic (`web/src/ide/RightRail.tsx:180-205`); Fleet coordinator is planned only
+  (`GLOSSARY.md:20-25`).
+- **Scope:** Based on owner decision, either implement supported inbound methods/coordinator or
+  adjust docs/UI copy to scope honestly.
+- **Done test:** Tests for unknown-update notice; docs/UI match actual support.
