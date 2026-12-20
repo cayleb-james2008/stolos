@@ -1,14 +1,14 @@
 # Architecture
 
 Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
-ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16`.
+ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split re-measured 2026-12-20 after B21 slice 1.
 
 ## Module map
 
 | Area | Paths | Notes |
 | --- | --- | --- |
 | Entry/launcher | `server/src/main.ts` (40), `bin/fleet-ide` (190), `shell/fleet_ide_window.py` (128) | Daemon start, systemd/nohup launcher with pid-tracked stop and mode status, GTK/WebKit window |
-| HTTP/SSE | `server/src/server.ts` (313), `http-io.ts`, `static-serving.ts`, `event-stream.ts`, `session-paging-http.ts` | Loopback guards, JSON API, static `web/dist`, SSE, paging helpers; 20+ inline routes |
+| HTTP/SSE | `server/src/server.ts` (270), `routes/projects.ts` (80), `http-io.ts`, `static-serving.ts`, `event-stream.ts`, `session-paging-http.ts` | Loopback guards, JSON API, static `web/dist`, SSE, paging helpers; project file/list/search read routes moved to `routes/projects.ts`; remaining API routes inline |
 | Engine/ACP | `server/src/acp.ts` (193), `engine.ts` + 17 `engine-*.ts` (~2,100 total) | fx ACP child over stdio; turns, permissions, writes, recovery, notifications, requests, context relay; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes |
 | Store | `store.ts` (221), `store-events.ts` (271), `store-snapshots.ts`, `store-schema.ts` | JSON state, event logs + compaction, snapshots, atomic writes |
 | Proof/policy | `kernel-spawn.ts` (new async runner), `gate.ts`, `policy.ts`, `tools.ts`, `shell*.ts` (~995 across 5 files) | TS mirrors + async Rattle binary bridges (5 s/8 s timeout, private temp files, honest fallback); permission option validation; shell command classification still pure TS |
@@ -23,7 +23,7 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16`.
 ## Data flow
 
 1. Browser (`web/dist`) calls loopback JSON API and `/api/events` SSE; no direct binary calls.
-2. `server.ts` guards Host/Origin/content-type, routes to engine/store/file helpers.
+2. `server.ts` guards Host/Origin/content-type, calls `routes/projects.ts` for project file/list/search reads, and routes the rest to engine/store/file helpers.
 3. Engine opens or resumes `fx acp --permission-mode <mode>` over stdio (`acp.ts`); streams ACP
    updates as Fleet events with monotonic `seq`; writes events to `store-events` atomically.
 4. Permission requests wait in `engine-permissions`; `fleet-policy` (or TS mirror) decides
@@ -50,8 +50,10 @@ ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16`.
 - Engine split uses a relay hub: `engine-context.ts:1-24` imports 8 engine modules and builds
   seven context objects; `EngineHost` declares 19 callbacks (`engine.ts:26-57`); 12 modules
   redeclare overlapping context types (e.g. `engine-request.ts:11-31`). No import cycles found.
-- `server.ts` is 313 lines with inline routes; `tools.ts` imports `shell.ts` mid-file (`:61`) and
-  is a grab bag; `shell.ts` is a 3-line re-export barrel.
+- `server.ts` is 270 lines after B21 slice 1 moved the three project read routes into
+  `routes/projects.ts` (80 lines); remaining API routes (SSE, sessions, mutations, misc GET) stay
+  inline until later slices. `tools.ts` imports `shell.ts` mid-file (`:61`) and is a grab bag;
+  `shell.ts` is a 3-line re-export barrel.
 - `web/src` crosses layers both ways (`components/fleet/*` imports `@/ide/Marks`, `ide/*` imports
   `@/components/fleet/*`); `App.tsx` passes a 53-field prop object to `AppScreen`
   (`AppScreen.tsx:24-78`).
