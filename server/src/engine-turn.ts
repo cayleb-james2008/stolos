@@ -4,6 +4,18 @@ import type { GateResult, SessionRec } from "./types.ts";
 import type { Runtime, TurnCtx, TurnRuntime } from "./engine-types.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
 
+/** Run gate work in finish order per session, even when an earlier kernel evaluation is slow. */
+function queueGate(ctx: TurnCtx, sessionId: string, work: () => Promise<void>): Promise<void> {
+  const previous = ctx.gateQueues.get(sessionId) ?? Promise.resolve();
+  const current = previous.catch(() => {}).then(work);
+  const tail = current.catch(() => {});
+  ctx.gateQueues.set(sessionId, tail);
+  void tail.finally(() => {
+    if (ctx.gateQueues.get(sessionId) === tail) ctx.gateQueues.delete(sessionId);
+  });
+  return current;
+}
+
 /** Finish an in-flight turn after the connection is gone, with the receipt seen so far. */
 export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: string, status: SessionRec["status"]): Promise<void> {
   if (ctx.isDisposed() || !rt.turn || rt.turn.done) return;
@@ -24,17 +36,20 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
   ctx.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason, usage: null });
   const endedAt = ctx.tick();
   const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks);
-  const g = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
-  if (ctx.isDisposed()) return;
-  g.checks = turn.checks;
-  g.edits = turn.edits;
-  ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
-  if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });
-  try {
-    ctx.store.compactSessionLog(rt.sessionId);
-  } catch {
-    // compaction is maintenance; never break a finished turn
-  }
+  await queueGate(ctx, rt.sessionId, async () => {
+    if (ctx.isDisposed()) return;
+    const g = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
+    if (ctx.isDisposed()) return;
+    g.checks = turn.checks;
+    g.edits = turn.edits;
+    ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
+    if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });
+    try {
+      ctx.store.compactSessionLog(rt.sessionId);
+    } catch {
+      // compaction is maintenance; never break a finished turn
+    }
+  });
 }
 
 export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, result: any, err: Error | null): Promise<void> {
@@ -60,16 +75,19 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     error: err ? String(err.message || err) : undefined,
   });
   const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks);
-  const g: GateResult = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
-  if (ctx.isDisposed()) return;
-  g.checks = turn.checks;
-  g.edits = turn.edits;
-  ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
-  if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });
-  try {
-    ctx.store.compactSessionLog(rt.sessionId);
-  } catch {
-    // compaction is maintenance; never break a finished turn
-  }
-  ctx.scheduleIdle(rt);
+  await queueGate(ctx, rt.sessionId, async () => {
+    if (ctx.isDisposed()) return;
+    const g: GateResult = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
+    if (ctx.isDisposed()) return;
+    g.checks = turn.checks;
+    g.edits = turn.edits;
+    ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
+    if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });
+    try {
+      ctx.store.compactSessionLog(rt.sessionId);
+    } catch {
+      // compaction is maintenance; never break a finished turn
+    }
+  });
+  if (!ctx.isDisposed()) ctx.scheduleIdle(rt);
 }
