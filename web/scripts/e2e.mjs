@@ -318,13 +318,16 @@ try {
   const proofDialog = page.getByRole("dialog");
   await proofDialog.waitFor();
   await proofDialog.getByText("Proof").first().waitFor();
+  await proofDialog.getByRole("heading", { name: "Checks" }).waitFor();
   await proofDialog.getByText("node --test").first().waitFor();
+  await proofDialog.getByRole("heading", { name: "Edits" }).waitFor();
   await proofDialog.getByText("hello.txt").first().waitFor();
+  await proofDialog.getByText("Raw receipt").waitFor();
   await proofDialog.getByRole("button", { name: "Toggle expand" }).click();
   await proofDialog.getByText("fleet-gate-receipt v1", { exact: true }).waitFor({ state: "visible" });
   await page.keyboard.press("Escape");
   await proofDialog.waitFor({ state: "detached", timeout: 5000 });
-  ok("the proof sheet shows checks, edits and the raw receipt");
+  ok("the proof sheet opens from a transcript turn, shows Checks, Edits and Raw receipt, and closes");
 
   await page.getByTestId("run-changes-trigger").click();
   const changesDialog = page.getByRole("dialog");

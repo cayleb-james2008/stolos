@@ -13,6 +13,7 @@ import type { Transcript } from "@/lib/reduce";
 import { CrownMark } from "@/components/Marks";
 import { FleetCtx, MESSAGE_COMPONENTS, PartText, PartReasoning, PartTool, PartNotice, PartPlan, PartSteer } from "./FleetParts";
 import { buildMessages } from "./fleetMessages";
+import type { ProofRenderer } from "./TurnProof";
 
 const SUGGESTIONS = [
   "Read this repo and tell me what it is and how it is structured",
@@ -47,12 +48,13 @@ export type FleetThreadProps = {
   onSendText: (text: string) => Promise<boolean | void>;
   onStop?: () => Promise<void> | void;
   onSuggestion: (text: string) => void;
+  renderProof: ProofRenderer;
   hasEarlier?: boolean;
   loadingEarlier?: boolean;
   onLoadEarlier?: () => void;
 };
 
-export function FleetThread({ transcript, onSendText, onStop, onSuggestion, hasEarlier, loadingEarlier, onLoadEarlier }: FleetThreadProps) {
+export function FleetThread({ transcript, onSendText, onStop, onSuggestion, renderProof, hasEarlier, loadingEarlier, onLoadEarlier }: FleetThreadProps) {
   const messages = useMemo(
     () => buildMessages(transcript),
     // rebuild whenever items or any tool payload/status changes
@@ -81,7 +83,7 @@ export function FleetThread({ transcript, onSendText, onStop, onSuggestion, hasE
     },
   });
 
-  const ctxValue = useMemo(() => ({ tools: transcript.tools, waiting }), [transcript.tools, waiting]);
+  const ctxValue = useMemo(() => ({ tools: transcript.tools, waiting, renderProof }), [transcript.tools, waiting, renderProof]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
