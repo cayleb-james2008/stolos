@@ -810,7 +810,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   matching new tests; restored tree passed.
 
 ### B31 — Phone running composer controls must not overlap
-- **Status:** ready
+- **Status:** done (PR #82, iteration 2026-12-20)
 - **Severity:** high
 - **Why:** at 390×844 while running, Stop overlaps the model button by 34 px (`web/src/ide/Composer.tsx:247-284`);
   `elementFromPoint` on the model label returns Stop. Screenshots in the UX audit showed Stop
@@ -819,8 +819,21 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   phone width, reserving space for Stop/Steer; desktop unchanged.
 - **Acceptance criteria:** at 390×844 running and pending-approval states, model and Stop/Steer hit
   boxes do not intersect and each is fully clickable; render-check stays at baseline 2 findings.
-- **Done test:** browser measurement at 390 asserts non-overlap and hit targets; e2e and
-  render-check pass; fresh light/dark screenshots reviewed.
+- **Scope shipped:** phone-only (`max-sm:`) layout in `web/src/ide/Composer.tsx`: footer and
+  left tools use `min-w-0`/`flex-1`, the right Stop/Steer group is `shrink-0`, the model button
+  can shrink and its label truncates (`codex / …`), and attach/model/Stop/Steer use `max-sm:h-11
+  max-sm:min-w-11` (44 px targets). Stop is not shrunk, the model control stays clickable, and
+  desktop (`>=sm`) classes are unchanged. `web/scripts/e2e.mjs` adds 5 measured checks at
+  390×844 light/dark for running and pending approval plus 360 px both states: controls ≥44×44
+  and inside the viewport, hit boxes do not intersect, sampled `elementFromPoint` points hit the
+  right control, trial clicks on Stop/Steer pass, and a real model click opens the palette.
+  Measured at 390 before: model `67..235` (168×32), Stop `201..269` (69×32), overlap 33.9×32;
+  after: model `81..181` (100×44), Stop `189..265` (77×44), Steer `273..361` (88×44), 0 overlap,
+  8 px gaps. At 360 after: model `81..151`, Stop `159..235`, Steer `243..331`, 0 overlap.
+- **Done test:** branch checks: `npm test` 241/241 pass, typecheck, build, roles,
+  `npm run e2e` PASSED 48 checks (was 43), seeded render-check PASSED on port 34605,
+  `design:check` 2 baseline findings, `npm audit` 0; four fresh screenshots reviewed
+  (running/pending × light/dark); independent reviewer safe to merge, no must-fix.
 
 ### B32 — Modal dialogs and phone sheets must contain focus and keep content reachable
 - **Status:** ready

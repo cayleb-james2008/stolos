@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B30 PR #80 merged as `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base main `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B31 PR #82; base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` is the B30 closeout merge and includes B30 merge `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4`; base `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `9a4fbf8318bc4c83afed6def5cc2e1d4eb9eb0c4` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -82,6 +82,20 @@ Last updated: 2026-12-20 (after B30 PR #80 merged as `9a4fbf8318bc4c83afed6def5c
   render-check PASSED (fake fx, `/compact`, free port 35329; 4 renders + 2 reduced-motion runs),
   design check baseline 2 findings, `npm audit` 0 in `web/`; independent reviewer safe after
   doc/records fixes; `git diff --check` clean; no host instability during checks.
+- **B31 (2026-12-20, PR #82):** phone running composer controls no longer overlap at 390 px.
+  `Composer.tsx` footer and left tools use `min-w-0`/`flex-1`; the right Stop/Steer group is
+  `shrink-0`; the model button shrinks and truncates (`codex / …`); attach/model/Stop/Steer get
+  phone-only 44 px targets (`max-sm:h-11 max-sm:min-w-11`), Stop is not shrunk, desktop classes
+  are unchanged. Measured 390×844 before: model `67..235` (168×32), Stop `201..269` (69×32),
+  overlap 33.9×32; after: model `81..181` (100×44), Stop `189..265` (77×44), Steer `273..361`
+  (88×44), 0 overlap, 8 px gaps. 360 px after: model `81..151`, Stop `159..235`, Steer
+  `243..331`, 0 overlap. `web/scripts/e2e.mjs` adds 5 measured checks (390 light/dark running
+  and pending approval + 360 both), so e2e is 48 checks; `Composer.tsx` 291 -> 297,
+  `e2e.mjs` 737 -> 842, web `src/` 10,904 -> 10,910. Fresh running/pending 390 light/dark
+  screenshots reviewed. Checks on B31 branch (PR #82): `npm test` 241/241 with proved binaries
+  (239 pass + 2 skipped without), typecheck, build, roles, e2e 48/48, seeded render-check
+  PASSED on port 34605, design check baseline 2 findings, `npm audit` 0; independent reviewer
+  safe to merge, no must-fix; test runner repeated the full set green. Live daemon untouched.
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on B26 branch (PR #76, historical):** 222 tests (222/222 with proved gate and policy binaries;
@@ -116,7 +130,7 @@ Last updated: 2026-12-20 (after B30 PR #80 merged as `9a4fbf8318bc4c83afed6def5c
   server `run-search.ts` 292 and web `lib/search.ts` 36 (both pairs keep their real differences;
   wider shared layer stays as is per the 2026-12-20 decision); B21 slice 4 reviewed `web/src/lib/tools.ts` (68),
   server `shell*.ts` (1,054 across 6 files) and `shell/fleet_ide_window.py` (128); the orchestrator closed
-  placement as Option 1 and all placements stay unchanged (rationale and scope in BACKLOG B21); B21 slice 6 moved shared `web/src/ide/Marks.tsx` (76 lines) to `web/src/components/Marks.tsx` (byte-identical exports), leaving 4 cross-folder edges between `ide/` and `components/fleet/` (3 screen-to-component, 1 lazy `TurnProof` -> `ProofDetail`; two options in BACKLOG B21); B21 slice 7 recorded the 53-prop `AppScreenProps` inventory (full table in BACKLOG B21), replaced `themeMode`/`theme`/`setThemeMode` with `appTheme: AppTheme` from `useAppTheme` (53 -> 51 props; leaf props unchanged), and made the state-view rule explicit in ARCHITECTURE.md; web `web/src/` (10,904 lines, React + Vite + Tailwind 4,
+  placement as Option 1 and all placements stay unchanged (rationale and scope in BACKLOG B21); B21 slice 6 moved shared `web/src/ide/Marks.tsx` (76 lines) to `web/src/components/Marks.tsx` (byte-identical exports), leaving 4 cross-folder edges between `ide/` and `components/fleet/` (3 screen-to-component, 1 lazy `TurnProof` -> `ProofDetail`; two options in BACKLOG B21); B21 slice 7 recorded the 53-prop `AppScreenProps` inventory (full table in BACKLOG B21), replaced `themeMode`/`theme`/`setThemeMode` with `appTheme: AppTheme` from `useAppTheme` (53 -> 51 props; leaf props unchanged), and made the state-view rule explicit in ARCHITECTURE.md; web `web/src/` (10,910 lines after B31, React + Vite + Tailwind 4,
   Kairos token sheet 527 lines); Rattle `core/rattle/src/main.rt` (178) and
   `core/rattle/policy/policy.rt` (236, proved permission kernel v1 with TS fallback).
 - **What works end to end (seen in audit and tests):** workspace add/open, run create, prompt,
@@ -175,7 +189,7 @@ Last updated: 2026-12-20 (after B30 PR #80 merged as `9a4fbf8318bc4c83afed6def5c
 | Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps |
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy source label shown in ChatHeader when a permission decision carries source/hash (B12/B23) |
-| Web run view | Working incl. paging/search/dialogs (Base UI primitives after B24); phone header compact at 135 px/390 px (B03); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
+| Web run view | Working incl. paging/search/dialogs (Base UI primitives after B24); phone header compact at 135 px/390 px (B03); phone running composer controls no longer overlap at 390 px with 44 px targets (B31); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
 | Proof/changes/files/snapshots | Working, e2e covered; non-blocking non-regular file rejection, atomic temp writes and execution-time snapshots (B30); final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based; Rattle gate/policy bridges async on runtime paths (B18) |
 | Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); stale Rattle/paging/split status and B18 async bridge wording corrected in B19; docs link check 0 broken; B20 expanded PR template, added issue forms/config and CONTRIBUTING section; wiki confirmed off; custom social preview still needs owner upload |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |

@@ -2,8 +2,8 @@
 
 Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
 ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3, engine context types after B21 slice 5, web layering after B21 slice 6, web App props after B21 slice 7, store/test counts after B25, shutdown/test counts after B26, and permission-race/test counts
-after B27, gate-order/test counts after B28, proof-honesty/test counts after B29, and
-file-I/O/snapshot/test counts after B30.
+after B27, gate-order/test counts after B28, proof-honesty/test counts after B29,
+file-I/O/snapshot/test counts after B30, and phone-composer/e2e counts after B31.
 
 ## Module map
 
@@ -19,7 +19,7 @@ file-I/O/snapshot/test counts after B30.
 | Rattle | `core/rattle/src/main.rt` (178), `core/rattle/policy/policy.rt` (236) | Proved gate and permission kernel; built by `scripts/build-rattle-core-proved.sh` |
 | Web app | `web/src/App.tsx` (300), `ide/AppScreen.tsx` (269), `ide/*`, `components/fleet/*`, `components/Marks.tsx` (76), `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App; `AppScreenProps` has 51 fields after B21 slice 7 (`appTheme: AppTheme`); shared Fleet marks (`CrownMark`, `VerdictStamp`) live in `components/Marks.tsx` |
 | Tokens/styles | `web/src/tokens.css` (540), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
-| Checks | `web/scripts/e2e.mjs` (668), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (263) | Browser e2e, render/spacing/contrast rules, role/dead-file gate |
+| Checks | `web/scripts/e2e.mjs` (842), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (263) | Browser e2e (incl. B31 390/360 phone composer overlap and 44 px hit-target measurements), render/spacing/contrast rules, role/dead-file gate |
 | Tests | `server/test/*.test.ts` (31 files, 241 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `daemon-shutdown.test.ts` covers stubborn child cleanup and prompt normal stop; `permission-race.test.ts` covers slow-policy close/cancel/exit/reconnect settlement; `gate-order.test.ts` covers slow-gate turn/proof ordering; B29 tests cover receipt escaping, pipeline/`||` writes, inline/arbitrary script checks and a malicious-kind fake-fx run; B30 tests cover FIFO rejection, failed large write, atomic overwrite, and execution-time/no-op/denied snapshots; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser and search snippet behavior |
 
 ## Data flow
