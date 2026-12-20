@@ -1413,8 +1413,8 @@
 ## 2026-12-20 — B32 Modal dialogs and phone sheets contain focus and keep content reachable
 
 - **Base/PR:** base main `8f41c238bb0ef37acc1a947502f5836ce3511563` (B31 closeout merge); branch
-  `factory/b32-modal-focus`; PR #84; commit `b660094` plus this records commit (merge hash
-  recorded in the follow-up records closeout PR).
+  `factory/b32-modal-focus`; PR #84 merged as `5a5bb46b487d95853c064fb8843ce46ecc998b93`;
+  commits `b660094`, `86e25a5` (merge-hash closeout in the follow-up records PR).
 - **Why:** at 390×844 open dialogs and the phone Sessions drawer let keyboard focus leave the
   modal into background controls and lacked `aria-modal`/inert; the 62% FocusSheet snap clipped
   its scroll body so wheel and touch could not reach expanded Proof or long Files content; and

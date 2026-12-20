@@ -10,7 +10,7 @@ The factory is controlled from outside this chat.
   `open_decisions`, `next_item`).
 - Record after B32 2026-12-20: state `running`; no owner control change during this iteration.
   `last_completed_item` B32 (modal dialogs and phone sheets contain focus and keep content
-  reachable, PR #84, merge hash recorded in the follow-up records closeout PR); `next_item` B33
+  reachable, PR #84, merge `5a5bb46b487d95853c064fb8843ce46ecc998b93`); `next_item` B33
   (local secrets and data files need tighter boundaries: the secret guard misses `.config/gh` so
   an ACP read/preview can expose a GitHub OAuth token, and local data files are created
   world-readable). Owner decisions D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
