@@ -36,8 +36,9 @@ changes that affect them; do not estimate.
   proof, search, settings, files, dialogs, start, permission card; desktop 1440×900, phone
   390×844).
 - Front-end audit: no console errors, no failed HTTP requests, no horizontal overflow at captured
-  widths, minimum text size 12 px; phone run header measured 339 px of 844 px (top bar 48 +
-  header 291).
+  widths, minimum text size 12 px. Phone run header measured 339 px of 844 px at v0.3.0 (top bar
+  48 + header 291); B03 compacted it to 135 px at 390 px (320 px: 153 px wrapped; 768 px: 245–269 px
+  unchanged tablet; 1440 px: 141 px unchanged).
 
 ## Rattle proofs (local, x86-64 Linux)
 

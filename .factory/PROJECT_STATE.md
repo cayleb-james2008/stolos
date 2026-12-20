@@ -19,11 +19,11 @@ Last updated: 2026-12-20 (B02 README polish merged as PR #46 `95b10da`; before t
   proof sheet and replay, paged long-run replay with live tail, This run / All runs search,
   attachments, settings/config, slash commands, second-window sync, background approval/finish
   toasts, phone sessions drawer, reconnect after daemon restart, fake-fx browser suite and renders.
-- **Top owner-visible gaps:** phone run header takes ~40% of the viewport (B03); Settings shows
-  a hardcoded `:4780` and theme labels/copy disagree with docs (B04/B04b, owner decisions
-  D-12/D-13); all-runs proof snippets include raw receipt tokens (B05); vault memory reads fixed
-  `~/Work/vault` paths and injects "(not available)" text when absent (B06). Search/All runs on an
-  empty run was fixed in B01.
+- **Top owner-visible gaps:** Settings shows a hardcoded `:4780` and theme labels/copy disagree
+  with docs (B04/B04b, owner decisions D-12/D-13); all-runs proof snippets include raw receipt
+  tokens (B05); vault memory reads fixed `~/Work/vault` paths and injects "(not available)" text
+  when absent (B06). Search/All runs on an empty run was fixed in B01; phone run header
+  compacted to 135 px at 390×844 in B03.
 - **Top reliability/security gaps:** project roots inside secret directories can bypass relative
   secret-path checks; gate receipt temp files use default permissions; full event-log reads and
   synchronous compaction still run on every page/search request; synchronous Rattle spawns block
@@ -45,7 +45,7 @@ Last updated: 2026-12-20 (B02 README polish merged as PR #46 `95b10da`; before t
 | Daemon HTTP/SSE + store | Working, guarded; has synchronous full-log cost and minor hardening gaps |
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy label not shown at runtime |
-| Web run view | Working incl. paging/search/dialogs; phone header tall; empty-run search fixed (B01) |
+| Web run view | Working incl. paging/search/dialogs; phone header compact at 135 px/390 px (B03); empty-run search fixed (B01) |
 | Proof/changes/files/snapshots | Working, e2e covered; restore/open checks are path-based (TOCTOU) |
 | Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); some reference docs are still stale (B19) |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |

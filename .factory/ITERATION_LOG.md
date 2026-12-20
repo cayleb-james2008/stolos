@@ -80,3 +80,28 @@
 - **Note:** `social-preview.png` is committed but the GitHub custom social preview must be
   uploaded in repo settings; tracked as remaining work in B20.
 - **Next item:** B03 — Phone run header compact.
+
+## 2026-12-20 — B03 Phone run header compact
+
+- **Why:** At 390×844 the run header (plus top bar) took 339 px of 844 px, squeezing the
+  transcript; phone screenshots showed it.
+- **Change:** `web/src/ide/ChatHeader.tsx` now uses a phone-only (`max-sm:`) responsive grid:
+  identity row (workspace files trigger + status pill), title row, status/activity row, meta row
+  with icon-only Changes/Search controls (sr-only text keeps accessible names and test ids), and
+  a single-row proof card that opens ProofDetail. Desktop classes are unchanged. Fresh phone
+  screenshots replaced `docs/images/run-phone-light.png` and `run-phone-dark.png`; desktop images
+  were pixel-identical so they stay.
+- **Implementer:** one implementer subagent, branch `factory/b03-phone-header`, commits `192ada7`
+  + `8879beb`, PR #48.
+- **Measured header height (`header[aria-label="Run proof"]`):** 390 px → 135 px (limit 140),
+  320 px → 153 px (meta wraps, no controls unreachable), 768 px → 245 px (test runner `/compact`
+  run; 269 px on the implementer's populated run, unchanged tablet layout), 1440 px → 141 px
+  (unchanged, light/dark identical). No horizontal overflow or clipped controls.
+- **Checks (implementer and independent test runner, exit 0):** `npm test` 168/168; typecheck,
+  build, roles pass; `npm run e2e` PASSED 39 checks; isolated seeded render-check on ports
+  4898/4899 PASSED (product), Q1–Q5 at 1440/390 light+dark, spacing, controls, 4 renders + 2
+  reduced-motion runs.
+- **Review:** fresh read-only reviewer (did not write code): safe to merge; no must-fix findings.
+  Noted phone proof label hidden behind sheet, 320 px header 153 px (allowed), `data-answers=1`
+  now marks title only; render-check verified first-fold answers.
+- **Next item:** B17 — Stop background-toast e2e race (assigned in this factory turn).
