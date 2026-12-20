@@ -34,22 +34,22 @@ export function TopBar({
   onNewRun,
   onOpenRetro,
 }: Props) {
-  const linkTone = !disconnected && state.fx.ready !== false ? "bg-dot-online kairos-signal-dot" : state.fx.ready === false ? "bg-unread kairos-signal-dot-pink" : "bg-dot-amber kairos-signal-dot-amber";
+  const linkTone = !disconnected && state.fx.ready !== false ? "bg-dot-online" : state.fx.ready === false ? "bg-unread" : "bg-dot-amber";
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-transparent px-3 md:hidden">
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline bg-board px-3 md:hidden">
       <CrownMark size={16} />
-      <span className="font-mono text-[13px] font-medium uppercase tracking-[0.18em] text-ink">Fleet</span>
+      <span className="text-base font-medium leading-none text-ink">Fleet</span>
       <span className={"size-1.5 rounded-full " + linkTone} aria-hidden="true" />
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex items-center gap-2">
         <FocusSheet
           thing="runs-sheet"
-          radius={12}
-          triggerClassName="inline-flex h-8 items-center rounded-full border border-hairline bg-surface px-3 font-mono text-xs font-medium uppercase tracking-[0.1em] text-ink outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+          radius={8}
+          triggerClassName="inline-flex h-8 items-center rounded-md border border-hairline bg-surface px-3 text-xs font-medium text-ink outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 hover:bg-track active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
           trigger={<span>Sessions</span>}
           body={(slots) => (
             <div className="flex h-full min-h-0 flex-col">
               <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
-                <slots.Title className="text-title font-semibold text-ink">Sessions</slots.Title>
+                <slots.Title className="text-title font-medium text-ink">Sessions</slots.Title>
                 <slots.Close />
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto">

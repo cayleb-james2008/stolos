@@ -130,10 +130,10 @@ export function WorkspaceFiles({
   const entries = listing?.entries || [];
 
   return (
-    <div className="p-5 sm:p-6">
+    <div className="p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <S.Title className="text-title font-semibold leading-7 text-ink">Workspace files</S.Title>
+          <S.Title className="text-title font-medium leading-7 text-ink">Workspace files</S.Title>
           <S.Sub className="mt-1 block truncate text-sm text-ink-2">
             {projectName} / {maskHome(projectPath, home)}
           </S.Sub>

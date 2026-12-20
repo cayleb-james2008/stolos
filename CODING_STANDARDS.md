@@ -94,9 +94,8 @@ rest are judgement calls.
   in `src/components/`. No raw `<button>` in scanned screen files; use the COSS UI `Button`.
 - Colours and spacing come from Tailwind token utilities; no literal hex outside `tokens.css`.
   Surfaces are flat: `bg-canvas`, `bg-board`, `bg-surface`, `bg-track`; hairlines from
-  `border-hairline`. No `backdrop-blur`, glass fills or gradient button fills. Kairos allows
-  tokenised glow on data dots/rings/lines/proof stamps and a faint token grid backdrop (ADR 0010);
-  keep glows restrained, never behind text, and never replace text contrast with a gradient.
+  `border-hairline`. No `backdrop-blur`, glass fills, glows, background grid or gradient button
+  fills; use monochrome ink primary buttons and one restrained teal accent (ADR 0011).
 - Minimum text size 12px. Body text uses `text-ink` / `text-ink-2`; `text-ink-3` is for
   secondary labels and must still meet 4.5:1 on its background (both themes).
 - Every control needs a visible `:focus-visible` outline (2px `--blue`, 2px offset) and hover and
@@ -116,7 +115,7 @@ rest are judgement calls.
 - The workspace files sheet is read-only; the engine slash commands in the composer merge built-in
   `/compact` and `/rename` (which call their session routes) with `transcript.commands`.
 - Overlays are flat and tokenised: use `bg-scrim` (`--scrim`), no `backdrop-blur` or literal
-  white/black overlay fills; `.tone-raised` stays flat. Reopening/reconnecting the active run keeps
+  white/black overlay fills. Reopening/reconnecting the active run keeps
   its draft and attached images; a gate for a non-active run shows a finish toast with **Open
   run**; the compact sessions FocusSheet (<768px) dismisses on navigation.
 - Motion: durations and curves live in `src/motion.ts`; use the shared presets. All animation

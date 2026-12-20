@@ -43,7 +43,7 @@ Install Stolos (Fleet IDE) from https://github.com/cayleb-james2008/stolos
 
 ## Screenshots
 
-The same finished run in the two themes. **Night Press** is the dark theme and **Day Press** is the light one; **Kairos** is the visual system they share — a faint grid, tiny mono labels, compact cards and restrained signal colours ([ADR 0010](docs/adr/0010-kairos-visual-system.md)).
+The same finished run in the two themes. **Night Press** is the neutral graphite dark theme and **Day Press** is the neutral paper light theme, with monochrome ink primary buttons and one restrained teal accent ([ADR 0011](docs/adr/0011-unslop-quiet-workbench.md)).
 
 <table>
   <tr>
@@ -68,7 +68,7 @@ The same finished run in the two themes. **Night Press** is the dark theme and *
   </tr>
 </table>
 
-These screenshots come from a local demo run in the fake engine used by the tests. They show the real interface and themes; no private paths or folders are included. The capture machine had the locally proved Rattle kernels built, so the proof area says RATTLE CORE; a fresh clone uses the TypeScript mirrors until you build them.
+These screenshots come from a local demo run in the fake engine used by the tests. They show the real interface and themes; no private paths or folders are included. The capture machine had the locally proved Rattle kernels built, so the proof area says Rattle core; a fresh clone uses the TypeScript mirrors until you build them.
 
 ## How it works
 
@@ -117,7 +117,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (166 pass, 2 skipped of 168 at v0.3.0). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (169 pass, 2 skipped of 171). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).

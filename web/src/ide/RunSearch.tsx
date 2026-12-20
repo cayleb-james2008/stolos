@@ -98,10 +98,10 @@ export function RunSearch({
   };
 
   return (
-    <div className="max-h-[min(80dvh,720px)] overflow-y-auto p-5 sm:p-6">
+    <div className="max-h-[min(80dvh,720px)] overflow-y-auto p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <S.Title className="text-title font-semibold leading-7 text-ink">Search run</S.Title>
+          <S.Title className="text-title font-medium leading-7 text-ink">Search run</S.Title>
           <S.Sub className="mt-1 block truncate text-sm text-ink-2">{title}</S.Sub>
         </div>
         <S.Close />
@@ -112,14 +112,14 @@ export function RunSearch({
           : "Search messages, plans, tool output and proofs across your runs."}
       </S.Desc>
       <div className="mt-3">
-        <div className="inline-flex items-center gap-0.5 rounded-full border border-hairline bg-track/40 p-0.5" role="group" aria-label="Search scope">
+        <div className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-track/40 p-1" role="group" aria-label="Search scope">
           <Button
             type="button"
             size="xs"
             variant="ghost"
             aria-pressed={mode === "run"}
             onClick={() => setMode("run")}
-            className={"h-6 rounded-full px-3 text-xs " + (mode === "run" ? "bg-surface text-ink shadow-none" : "text-ink-3")}
+            className={"h-6 rounded-sm px-3 text-xs " + (mode === "run" ? "bg-surface text-ink shadow-none" : "text-ink-3")}
           >
             This run
           </Button>
@@ -129,7 +129,7 @@ export function RunSearch({
             variant="ghost"
             aria-pressed={mode === "all"}
             onClick={() => setMode("all")}
-            className={"h-6 rounded-full px-3 text-xs " + (mode === "all" ? "bg-surface text-ink shadow-none" : "text-ink-3")}
+            className={"h-6 rounded-sm px-3 text-xs " + (mode === "all" ? "bg-surface text-ink shadow-none" : "text-ink-3")}
           >
             All runs
           </Button>
@@ -195,9 +195,9 @@ export function RunSearch({
               const projectName = projects.find((p) => p.id === group.projectId)?.name;
               return (
                 <li key={group.title + ":" + group.items[0].sessionId}>
-                  <div className="kairos-label mb-1 flex items-center justify-between gap-2">
+                  <div className="mb-1 flex items-center justify-between gap-2 text-xs font-medium text-ink-3">
                     <span className="truncate">{group.title}</span>
-                    {projectName ? <span className="shrink-0 normal-case tracking-normal text-ink-3">{projectName}</span> : null}
+                    {projectName ? <span className="shrink-0 font-normal text-ink-3">{projectName}</span> : null}
                   </div>
                   <ul className="space-y-1.5">
                     {group.items.map((hit, index) => (

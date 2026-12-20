@@ -100,7 +100,7 @@ function RunManageBody({
       <div className="border-t border-hairline pt-3">
         <h3 className="text-sm font-medium text-ink">Remove run</h3>
         <p className="mt-0.5 text-xs leading-5 text-ink-3">
-          Deletes this run's transcript and proof. Other runs and the workspace stay.
+          Deletes this run’s transcript and proof. Other runs and the workspace stay.
         </p>
         {confirming ? (
           <div className="mt-2.5 space-y-2 rounded-lg border border-hairline bg-track p-2.5">

@@ -57,7 +57,7 @@ export const Reasoning = memo(
     return (
       <ReasoningContext.Provider value={{ isStreaming, isOpen, setIsOpen, duration }}>
         <Collapsible
-          className={cn("not-prose mb-2 rounded-lg border border-hairline bg-surface px-3 py-2", className)}
+          className={cn("not-prose mb-2 rounded-xl border border-hairline bg-surface px-4 py-3", className)}
           onOpenChange={setIsOpen}
           open={isOpen}
           {...props}
@@ -74,7 +74,7 @@ export type ReasoningTriggerProps = ComponentProps<typeof CollapsibleTrigger> & 
 };
 
 const defaultGetThinkingMessage = (isStreaming: boolean, duration?: number) => {
-  if (isStreaming || duration === 0) return <Shimmer duration={1} className="text-sm">Thinking...</Shimmer>;
+  if (isStreaming || duration === 0) return <Shimmer duration={1} className="text-sm">Thinking…</Shimmer>;
   if (duration === undefined) return <span className="text-sm">Thought for a few seconds</span>;
   return <span className="text-sm">Thought for {duration} seconds</span>;
 };
@@ -106,7 +106,7 @@ export type ReasoningContentProps = ComponentProps<typeof CollapsibleContent> & 
 
 export const ReasoningContent = memo(({ className, children, ...props }: ReasoningContentProps) => (
   <CollapsibleContent
-    className={cn("mt-2 border-t border-hairline pt-2 text-sm text-ink-2 outline-none", className)}
+    className={cn("mt-2 border-t border-hairline pt-2 text-sm text-ink-2", className)}
     {...props}
   >
     <Markdown text={children} />
