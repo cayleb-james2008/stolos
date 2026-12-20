@@ -174,20 +174,18 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
                 body={(slots) => (<Suspense fallback={null}><RunChanges slots={slots} transcript={transcript} title={title} sessionId={session.id} /></Suspense>)}
               />
             ) : null}
-            {transcript.items.length > 0 ? (
-              <FocusSheet
-                thing={"search-" + session.id}
-                radius={8}
-                triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
-                trigger={
-                  <span data-testid="run-search-trigger" className="inline-flex items-center gap-1">
-                    <Search className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
-                    Search
-                  </span>
-                }
-                body={(slots) => (<Suspense fallback={null}><RunSearch slots={slots} transcript={transcript} title={title} projects={state.projects} onOpenSession={onOpenSession} /></Suspense>)}
-              />
-            ) : null}
+            <FocusSheet
+              thing={"search-" + session.id}
+              radius={8}
+              triggerClassName="inline-flex items-center rounded-md px-1 py-0.5 text-xs text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-track hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+              trigger={
+                <span data-testid="run-search-trigger" className="inline-flex items-center gap-1">
+                  <Search className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
+                  Search
+                </span>
+              }
+              body={(slots) => (<Suspense fallback={null}><RunSearch slots={slots} transcript={transcript} title={title} projects={state.projects} onOpenSession={onOpenSession} /></Suspense>)}
+            />
           </div>
         </div>
 
