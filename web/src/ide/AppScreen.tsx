@@ -6,7 +6,7 @@ import { Sidebar } from "@/ide/Sidebar";
 import { TopBar } from "@/ide/TopBar";
 import { StartPlate } from "@/ide/StartPlate";
 import type { PaletteCommand } from "@/ide/dialogs/PaletteDialog";
-import type { ThemeMode } from "@/ide/dialogs/shared";
+import type { AppTheme } from "@/ide/useAppTheme";
 
 const ChatHeader = lazy(() => import("@/ide/ChatHeader").then((m) => ({ default: m.ChatHeader })));
 const Transcript = lazy(() => import("@/ide/Transcript").then((m) => ({ default: m.Transcript })));
@@ -34,8 +34,7 @@ export type AppScreenProps = {
   busySend: boolean;
   modelLabel: string;
   composerCommands: Array<{ name: string; description?: string }>;
-  themeMode: ThemeMode;
-  theme: "light" | "dark";
+  appTheme: AppTheme;
   paletteOpen: boolean;
   workspaceOpen: boolean;
   newRunOpen: boolean;
@@ -50,7 +49,6 @@ export type AppScreenProps = {
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setRetroOpen: Dispatch<SetStateAction<boolean>>;
   setManageSessionId: Dispatch<SetStateAction<string | null>>;
-  setThemeMode: (mode: ThemeMode) => void;
   setDraft: Dispatch<SetStateAction<string>>;
   setDraftImages: Dispatch<SetStateAction<PromptImage[]>>;
   openSessionUi: (id: string) => Promise<void>;
@@ -91,8 +89,7 @@ export function AppScreen(props: AppScreenProps) {
     busySend,
     modelLabel,
     composerCommands,
-    themeMode,
-    theme,
+    appTheme,
     paletteOpen,
     workspaceOpen,
     newRunOpen,
@@ -107,7 +104,6 @@ export function AppScreen(props: AppScreenProps) {
     setSettingsOpen,
     setRetroOpen,
     setManageSessionId,
-    setThemeMode,
     setDraft,
     setDraftImages,
     openSessionUi,
@@ -128,6 +124,7 @@ export function AppScreen(props: AppScreenProps) {
     handleRetro,
     insertSkill,
   } = props;
+  const { themeMode, setThemeMode, theme } = appTheme;
 
 const sidebarProps = {
   state,

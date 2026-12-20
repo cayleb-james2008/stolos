@@ -907,3 +907,57 @@
   recorded in BACKLOG B21; the quiet paper/graphite UI from PR #54 is untouched.
 - **Next slice:** B21 remaining slice — `App.tsx` prop object (plus the ProofDetail options if
   the owner wants that edge removed).
+
+## 2026-12-20 — B21 slice 7: `App.tsx` 53-field prop object
+- **Base/PR:** base `e311ed60d5fb816e1ecbc84279409e07f1ae556b` (after slice 6 merge); branch
+  `factory/b21-app-prop-object-slice7`; PR #73; code commit `1539a15` plus records/fix commits.
+  Slice 7 only. The quiet paper/graphite UI from PR #54, `Marks` move from slice 6,
+  `server/src/engine-types.ts`, the shared modules and the ProofDetail follow-up are untouched.
+- **Inventory (base, full 53-row table in BACKLOG B21):** `AppScreenProps` had **53 fields**: 21
+  local state/setters, 22 hook outputs, 10 derived values, 0 constants. Main consumers: `state`
+  (6 children), `transcript` (4), `draft`/`draftImages` (Composer), `themeMode`/`setThemeMode`
+  (AppDialogs SettingsDialog), `theme` (Toaster), `hasEarlier`/`loadingEarlier`/`onLoadEarlier`
+  (Transcript), `perm`/`busyPerm`/`handlePermission` (PermissionCard), `commands`/dialog flags and
+  setters (AppDialogs), lifecycle handlers (Sidebar/TopBar/StartPlate/AppDialogs), run actions
+  (Transcript/Composer/RightRail/AppDialogs). No prop was a constant.
+- **Preference ruling:** (a) no group where every consuming child uses the fields together
+  without changing leaf props or adding a context; (b) applied: `useAppTheme()` returns the typed
+  bundle `AppTheme = { themeMode, setThemeMode, theme }`, and `App.tsx` only unpacked those 3
+  fields to forward them to `AppScreen`. Kept `const appTheme = useAppTheme()` and passed
+  `appTheme={appTheme}` (typed `appTheme: AppTheme` in `AppScreenProps`); `AppScreen` unpacks the
+  bundle locally, so `AppDialogs` and `Toaster` keep their exact props. No catch-all object,
+  store, dependency or type loosening.
+- **Prop counts before -> after:** `AppScreenProps` **53 -> 51**; `AppScreen` passthrough props
+  in `App.tsx` **53 -> 51**; leaf children unchanged: `AppDialogs` 29, `Sidebar` 13, `TopBar` 12,
+  `ChatHeader` 5, `RightRail` 4, `StartPlate` 3, `Transcript` 7, `PermissionCard` 4, `Composer` 14
+  (`ComposerProps`). Lines: `App.tsx` 302 -> 300, `AppScreen.tsx` 272 -> 269; web `src/` 10,909 ->
+  10,904. State-view rule added to ARCHITECTURE.md.
+- **Parity evidence:** temp base-vs-branch script confirmed `AppScreenProps` base=53 branch=51
+  (removed `themeMode`, `theme`, `setThemeMode`; added `appTheme`), all 98 web module export-name
+  sets identical, all 10 leaf child files byte-identical with the same prop counts, all 10 leaf JSX
+  prop attribute sets in `AppScreen` unchanged (so no prop changed meaning or render order), and
+  `App.tsx` passes `appTheme={appTheme}` once. Exit 0 (`IMPORT_EXPORT_AND_PROP_PARITY_OK`).
+- **Checks (real output, exit 0):** `npm test` 215/215 pass, 0 skipped; `npm run typecheck`,
+  `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED; isolated seeded
+  render-check (fake fx, demo + `/compact` run, free port 59777) PASSED (4 renders, 2
+  reduced-motion runs); `npm run design:check` 2 findings at baseline; `git diff --check` clean;
+  `core:prove`/parity not needed (no Rattle sources/mirrors changed); `CHANGELOG.md` not changed
+  (no behavior or user-visible text change).
+- **Review:** independent reviewer confirmed only the 7 `.factory` records plus `web/src/App.tsx`
+  and `web/src/ide/AppScreen.tsx` changed; BACKLOG B21 has 53 numbered rows matching the base
+  fields with no missing, duplicate or empty-consumer row, and origin counts 21 local state/setters,
+  22 hook outputs, 10 derived, 0 constants; preference (b) is correct because the other hooks feed
+  effects/palette/`useRunActions`, while (a) would need leaf prop changes or a context. Reviewer
+  confirmed `AppScreenProps` 53 -> 51, `App.tsx` passthrough 53 -> 51, all 10 leaf files
+  byte-identical with unchanged prop counts, `appTheme: AppTheme` required and unpacked locally, no
+  `any`/optional widening/index signature/dependency/store/context, all 98 web export sets match
+  base, and protected paths untouched. Reviewer ran typecheck, tests (215/215), build, roles,
+  design baseline and e2e (43 checks); seeded render-check was parent-run. Found close-out items
+  (this review line, `PROJECT_STATE.md` self-reference, `METRICS.md` base wording, PR commit list);
+  all fixed in the follow-up commit before merge. Independent test runner reran `npm test` 215/215,
+  typecheck, build, roles, e2e 43 and `design:check` baseline (all exit 0) and confirmed protected
+  paths unchanged.
+- **Open decisions:** unchanged (D-05 to D-14). Quiet paper/graphite UI from PR #54 untouched; the
+  ProofDetail follow-up is left alone for the orchestrator.
+- **Next item:** none for B21 core scope (slices 1-7 complete); two ProofDetail options await owner
+  decision.
