@@ -718,7 +718,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   untouched. Full evidence in `ITERATION_LOG.md`.
 
 ### B28 — Gate events must stay in turn order
-- **Status:** ready
+- **Status:** done (PR #78, iteration 2026-12-20)
 - **Severity:** high
 - **Why:** turns emit `turn.ended` before awaiting gate classification (`server/src/engine-turn.ts:27-32,63-68`),
   so a later turn's gate can persist first; the reducer's last gate wins (`web/src/lib/reduce.ts:125-135`).
@@ -728,6 +728,20 @@ than one item in a PR. No owner decision blocks these items unless named in the 
 - **Acceptance criteria:** slow-gate turn A + fast turn B yields gate events A then B; final reduced
   gate is turn B's verdict; proof cards persist in turn order.
 - **Done test:** slow-gate regression test passes; full baseline stays green.
+- **Scope shipped (PR #78, 2026-12-20):** `engine-turn.ts` 75 -> 93 adds `queueGate`, a
+  per-session Promise queue owned by each Engine (`gateQueues` map wired through
+  `engine-types.ts` 215 -> 218, `engine-context.ts` 175 -> 176, `engine.ts` 299 -> 301).
+  `finishBrokenTurn`/`finishTurn` keep their synchronous cleanup and `turn.ended` emission, then
+  queue evaluation and emission in turn finish order; a failed prior job does not block later
+  jobs, queued work checks disposal before classification and emission, and queue entries delete
+  when drained. Receipts, verdicts, gate fields and the web reducer are unchanged. New
+  `server/test/gate-order.test.ts` 130 lines, 1 test (226 -> 227 tests, 30 -> 31 files): fake
+  gate sleeps 0.6 s only for receipts with `edit `, turn A `/fs-auto-twice` in auto mode, turn B
+  `/compact` starts after A `turn.ended` and slow-gate marker; gates and persisted proofs keep
+  order A then B with verdicts `VERIFIED` then `NO_CHANGES`, and reduced final gate is B's
+  `NO_CHANGES`. Server TS 7,195 -> 7,219 lines (51 files); engine split 2,563 -> 2,587 lines.
+  README/AGENTS/CODING_STANDARDS updated. No schema/API/UI change. Full evidence in
+  `ITERATION_LOG.md`.
 
 ### B29 — Forged receipts and hidden shell writes must not fake or hide proof
 - **Status:** ready

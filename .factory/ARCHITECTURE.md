@@ -2,7 +2,7 @@
 
 Source of truth for decisions: `docs/adr/`; Rattle boundary: `docs/rattle-backend-plan.md`,
 ADR 0009, `core/rattle/README.md`. Line counts at main `76e5e16` unless noted; server route split, shared tool-input and search-snippet modules re-measured 2026-12-20 after B21 slices 1-3, engine context types after B21 slice 5, web layering after B21 slice 6, web App props after B21 slice 7, store/test counts after B25, shutdown/test counts after B26, and permission-race/test counts
-after B27.
+after B27, and gate-order/test counts after B28.
 
 ## Module map
 
@@ -10,7 +10,7 @@ after B27.
 | --- | --- | --- |
 | Entry/launcher | `server/src/main.ts` (45), `bin/fleet-ide` (190), `shell/fleet_ide_window.py` (128) | Daemon start, async shutdown that awaits fx child exit/SIGKILL cleanup, systemd/nohup launcher with pid-tracked stop and mode status, GTK/WebKit window |
 | HTTP/SSE | `server/src/server.ts` (270), `routes/projects.ts` (80), `http-io.ts`, `static-serving.ts`, `event-stream.ts`, `session-paging-http.ts` | Loopback guards, JSON API, static `web/dist`, SSE, paging helpers; project file/list/search read routes moved to `routes/projects.ts`; remaining API routes inline |
-| Engine/ACP | `server/src/acp.ts` (210), `engine.ts` (299) + 17 `engine-*.ts` (2,264 lines; 2,563 total) | fx ACP child over stdio; `AcpConn.close()` awaits child exit with referenced 1500 ms SIGKILL grace; `probeFxVersion()` escalates to SIGKILL; turns, permissions, writes, recovery, notifications, requests, context relay; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes; all context shapes defined once in `engine-types.ts` (215) |
+| Engine/ACP | `server/src/acp.ts` (210), `engine.ts` (301) + 17 `engine-*.ts` (2,286 lines; 2,587 total) | fx ACP child over stdio; `AcpConn.close()` awaits child exit with referenced 1500 ms SIGKILL grace; `probeFxVersion()` escalates to SIGKILL; turns, permissions, writes, recovery, notifications, requests, context relay; per-Engine/session gate queue keeps gate events in turn finish order; steer timeout cleanup, validated permission options, fd/O_NOFOLLOW writes; all context shapes defined once in `engine-types.ts` (218) |
 | Store | `store.ts` (267), `store-events.ts` (437), `store-snapshots.ts`, `store-schema.ts` | JSON state (unreadable state refuses load; failed saves stay dirty and retry with capped backoff), event logs + compaction, snapshots, atomic writes |
 | Proof/policy | `kernel-spawn.ts` (new async runner), `gate.ts`, `policy.ts`, `tools.ts`, `shell*.ts` (~995 across 5 files) | TS mirrors + async Rattle binary bridges (5 s/8 s timeout, private temp files, honest fallback); permission option validation; shell command classification still pure TS |
 | Search/files | `search.ts` (116), `run-search.ts` (292), `project-files.ts` (104), `diff.ts` (207), `util.ts` (213), `shared/tool-input.ts` (19), `shared/search-text.ts` (13) | Workspace file APIs, bounded scans, run search, diffs, path/secret guards, `O_NOFOLLOW`/fd helpers; shared tool-input string key lookup/array join and shared search whitespace flatten/snippet window |
@@ -19,7 +19,7 @@ after B27.
 | Web app | `web/src/App.tsx` (300), `ide/AppScreen.tsx` (269), `ide/*`, `components/fleet/*`, `components/Marks.tsx` (76), `components/ui/*`, `lib/*`, `chrome/FocusSheet.tsx` | React 19 + Vite + Tailwind 4; `@assistant-ui/react` transcript; hook-based state in App; `AppScreenProps` has 51 fields after B21 slice 7 (`appTheme: AppTheme`); shared Fleet marks (`CrownMark`, `VerdictStamp`) live in `components/Marks.tsx` |
 | Tokens/styles | `web/src/tokens.css` (540), `web/src/motion.ts` | Single source for colour and motion (Kairos) |
 | Checks | `web/scripts/e2e.mjs` (668), `render-check.mjs` (977), `product-rules.mjs` (542), `role-coverage.mjs` (263) | Browser e2e, render/spacing/contrast rules, role/dead-file gate |
-| Tests | `server/test/*.test.ts` (30 files, 226 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `daemon-shutdown.test.ts` covers stubborn child cleanup and prompt normal stop; `permission-race.test.ts` covers slow-policy close/cancel/exit/reconnect settlement; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser and search snippet behavior |
+| Tests | `server/test/*.test.ts` (31 files, 227 tests), `server/test/fixtures/fake-fx.mjs` | node:test; fake fx drives engine and browser suites; `daemon-shutdown.test.ts` covers stubborn child cleanup and prompt normal stop; `permission-race.test.ts` covers slow-policy close/cancel/exit/reconnect settlement; `gate-order.test.ts` covers slow-gate turn/proof ordering; `bridge-async.test.ts` covers slow-kernel non-blocking + timeout fallback; `web-lib.test.ts` pins server/web tool-input parser and search snippet behavior |
 
 ## Data flow
 
@@ -31,9 +31,10 @@ after B27.
    guard claims them); `fleet-policy` (or TS mirror) decides allow/always; only the captured
    current live connection for the active turn is answered or written; fs writes are confined and
    secret-blocked in `engine-writes`/`engine-request`.
-5. Turn end writes a receipt (`gate.ts`), classifies via `fleet-gate` or TS mirror, emits `gate`
-   with `source` + hash; UI shows proof cards/sheets and replay reconstructs from events
-   (`web/src/lib/reduce.ts`).
+5. Turn end writes a receipt (`gate.ts`), classifies via `fleet-gate` or TS mirror, and emits
+   `gate` with `source` + hash; classification/emission serialize per session in turn finish
+   order, so a slow gate cannot overtake a later turn's proof; UI shows proof cards/sheets and
+   replay reconstructs from events (`web/src/lib/reduce.ts`).
 
 ## Rattle boundary (today)
 
@@ -50,10 +51,10 @@ after B27.
 
 ## Coupling and known structural debt
 
-- Engine split uses a relay hub: `engine-context.ts` (175 lines) imports 5 engine modules
+- Engine split uses a relay hub: `engine-context.ts` (176 lines) imports 5 engine modules
   (`engine-fx`, `engine-runtime`, `engine-writes`, `engine-connection`, `engine-turn`) and
   builds seven context objects. All engine context shapes live once in server-side
-  `server/src/engine-types.ts` (215 lines): `EngineContext` is the master field set, `EngineHost`
+  `server/src/engine-types.ts` (218 lines): `EngineContext` is the master field set, `EngineHost`
   and the 12 `*Ctx` aliases across 11 engine modules are documented `Pick` aliases (`LifecycleCtx` narrows
   `finishBrokenTurn` to `"idle" | "error"`; `EngineStateCtx` adds `fxVersion`/`fxReady`), and
   `EngineEmit` is defined there. Context types stay server-side because they carry `Store`,

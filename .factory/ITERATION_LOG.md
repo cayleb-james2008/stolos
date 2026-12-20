@@ -1163,3 +1163,63 @@
   `Cannot read properties of null (reading 'respondError')`; cancel/reconnect cancelled
   `false !== true`); restored source -> 4/4 pass.
 - **Open decisions:** unchanged (D-05 to D-14); next item B28 (gate events must stay in turn order).
+
+## 2026-12-20 — B28 Gate evaluation and emission stay in turn order after a slow gate
+- **Base/PR:** base `51096b7188e7bc50ade089e9d218e0540dd7b078` (B27 merge); branch
+  `factory/b28-gate-order`; PR #78; code commit `28ea978` plus records commits. Server side
+  only plus tests/docs; no UI, `web/dist`, live daemon `:4780`, vault, ProofDetail pair, B04b/B06/
+  B07/B22, B29 or schema/API change. PR #54 UI untouched.
+- **Why:** `finishBrokenTurn`/`finishTurn` emitted `turn.ended` before awaiting
+  `evaluateReceiptAsync`, then emitted `gate` afterward. A later turn could start and persist its
+  gate first; the reducer's last gate wins (`web/src/lib/reduce.ts:125-135`), so a slow earlier
+  turn's `VERIFIED` could show after a later `NO_CHANGES` turn and proof cards followed wrong order.
+- **Change:** `server/src/engine-turn.ts` 75 -> 93 adds `queueGate`, a per-session Promise queue
+  owned by each Engine (`gateQueues` map in `engine-types.ts` 215 -> 218, wired through
+  `engine-context.ts` 175 -> 176 and `engine.ts` 299 -> 301). `finishBrokenTurn` and `finishTurn`
+  keep their synchronous cleanup and `turn.ended` emission, then enqueue classification/emission
+  in turn finish order. A failed prior job does not block later jobs; queued work checks
+  `isDisposed()` before classification and emission; queue entries delete when drained;
+  `scheduleIdle` still runs after the turn's gate tail. Receipts, verdicts, gate result fields,
+  reducer and web layer are unchanged. New `server/test/gate-order.test.ts` 130 lines, 1 test
+  (226 -> 227 tests, 30 -> 31 files): fake gate sleeps 0.6 s only for receipts with `edit ` and
+  writes a marker; auto-mode turn A `/fs-auto-twice` runs, test waits for turn A `turn.ended` and
+  the slow-gate marker, then turn B `/compact` starts immediately; asserts live gate order A then
+  B, verdicts `VERIFIED` then `NO_CHANGES`, persisted gate order A then B, `reduceEvents` proof
+  cards A then B, and reduced final gate `NO_CHANGES` (turn B). Server TS 7,195 -> 7,219 lines
+  (51 files); engine split 2,563 -> 2,587 lines. README/AGENTS/CODING_STANDARDS updated with the
+  serialization rule and 227-test counts. No schema/API/UI change; no `.rt`/mirror change.
+- **Acceptance evidence:** implementer focused `node --test server/test/gate-order.test.ts` 1/1
+  pass; `node --test server/test/engine.test.ts server/test/bridge-async.test.ts
+  server/test/reduce.test.ts` 73/73 pass; `npm test` 227 tests, 225 pass + 2 skipped without local
+  Rattle binaries; `npm run typecheck` pass; `git diff --check` clean. Mutation proof: reverting
+  all 4 modified `server/src` files to base `51096b7` failed `gate-order.test.ts` with
+  `AssertionError [ERR_ASSERTION]: gate events emit in turn order` and actual gate order
+  `[turnB, turnA]` instead of `[turnA, turnB]` (0 pass, 1 fail); restored source passed 1/1.
+- **Review:** independent read-only reviewer verdict safe to merge, no must-fix findings. It
+  verified with file:line evidence: per-session Promise queue and per-Engine `gateQueues`
+  (`engine-turn.ts:7-17`, `engine.ts:54,94`, `engine-types.ts:55,111,204`, `engine-context.ts:55`),
+  sync cleanup/`turn.ended` preserved and queue wraps classification/emission/session update/
+  compaction (`engine-turn.ts:39-53`, `:77-92`), prior failures swallowed and map cleaned after
+  drain (`:12`, `:15-16`), disposal guards before classification and emission (`:40,43`, `:78,81`),
+  `scheduleIdle` after gate tail (`:93`), receipts/verdicts/gate fields/reducer unchanged, test
+  scenario and assertions (`gate-order.test.ts:1-130`), scope/protected paths clean, and counts
+  (51 files/7,219 lines, engine 2,587 total/2,286 module lines, 31 test files/227 tests).
+  Non-blocking notes only: expected pending close-out placeholders (fixed in this close-out
+  commit), reviewer did not independently re-run mutation proof; parent re-ran it below. No code
+  change.
+- **Checks (real output, exit 0, independent test runner on `a5c5bb2`):** focused
+  `node --test server/test/gate-order.test.ts` 1/1 (0.7 s); `npm test` 227/227 pass, 31 test
+  files, 0 fail/skipped with local Rattle binaries (8.3 s); `npm run typecheck` pass; `npm run
+  build` pass (288 ms); `npm run roles` `role-coverage: ok`; `npm run e2e` PASSED (43 checks);
+  isolated seeded render-check (fake fx, `/compact`, free port 59037) `render-check PASSED
+  (product)` (4 renders + 2 reduced-motion runs; contrast lowest 5.08/5.24/5.41/5.81; S1-S7 0;
+  A1 16/16 at 1440, inert 13/13 at 1440, inert 9/9 at 390); `npm run design:check` 2 findings at
+  baseline (Geist `:9`, Geist Mono `:12`); `npm --prefix web audit` 0 vulnerabilities; `git diff
+  --check` clean; worktree clean, no `core/build` symlink, no orphan test processes, isolated
+  daemon/temp dir removed; live daemon `:4780` untouched (0.1.1). Parent mutation check on the
+  final branch: reverted all 4 modified `server/src` files to base `51096b7` -> `node --test
+  server/test/gate-order.test.ts` exit 1 with `AssertionError [ERR_ASSERTION]: gate events emit
+  in turn order` and reversed actual gate order `[turnB, turnA]` versus expected `[turnA, turnB]`;
+  restored source -> 1/1 pass.
+- **Open decisions:** unchanged (D-05 to D-14); next item B29 (forged receipt fields and hidden
+  shell writes can fake or hide proof).
