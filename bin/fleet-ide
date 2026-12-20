@@ -3,7 +3,7 @@
 #   fleet-ide            open (start the server if needed, then the window)
 #   fleet-ide serve      start the server and print its URL
 #   fleet-ide stop       stop the daemon
-#   fleet-ide status     print health JSON
+#   fleet-ide status     print health JSON and how the daemon was started
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -11,14 +11,54 @@ PORT="${FLEET_IDE_PORT:-4780}"
 URL="http://127.0.0.1:${PORT}/"
 NODE="${NODE:-$(command -v node || true)}"
 PYTHON="${PYTHON:-$(command -v python3 || echo /usr/bin/python3)}"
-LOG="${XDG_STATE_HOME:-$HOME/.local/state}/fleet-ide.log"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}"
+LOG="${STATE_DIR}/fleet-ide.log"
+PID_FILE="${STATE_DIR}/fleet-ide.pid"
+STOP_TIMEOUT="${FLEET_IDE_STOP_TIMEOUT:-5}"
 
 usage() {
   sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
 }
 
+health_up() {
+  curl -fsS --max-time 0.4 "${URL}api/health" >/dev/null 2>&1
+}
+
+pid_file_pid() {
+  [ -f "${PID_FILE}" ] || return 1
+  local raw trimmed
+  raw="$(cat "${PID_FILE}" 2>/dev/null || true)"
+  trimmed="$(printf '%s' "${raw}" | tr -d '[:space:]')"
+  [[ "${trimmed}" =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "${trimmed}"
+}
+
+# True only when the pid is alive and its command line (and, when readable, its port env)
+# match this checkout's Fleet daemon. A reused pid or a stranger is never signalled.
+process_is_our_daemon() {
+  local pid="$1"
+  kill -0 "${pid}" 2>/dev/null || return 1
+  local cmdline
+  cmdline="$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null || true)"
+  [[ "${cmdline}" == *"${HERE}/server/src/main.ts"* ]] || return 1
+  if [ -r "/proc/${pid}/environ" ]; then
+    local envs
+    envs="$(tr '\0' '\n' < "/proc/${pid}/environ" 2>/dev/null || true)"
+    case $'\n'"${envs}"$'\n' in
+      *$'\n'"FLEET_IDE_PORT=${PORT}"$'\n'*) ;;
+      *) return 1 ;;
+    esac
+  fi
+  return 0
+}
+
+systemd_unit_active() {
+  command -v systemctl >/dev/null 2>&1 || return 1
+  systemctl --user is-active --quiet fleet-ide >/dev/null 2>&1
+}
+
 ensure_server() {
-  if curl -fsS --max-time 0.4 "${URL}api/health" >/dev/null 2>&1; then
+  if health_up; then
     return 0
   fi
   if [ -z "${NODE}" ]; then
@@ -38,21 +78,89 @@ ensure_server() {
     echo "fleet-ide: web/dist is missing — the daemon will serve build instructions; run 'npm run build' in ${HERE} for the full UI" >&2
   fi
   mkdir -p "$(dirname "${LOG}")"
+  local mode="nohup"
+  rm -f "${PID_FILE}"
   if command -v systemd-run >/dev/null 2>&1; then
-    systemd-run --user --unit=fleet-ide --collect \
+    if systemd-run --user --unit=fleet-ide --collect \
       --setenv=HOME="$HOME" --setenv=PATH="$PATH" --setenv=FLEET_IDE_PORT="$PORT" \
-      "${NODE}" "${HERE}/server/src/main.ts" >/dev/null 2>&1 || true
-  else
-    (FLEET_IDE_PORT="${PORT}" nohup "${NODE}" "${HERE}/server/src/main.ts" >>"${LOG}" 2>&1 &)
+      "${NODE}" "${HERE}/server/src/main.ts" >/dev/null 2>&1; then
+      mode="systemd"
+    else
+      echo "fleet-ide: systemd-run failed; falling back to nohup" >&2
+    fi
+  fi
+  if [ "${mode}" = "nohup" ]; then
+    FLEET_IDE_PORT="${PORT}" nohup "${NODE}" "${HERE}/server/src/main.ts" >>"${LOG}" 2>&1 &
+    local pid=$!
+    printf '%s\n' "${pid}" > "${PID_FILE}"
   fi
   for _ in $(seq 1 60); do
-    if curl -fsS --max-time 0.3 "${URL}api/health" >/dev/null 2>&1; then
+    if health_up; then
       return 0
     fi
     sleep 0.05
   done
   echo "fleet-ide: server did not come up on ${URL}" >&2
   return 1
+}
+
+stop_daemon() {
+  local pid=""
+  if [ -f "${PID_FILE}" ]; then
+    if pid="$(pid_file_pid)"; then
+      if process_is_our_daemon "${pid}"; then
+        kill -TERM "${pid}" 2>/dev/null || true
+        local ticks=$(( (STOP_TIMEOUT > 0 ? STOP_TIMEOUT : 5) * 10 ))
+        local _i
+        for ((_i = 0; _i < ticks; _i++)); do
+          if ! kill -0 "${pid}" 2>/dev/null; then
+            break
+          fi
+          sleep 0.1
+        done
+        if kill -0 "${pid}" 2>/dev/null; then
+          kill -KILL "${pid}" 2>/dev/null || true
+          for ((_i = 0; _i < 20; _i++)); do
+            kill -0 "${pid}" 2>/dev/null || break
+            sleep 0.05
+          done
+        fi
+        rm -f "${PID_FILE}"
+      else
+        if kill -0 "${pid}" 2>/dev/null; then
+          echo "fleet-ide: pid file points to a process that is not the Fleet daemon (pid ${pid}); refusing to signal it" >&2
+        fi
+        rm -f "${PID_FILE}"
+      fi
+    else
+      rm -f "${PID_FILE}"
+    fi
+  fi
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user stop fleet-ide >/dev/null 2>&1 || true
+  fi
+  if health_up; then
+    echo "fleet-ide: daemon is still running on ${URL}" >&2
+    exit 1
+  fi
+  echo "fleet-ide daemon stopped"
+}
+
+status_daemon() {
+  local out
+  if ! out="$(curl -fsS "${URL}api/health")"; then
+    echo "fleet-ide: daemon is not answering on ${URL}" >&2
+    return 1
+  fi
+  printf '%s\n' "${out}"
+  local pid=""
+  if pid="$(pid_file_pid)" && process_is_our_daemon "${pid}"; then
+    echo "fleet-ide: mode nohup (pid ${pid})"
+  elif systemd_unit_active; then
+    echo "fleet-ide: mode systemd (unit fleet-ide)"
+  else
+    echo "fleet-ide: mode unknown (started outside fleet-ide)"
+  fi
 }
 
 cmd="${1:-open}"
@@ -66,18 +174,10 @@ case "${cmd}" in
     echo "${URL}"
     ;;
   stop)
-    if command -v systemctl >/dev/null 2>&1; then
-      systemctl --user stop fleet-ide >/dev/null 2>&1 || true
-    fi
-    if curl -fsS --max-time 0.4 "${URL}api/health" >/dev/null 2>&1; then
-      echo "fleet-ide: daemon is still running on ${URL} (no systemd-managed unit stopped it)" >&2
-      exit 1
-    fi
-    echo "fleet-ide daemon stopped"
+    stop_daemon
     ;;
   status)
-    curl -fsS "${URL}api/health"
-    echo
+    status_daemon
     ;;
   -h|--help|help)
     usage
