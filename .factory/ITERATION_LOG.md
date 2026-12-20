@@ -627,3 +627,42 @@
   social preview upload remains an owner step.
 - **Next item:** B21 — Structural cleanup after features (first slice: extract one route group
   from `server.ts` and deduplicate tool-input parsing).
+
+## 2026-12-20 — B21 slice 1: extract project read routes from server.ts
+- **Base/PR:** base `e88a993` (after B20 merge); branch `factory/b21-routes-slice1`; PR #67;
+  commit `3b1de3a` plus this records commit. Slice 1 only; tool-input parsing dedupe not started.
+- **Why:** B21 allows one bounded slice per iteration. `server.ts` was 318 lines with inline
+  routes above the 300-line rule. Project file/list/search reads are clean read-only routes
+  that only need the store, so they are the first route group to move without any behavior
+  or API change.
+- **Change:** New `server/src/routes/projects.ts` (80 lines) exports one entry function
+  `createProjectRoutes({ store })` returning `(method, url, parts, res) => Promise<boolean>`.
+  It owns the exact original handlers for `GET /api/projects/:id/files`,
+  `GET /api/projects/:id/file` and `GET /api/projects/:id/search`: same matchers, order, status
+  codes, JSON bodies, headers, hidden/secret/path checks, async search, error rethrows and
+  fallthrough for wrong methods/lengths. `server.ts` registers it after `POST /api/projects`
+  (same relative order as before) and is 270 lines. No router dependency, framework, new package,
+  route change, web/engine protocol/event/copy change, or tool-input dedupe. Docs updated:
+  README project map row, `.factory/ARCHITECTURE.md` line counts/module note, line counts in
+  `docs/rattle-backend-plan.md` and ADR 0007's current note. `docs/ARCHITECTURE.md` does not
+  exist in the repo, so the architecture note is in `.factory/ARCHITECTURE.md`.
+- **Parity evidence:** Registered path/method matcher list before and after is the same set in
+  the same relative order. Temp parity script booted base `e88a993` and this branch on the same
+  persisted data/workspace and compared status, content-type, cache-control,
+  x-content-type-options and body bytes for 20 requests covering folder listing, text/binary
+  preview, missing path, hidden/secret/traversal refusals, search/empty/too-long, bad/missing
+  project IDs, bad encoding, extra path segments and wrong methods. **20/20 matched.**
+- **Review:** independent reviewer compared moved handlers line by line against
+  `e88a993:server/src/server.ts`, checked matcher order, status/headers/bodies, error behavior,
+  no new dependency/cycle, no web/engine/copy changes, and docs counts. No behavior drift. Only
+  remaining items were the pending `.factory/` record updates, completed in this commit and
+  rechecked safe to merge.
+- **Checks (real output, exit 0):** `npm test` 212/212 pass, 0 skipped; `npm run typecheck`,
+  `npm run build`, `npm run roles` pass; `npm run e2e` 43 checks PASSED; isolated seeded
+  render-check (fake fx, `/compact`, free port 44839) PASSED (4 renders, 2 reduced-motion runs);
+  `npm run design:check` 2 findings at baseline; `git diff --check` clean; `core:prove`/parity
+  not needed (no Rattle sources/mirrors changed); `CHANGELOG.md` not changed (no behavior or
+  user-visible text change).
+- **Open decisions:** unchanged (D-05 to D-14).
+- **Next slice:** B21 slice 2 — deduplicate tool-input parsing (`diff.ts:103-126` vs
+  `web/src/lib/tools.ts:3-29`), then the remaining structural items listed in B21.

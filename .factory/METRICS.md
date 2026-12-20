@@ -1,7 +1,7 @@
 # Metrics
 
-Measured at main `76e5e16` (v0.3.0) during the 2026-12-20 audit unless noted. Re-measure after
-changes that affect them; do not estimate.
+Measured at main `76e5e16` (v0.3.0) during the 2026-12-20 audit unless noted; server code sizes
+re-measured 2026-12-20 after B21 slice 1. Re-measure after changes that affect them; do not estimate.
 
 ## Product and checks
 
@@ -26,9 +26,10 @@ changes that affect them; do not estimate.
 
 | Area | Value |
 | --- | --- |
-| Server | 50 TypeScript files, 7,016 lines |
-| Largest server files | `server.ts` 313, `engine.ts` 291, `shell-verifiers.ts` 279, `store-events.ts` 271, `shell-verdict.ts` 250, `shell-parse.ts` 240, `run-search.ts` 236 |
-| Engine split | `engine.ts` 291 + 17 `engine-*.ts` modules (2,077 lines total) |
+| Server | 51 TypeScript files, 7,048 lines (after B21 slice 1) |
+| Largest server files | `store-events.ts` 437, `engine.ts` 300, `run-search.ts` 296, `shell-verifiers.ts` 279, `server.ts` 270, `shell-verdict.ts` 250, `engine-operations.ts` 249, `shell-parse.ts` 240, `engine-request.ts` 237, `store.ts` 236, `tools.ts` 221, `routes/projects.ts` 80 |
+| Engine split | `engine.ts` 300 + 17 `engine-*.ts` modules (2,163 lines total) |
+| Server route split | `server.ts` 270 lines + `routes/projects.ts` 80 lines after B21 slice 1 (three project read routes); remaining API routes inline |
 | Web | ~10,871 lines; `AppScreen.tsx` 314, `App.tsx` 302, `SettingsDialog.tsx` 297, `tokens.css` 527 |
 | Shell classification in TS | ~995 lines across `shell*.ts` (not yet in Rattle) |
 | Rattle kernels | gate `core/rattle/src/main.rt` 178 lines; policy `core/rattle/policy/policy.rt` 236 lines |
