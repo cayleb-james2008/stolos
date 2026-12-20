@@ -9,6 +9,7 @@ these steps without prompting for extra choices. Nothing here needs root or touc
 
    ```bash
    node --version          # must be v26 or newer
+   command -v curl         # required by install-local.sh and the launcher health checks
    command -v fx && fx --version   # needed only for real agent turns (fx 0.0.21)
    python3 -c 'import gi; gi.require_version("WebKit2", "4.1")'   # needed only for the native window
    ```
@@ -52,6 +53,7 @@ these steps without prompting for extra choices. Nothing here needs root or touc
 
 - **Node.js 26+.** The server runs TypeScript directly with type stripping and has no npm
   dependencies of its own; the screen's dependencies live in `web/`.
+- **`curl`** on `PATH`. `install-local.sh` and the launcher's health checks use it.
 - **`fx` 0.0.21** on `PATH`, logged in, to run real agent turns. Everything else works without it.
 - **Python 3 with PyGObject and WebKit2GTK 4.1** for the native window only. Without them, use the
   browser page.
