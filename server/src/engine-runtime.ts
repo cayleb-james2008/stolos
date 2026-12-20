@@ -2,7 +2,7 @@ import type { AcpConn } from "./acp.ts";
 import type { ConfigOption, SessionRec } from "./types.ts";
 import { failOpenTool, isOpenToolStatus } from "./tool-recovery.ts";
 import type { Runtime, RuntimeCtx } from "./engine-types.ts";
-import { finishFsWriteTool } from "./engine-writes.ts";
+import { settlePermission } from "./engine-permissions.ts";
 
 export function newRuntime(rec: SessionRec): Runtime {
   return {
@@ -65,18 +65,18 @@ export function cancelPendingSteers(rt: Runtime): void {
 
 /** Answer any permission still waiting when a turn ends so no stale card blocks the runtime. */
 export function resolvePendingPermissions(ctx: Pick<RuntimeCtx, "emit">, rt: Runtime): void {
-  for (const [requestId, w] of rt.permissions) {
-    try {
-      if (rt.conn && !rt.conn.exited) {
-        if (w.fsWrite) rt.conn.respondError(w.rpcId, -32003, "Turn ended before the request was answered");
-        else rt.conn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
-      }
-    } catch {
-      // ignore a closing connection
-    }
-    if (w.fsWrite) finishFsWriteTool(ctx, rt, w, "failed", "Turn ended before the write was answered");
-    rt.permissions.delete(requestId);
-    ctx.emit(rt.sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
+  const conn = rt.conn;
+  for (const requestId of [...rt.permissions.keys()]) {
+    settlePermission(ctx, rt, requestId, {
+      conn,
+      cancelled: true,
+      optionId: null,
+      fsFailedText: "Turn ended before the write was answered",
+      onLive: (liveConn, w) => {
+        if (w.fsWrite) liveConn.respondError(w.rpcId, -32003, "Turn ended before the request was answered");
+        else liveConn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+      },
+    });
   }
 }
 
@@ -178,9 +178,8 @@ export function handleConnExit(
   rt.conn = null;
   cancelPendingSteers(rt);
   // Fail any pending permission waiters
-  for (const [requestId] of rt.permissions) {
-    rt.permissions.delete(requestId);
-    ctx.emit(rt.sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
+  for (const requestId of [...rt.permissions.keys()]) {
+    settlePermission(ctx, rt, requestId, { cancelled: true, optionId: null });
   }
   ctx.finishBrokenTurn(rt, "connection_lost", "error");
   const detail = code === 0 || signal === "SIGTERM" ? "" : ` (code ${code}${signal ? ", " + signal : ""})`;
