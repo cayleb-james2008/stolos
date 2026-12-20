@@ -16,28 +16,29 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   (`npm run e2e`), plus `npm test`, typecheck, build, roles, seeded render-check all pass.
 
 ### B02 — Bring README and GitHub presence to taste-skill polish (queued by owner)
-- **Status:** ready (top item; queued near top)
+- **Status:** done (PR #46, iteration 2026-12-20)
 - **Why:** A newcomer cannot understand in one read why to use Stolos or how it works. README opens
   with etymology (`README.md:8-13`), lists features before audience (`:42-73`), uses undefined
   terms (Fleet Method, proof receipt, gate, Night Press, Day Press, Kairos, Rattle, ACP), has no
   real screenshots or diagrams, and its only proof of product is git-ignored `web/.shots/`.
   Benchmark: https://github.com/Leonxlnx/taste-skill (one-line value, one install command,
   desktop+phone visual grid, FAQ/security/changelog/contributing).
-- **Scope:** Rewrite README top for one-read comprehension; define or drop internal words; add
-  committed real screenshots (desktop and phone, light and dark, sanitized) and 2–3 simple
-  diagrams (flow, proof gate, Rattle boundary) under `docs/assets/` or similar. GitHub metadata,
-  wiki, templates and social preview are B20. Docs links must stay valid.
+- **Scope shipped:** Rewrote README in first-time order (lead line + tagline, why, quickstart,
+  screenshots grid, how it works with run and architecture Mermaid diagrams, verified vs not,
+  limits, docs links); defined internal words at first use; added 4 real screenshots under
+  `docs/images/` plus `social-preview.png`; updated GitHub description, homepage and topics.
+  Remaining GitHub hygiene (applying custom social preview, wiki, PR template, issue config) is
+  B20. Docs links must stay valid.
 - **Done test:** README has bold one-sentence value, install command near top, defined terms,
   ≥4 real screenshots (desktop/phone × light/dark) and diagrams committed; 0 broken links;
   render-check/e2e unaffected; independent review checks images contain no private paths and
   match the UI.
 
 ### B03 — Phone run header compact
-- **Status:** ready
+- **Status:** ready (top item)
 - **Why:** At 390×844 the top bar plus run header take 339 px (~40% of the viewport): proof card
   and meta always render on phone (`web/src/ide/ChatHeader.tsx:98,195-229`). Seen in
-  2026-12-20 audit capture (phone screenshots; they will be committed under `docs/assets/` in
-  B02).
+  the committed `docs/images/run-phone-light.png` and `run-phone-dark.png` screenshots (B02).
 - **Scope:** Compact the header at phone width (collapse proof card/meta behind the existing proof
   sheet trigger); keep desktop unchanged.
 - **Done test:** Render-check at 390×844 asserts transcript starts in the first fold; screenshots
@@ -64,7 +65,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Status:** ready
 - **Why:** Cross-run search snippets include raw receipt tokens (`end_turn`, `edit`, `check`),
   because `receiptText` is joined into searchable text (`server/src/run-search.ts:148`). Seen in
-  2026-12-20 audit capture (`search-all-runs-desktop-light.png`, to be committed in B02).
+  2026-12-20 audit capture (`audit-shots/search-all-runs-desktop-light.png`, scratch only).
 - **Scope:** Exclude raw receipt tokens from displayed snippets or map them to plain words in the
   web search UI; keep search matching semantics. Update `server/test/run-search.test.ts`.
 - **Done test:** Unit test proves a receipt keyword hit still matches but snippet is plain prose;
@@ -211,12 +212,16 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
  
 ### B20 — GitHub hygiene polish
 - **Status:** ready
-- **Why:** Repo has empty homepage, enabled empty wiki, no social preview, thin PR template
-  (`.github/pull_request_template.md:1-14`), no issue-template config, no screenshots.
-- **Scope:** Fill homepage, disable empty wiki, add social preview/OG image, expand PR template
-  (docs/changelog/version/render-check/could-not-run), optional issue config. Coordinates with
-  B02.
-- **Done test:** `gh repo view` fields set; PR template lists full checks; asset committed.
+- **Why:** B02 set the description, homepage and topics and committed
+  `docs/images/social-preview.png`, but the custom social preview is not applied in GitHub
+  settings yet, the wiki is enabled but empty, and the PR template
+  (`.github/pull_request_template.md:1-14`) and issue-template config are thin.
+- **Scope:** Apply `docs/images/social-preview.png` as the repository social preview (owner or
+  browser session needed for GitHub settings), disable the empty wiki if the owner agrees,
+  expand the PR template (docs/changelog/version/render-check/could-not-run), and add optional
+  issue-template config. Do not change README or screenshots again.
+- **Done test:** Custom social preview shows on the repo, wiki state decided, PR template lists
+  full checks, optional issue config committed.
 
 ### B21 — Structural cleanup after features
 - **Status:** ready (only after B01–B18; keep bounded slices)
