@@ -35,14 +35,17 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   match the UI.
 
 ### B03 — Phone run header compact
-- **Status:** ready (top item)
-- **Why:** At 390×844 the top bar plus run header take 339 px (~40% of the viewport): proof card
-  and meta always render on phone (`web/src/ide/ChatHeader.tsx:98,195-229`). Seen in
-  the committed `docs/images/run-phone-light.png` and `run-phone-dark.png` screenshots (B02).
-- **Scope:** Compact the header at phone width (collapse proof card/meta behind the existing proof
-  sheet trigger); keep desktop unchanged.
-- **Done test:** Render-check at 390×844 asserts transcript starts in the first fold; screenshots
-  phone light/dark; e2e unchanged.
+- **Status:** done (PR #48, iteration 2026-12-20)
+- **Why:** At 390×844 the top bar plus run header took 339 px (~40% of the viewport): proof card
+  and meta always rendered on phone (`web/src/ide/ChatHeader.tsx:98,195-229`). Seen in the B02
+  `docs/images/run-phone-light.png` and `run-phone-dark.png` screenshots.
+- **Scope shipped:** Phone-only (`max-sm:`) grid in `ChatHeader.tsx`: one identity row (workspace
+  files trigger + status pill), title, status/activity, meta with Changes/Search icon controls,
+  single-row proof card opening ProofDetail; desktop layout unchanged.
+- **Done test:** Header measured 135 px at 390×844 (was 291 px header / 339 px with top bar),
+  153 px at 320 px (wraps, all controls reachable), 245–269 px at 768 px (unchanged tablet
+  layout), 141 px at 1440×900 (unchanged); no horizontal overflow; render-check and e2e pass;
+  phone screenshots replaced, desktop screenshots pixel-identical.
 
 ### B04 — Settings shows the real daemon port
 - **Status:** ready
@@ -178,7 +181,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Done test:** New tests fail when behavior is removed; all suites pass.
 
 ### B17 — Stop background-toast e2e race
-- **Status:** ready
+- **Status:** doing (assigned next in this factory turn)
 - **Why:** Known flake: e2e clicks toasts while Sonner auto-dismiss (~4 s, no explicit duration in
   `AppScreen.tsx:300-311`) detaches them (`web/scripts/e2e.mjs:400-401,440-442`). Timer sleeps
   elsewhere (`engine.test.ts:606-665`, `store.test.ts:211-224`, `e2e.mjs:412,542,622,626`).
