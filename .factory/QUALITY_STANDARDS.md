@@ -30,6 +30,13 @@ Run on the branch or worktree, record exact counts, and confirm on the merged tr
 CI runs tests, typecheck, build, roles, gitleaks and e2e + isolated render-check with pinned
 actions; CI has no Rattle binaries and never claims `rattle`.
 
+v0.4.0 release gate (2026-12-20, committed head `16295cf`, merged as `424467a`): 267/267 unit
+tests with proved binaries (39 files; 265 pass + 2 skipped in CI), typecheck, build, roles, e2e
+62 checks, seeded render-check PASSED on free port 44151, design check baseline 2, web audit 0,
+markdown links 39 files/40 local links/0 broken, `git diff --check` clean; main CI green on
+`424467a`; tag `v0.4.0` on `424467a` with release notes matching CHANGELOG plus Upgrade and
+`267 tests, e2e 62, render-check pass`.
+
 ## Test safety
 
 - Never call `assert.deepEqual` or `assert.deepStrictEqual` on a `Buffer` or on a large object
