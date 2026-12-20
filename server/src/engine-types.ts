@@ -52,6 +52,7 @@ export type EngineContext = {
   steerTimeoutMs: number;
   runtimes: Map<string, Runtime>;
   closingSessions: Set<string>;
+  gateQueues: Map<string, Promise<void>>;
   isDisposed: () => boolean;
   setDisposed: () => void;
   tick: () => number;
@@ -107,6 +108,7 @@ export type EngineHost = Pick<
   | "steerTimeoutMs"
   | "runtimes"
   | "closingSessions"
+  | "gateQueues"
   | "isDisposed"
   | "setDisposed"
   | "tick"
@@ -199,6 +201,7 @@ export type TurnCtx = Pick<
   | "isDisposed"
   | "tick"
   | "emit"
+  | "gateQueues"
   | "clearCancel"
   | "resolvePendingPermissions"
   | "failOpenTools"

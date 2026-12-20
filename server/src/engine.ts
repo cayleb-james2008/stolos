@@ -52,6 +52,7 @@ export class Engine extends EngineEvents {
   readonly fxPath: string;
   private runtimes = new Map<string, Runtime>();
   private closingSessions = new Set<string>();
+  private gateQueues = new Map<string, Promise<void>>();
   private lastTick = 0;
   readonly idleMs: number;
   readonly cancelGraceMs: number;
@@ -92,6 +93,7 @@ export class Engine extends EngineEvents {
       steerTimeoutMs: this.steerTimeoutMs,
       runtimes: this.runtimes,
       closingSessions: this.closingSessions,
+      gateQueues: this.gateQueues,
       isDisposed: () => this.disposed,
       setDisposed: () => { this.disposed = true; },
       tick: () => this.tick(),
