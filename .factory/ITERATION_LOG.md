@@ -444,5 +444,43 @@
   focused 23/23; `npm test` 211/211 (0 skipped, ~8.2 s); with nonexistent core/policy binaries
   209 pass + 2 expected parity skips; typecheck, build, roles pass; e2e 43 checks, 3 consecutive
   local runs; isolated seeded render-check (ports 36291/5320) PASSED (product); product-rules A
-  baseline 1 of 1 controls tested, 0 covered.
+  baseline 1 of 1 controls tested, 0 covered. Records commit `6998091` adds B16 records, counts
+  and backlog entries B23/B24.
+- **PR/CI:** PR #61 merged as `dc05ff1239884261746eedfa61a794ce90791df8`; verify and browser e2e
+  jobs passed.
 - **Next item:** B23 — Design guardrails for the factory.
+
+## 2026-12-20 — B23 Design guardrails for the factory
+
+- **Why:** The owner asked the factory to work from top design skills and current free UI
+  libraries with taste around Google Antigravity, Claude Desktop and OpenCode Desktop
+  (`stolos-design-taste.md`). Stolos had no design context file, standing design check or design
+  duty, and the B12 policy label had not been rendered at 390 px.
+- **Change:** new `docs/DESIGN.md` (product/audience, measured Day/Night Press tokens, 4 px
+  spacing, 1.5 px Lucide, motion values/reduced-motion incl. `TextShimmer` live-state exception,
+  colour/monospace rules, five taste rules, baseline); new `docs/adr/0012-design-tooling.md`
+  (Impeccable Apache-2.0 v4.13.16 observed / v4.13.0 brief, 63 rules, no LLM; Hallmark sloplint
+  MIT v2.0.0; unslop CC BY 4.0; Vercel web-design-guidelines MIT; not-adopted list; offline
+  fallback); dev-only `web/scripts/design-check.mjs` (`npm run design:check`, not CI); design duty
+  in `.factory/QUALITY_STANDARDS.md`; README docs link; AGENTS ADR range to 0012. Phone-only
+  `ChatHeader.tsx` fix hides provider, context % and skills on `max-sm` only when a policy label
+  exists; new `web/scripts/policy-label-check.mjs` seeds an isolated `/fs-write` run with
+  permission approval and asserts the label at 390 light/dark on one 24 px meta row (159x16, no
+  truncation/overflow).
+- **Baseline:** `npm run design:check` reports 2 findings in `web/src`, both `overused-font`
+  warnings on `web/src/index.css:9` (Geist) and `:12` (Geist Mono); baseline recorded, count
+  should only go down. `npm run design:label-check` 2/2 checks pass; screenshots in ignored
+  `web/.shots/` only, committed `docs/images` unchanged.
+- **Implementer:** one implementer subagent, branch `factory/b23-design-guardrails`, commit
+  `4b655da`, PR #62, base `dc05ff1`.
+- **Review:** first review found one must-fix: DESIGN.md claimed no looping shimmer/gradient text
+  while `TextShimmer` loops for the running activity label. Fixed in DESIGN.md (names the single
+  live-state exception and JS `useReducedMotion` plain `--ink-2` fallback) and rechecked safe to
+  merge. Other checks: tokens match tokens.css/motion.ts; ADR licences/versions match brief and
+  observed tool; phone fix minimal and desktop/no-policy phone unchanged; docs links 31/0 broken.
+- **Checks (code commit `4b655da` plus doc fix, implementer and independent test runner, exit 0):**
+  `npm run design:check` 2 findings at baseline; `npm run design:label-check` 2/2; docs links
+  31/0 broken (implementer full docs check 37/0); `npm test` 211/211 (0 skipped); typecheck,
+  build, roles pass; e2e 43 checks; isolated seeded render-check (ports 5341/5342) PASSED
+  (product).
+- **Next item:** B24 — Migrate remaining Radix primitives to Base UI.

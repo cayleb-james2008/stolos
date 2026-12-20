@@ -49,7 +49,15 @@ actions; CI has no Rattle binaries and never claims `rattle`.
 - Kairos look unchanged unless the owner asks: flat surfaces, `--scrim` overlays, no blur/glass,
   tokens only (`web/src/tokens.css`), motion from `web/src/motion.ts`, no bounce, reduced motion
   respected, text ≥12 px, body contrast ≥4.5:1, focus-visible outlines, 1440x900 and 390x844
-  first-fold questions from `web/JOB.md`.
+  first-fold questions from `web/JOB.md`. The accepted direction and tokens are in
+  `docs/DESIGN.md` (ADR 0011); review tooling is in ADR 0012.
+- **Design duty for every UI change:** critique the changed screen at 390x844 and 1440x900 in
+  both light (Day Press) and dark (Night Press); confirm hover, press and focus states are
+  present; confirm contrast is unchanged against the recorded values in `docs/DESIGN.md`;
+  keep render-check green; and add no new primitive or component library (or CSS framework)
+  without an owner decision. `npm run design:check` is a dev-only Impeccable report: record the
+  baseline in `docs/DESIGN.md`, let it only go down, and do not make it a required merge gate
+  yet. If the detector cannot run offline, follow the written checklist in `docs/DESIGN.md`.
 - Real screenshots must be sanitized (no home directory listings or private folders).
 
 ## Security and reliability

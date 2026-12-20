@@ -180,6 +180,7 @@ check <epoch ms> <pass|fail> <exit code or -> <command>
 | `core/rattle/` | Rattle source for the gate and policy kernels, and their trust notes. |
 | `scripts/` | Local install, demo seeding, and the Rattle core builds. |
 | `docs/adr/` | Architecture decision records. |
+| `docs/DESIGN.md` | Design context: measured Day Press and Night Press tokens, spacing, icons, motion and taste rules ([ADR 0012](docs/adr/0012-design-tooling.md)). |
 
 ### Local data and privacy
 
