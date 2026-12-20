@@ -183,6 +183,16 @@ try {
   assert.ok(sid, "new run should create a session");
   ok("new run opens an empty channel");
 
+  await page.getByTestId("run-search-trigger").waitFor();
+  await page.getByTestId("run-search-trigger").click();
+  const emptySearchDialog = page.getByRole("dialog");
+  await emptySearchDialog.getByText("Search run").first().waitFor();
+  await emptySearchDialog.getByRole("button", { name: "All runs" }).click();
+  await emptySearchDialog.getByLabel("Search all runs").waitFor();
+  await page.keyboard.press("Escape");
+  await emptySearchDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("search and All runs are reachable from an empty run");
+
   async function setPrompt(text) {
     await prompt.fill(text);
     await page.waitForFunction((v) => document.querySelector('textarea[aria-label="Prompt"]')?.value === v, text);
