@@ -4,15 +4,15 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B35 (cover first-run folder picker and stop/steer end to end; PR #90, merge 527914a)",
+  "last_completed_item": "B36 (fresh-checkout setup page and docs match shipped behaviour; PR #92)",
   "last_merge_commit": "527914a4b1ef7d765bbe2130dc5c560adf053af3",
   "version": "0.3.0",
   "test_counts": {
-    "unit_total": 249,
-    "unit_pass_local_with_rattle_binaries": 249,
-    "unit_pass_without_gate_and_policy_binaries": 247,
+    "unit_total": 251,
+    "unit_pass_local_with_rattle_binaries": 251,
+    "unit_pass_without_gate_and_policy_binaries": 249,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 248,
+    "unit_pass_with_policy_only": 250,
     "e2e": 57,
     "e2e_consecutive_local_runs": 1,
     "render_check": "passed",
@@ -24,5 +24,6 @@
     "D-05 to D-14 resolved 2026-12-20 via Cayleb \"use your defaults\" (see DECISIONS.md; Cayleb can overrule)",
     "B21 ProofDetail layering: Option 2 chosen; wider shared layer stays; below-the-cap dead exports stay"
   ],
-  "next_item": "B36 \u2014 Fresh-checkout build page and user docs must match shipped behaviour"
+  "next_item": "B04b \u2014 Settings copy: theme names and permission-mode wording (queued honesty items, not started: B04b, B06, B07, B22, B21 ProofDetail Option 2)",
+  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); next queued honesty items, not started: B04b, B06, B07, B22, B21 ProofDetail Option 2"
 }
