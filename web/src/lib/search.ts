@@ -1,5 +1,6 @@
 import type { Transcript } from "./reduce";
 import { toolOutputText, toolSubtitle } from "./tools";
+import { flattenSearchText, searchSnippet } from "../../../shared/search-text";
 
 export type TranscriptMatch = { id: string; kind: string; snippet: string; at: number };
 
@@ -10,12 +11,8 @@ export function searchTranscript(transcript: Transcript, query: string, limit = 
   const out: TranscriptMatch[] = [];
   const push = (id: string, kind: string, text: string, at: number) => {
     if (out.length >= limit) return;
-    const flat = String(text || "").replace(/\s+/g, " ").trim();
-    if (!flat) return;
-    const idx = flat.toLowerCase().indexOf(needle);
-    if (idx < 0) return;
-    const start = Math.max(0, idx - 48);
-    const snippet = (start > 0 ? "…" : "") + flat.slice(start, start + 150) + (start + 150 < flat.length ? "…" : "");
+    const snippet = searchSnippet(flattenSearchText(String(text || "")), needle);
+    if (!snippet) return;
     out.push({ id, kind, snippet, at });
   };
   for (const it of transcript.items) {
