@@ -14,8 +14,8 @@ Run on the branch or worktree, record exact counts, and confirm on the merged tr
 2. `npm run typecheck` — web + server strict TypeScript.
 3. `npm run build` — Vite build to `web/dist`.
 4. `npm run roles` — role coverage and dead-file gate (`web/scripts/role-coverage.mjs`).
-5. `npm run e2e` — full browser path against an isolated fake-fx daemon (43 checks after B16;
-   38 at v0.3.0).
+5. `npm run e2e` — full browser path against an isolated fake-fx daemon (48 checks after B31:
+   43 after B16 plus 5 phone composer checks; 38 at v0.3.0).
 6. Isolated seeded render-check on a free port (fake fx, `/compact`, `FLEET_IDE_BASE`) — first
    fold, spacing, contrast, controls, 4 renders + 2 reduced-motion runs.
 7. When `.rt`, gate/policy mirrors or receipts change: `npm run core:prove` and both parity

@@ -673,6 +673,111 @@ try {
   await api("POST", "/api/projects/" + project2.id + "/remove", {});
   await page.getByRole("heading", { name: "Open a workspace" }).waitFor({ timeout: 8000 });
   ok("removing the empty project returns to the picker");
+  // Phone composer at 390x844 (and 360): running and pending-approval controls must keep
+  // separate, clickable hit boxes, and phone touch targets stay at least 44 px.
+  const stuckSession = (await api("POST", "/api/sessions", { projectId: project.id })).session;
+  await api("POST", "/api/sessions/" + stuckSession.id + "/prompt", { text: "/stuck" });
+  const pendingSession = (await api("POST", "/api/sessions", { projectId: project.id })).session;
+  await api("POST", "/api/sessions/" + pendingSession.id + "/prompt", { text: "phone approval probe" });
+  const shotsDir = path.join(webDir, ".shots");
+  fs.mkdirSync(shotsDir, { recursive: true });
+  async function measurePhoneComposer(width, scheme, pending, shotName) {
+    const phoneContext = await browser.newContext({
+      viewport: { width, height: 844 },
+      colorScheme: scheme,
+      deviceScaleFactor: 1,
+      hasTouch: true,
+    });
+    const phone = await phoneContext.newPage();
+    trackPage(phone, `phone-${width}-${scheme}-${pending ? "pending" : "running"}`);
+    try {
+      await phone.goto(base, { waitUntil: "networkidle" });
+      await phone.evaluate(() => document.fonts.ready);
+      await phone.getByLabel("Prompt").waitFor({ timeout: 8000 });
+      await phone.getByRole("button", { name: "Sessions", exact: true }).click();
+      const drawer = phone.locator("[data-vaul-drawer]");
+      await drawer.waitFor({ timeout: 5000 });
+      const row = drawer
+        .getByRole("button", { name: pending ? /phone approval probe/ : /\/stuck/ })
+        .first();
+      await row.waitFor({ timeout: 5000 });
+      await row.click();
+      await drawer.waitFor({ state: "hidden", timeout: 5000 });
+      const stop = phone.getByRole("button", { name: "Stop", exact: true });
+      const steer = phone.getByRole("button", { name: "Steer", exact: true });
+      const model = phone.locator('button[aria-label="Change model or permission mode"]');
+      await stop.waitFor({ timeout: 8000 });
+      await steer.waitFor({ timeout: 8000 });
+      await model.waitFor({ timeout: 8000 });
+      if (pending) await phone.getByTestId("permission-card").waitFor({ timeout: 8000 });
+      await phone.getByLabel("Prompt").fill("queued steer");
+      const geo = await phone.evaluate(() => {
+        const info = (el) => {
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          const hits = [];
+          for (const fx of [0.25, 0.5, 0.75]) {
+            for (const fy of [0.25, 0.5, 0.75]) {
+              const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+              hits.push(Boolean(hit && (hit === el || el.contains(hit))));
+            }
+          }
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, hits };
+        };
+        const buttons = [...document.querySelectorAll("button")];
+        return {
+          viewport: { width: innerWidth, height: innerHeight },
+          attach: info(buttons.find((b) => b.getAttribute("aria-label") === "Attach image")),
+          model: info(document.querySelector('button[aria-label="Change model or permission mode"]')),
+          stop: info(buttons.find((b) => b.textContent.trim() === "Stop")),
+          steer: info(buttons.find((b) => b.textContent.trim() === "Steer")),
+        };
+      });
+      const tag = `${width}px ${scheme} ${pending ? "pending approval" : "running"}`;
+      for (const [name, el] of [["attach", geo.attach], ["model", geo.model], ["stop", geo.stop], ["steer", geo.steer]]) {
+        assert.ok(el, `${tag}: ${name} button exists`);
+        assert.ok(el.width >= 44 && el.height >= 44, `${tag}: ${name} touch target is at least 44x44 (got ${el.width.toFixed(1)}x${el.height.toFixed(1)})`);
+        assert.ok(el.left >= 0 && el.top >= 0 && el.right <= geo.viewport.width + 0.5 && el.bottom <= geo.viewport.height + 0.5, `${tag}: ${name} stays inside the viewport`);
+      }
+      const intersects = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+      assert.equal(intersects(geo.model, geo.stop), false, `${tag}: model and Stop hit boxes do not intersect`);
+      assert.equal(intersects(geo.model, geo.steer), false, `${tag}: model and Steer hit boxes do not intersect`);
+      assert.equal(intersects(geo.stop, geo.steer), false, `${tag}: Stop and Steer hit boxes do not intersect`);
+      for (const name of ["model", "stop", "steer"]) {
+        assert.equal(geo[name].hits.every(Boolean), true, `${tag}: ${name} is not covered at any sampled point`);
+      }
+      if (shotName) await phone.screenshot({ path: path.join(shotsDir, shotName) });
+      await stop.click({ trial: true });
+      await steer.click({ trial: true });
+      await model.click();
+      const palette = phone.getByRole("dialog");
+      await palette.waitFor({ timeout: 5000 });
+      await phone.keyboard.press("Escape");
+      await palette.waitFor({ state: "detached", timeout: 5000 });
+    } finally {
+      await phone.close().catch(() => {});
+      await phoneContext.close().catch(() => {});
+    }
+  }
+  for (const scheme of ["light", "dark"]) {
+    for (const pending of [false, true]) {
+      await measurePhoneComposer(390, scheme, pending, `b31-${pending ? "pending" : "running"}-390-${scheme}.png`);
+      ok(`phone 390 ${scheme} ${pending ? "pending approval" : "running"}: model and Stop/Steer do not overlap and are clickable`);
+    }
+  }
+  await measurePhoneComposer(360, "light", false, null);
+  await measurePhoneComposer(360, "light", true, null);
+  ok("phone 360 running and pending approval: model and Stop/Steer do not overlap and are clickable");
+  const pendingEvents = (await api("GET", "/api/sessions/" + pendingSession.id)).events;
+  const pendingResolved = new Set(pendingEvents.filter((e) => e.type === "permission.resolved").map((e) => e.data.requestId));
+  const pendingReq = pendingEvents.find((e) => e.type === "permission.request" && !pendingResolved.has(e.data.requestId));
+  if (pendingReq) {
+    await api("POST", "/api/sessions/" + pendingSession.id + "/permission", {
+      requestId: pendingReq.data.requestId,
+      optionId: "reject_once",
+    });
+  }
+  await api("POST", "/api/sessions/" + stuckSession.id + "/cancel", {});
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();
