@@ -32,7 +32,12 @@ rest are judgement calls.
   card is approved, require an active turn, ask in ask mode (auto/full-access follow the mode),
   honor only permission options the engine actually offered, and record the edit once in the
   receipt. `fs/write_text_file` is never a permission bypass. Broadcast removal events without
-  writing to a deleted log.
+  writing to a deleted log. Keep a resolving approval visible until it settles, capture its
+  original connection and turn before awaiting policy, and respond or write only if that
+  connection is still current and live for that active turn; otherwise emit exactly one cancelled
+  `permission.resolved` and do not write. Close, cancel, connection exit, turn end and dispose use
+  the same settle guard so a request settles once and a late resolve returns `{ ok: true }` when
+  cleanup already settled it.
 - Workspace file preview routes (`GET /api/projects/:id/files` and `/file`) use
   `resolveWithin(project.path, …)`, reject any requested or resolved relative path with a
   segment starting `.` (so direct hidden paths, hidden names that resolve to visible targets and

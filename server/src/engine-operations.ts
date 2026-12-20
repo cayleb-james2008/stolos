@@ -1,5 +1,6 @@
 import { addLesson } from "./fleet.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
+import { settlePermission } from "./engine-permissions.ts";
 import { normalizePromptImages } from "./tools.ts";
 import { oneLine, uid } from "./util.ts";
 import type { ConfigOption, PromptImage, SessionRec } from "./types.ts";
@@ -104,15 +105,20 @@ export function cancel(ctx: OperationsCtx, sessionId: string): { ok: boolean } {
   const rt = ctx.getRuntime(sessionId);
   if (!rt || !rt.conn || rt.conn.exited) return { ok: true };
   cancelPendingSteers(rt);
-  for (const [requestId, w] of rt.permissions) {
-    if (w.fsWrite) {
-      rt.conn.respondError(w.rpcId, -32003, "Write cancelled");
-      ctx.finishFsWriteTool(rt, w, "failed", "Write cancelled");
-    } else rt.conn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
-    rt.permissions.delete(requestId);
-    ctx.emit(sessionId, "permission.resolved", { requestId, optionId: null, cancelled: true });
+  const conn = rt.conn;
+  for (const requestId of [...rt.permissions.keys()]) {
+    settlePermission(ctx, rt, requestId, {
+      conn,
+      cancelled: true,
+      optionId: null,
+      fsFailedText: "Write cancelled",
+      onLive: (liveConn, w) => {
+        if (w.fsWrite) liveConn.respondError(w.rpcId, -32003, "Write cancelled");
+        else liveConn.respond(w.rpcId, { outcome: { outcome: "cancelled" } });
+      },
+    });
   }
-  rt.conn.notify("session/cancel", { sessionId: rt.fxSessionId });
+  conn.notify("session/cancel", { sessionId: rt.fxSessionId });
   ctx.emit(sessionId, "turn.cancel.requested", {});
   ctx.armCancelGrace(rt);
   return { ok: true };
