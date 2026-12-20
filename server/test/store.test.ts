@@ -24,17 +24,23 @@ test("secret workspace roots are refused on add, load and read", () => {
   const ssh = path.join(base, ".ssh");
   const sshSub = path.join(ssh, "sub");
   const git = path.join(base, ".git");
+  const envDir = path.join(base, ".env");
+  const envLocal = path.join(base, ".env.local");
   const normal = path.join(base, "project");
   fs.mkdirSync(sshSub, { recursive: true });
   fs.mkdirSync(git);
+  fs.mkdirSync(envDir);
+  fs.mkdirSync(envLocal);
   fs.mkdirSync(normal);
   const link = path.join(base, "linked");
   fs.symlinkSync(ssh, link);
   const subLink = path.join(base, "linked-sub");
   fs.symlinkSync(sshSub, subLink);
+  const envLink = path.join(base, "env-linked");
+  fs.symlinkSync(envDir, envLink);
 
   const store = new Store(tempDir("fleet-store-"));
-  for (const dir of [ssh, sshSub, git, link, subLink]) {
+  for (const dir of [ssh, sshSub, git, link, subLink, envDir, envLocal, envLink]) {
     assert.throws(
       () => store.addProject(dir),
       (err: Error & { status?: number }) => err.status === 400 && /secret folders/i.test(err.message),
@@ -56,11 +62,15 @@ test("secret workspace roots are refused on add, load and read", () => {
       { id: "prj_git", path: git, name: ".git", addedAt: 3 },
       { id: "prj_link", path: link, name: "linked", addedAt: 4 },
       { id: "prj_sub_link", path: subLink, name: "linked-sub", addedAt: 5 },
-      { id: "prj_ok", path: normal, name: "project", addedAt: 6 },
+      { id: "prj_env", path: envDir, name: ".env", addedAt: 6 },
+      { id: "prj_env_local", path: envLocal, name: ".env.local", addedAt: 7 },
+      { id: "prj_env_link", path: envLink, name: "env-linked", addedAt: 8 },
+      { id: "prj_ok", path: normal, name: "project", addedAt: 9 },
     ],
     sessions: [
       { id: "ses_ssh", projectId: "prj_ssh", fxSessionId: null, title: "Ssh", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 },
       { id: "ses_link", projectId: "prj_link", fxSessionId: null, title: "Link", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 },
+      { id: "ses_env", projectId: "prj_env", fxSessionId: null, title: "Env", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 },
       { id: "ses_ok", projectId: "prj_ok", fxSessionId: null, title: "Ok", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 },
     ],
   };
@@ -69,7 +79,7 @@ test("secret workspace roots are refused on add, load and read", () => {
   loaded.load();
   assert.deepEqual(loaded.listProjects().map((p) => p.id), ["prj_ok"]);
   assert.deepEqual(loaded.listSessions().map((s) => s.id), ["ses_ok"]);
-  for (const id of ["prj_ssh", "prj_sub", "prj_git", "prj_link", "prj_sub_link"]) {
+  for (const id of ["prj_ssh", "prj_sub", "prj_git", "prj_link", "prj_sub_link", "prj_env", "prj_env_local", "prj_env_link"]) {
     assert.equal(loaded.getProject(id), undefined, "secret root " + id + " is refused on read");
   }
   assert.equal(loaded.getProject("prj_ok")?.path, normal);
