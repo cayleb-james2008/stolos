@@ -1361,3 +1361,51 @@
 - **Open decisions:** none open; D-05 to D-14 resolved from Cayleb's "use your defaults".
 - **Next item:** B31 — Phone running composer controls must not overlap at 390 px
   (`web/src/ide/Composer.tsx:247-284`, Stop overlaps the model button by 34 px while running).
+
+## 2026-12-20 — B31 Phone running composer controls must not overlap
+
+- **Base/PR:** base main `898af1ad09afa5bf981cf849c12a3c1ae42a3f36` (B30 closeout merge); branch
+  `factory/b31-phone-composer`; PR #82; commit `13d67aa` plus this records commit.
+- **Why:** at 390×844 while a run was active, Stop painted over the model/mode button (audit:
+  model `67..235`, Stop `201..269`, 33.9 px overlap; `elementFromPoint(200..240, 803)` returned
+  Stop). The left tool row and right Stop/Steer group did not share width or shrink, so a phone
+  user lost the model control and could tap Stop by mistake.
+- **Change:** `web/src/ide/Composer.tsx` (291 -> 297 lines) adds phone-only (`max-sm:`) layout:
+  `PromptInputFooter` gets `min-w-0`, `PromptInputTools` gets `min-w-0 flex-1`, the right
+  Stop/Steer group gets `shrink-0`, the model button can shrink (`max-sm:shrink`) and its label
+  truncates (`truncate`, shown as `codex / …`), and attach/model/Stop/Steer get `max-sm:h-11
+  max-sm:min-w-11` 44 px targets. Stop is not shrunk, the model control stays clickable, and
+  desktop (`>=sm`) classes are unchanged. No new deps, tokens, motion values or components.
+- **Measured (390×844, running and pending-approval):** before model `67..235` (168×32), Stop
+  `201..269` (69×32), Steer `277..361` (84×32), model/Stop overlap `33.9×32` px. After model
+  `81..181` (100×44), Stop `189..265` (77×44), Steer `273..361` (88×44), overlap `0` px, 8 px
+  gaps, model/Stop/Steer 9/9 sampled hit points self. At 360 px after: model `81..151` (70×44),
+  Stop `159..235` (77×44), Steer `243..331` (88×44), 0 overlap.
+- **Tests:** `web/scripts/e2e.mjs` (737 -> 842 lines) adds 5 checks (+5, e2e 43 -> 48): measured
+  browser checks at 390×844 in light (Day Press) and dark (Night Press) for running (`/stuck`)
+  and pending-approval states, plus 360 px light for both. Each checks controls ≥44×44 and inside
+  the viewport, model/Stop/Steer hit boxes do not intersect, nine sampled `elementFromPoint`
+  points per control resolve to the right control, trial clicks on Stop/Steer pass, a real model
+  click opens the palette, and pending/stuck sessions are cleaned up. Saves screenshots to
+  git-ignored `web/.shots/b31-{running,pending}-390-{light,dark}.png`; all four were reviewed:
+  truncated model label, Stop and Steer side by side with clear gaps, pending approval card above
+  the unchanged composer. Unit tests unchanged (241, 31 files); web `src/` 10,904 -> 10,910.
+- **Checks (branch, real output, exit 0):** implementer and independent test runner ran:
+  `npm test` 241 tests, 241 pass, 0 fail, 0 skipped with proved binaries (239 pass + 2 skipped
+  without); `npm run typecheck` pass; `npm run build` pass (270 ms); `npm run roles`
+  `role-coverage: ok`; `npm run e2e` PASSED 48 checks; isolated seeded render-check (fake fx,
+  `/compact`, free port 34605) `render-check PASSED (product)` (4 renders + 2 reduced-motion
+  runs; contrast lowest 5.08/5.24/5.41/5.81; S1-S7 0; A1 16/16 at 1440 and 9/9 at 390);
+  `npm run design:check` 2 findings at baseline (Geist `web/src/index.css:9`, Geist Mono `:12`);
+  `npm --prefix web audit --audit-level=high` 0 vulnerabilities; `git diff --check` clean.
+- **Review:** independent read-only reviewer verdict safe to merge, no must-fix. Evidence:
+  `Composer.tsx:246-286` width sharing/truncation/44 px phone targets and unchanged desktop;
+  `web/scripts/e2e.mjs:676-780` real deterministic measured checks with hit sampling, trial
+  clicks, palette open and cleanup; screenshots looked correct; no new deps or Buffer
+  `deepEqual`. Non-blocking notes: Stop/Steer checked with trial clicks plus hit tests (not
+  activation, to avoid cancelling the run); 360 px is measured in light only.
+- **Open decisions:** none open; D-05 to D-14 remain resolved from Cayleb's "use your defaults".
+- **Next item:** B32 — Modal dialogs and phone sheets must contain focus and keep content
+  reachable (Base UI `DialogContent` keeps background controls focusable and lacks
+  `aria-modal`/inert root; `FocusSheet` leaves focus on the trigger and its 62% snap hides
+  content).
