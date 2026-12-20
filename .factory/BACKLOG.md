@@ -690,7 +690,7 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   normal probe still reports `0.0.21-fake`; full baseline checks in `ITERATION_LOG.md`.
 
 ### B27 — Approval resolution must survive close, cancel or reconnect during slow policy
-- **Status:** ready
+- **Status:** done (PR #77, iteration 2026-12-20)
 - **Severity:** high/medium
 - **Why:** `resolvePermission` deletes the waiter before awaiting policy and later uses `rt.conn`
   (`server/src/engine-permissions.ts:13-16,28,32,50`). Slow policy + closeRuntime gave HTTP 500,
@@ -702,6 +702,20 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   TypeError/500, writes no file, emits one `permission.resolved`, leaves no open request.
 - **Done test:** slow-policy unit/route tests cover close, cancel, connection exit and reconnect;
   full baseline stays green.
+- **Scope shipped (PR #77, 2026-12-20):** `engine-permissions.ts` 61 -> 153 adds one
+  `settlePermission` guard that claims and deletes the waiter first, answers only the captured
+  current live connection for the same active turn (`livePermission`), fails synthetic fs tools
+  where existing cleanup did, and emits one `permission.resolved`; resolving waiters stay visible
+  in `rt.permissions` across the policy await. `engine-runtime.ts` 188 -> 187 routes turn-end
+  cleanup and connection exit through the guard (connection exit still leaves open-tool failure to
+  `failOpenTools`); `engine-lifecycle.ts` 140 -> 145 routes close and dispose through it;
+  `engine-operations.ts` 229 -> 235 routes cancel through it. Late resolves return `{ ok: true }`
+  when cleanup already settled. New `server/test/permission-race.test.ts` 218 lines, 4 tests
+  (222 -> 226 tests, 29 -> 30 files): slow fake policy + fake fx `/fs-write`, HTTP permission
+  route 200 `{ok:true}`, no `via-fs.txt`, one cancelled `permission.resolved` live and persisted,
+  zero open waiters for close, cancel, connection exit and reconnect. Server TS 7,093 -> 7,195
+  lines (51 files); README/AGENTS/CODING_STANDARDS updated. No schema/API/UI change; PR #54 UI
+  untouched. Full evidence in `ITERATION_LOG.md`.
 
 ### B28 — Gate events must stay in turn order
 - **Status:** ready

@@ -8,12 +8,12 @@ The factory is controlled from outside this chat.
 - Current machine-readable state lives in `.factory/EXECUTION_STATE.json` (`control`,
   `current_item`, `last_completed_item`, `last_merge_commit`, `version`, `test_counts`,
   `open_decisions`, `next_item`).
-- Record after B26 2026-12-20: state `running`; no owner control change during this iteration.
-  `last_completed_item` B26 (daemon shutdown waits for and reaps the fx child, PR #76); `next_item`
-  B27 (approval resolution must survive close, cancel or reconnect during slow policy). B21
-  slices 1-7 are complete; the two ProofDetail layering options await owner decision. B21 slice 4
-  placement was closed as Option 1 by the orchestrator. Wiki stays off per owner decision
-  (confirmed off).
+- Record after B27 2026-12-20: state `running`; no owner control change during this iteration.
+  `last_completed_item` B27 (approval resolution survives close, cancel, connection exit and
+  reconnect during slow policy, PR #77); `next_item` B28 (gate events must stay in turn order).
+  B21 slices 1-7 are complete; the two ProofDetail layering options await owner decision. B21
+  slice 4 placement was closed as Option 1 by the orchestrator. Wiki stays off per owner
+  decision (confirmed off).
 
 ## How to follow a control message
 
