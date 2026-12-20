@@ -22,9 +22,12 @@ without a new explicit owner message.
 - **D-06 ACP coverage scope — resolved.** Keep inbound ACP support at the 3 implemented methods
   and say so in the docs. Unknown `session/update` variants must surface a visible notice
   instead of being dropped silently.
-- **D-07 Vault memory path — resolved.** Make the vault path configurable (setting and env var)
-  with the current `~/Work/vault` as the default. When a file is absent, omit the text entirely;
-  no "(decisions.md not available)" placeholder. Document it in README requirements.
+- **D-07 Vault memory path — resolved; implemented in B06 (PR #96, merge
+  `43a7374887028cae27feb222765c462dab1ca9ec`).** Make the vault path configurable (setting `vaultPath`
+  and env var `FLEET_IDE_VAULT`) with `~/Work/vault` as the default; saved setting > env > default.
+  When a file is absent, omit the text entirely; no "(decisions.md not available)" placeholder.
+  Document it in README requirements (and INSTALL); configured invalid/unsafe/unreadable paths fail
+  visibly at point of use and the unbacked project-note instruction is removed.
 - **D-08 Real `fx` login probing — resolved.** Stolos does not probe login. Copy states that
   login belongs to `fx` and a logged-out `fx` fails when a run starts. Allow an optional local
   real-fx smoke script, not run in CI.
@@ -57,7 +60,7 @@ without a new explicit owner message.
 
 ## Items unblocked by these decisions
 
-- B04b (D-12, D-13), B06 (D-07), B07 (D-08) and B22 (D-05, D-06) are `ready` in `BACKLOG.md`.
+- B04b (D-12, D-13) and B06 (D-07) are done; B07 (D-08) and B22 (D-05, D-06) remain `ready` in `BACKLOG.md`.
 - The B21 ProofDetail option is chosen (Option 2) and ready to implement.
 
 ## Historical open-decision notes (kept as context before resolution)
