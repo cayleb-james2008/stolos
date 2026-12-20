@@ -70,7 +70,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 - **Done test:** Render/settings e2e text assertions pass; README says the same; links valid.
 
 ### B05 — Readable all-runs proof snippets
-- **Status:** done (PR #51, iteration 2026-12-20)
+- **Status:** done (PR #51, merge `25bd7c5`, iteration 2026-12-20)
 - **Why:** Cross-run search snippets included raw receipt tokens (`end_turn`, `edit`, `check`),
   because `receiptText` was joined into searchable and displayed text (`server/src/run-search.ts`).
 - **Scope shipped:** Gate events still match against verdict + summary + raw receipt text, so
@@ -108,17 +108,26 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
 ## Reliability and security
 
 ### B08 — Refuse project roots inside secret directories
-- **Status:** ready (top item)
-- **Why:** Secret-directory check is relative to a project root; a root that is itself `~/.ssh`
-  or `~/.git` can bypass it (`server/src/server.ts:122-127`, `server/src/store.ts:89-104`,
-  `server/src/util.ts:87-101`).
-- **Scope:** Normalize and reject a workspace root inside secret directories before storing or
-  reading; cover symlink to secret dir; unit tests.
-- **Done test:** Tests prove adding/reading a project rooted at `.ssh`/`.git` refused, including
-  via symlink; existing file tests pass.
+- **Status:** done (PR #52, iteration 2026-12-20)
+- **Why:** Secret-directory check was relative to a project root; a root that was itself `~/.ssh`,
+  `~/.git` or an `.env*` directory could bypass it (`server/src/server.ts`, `server/src/store.ts`,
+  `server/src/util.ts`).
+- **Scope shipped:** New `isSecretWorkspaceRoot(folder)` checks normalized lexical and
+  symlink-resolved paths for `SECRET_DIRS` and `.env*` segments. `Store.addProject` refuses with
+  status 400; `Store.load` drops stored secret-root projects and their sessions from memory
+  without touching user files; `listProjects`/`getProject` re-check on read so API/engine read
+  routes refuse injected secret records. Tests cover `.ssh`, `.git`, `.env`, `.env.local`,
+  subdirectories, symlinks and symlinks to `.env*`, load/read refusal, API 400/404, and a normal
+  project still working.
+- **Residual bypasses:** existing path TOCTOU remains (directory/ancestor swapped after the
+  check and before open; tracked in B15); the block list is finite (`SECRET_DIRS` plus `.env*`),
+  so unlisted sensitive directory names are not covered by design.
+- **Done test:** `npm test` 171/171 (0 skipped); typecheck, build, roles, e2e 41, seeded
+  render-check pass; security reviewer found the `.env*` root gap in review, fixed before merge
+  and re-reviewed safe.
 
 ### B09 — User-only temp permissions for gate receipts
-- **Status:** ready
+- **Status:** doing (assigned next in this factory turn)
 - **Why:** `evaluateReceipt` creates temp files with default mode (`server/src/gate.ts:116-121`),
   exposing paths/commands; policy bridge uses `0700`/`0600` (`server/src/policy.ts:89-90`).
 - **Scope:** Use user-only temp dir/file perms for the gate bridge, matching policy.

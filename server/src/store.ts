@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expandHome, sha256, uid } from "./util.ts";
+import { expandHome, isSecretWorkspaceRoot, sha256, uid } from "./util.ts";
 import type { FleetEvent, ProjectRec, SessionRec, SnapshotMeta, SnapshotRec, State } from "./types.ts";
 import { EMPTY_STATE, isValidState, nameFor } from "./store-schema.ts";
 import { SAFE_ID, getSnapshotFile, listSnapshotFiles, saveSnapshotFile, snapshotPathFor, snapshotsDirFor } from "./store-snapshots.ts";
@@ -43,7 +43,13 @@ export class Store {
       try {
         const raw: unknown = JSON.parse(text);
         if (isValidState(raw)) {
-          this.state = { version: 1, projects: raw.projects, sessions: raw.sessions };
+          // Never load a workspace root that is equal to or inside a secret directory, including
+          // one that now resolves there through a symlink. Drop such projects and their sessions
+          // from memory without touching user files; the state file is left for the owner.
+          const projects = raw.projects.filter((p) => !isSecretWorkspaceRoot(p.path));
+          const projectIds = new Set(projects.map((p) => p.id));
+          const sessions = raw.sessions.filter((s) => projectIds.has(s.projectId));
+          this.state = { version: 1, projects, sessions };
         } else {
           this.quarantineState();
         }
@@ -79,11 +85,12 @@ export class Store {
   }
 
   listProjects(): ProjectRec[] {
-    return [...this.state.projects].sort((a, b) => a.addedAt - b.addedAt);
+    return this.state.projects.filter((p) => !isSecretWorkspaceRoot(p.path)).sort((a, b) => a.addedAt - b.addedAt);
   }
 
   getProject(id: string): ProjectRec | undefined {
-    return this.state.projects.find((p) => p.id === id);
+    const rec = this.state.projects.find((p) => p.id === id);
+    return rec && !isSecretWorkspaceRoot(rec.path) ? rec : undefined;
   }
 
   addProject(folder: string): ProjectRec {
@@ -94,6 +101,9 @@ export class Store {
       real = fs.realpathSync(abs);
     } catch {
       throw new Error("Folder does not exist: " + abs);
+    }
+    if (isSecretWorkspaceRoot(abs) || isSecretWorkspaceRoot(real)) {
+      throw Object.assign(new Error("Secret folders cannot be opened as a workspace"), { status: 400 });
     }
     const existing = this.state.projects.find((p) => p.path === real);
     if (existing) return existing;
