@@ -39,6 +39,7 @@ export type AppDialogsProps = {
   handleRenameSession: (id: string, title: string) => Promise<void>;
   handleRemoveSession: (id: string) => Promise<void>;
   handleSetConfig: (configId: string, value: string) => Promise<void>;
+  handleSetVaultPath: (vaultPath: string) => Promise<void>;
   handleRetro: (note: string) => Promise<{ ok: boolean; output: string }>;
   insertSkill: (name: string) => void;
 };
@@ -71,6 +72,7 @@ export function AppDialogs({
   handleRenameSession,
   handleRemoveSession,
   handleSetConfig,
+  handleSetVaultPath,
   handleRetro,
   insertSkill,
 }: AppDialogsProps) {
@@ -116,6 +118,7 @@ export function AppDialogs({
             themeMode={themeMode}
             onThemeMode={setThemeMode}
             onSetConfig={handleSetConfig}
+            onSetVaultPath={handleSetVaultPath}
             onRetro={() => {
               setSettingsOpen(false);
               setRetroOpen(true);

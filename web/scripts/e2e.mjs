@@ -86,6 +86,7 @@ function spawnDaemon() {
       FLEET_IDE_FX: fakeFx,
       FLEET_IDE_WEB: dist,
       FLEET_IDE_IDLE_MS: "0",
+      FLEET_IDE_VAULT: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -444,6 +445,14 @@ try {
   await page.waitForFunction(() => document.documentElement.getAttribute("data-theme") === "dark");
   assert.equal(await page.evaluate(() => localStorage.getItem("fleet-ide-theme")), "dark");
   ok("Settings shows Day Press and Night Press theme names and applies light and dark");
+  await settingsDialog.getByRole("tab", { name: "Method" }).click();
+  const vaultInput = settingsDialog.getByLabel("Vault path", { exact: true });
+  await vaultInput.waitFor();
+  assert.equal(await vaultInput.inputValue(), "~/Work/vault", "Settings shows the real vault default");
+  const vaultHelp = await settingsDialog.getByText(/Fleet Method reads decisions\.md/).innerText();
+  assert.ok(vaultHelp.includes("~/Work/vault"), "Settings vault help names the default");
+  assert.ok(vaultHelp.includes("FLEET_IDE_VAULT"), "Settings vault help names the environment variable");
+  ok("Settings shows the vault path control with the default ~/Work/vault");
   await settingsDialog.getByRole("tab", { name: "Model" }).click();
   const modeCopy = await settingsDialog
     .getByRole("heading", { name: "Permission mode" })

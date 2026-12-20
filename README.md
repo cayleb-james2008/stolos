@@ -22,7 +22,7 @@ Coding agents are fast, but two things are hard to trust: what they touched, and
 
 ## Quickstart
 
-**Requirements:** Linux, Node 26, `curl` (for `install-local.sh` and the launcher), [`fx`](https://github.com/vercel-labs/fx) 0.0.21 on `PATH` and logged in to run real agent turns. Python 3 with PyGObject and WebKit2GTK 4.1 is needed only for the native window. Without `fx`, the daemon, tests and browser suite still run.
+**Requirements:** Linux, Node 26, `curl` (for `install-local.sh` and the launcher), [`fx`](https://github.com/vercel-labs/fx) 0.0.21 on `PATH` and logged in to run real agent turns. Python 3 with PyGObject and WebKit2GTK 4.1 is needed only for the native window. Without `fx`, the daemon, tests and browser suite still run. Fleet Method memory reads `decisions.md` and `lessons.md` from the vault folder. The default is `~/Work/vault`. Set it in Settings → Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting overrides the env var, which overrides the default. The vault folder is optional at the default path: missing files are omitted. A configured path that is missing, unreadable or unsafe fails the run with a visible error.
 
 Copy-paste install:
 
@@ -88,7 +88,7 @@ flowchart LR
 
 1. Pick a workspace folder. Stolos keeps one project record per folder.
 2. Start a run and give Fleet a goal. Stolos launches `fx acp --permission-mode ask` as a child process over standard input/output.
-3. Every turn starts with the **Fleet Method**: a fixed 12-rule system prompt plus seven working steps shown in the right rail (Orient, Sharpen, Design, Build, Prove, Review, Compound). Stolos also adds any vault decisions and lessons it finds.
+3. Every turn starts with the **Fleet Method**: a fixed 12-rule system prompt plus seven working steps shown in the right rail (Orient, Sharpen, Design, Build, Prove, Review, Compound). Stolos also adds any vault decisions and lessons it finds at the configured vault path.
 4. Tool calls stream into the transcript with diffs and raw payloads. When the agent asks for permission, the permission card waits for you. The **policy kernel** (the small decision function for permission options) chooses or validates the offered options; it is fail-closed when it cannot decide.
 5. When a turn ends, Stolos writes the proof receipt. The gate reads it and returns a verdict, and the run header and right rail show the latest result. Each turn keeps an inline proof card that opens the full receipt. Gate checks and proof events stay in turn finish order, so a slow check for an earlier turn cannot overtake a later turn's proof.
 
@@ -117,7 +117,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and   skips the two binary parity tests (239 pass, 2 skipped of 241). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (256 pass, 2 skipped of 258). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -141,7 +141,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 - **Rattle is a research preview.** It is not production ready, is not maintained or security audited, and its proved kernels target x86-64 Linux. Moving more backend logic into Rattle is planned, not done ([Rattle backend plan](docs/rattle-backend-plan.md)).
 - **Linux only today.** The native window needs GTK3 and WebKit2GTK 4.1; without them, use the browser page.
 - **Real turns need `fx`.** Stolos does not vendor the engine. Login belongs to `fx`. Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
-- **Vault memory path is fixed.** In this version, Fleet Method memory reads `~/Work/vault/decisions.md` and `~/Work/vault/lessons.md` if present.
+- **Vault memory is optional.** Fleet Method reads `decisions.md` and `lessons.md` from the vault path (default `~/Work/vault`). A configured path that is missing, unreadable or unsafe fails the run with an error shown in the app.
 - **Single user, single machine.** Loopback only, by design. There are no accounts, cloud sync or collaboration.
 - **What the verdict does not say.** `VERIFIED` means a recorded check command exited successfully after the last edit. It does not measure whether the agent solved the right problem.
 
@@ -154,7 +154,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 - **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and drop, sent to the engine as ACP image blocks and replayed after reload.
 - **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. A slow approval check settles once even if the run is closed, cancelled, disconnected or reconnected meanwhile, and it never writes after the approval is no longer valid. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back. If a session log write fails, live events stay on screen with a warning notice and `/api/health` plus `/api/state` report `logs.incomplete`; the next successful write clears the flag and records a recovery notice that earlier events are missing after reload. Lesson recording has a 15 s timeout with SIGKILL escalation and a 1 MB output cap.
 - **Long runs.** Large session logs are compacted atomically when a turn ends. Replay loads the newest 300 compacted events first and **Load earlier history** fetches older pages; early slash commands and latest usage, config and proof metadata travel with the page.
-- **Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus vault decisions and lessons. A lesson can be recorded at any time from the sidebar or command palette. Typing `/` in the composer lists the engine's slash commands.
+- **Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus vault decisions and lessons from the configured vault path. A lesson can be recorded at any time from the sidebar or command palette. Typing `/` in the composer lists the engine's slash commands.
 
 ### Project map
 
@@ -198,7 +198,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (251 tests)
+npm test                    # server unit tests, node --test (258 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
