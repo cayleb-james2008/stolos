@@ -4,11 +4,20 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B21 (Structural cleanup after features; slice 8 ProofDetail Option 2 implemented: ProofDetail stays in ide, required renderProof prop flows Transcript -> FleetThread -> FleetCtx -> TurnProof, fleet -> ide imports 1 -> 0, 3 ide -> fleet imports remain; PR #102, merge 75a7571)",
-  "last_merge_commit": "75a7571702fc93198deb2d09c44ba396f6c1d985",
-  "version": "0.3.0",
+  "last_completed_item": "v0.4.0 release and GitHub hygiene closeout (release PR #104 merged as 424467a1516fd15320dd6f2fb2474a0e357d30ac; annotated tag v0.4.0 on 424467a; GitHub release v0.4.0 published 2026-12-20; README/INSTALL have no explicit version line; CHANGELOG 0.4.0 filled; issue form placeholder and PR template counts updated)",
+  "last_merge_commit": "424467a1516fd15320dd6f2fb2474a0e357d30ac",
+  "version": "0.4.0",
+  "release": {
+    "tag": "v0.4.0",
+    "tag_commit": "424467a1516fd15320dd6f2fb2474a0e357d30ac",
+    "url": "https://github.com/cayleb-james2008/stolos/releases/tag/v0.4.0",
+    "published_at": "2026-12-20T22:56:17Z",
+    "prerelease": false,
+    "ci_on_tag_commit": "success"
+  },
   "test_counts": {
     "unit_total": 267,
+    "unit_files": 39,
     "unit_pass_local_with_rattle_binaries": 267,
     "unit_pass_without_gate_and_policy_binaries": 265,
     "unit_skipped_without_gate_and_policy_binaries": 2,
@@ -16,6 +25,7 @@
     "e2e": 62,
     "e2e_consecutive_local_runs": 1,
     "render_check": "passed",
+    "render_check_free_port": 44151,
     "design_check_findings_baseline": 2,
     "design_label_checks": 2
   },
@@ -32,6 +42,25 @@
     "D-05 solo-run copy and D-06 ACP honesty implemented in B22 (right-rail delegate count removed, 3 inbound ACP methods stated, unknown session/update variants get one visible warning notice per variant per runtime episode)",
     "B21 ProofDetail Option 2 implemented (ProofDetail stays in ide; required renderProof prop; fleet -> ide imports 1 -> 0; roles keeps ProofDetail screen credit)"
   ],
-  "next_item": "v0.4.0 release and hygiene closeout (next factory step; not started)",
-  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b completed (O-12 and O-13 implemented); B06 completed (D-07 implemented); B07 completed (D-08 implemented); B22 completed (D-05 and D-06 implemented); B21 completed (slice 8 ProofDetail Option 2); all queued backlog items are done; next factory step: v0.4.0 release and hygiene closeout"
+  "hygiene": {
+    "branches": "main after closeout cleanup",
+    "open_prs": 0,
+    "open_issues": 0,
+    "ci_green_main": true,
+    "ci_green_tag_commit": true,
+    "delete_branch_on_merge": true,
+    "issues": true,
+    "wiki": false,
+    "discussions": false,
+    "homepage": "",
+    "description": "Stolos (Fleet IDE): a local-first coding workspace with approval before edits and proof after every turn.",
+    "topics_unchanged": true,
+    "issue_forms_valid": true,
+    "labels_count": 13,
+    "duplicate_labels": 0,
+    "social_preview_file_tracked": true,
+    "social_preview_owner_upload_pending": true
+  },
+  "next_item": null,
+  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b completed (O-12 and O-13 implemented); B06 completed (D-07 implemented); B07 completed (D-08 implemented); B22 completed (D-05 and D-06 implemented); B21 completed (slice 8 ProofDetail Option 2); v0.4.0 release and GitHub hygiene closeout completed (PR #104, tag v0.4.0, release published, main and tag-commit CI green); all queued backlog items are done; no next item queued"
 }
