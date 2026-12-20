@@ -87,7 +87,7 @@ export const ToolHeader = ({ className, title, kind, subtitle, type, state, icon
     </div>
     <div className="flex shrink-0 items-center gap-2">
       {getStatusBadge(state)}
-      <ChevronDownIcon className="size-4 text-ink-3 transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
+      <ChevronDownIcon className="size-4 text-ink-3 transition-transform group-data-[panel-open]:rotate-180" aria-hidden="true" />
     </div>
   </CollapsibleTrigger>
 );

@@ -38,7 +38,7 @@ export const TaskTrigger = ({ children, className, title, meta, ...props }: Task
         <ListChecksIcon className="size-4 shrink-0 text-ink-3" aria-hidden="true" />
         <span className="font-medium text-ink">{title}</span>
         {meta ? <span className="ml-auto font-mono text-xs tabular-nums text-ink-3">{meta}</span> : null}
-        <ChevronDownIcon className={cn("size-4 shrink-0 text-ink-3 transition-transform group-data-[state=open]:rotate-180", !meta && "ml-auto")} aria-hidden="true" />
+        <ChevronDownIcon className={cn("size-4 shrink-0 text-ink-3 transition-transform group-data-[panel-open]:rotate-180", !meta && "ml-auto")} aria-hidden="true" />
       </>
     )}
   </CollapsibleTrigger>
