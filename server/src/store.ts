@@ -4,7 +4,7 @@ import path from "node:path";
 import { expandHome, isSecretWorkspaceRoot, sha256, uid } from "./util.ts";
 import type { FleetEvent, ProjectRec, SessionRec, SnapshotMeta, SnapshotRec, State } from "./types.ts";
 import { EMPTY_STATE, isValidState, nameFor } from "./store-schema.ts";
-import { SAFE_ID, getSnapshotFile, listSnapshotFiles, saveSnapshotFile, snapshotPathFor, snapshotsDirFor } from "./store-snapshots.ts";
+import { SAFE_ID, deleteSnapshotFile, getSnapshotFile, listSnapshotFiles, saveSnapshotFile, snapshotPathFor, snapshotsDirFor } from "./store-snapshots.ts";
 import { EventLog, compactEvents } from "./store-events.ts";
 
 export { compactEvents };
@@ -239,6 +239,10 @@ export class Store {
 
   listSnapshots(sessionId: string): SnapshotMeta[] {
     return listSnapshotFiles(this.dir, sessionId);
+  }
+
+  deleteSnapshot(sessionId: string, snapshotId: string): boolean {
+    return deleteSnapshotFile(this.dir, sessionId, snapshotId);
   }
 
   getSnapshot(sessionId: string, snapshotId: string): SnapshotRec | null {

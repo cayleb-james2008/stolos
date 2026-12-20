@@ -86,12 +86,14 @@ export function openNoFollowSync(absPath: string, flags: number, mode?: number):
   }
 }
 
-/** Open a regular file for reading without following a symlink, with its fstat. */
+/** Open a regular file for reading without following a symlink, with its fstat. The non-blocking
+ *  open lets FIFOs and other special files be rejected before any read can hang the daemon. */
 export function openReadFileNoFollow(absPath: string): { fd: number; stat: fs.Stats } {
-  const fd = openNoFollowSync(absPath, fs.constants.O_RDONLY);
+  const nonblock = typeof fs.constants.O_NONBLOCK === "number" ? fs.constants.O_NONBLOCK : 0;
+  const fd = openNoFollowSync(absPath, fs.constants.O_RDONLY | nonblock);
   try {
     const stat = fs.fstatSync(fd);
-    if (!stat.isFile()) throw Object.assign(new Error("Not a file"), { status: 400 });
+    if (!stat.isFile()) throw Object.assign(new Error("Not a regular file"), { status: 400 });
     return { fd, stat };
   } catch (err) {
     try {

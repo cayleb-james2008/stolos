@@ -7,11 +7,7 @@ import { EngineEvents } from "./engine-events.ts";
 import { engineState } from "./engine-state.ts";
 import { recoverInterrupted } from "./engine-recovery.ts";
 import { newRuntime } from "./engine-runtime.ts";
-import {
-  performFsWrite as performFsWriteFile,
-  recordSnapshot as recordSnapshotFile,
-  restoreSnapshot as restoreSnapshotOp,
-} from "./engine-writes.ts";
+import { performFsWrite as performFsWriteFile, restoreSnapshot as restoreSnapshotOp } from "./engine-writes.ts";
 import { handleToolUpdate } from "./engine-tool-update.ts";
 import { handleNotification } from "./engine-notifications.ts";
 import { handleRequest } from "./engine-request.ts";
@@ -141,27 +137,6 @@ export class Engine extends EngineEvents {
     return rt;
   }
 
-  private recordSnapshot(
-    rt: Runtime,
-    project: { path: string },
-    abs: string,
-    beforeBytes: Buffer | null,
-    existed: boolean,
-    snapshotKey: string | null,
-    kind: string | undefined,
-  ): void {
-    recordSnapshotFile(
-      { store: this.store, isDisposed: () => this.disposed, tick: () => this.tick() },
-      rt,
-      project,
-      abs,
-      beforeBytes,
-      existed,
-      snapshotKey,
-      kind,
-    );
-  }
-
   private performFsWrite(
     rt: Runtime,
     project: { path: string },
@@ -201,8 +176,6 @@ export class Engine extends EngineEvents {
         store: this.store,
         tick: () => this.tick(),
         emit: this.ctxHost.emit,
-        recordSnapshot: (r, p, abs, beforeBytes, existed, snapshotKey, kind) =>
-          this.recordSnapshot(r, p, abs, beforeBytes, existed, snapshotKey, kind),
       },
       rt,
       u,
@@ -215,8 +188,6 @@ export class Engine extends EngineEvents {
       {
         store: this.store,
         emit: this.ctxHost.emit,
-        recordSnapshot: (r, p, abs, beforeBytes, existed, snapshotKey, kind) =>
-          this.recordSnapshot(r, p, abs, beforeBytes, existed, snapshotKey, kind),
         performFsWrite: (r, p, abs, content, toolCallId, snapshotKey) =>
           this.performFsWrite(r, p, abs, content, toolCallId, snapshotKey),
       },

@@ -1,4 +1,6 @@
 import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
+import { discardSnapshot } from "./engine-writes.ts";
+import { resolveWithin } from "./util.ts";
 import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
 import type { ToolState } from "./types.ts";
 import type { Runtime, ToolUpdateCtx } from "./engine-types.ts";
@@ -32,11 +34,7 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
     // Only trust a "same bytes" preview when it is computed before the tool finishes; a preview
     // computed on the completion update may read the post-edit file as the before state.
     const observedBefore = newStatusIsSafe(merged.status);
-    merged.diff = previewForTool(project.path, merged, (abs, beforeBytes, existed) => {
-      if (observedBefore && isMutationTool(merged)) {
-        ctx.recordSnapshot(rt, project, abs, beforeBytes, existed, id, merged.kind || merged.name);
-      }
-    });
+    merged.diff = previewForTool(project.path, merged);
     if (merged.diff && !observedBefore) merged.diff = { ...merged.diff, changed: true };
   }
 
@@ -55,6 +53,10 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
         (merged.diff!.changed !== undefined
           ? merged.diff!.changed === false
           : !merged.diff!.created && merged.diff!.additions === 0 && merged.diff!.deletions === 0);
+      if (noOpEdit && project && rawEditPath) {
+        const abs = resolveWithin(project.path, rawEditPath);
+        if (abs) discardSnapshot({ store: ctx.store }, rt, project, abs, id);
+      }
       if (!noOpEdit && !rt.turn.edits.some((e) => e.toolCallId === id && e.path === editPath)) {
         const anonymous = [...rt.turn.edits].reverse().find((e) => !e.toolCallId && e.path === editPath);
         if (anonymous) anonymous.toolCallId = id;

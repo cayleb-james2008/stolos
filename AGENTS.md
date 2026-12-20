@@ -25,7 +25,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 ## Commands
 
 - `npm --prefix web ci` — install web dependencies (server has none)
-- `npm test` — node:test suite (233 tests; Rattle parity skips honestly when binaries are absent)
+- `npm test` — node:test suite (241 tests; Rattle parity skips honestly when binaries are absent)
 - `npm run design:check` / `npm run design:label-check` — dev-only Impeccable baseline report and 390px policy-label check (not CI gates; see `docs/DESIGN.md`)
 - `npm run typecheck` — web + server strict TypeScript
 - `npm run build` — Vite build to `web/dist`
@@ -60,8 +60,11 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
   library roles in `web/ROLE-COVERAGE.md`.
 - **Server/security:** paths go through `resolveWithin` / `expandHome`; secret files and hidden
   folder rules stay; no credentials in code, fixtures, state, logs or UI; unfinished tool steps
-  become `failed` with a truthful reason; receipts/verdicts unchanged by recovery. Never relax a
-  test, guard, contrast token or threshold to make a check pass.
+  become `failed` with a truthful reason; receipts/verdicts unchanged by recovery. Workspace file
+  reads open non-blocking and reject non-regular files such as FIFOs before reading; writes use a
+  same-directory temp file, preserve mode, check the same inode and rename atomically; snapshots
+  come from bytes freshly read at execution, not previews, and never exist for denied or no-op
+  edits. Never relax a test, guard, contrast token or threshold to make a check pass.
 - **Gate/policy:** `server/src/gate.ts` and `server/src/policy.ts` are executable mirrors; a
   change to `.rt` updates the mirror, parity table and docs. `core/build/` binaries are
   git-ignored local artifacts; never commit them or claim an unproved build is proved. Gate

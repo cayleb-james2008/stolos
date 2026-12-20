@@ -76,19 +76,28 @@ rest are judgement calls.
   with `isSecretWorkspacePath` (dotenv names, key directories, key/credential extensions and
   credential filenames). Advertise only ACP client capabilities that are implemented (fs read and
   write; no terminal/auth). Previews, search and edit snapshots apply the same secret-file guard.
+- Workspace file reads (`openReadFileNoFollow`) open with `O_NONBLOCK` and `O_NOFOLLOW`, check
+  `fstat().isFile()` and reject non-regular files such as FIFOs with a normal 400-style error
+  before reading, so preview, ACP read and write pre-read cannot hang the event loop. File writes
+  replace the target through a same-directory temp file with mode preservation, a same-inode (or
+  absence) check before rename, and an atomic rename; clean the temp on any failure and record no
+  edit or snapshot when the write fails. A failed write leaves the original bytes intact,
+  including files over 2 MB.
 - Prompt images: validate through `normalizePromptImages` (PNG/JPEG/WebP/GIF, base64, ≤4 MB
   each, ≤4 per prompt; session POST routes accept up to 24 MB JSON); send ACP image blocks
   `{type:"image", data, mimeType}` alongside the text block; emit them on `user.message` so
   replay keeps them. Image-only prompts are allowed; steers stay text-only.
 - Edit snapshots: save the previous raw bytes (base64 + size in `SnapshotRec`) via
-  `Store.saveSnapshot` BEFORE an edit tool (only when its preview is observed while pending) or
-  `fs/write_text_file` changes a file; never for secret paths or >2 MB files, and use a unique
-  snapshot key per write request so repeated auto-mode writes each keep their state. Restore via
-  `Engine.restoreSnapshot`: operate on the lexical path under the real workspace root, reject
-  paths outside or with any existing symlink component, secret paths and directories, write raw
-  bytes (or unlink when `existed` was false), and emit a notice. Legacy `before` string snapshots
-  normalize to base64. Session removal deletes its snapshots folder. Snapshot ids must match
-  `/^[A-Za-z0-9_-]+$/`.
+  `Store.saveSnapshot` from bytes freshly read at execution or approval time for an
+  approval-gated write, and refresh the same snapshot immediately before an actual
+  `fs/write_text_file` write. Never save snapshots while previewing before approval; keep none
+  for denied writes, failed fs writes or no-op edits. Never snapshot secret paths or files over
+  2 MB, and use a unique snapshot key per write request so repeated auto-mode writes each keep
+  their state. Restore via `Engine.restoreSnapshot`: operate on the lexical path under the real
+  workspace root, reject paths outside or with any existing symlink component, secret paths and
+  directories, write raw bytes (or unlink when `existed` was false), and emit a notice. Legacy
+  `before` string snapshots normalize to base64. Session removal deletes its snapshots folder.
+  Snapshot ids must match `/^[A-Za-z0-9_-]+$/`.
 - Workspace search (`server/src/search.ts`) is bounded (80 matches / 1500 files / 20,000 entries
   / 512 KB per file / 5 per file), counts every non-hidden file and entry against those bounds,
   skips hidden entries, secret paths, binary files and common build folders, skips symlink
