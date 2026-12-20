@@ -227,3 +227,30 @@
   172/172 (0 skipped, gate and policy parity ran against proved Rattle binaries); typecheck, build,
   roles pass; e2e 41 checks; isolated seeded render-check (ports 4941/4957) PASSED (product).
 - **Next item:** B10 — Bound daemon sync log reads and search cost.
+
+## 2026-12-20 — B10 Bound daemon sync log reads and search cost
+
+- **Why:** Every paging/search request read and compacted full event logs synchronously; raw and
+  compacted caches were unbounded per session, and search parsed the whole log before keeping
+  only the last `maxEventsPerSession` events.
+- **Change:** `server/src/store-events.ts` adds a stat-validated compacted cache (dev/ino/size/
+  mtimeMs/ctimeMs, explicitly invalidated after append, compaction rename, `forget`, missing file)
+  used by `EngineEvents.eventsFor`, plus bounded raw and compacted caches (raw 32 sessions / 20k
+  events / 8 MB source; compacted 8 sessions / 60k events / 24 MB source; oversized logs not
+  cached). `readEvents(id, limit)` scans backward from EOF in chunks and returns the last valid
+  raw events; `run-search.ts` requests `maxEventsPerSession + 1`, preserving exact last-N,
+  truncation and result semantics. `store.ts` exposes the compacted reader. No protocol/UI change.
+- **Tests:** `server/test/store-read-cache.test.ts` adds 4 tests (176 total): tail scan with
+  corrupt/torn lines and multibyte boundaries; cache invalidation on append, same-size/same-mtime
+  rewrite, compaction and forget; cache bounds; 50k-event synthetic log paging/search benchmark.
+  Measured in-suite: cold 45.7 ms, 20 warm pages 25.2 ms, search 6.4 ms, total 77.3 ms, RSS delta
+  59.8 MB, heap delta 15.2 MB (bounds 5 s / 2 s / 2 s / 8 s, 200 MB RSS, 160 MB heap).
+- **Implementer:** one implementer subagent (`factory/b10-bound-log-search`, commit `b31a823`,
+  PR #55, base actual main `664751e`).
+- **Review:** independent read-only reviewer safe to merge, no must-fix. Notes: logs over 24 MB
+  source still read/compact per request; one huge event line grows the tail carry buffer to that
+  line. Existing paging/search tests pass; no docs/UI/records touched by implementer.
+- **Checks (final commit `b31a823`, implementer and independent test runner, exit 0):** `npm test`
+  176/176 (0 skipped); typecheck, build, roles pass; e2e 41 checks; isolated seeded render-check
+  (ports 4963/4971) PASSED (product).
+- **Next item:** B11 — Bound SSE buffering and daemon memory on slow clients.

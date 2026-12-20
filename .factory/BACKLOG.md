@@ -127,7 +127,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   and re-reviewed safe.
 
 ### B09 — User-only temp permissions for gate receipts
-- **Status:** done (PR #53, iteration 2026-12-20)
+- **Status:** done (PR #53, merge `aaf0544`, iteration 2026-12-20)
 - **Why:** `evaluateReceipt` created its temp dir/file with default mode (`server/src/gate.ts`),
   exposing paths/commands; policy bridge already used `0700`/`0600` (`server/src/policy.ts`).
 - **Scope shipped:** New shared `writePrivateTempFile(dir, prefix, content)` in `server/src/util.ts`
@@ -144,14 +144,24 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   render-check pass; security reviewer safe to merge.
 
 ### B10 — Bound daemon sync log reads and search cost
-- **Status:** ready (verify paged replay/compaction cache once new paging client is in browsers)
-- **Why:** Full event logs are read and compacted synchronously per paging/search request
-  (`server/src/store-events.ts:65,171-207`, `server/src/engine-events.ts:77-83`,
-  `server/src/run-search.ts:40,158-236`); up to 32 sessions are read/event-cached.
-- **Scope:** Cache compacted logs or slice incrementally with bounded memory; add a large-log
-  test. No protocol change.
-- **Done test:** Large synthetic log test (e.g. 50k events) under a documented time/memory bound;
-  paging and search tests pass.
+- **Status:** done (PR #55, iteration 2026-12-20)
+- **Why:** Full event logs were read and compacted synchronously per paging/search request
+  (`server/src/store-events.ts`, `server/src/engine-events.ts`, `server/src/run-search.ts`); up to
+  32 sessions were read and event-cached.
+- **Scope shipped:** `EventLog` now has a stat-validated compacted-event cache for paging/replay
+  (fingerprint: dev, ino, size, mtimeMs, ctimeMs; explicitly invalidated after append, compact
+  rename, `forget` and missing files) and bounded raw/compacted caches (raw: 32 sessions / 20k
+  events / 8 MB source; compacted: 8 sessions / 60k events / 24 MB source; oversized logs are
+  returned without caching). `readEvents(id, limit)` scans backward in chunks for the last valid
+  raw events, and search asks for `maxEventsPerSession + 1` so its last-N/truncation semantics are
+  unchanged without parsing the whole log. No protocol or client-visible change.
+- **Measured (50k synthetic events, in-suite `npm test`):** cold page 45.7 ms, 20 warm pages
+  25.2 ms, search 6.4 ms, total 77.3 ms, RSS delta 59.8 MB, heap delta 15.2 MB. Test bounds:
+  cold <5000 ms, warm20 <2000 ms, search <2000 ms, total <8000 ms, RSS <200 MB, heap <160 MB.
+- **Residual:** logs over 24 MB of source are still read and compacted per request without
+  caching, and one very large single event line can grow the tail-scan carry buffer to that line.
+- **Done test:** `npm test` 176/176 (0 skipped); typecheck, build, roles, e2e 41, seeded
+  render-check pass; independent reviewer safe to merge.
 
 ### B11 — Bound SSE buffering and daemon memory on slow clients
 - **Status:** ready
