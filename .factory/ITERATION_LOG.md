@@ -1136,6 +1136,30 @@
   4 fail): close and connection exit failed HTTP 200 with 500 `Cannot read properties of null
   (reading 'respondError')`; cancel and reconnect failed cancelled assertion (`false !== true`;
   old path wrote `via-fs.txt` and resolved non-cancelled / answered the new connection).
-- **Review:** pending independent read-only reviewer.
-- **Checks:** pending independent test runner on final records commit.
+- **Review:** independent read-only reviewer verdict safe to merge, no must-fix code/test or
+  records findings. It verified with file:line evidence: waiter visibility across policy await
+  (`engine-permissions.ts:65-75`), one atomic `settlePermission` guard and live/current/active
+  `livePermission` check (`:17-56`), invalid-approval cancelled/no-write path and late-resolve
+  `{ok:true}` (`:76-93`, `:135-136`), guard use in close/dispose (`engine-lifecycle.ts:66-80`,
+  `:120-135`), turn-end and connection exit (`engine-runtime.ts:68-81`, `:181-184`), cancel
+  (`engine-operations.ts:108-123`), normal event order/policy fields/session updates and fs-tool
+  failure text preserved, dispose no persisted events, 4 route tests and assertions
+  (`permission-race.test.ts:49-73`, `:118-218`), scope/protected paths, and counts (51 server
+  files/7,195 lines, engine 2,563 lines, 30 test files/226 tests). Non-blocking notes only:
+  expected merge/close-out placeholders (updated in the close-out records commit), reviewer did
+  not independently re-run source-revert mutation proof; parent re-ran it (below). No code change.
+- **Checks (real output, exit 0, independent test runner on `8a423ba`):** focused
+  `node --test server/test/permission-race.test.ts` 4/4 (2.7 s); `npm test` 226/226 pass, 30 test
+  files, 0 fail/skipped with local Rattle binaries (8.3 s); `npm run typecheck` pass; `npm run
+  build` pass (283 ms); `npm run roles` `role-coverage: ok`; `npm run e2e` PASSED (43 checks,
+  49 s); isolated seeded render-check (fake fx, `/compact`, free port 55759) `render-check PASSED
+  (product)` (4 renders + 2 reduced-motion runs; contrast lowest 5.08/5.24/5.41/5.81; S1-S7 0;
+  A1 16/16 at 1440, inert 13/13 at 1440, inert 9/9 at 390); `npm run design:check` 2 findings at
+  baseline (Geist `:9`, Geist Mono `:12`); `npm --prefix web audit` 0 vulnerabilities; `git diff
+  --check` clean; worktree clean, no `core/build` symlink, no orphan test processes, isolated
+  daemon/temp dir removed; live daemon `:4780` untouched. Parent mutation check on the final
+  branch: reverted all 4 modified `server/src` files to base `425b10e` -> `node --test
+  server/test/permission-race.test.ts` exit 1 with 4 failures (close/connection exit HTTP 500
+  `Cannot read properties of null (reading 'respondError')`; cancel/reconnect cancelled
+  `false !== true`); restored source -> 4/4 pass.
 - **Open decisions:** unchanged (D-05 to D-14); next item B28 (gate events must stay in turn order).
