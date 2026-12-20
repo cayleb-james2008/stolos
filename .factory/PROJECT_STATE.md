@@ -1,8 +1,8 @@
 # Project state
 
-Last updated: 2026-12-20 (after B29 PR #79; base main `b00de6a` is the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
+Last updated: 2026-12-20 (after B30 PR #80; base main `6fcd4ce` is the B29 merge `6fcd4ce5d4000316535aba924ac3ac11bb4fa491` and includes the B28 merge `b00de6af7e181d29e17361e7f41ad15d611b811b` and includes the B27 merge `51096b7`, B26 merge `425b10e`, B25 merge `b1c7ad9`, audit wave merge `4470274`, B21 slice 7 merge `b6ce2ee`, B21 slice 6 merge `e311ed6`, B21 slice 5 merge `7f88d4f`, B21 slice 4 merge, B21 slice 3 merge, B21 slice 2 merge, B21 slice 1 merge, B20 merge, B19 merge, B18 merge, B24 merge `0cd9c5c`, B23 merge `c504775`, B16 merge `dc05ff1`, PR #54 unslop UI and B15 merge `eb58b3f`).
 
-- **Version:** 0.3.0, main `b00de6a` (release tag `v0.3.0`).
+- **Version:** 0.3.0, main `6fcd4ce` (release tag `v0.3.0`).
 - **Audit wave (2026-12-20):** diagnostic audit at `b6ce2ee` created ready items B25-B36
   (highest first) with baseline evidence in `.factory/AUDIT-2026-12-20.md`; no product code changed.
 - **B25 (2026-12-20, PR #75):** state load/save safety is done. `Store.load()` only treats
@@ -59,6 +59,29 @@ Last updated: 2026-12-20 (after B29 PR #79; base main `b00de6a` is the B28 merge
   `/compact`, free port 43769; 4 renders + 2 reduced-motion runs), design check baseline 2
   findings, `npm audit` 0 in `web/`; mutation reverts failed each new test; only expected files
   changed.
+- **B30 (2026-12-20, PR #80):** workspace file I/O rejects FIFOs, writes atomically and snapshots
+  the executed edit. `openReadFileNoFollow` opens with `O_NONBLOCK` and rejects non-regular files
+  with status 400 `Not a regular file` before reading (preview, ACP read, write pre-read).
+  `performFsWrite` uses a same-directory exclusive temp file, preserves mode, checks same
+  dev/ino (or absence), renames atomically and cleans the temp on failure; failed writes keep
+  the original bytes (including >2 MB) and record no snapshot or edit. Preview-time snapshots
+  were removed; snapshots come from bytes read at approval/execution time, refresh the same
+  snapshot before an actual fs write, and are discarded for denied and no-op edits via
+  `Store.deleteSnapshot`. Tests +8 (233 -> 241 tests, 31 files): FIFO preview/ACP read/write,
+  failed 3 MB write, atomic overwrite mode/inode, no-op/rejected/pending-external-change
+  snapshots; 5 mutation reverts failed each new test. `engine-writes.ts` 174 -> 293,
+  `engine-permissions.ts` 153 -> 177, `engine-request.ts` 215 -> 211, `engine-tool-update.ts`
+  87 -> 89, `engine-types.ts` 218 -> 209, `engine-context.ts` 176 -> 178, `engine.ts` 301 -> 272,
+  `util.ts` 213 -> 215, `store.ts` 267 -> 271, `store-snapshots.ts` 81 -> 91, server TS 7,324 ->
+  7,435 lines (51 files), engine split 2,591 -> 2,686 total/2,414 module. Owner decisions
+  D-05 to D-14, B21 ProofDetail Option 2, wider shared layer stay and below-the-cap dead exports
+  were resolved from Cayleb's "use your defaults"; B04b, B06, B07 and B22 are now ready.
+  Test-safety rule added: never `deepEqual` on Buffers; mutation scripts restore on `try/finally`
+  and `SIGTERM`. Checks on B30 branch (PR #80): 241 tests (241/241 with proved binaries; 239 pass
+  + 2 honest Rattle parity skips without binaries), typecheck, build, roles, e2e 43/43, seeded
+  render-check PASSED (fake fx, `/compact`, free port 35329; 4 renders + 2 reduced-motion runs),
+  design check baseline 2 findings, `npm audit` 0 in `web/`; independent reviewer safe after
+  doc/records fixes; `git diff --check` clean; no host instability during checks.
 - **Running product:** daemon `127.0.0.1:4780` (live owner daemon left on v0.1.1 on purpose), React
   screen on `@assistant-ui/react`, `fx acp` engine, GTK3/WebKit2GTK window launcher.
 - **Checks on B26 branch (PR #76, historical):** 222 tests (222/222 with proved gate and policy binaries;
@@ -81,17 +104,17 @@ Last updated: 2026-12-20 (after B29 PR #79; base main `b00de6a` is the B28 merge
   Mono, accepted), design label check 2/2, direct Radix dependencies 0 (Base UI is the one
   primitive base; remaining `@radix-ui/*` are transitive via `@assistant-ui/react` `radix-ui`,
   `cmdk`, `vaul`).
-- **Architecture:** server `server/src/` (51 TypeScript files, 7,324 lines after B29; HTTP `server.ts` 270
+- **Architecture:** server `server/src/` (51 TypeScript files, 7,435 lines after B30; HTTP `server.ts` 270
   after B21 slice 1 moved project file/search read routes to `routes/projects.ts` 80; engine
-  facade `engine.ts` 301 plus 17 `engine-*.ts` modules (2,290 lines; 2,591 total); engine context
-  types live once in server-side `engine-types.ts` 218 lines as `EngineContext` with `EngineHost`,
+  facade `engine.ts` 272 plus 17 `engine-*.ts` modules (2,414 lines; 2,686 total); engine context
+  types live once in server-side `engine-types.ts` 209 lines as `EngineContext` with `EngineHost`,
   `EngineEmit`, the 12 `*Ctx` `Pick` aliases across 11 engine modules and `EngineStateCtx` (B21 slice 5), and
-  `engine-context.ts` is 176 lines), store/events,
+  `engine-context.ts` is 178 lines), store/events,
   gate/policy bridges, shell classifier, run search, paging); `shared/tool-input.ts` 19 lines
   holds the common tool-input lookup/join used by server `diff.ts` 207 and web `lib/tools.ts` 68,
   and `shared/search-text.ts` 13 lines holds the common search flatten/snippet window used by
   server `run-search.ts` 292 and web `lib/search.ts` 36 (both pairs keep their real differences;
-  wider shared layer needs owner decision); B21 slice 4 reviewed `web/src/lib/tools.ts` (68),
+  wider shared layer stays as is per the 2026-12-20 decision); B21 slice 4 reviewed `web/src/lib/tools.ts` (68),
   server `shell*.ts` (1,054 across 6 files) and `shell/fleet_ide_window.py` (128); the orchestrator closed
   placement as Option 1 and all placements stay unchanged (rationale and scope in BACKLOG B21); B21 slice 6 moved shared `web/src/ide/Marks.tsx` (76 lines) to `web/src/components/Marks.tsx` (byte-identical exports), leaving 4 cross-folder edges between `ide/` and `components/fleet/` (3 screen-to-component, 1 lazy `TurnProof` -> `ProofDetail`; two options in BACKLOG B21); B21 slice 7 recorded the 53-prop `AppScreenProps` inventory (full table in BACKLOG B21), replaced `themeMode`/`theme`/`setThemeMode` with `appTheme: AppTheme` from `useAppTheme` (53 -> 51 props; leaf props unchanged), and made the state-view rule explicit in ARCHITECTURE.md; web `web/src/` (10,904 lines, React + Vite + Tailwind 4,
   Kairos token sheet 527 lines); Rattle `core/rattle/src/main.rt` (178) and
@@ -101,9 +124,9 @@ Last updated: 2026-12-20 (after B29 PR #79; base main `b00de6a` is the B28 merge
   proof sheet and replay, paged long-run replay with live tail, This run / All runs search,
   attachments, settings/config, slash commands, second-window sync, background approval/finish
   toasts, phone sessions drawer, reconnect after daemon restart, fake-fx browser suite and renders.
-- **Top owner-visible gaps:** Settings theme labels/copy disagree with docs (B04b, owner decisions
-  D-12/D-13); vault memory reads fixed `~/Work/vault` paths and injects "(not available)" text
-  when absent (B06, blocked on D-07). Fixed earlier: empty-run search (B01), phone header 135 px
+- **Top owner-visible gaps:** Settings theme labels/copy disagree with docs (B04b, now ready after
+  D-12/D-13 were resolved); vault memory reads fixed `~/Work/vault` paths and injects "(not available)" text
+  when absent (B06, now ready after D-07). Fixed earlier: empty-run search (B01), phone header 135 px
   at 390×844 (B03), all-runs plain proof snippets (B05), background-toast e2e flake (B17),
   Settings real host:port (B04), secret workspace roots refused (B08; final-component TOCTOU closed
   in B15, parent-directory swaps still check-based, finite block list).
@@ -141,7 +164,9 @@ Last updated: 2026-12-20 (after B29 PR #79; base main `b00de6a` is the B28 merge
   unproved stdlib stay trusted; parity is tested, not proved. CI has no Rattle binaries and never
   claims `rattle`. Remaining plan slices (secret path, check-tool, image bounds, receipt/recovery,
   coordinator) are not started.
-- **Open owner decisions:** see `DECISIONS.md`.
+- **Owner decisions:** D-05 to D-14, B21 ProofDetail Option 2, the wider shared layer stay and
+  below-the-cap dead exports were resolved on 2026-12-20 from Cayleb's "use your defaults"
+  (Cayleb can overrule); see `DECISIONS.md`.
 
 ## Where things stand by surface
 
@@ -151,6 +176,6 @@ Last updated: 2026-12-20 (after B29 PR #79; base main `b00de6a` is the B28 merge
 | Engine/ACP | Working with fake fx and wired for real `fx`; only 3 inbound ACP methods; no real-fx CI |
 | Rattle gate + policy | Proved locally, TS mirror fallback honest; policy source label shown in ChatHeader when a permission decision carries source/hash (B12/B23) |
 | Web run view | Working incl. paging/search/dialogs (Base UI primitives after B24); phone header compact at 135 px/390 px (B03); empty-run search fixed (B01); Settings shows real daemon port (B04); all-runs proof snippets plain (B05) |
-| Proof/changes/files/snapshots | Working, e2e covered; final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based; Rattle gate/policy bridges async on runtime paths (B18) |
+| Proof/changes/files/snapshots | Working, e2e covered; non-blocking non-regular file rejection, atomic temp writes and execution-time snapshots (B30); final-component opens use `O_NOFOLLOW`; parent-directory swaps remain check-based; Rattle gate/policy bridges async on runtime paths (B18) |
 | Docs/repo presentation | README rewritten with definitions, diagrams and 4 committed screenshots (B02); stale Rattle/paging/split status and B18 async bridge wording corrected in B19; docs link check 0 broken; B20 expanded PR template, added issue forms/config and CONTRIBUTING section; wiki confirmed off; custom social preview still needs owner upload |
 | CI | Green, Playwright cache added; Rattle parity skipped without local binaries |

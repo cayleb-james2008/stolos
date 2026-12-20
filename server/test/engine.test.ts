@@ -1290,12 +1290,16 @@ test("snapshots preserve binary bytes, restore created files, and refuse symlink
     await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "NEEDS_CHECK");
-    assert.deepEqual(fs.readFileSync(path.join(t.projectDir, "bin.dat")), Buffer.from([0x31, 0x32, 0x0a]));
+    const writtenBin = fs.readFileSync(path.join(t.projectDir, "bin.dat"));
+    assert.equal(writtenBin.length, 3);
+    assert.equal(writtenBin.equals(Buffer.from([0x31, 0x32, 0x0a])), true);
     const snap = t.store.listSnapshots(session.id).find((s) => s.path === "bin.dat");
     assert.ok(snap);
     assert.equal(t.store.getSnapshot(session.id, snap.id)?.beforeBase64, original.toString("base64"));
     await t.engine.restoreSnapshot(session.id, snap.id);
-    assert.deepEqual(fs.readFileSync(path.join(t.projectDir, "bin.dat")), original);
+    const restoredBin = fs.readFileSync(path.join(t.projectDir, "bin.dat"));
+    assert.equal(restoredBin.length, original.length);
+    assert.equal(restoredBin.equals(original), true);
 
     const created = path.join(t.projectDir, "created-later.txt");
     fs.writeFileSync(created, "later\n");
@@ -1374,6 +1378,72 @@ test("files over 2 MB are not snapshotted", async () => {
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
     assert.equal(t.store.listSnapshots(session.id).some((snap) => snap.path === "via-fs.txt"), false);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a no-op tool write keeps no snapshot", async () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.projectDir, "same.txt"), "same\n");
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/noop-write");
+    const p = await t.next((e) => e.type === "permission.request", "write permission");
+    assert.equal(t.store.listSnapshots(session.id).length, 0, "preview must not save a snapshot");
+    await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+    assert.equal(t.store.listSnapshots(session.id).filter((s) => s.path === "same.txt").length, 0);
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a rejected tool write leaves no snapshot or restore point", async () => {
+  const t = setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "write hello");
+    const p = await t.next((e) => e.type === "permission.request", "write permission");
+    assert.equal(t.store.listSnapshots(session.id).length, 0, "pending preview must not save a snapshot");
+    await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "reject_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
+    assert.equal(fs.existsSync(path.join(t.projectDir, "hello.txt")), false);
+    assert.equal(t.store.listSnapshots(session.id).length, 0);
+    assert.equal(
+      t.events.some((e) => e.type === "notice" && /Restored hello\.txt/.test(String(e.data.text || ""))),
+      false,
+      "a rejected write has no restore point or notice",
+    );
+  } finally {
+    t.engine.dispose();
+  }
+});
+
+test("a pending write snapshots the bytes changed while it waited, read at execution", async () => {
+  const t = setup();
+  const target = path.join(t.projectDir, "snap.txt");
+  fs.writeFileSync(target, "v1\n");
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    await t.engine.prompt(session.id, "/snapshot-write");
+    const p = await t.next((e) => e.type === "permission.request", "write permission");
+    assert.equal(t.store.listSnapshots(session.id).length, 0, "preview must not save v1 before approval");
+    fs.writeFileSync(target, "v2-external\n");
+    await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+    const gate = await t.next((e) => e.type === "gate", "gate");
+    assert.equal((gate.data as GateData).result.edits[0].path, "snap.txt");
+    const snaps = t.store.listSnapshots(session.id).filter((s) => s.path === "snap.txt");
+    assert.equal(snaps.length, 1);
+    assert.equal(
+      t.store.getSnapshot(session.id, snaps[0].id)?.beforeBase64,
+      Buffer.from("v2-external\n").toString("base64"),
+      "the snapshot holds the bytes read at execution time",
+    );
+    await t.engine.restoreSnapshot(session.id, snaps[0].id);
+    assert.equal(fs.readFileSync(target, "utf8"), "v2-external\n");
   } finally {
     t.engine.dispose();
   }

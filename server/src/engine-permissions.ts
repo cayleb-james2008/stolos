@@ -1,7 +1,9 @@
+import path from "node:path";
 import type { AcpConn } from "./acp.ts";
+import { toolPaths } from "./diff.ts";
 import { evaluatePermissionAsync } from "./policy.ts";
-import { finishFsWriteTool } from "./engine-writes.ts";
-import { isSecretWriteBlocked, resolveWithin } from "./util.ts";
+import { finishFsWriteTool, snapshotBeforeToolWrite } from "./engine-writes.ts";
+import { isSecretWorkspacePath, isSecretWriteBlocked, resolveWithin } from "./util.ts";
 import type { PermissionCtx, Runtime, TurnRuntime } from "./engine-types.ts";
 import type { PermissionWaiter } from "./tools.ts";
 
@@ -137,6 +139,28 @@ export async function resolvePermission(
     optionId: optionId || null,
     policy,
     onLive: (liveConn, waiter) => {
+      if (decision.allowed && waiter.mutationPath) {
+        const recForSnap = ctx.store.getSession(sessionId);
+        const projectForSnap = recForSnap ? ctx.store.getProject(recForSnap.projectId) : undefined;
+        if (projectForSnap && rt.turn && !rt.turn.done) {
+          const tool = waiter.toolCallId ? rt.tools.get(waiter.toolCallId) : undefined;
+          const rawRel = tool ? toolPaths(tool.rawInput) : null;
+          const lexical = rawRel ? path.resolve(projectForSnap.path, rawRel) : waiter.mutationPath;
+          if (
+            !isSecretWorkspacePath(projectForSnap.path, waiter.mutationPath) &&
+            !isSecretWorkspacePath(projectForSnap.path, lexical)
+          ) {
+            snapshotBeforeToolWrite(
+              { store: ctx.store, isDisposed: ctx.isDisposed, tick: ctx.tick },
+              rt,
+              projectForSnap,
+              waiter.mutationPath,
+              waiter.toolCallId,
+              tool?.kind || tool?.name || "edit",
+            );
+          }
+        }
+      }
       liveConn.respond(waiter.rpcId, result);
       if (decision.allowed && waiter.mutationPath) {
         if (decision.always) rt.allowAllWrites = true;

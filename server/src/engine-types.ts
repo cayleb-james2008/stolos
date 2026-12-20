@@ -34,7 +34,7 @@ export type Runtime = {
   promptInFlight: boolean;
   closing: boolean;
   creating: boolean;
-  snapshotKeys: Set<string>;
+  snapshotKeys: Map<string, string>;
 };
 
 export type EngineEmit = (sessionId: string | undefined, type: string, data: Record<string, unknown>) => FleetEvent;
@@ -87,15 +87,6 @@ export type EngineContext = {
   dropRuntime: (sessionId: string) => void;
   resolvePendingPermissions: (rt: Runtime) => void;
   failOpenTools: (rt: Runtime, reason: string) => void;
-  recordSnapshot: (
-    rt: Runtime,
-    project: { path: string },
-    abs: string,
-    beforeBytes: Buffer | null,
-    existed: boolean,
-    snapshotKey: string | null,
-    kind: string | undefined,
-  ) => void;
   isRuntimeBusy: (sessionId: string) => boolean;
 };
 
@@ -171,9 +162,9 @@ export type OperationsCtx = Pick<
   | "armCancelGrace"
 >;
 
-export type PermissionCtx = Pick<EngineContext, "store" | "emit" | "getRuntime" | "performFsWrite" | "finishFsWriteTool">;
+export type PermissionCtx = Pick<EngineContext, "store" | "emit" | "getRuntime" | "performFsWrite" | "finishFsWriteTool" | "isDisposed" | "tick">;
 
-export type RequestCtx = Pick<EngineContext, "store" | "emit" | "recordSnapshot" | "performFsWrite">;
+export type RequestCtx = Pick<EngineContext, "store" | "emit" | "performFsWrite">;
 
 export type RuntimeCtx = Pick<
   EngineContext,
@@ -193,7 +184,7 @@ export type SessionCtx = Pick<
   | "emit"
 >;
 
-export type ToolUpdateCtx = Pick<EngineContext, "store" | "tick" | "emit" | "recordSnapshot">;
+export type ToolUpdateCtx = Pick<EngineContext, "store" | "tick" | "emit">;
 
 export type TurnCtx = Pick<
   EngineContext,

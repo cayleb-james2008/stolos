@@ -28,16 +28,20 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
   (`web/scripts/e2e.mjs`). Done test: full e2e suite passes 38/38 against fake fx.
 - **R5 Review and undo.** Changes sheet lists changed files and diffs; snapshots restore previous
   bytes (≤2 MB), including deleting a created file; restore refuses secrets/folders/symlinks.
-  Evidence: `server/src/store-snapshots.ts`, `server/src/engine-writes.ts:130-164`,
-  `web/src/ide/RunChanges.tsx`, e2e changes/restore. Done test: e2e restore passes; restore guards
-  unit-tested.
+  Snapshots are taken from bytes read at approval/execution time (never previews) and exist only
+  for allowed edits; denied, failed fs writes and no-op edits keep none; workspace writes are
+  atomic via a same-directory temp file with mode preservation and same-inode check, and FIFO or
+  non-regular files fail quickly instead of hanging. Evidence: `server/src/store-snapshots.ts`,
+  `server/src/engine-writes.ts`, `server/src/util.ts`, `web/src/ide/RunChanges.tsx`, e2e
+  changes/restore. Done test: e2e restore passes; restore guards, FIFO rejection, failed large
+  write, atomic overwrite and execution-time/no-op/denied snapshot tests pass.
 - **R6 Search and long runs.** This run and All runs search with bounded budgets and honest
   truncation; long replay loads newest 300 compacted events first, fetches older pages with Load
   earlier history, preserves early commands/latest metadata and keeps live events. Evidence:
   `server/src/run-search.ts`, `server/src/session-paging-http.ts`,
   `server/src/engine-events.ts:60-104`, `web/src/ide/useSessionOpen.ts`, tests
   `server/test/run-search.test.ts`, `server/test/session-paging.test.ts`. Done test: `npm test`
-  passes (233/233 local with proved binaries after B29; `gate-order`, `permission-race`, `daemon-shutdown`, `store`, `run-search`, `session-paging`, `store-read-cache`, `event-stream`, `policy-events`, gate/policy fallback, launcher, file-race, method and web-lib tests included)
+  passes (241/241 local with proved binaries after B30; `gate-order`, `permission-race`, `daemon-shutdown`, `store`, `run-search`, `session-paging`, `store-read-cache`, `event-stream`, `policy-events`, gate/policy fallback, launcher, file-race, method and web-lib tests included)
   and the e2e All-runs assertion passes.
 - **R7 Fleet Method and memory.** Each turn gets the 12-rule Fleet Method kernel and vault
   decisions/lessons. Evidence: `server/src/method.ts:38-82`. Done test: currently no direct unit
@@ -63,7 +67,9 @@ Evidence uses repo paths at main `76e5e16` (v0.3.0). Each requirement has a done
 - **N4 Bounded inputs:** request bodies, search budgets, paging limits, image sizes and path
   lengths are bounded. Evidence: `server/src/http-io.ts:34-56`, `run-search.ts:24-30`,
   `tools.ts:76-102`. Done test: bounds unit tests pass; remaining daemon-memory gap tracked.
-- **N5 Reliability:** atomic state writes, corrupt state quarantined, interrupted turns recovered
-  with `connection_lost`/failed tools, idle eviction, detach safe. Evidence: `store.ts:26-73`,
-  `engine-recovery.ts`, `engine-lifecycle.ts`, `server/test/engine.test.ts`. Done test: engine
-  tests pass.
+- **N5 Reliability:** atomic state and workspace file writes (same-directory temp, mode and
+  same-inode check, rename, cleanup), non-blocking regular-file reads (FIFOs rejected), corrupt
+  state quarantined, interrupted turns recovered with `connection_lost`/failed tools, idle
+  eviction, detach safe. Evidence: `store.ts`, `engine-writes.ts`, `util.ts`,
+  `engine-recovery.ts`, `engine-lifecycle.ts`, `server/test/engine.test.ts`,
+  `server/test/file-race.test.ts`. Done test: engine and file-race tests pass.

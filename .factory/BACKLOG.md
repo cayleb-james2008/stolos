@@ -61,7 +61,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   seeded render-check pass.
 
 ### B04b — Settings copy: theme names and permission-mode wording
-- **Status:** blocked-owner (D-12, D-13)
+- **Status:** ready (D-12 and D-13 resolved 2026-12-20; Cayleb said "use your defaults")
 - **Why:** Settings says "Paper / Night" (`web/src/ide/dialogs/SettingsDialog.tsx:141-145,171`)
   while docs say Day Press / Night Press; says "Full access never asks" (`:206-208`) although only
   client `fs/write_text_file` auto-approval is enforced in Stolos
@@ -86,7 +86,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   `npm test` 169/169; typecheck, build, roles, e2e 41, seeded render-check pass.
 
 ### B06 — Vault memory path handling
-- **Status:** blocked-owner (D-07; path policy decision needed; next unblocked item is B08)
+- **Status:** ready (D-07 resolved 2026-12-20; Cayleb said "use your defaults")
 - **Why:** Every turn reads fixed `~/Work/vault/decisions.md` and `lessons.md` and injects literal
   "(decisions.md not available)"/"(lessons.md not available)" when missing (`server/src/method.ts:38-67`),
   environment-specific and not stated in README requirements. Project note is not read although
@@ -97,7 +97,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   parenthetical placeholder leaks.
 
 ### B07 — Real `fx` login guidance and real-engine smoke
-- **Status:** blocked-owner (D-08)
+- **Status:** ready (D-08 resolved 2026-12-20; Cayleb said "use your defaults")
 - **Why:** Start warning checks only `state.fx.ready === false` (binary missing/executable), not a
   failed login (`server/src/engine-fx.ts:52-66`, `web/src/ide/StartPlate.tsx:32-37`); a logged-out
   fx fails only when a run starts. No test uses real `fx` (all fake-fx:
@@ -386,7 +386,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   preview remains an owner upload step because no tool can set it.
 
 ### B21 — Structural cleanup after features
-- **Status:** doing (slices 1-7 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, PR #71 engine context types, PR #72 web layering, and PR #73 `App.tsx` prop object; core B21 scope complete; the two ProofDetail layering options await the owner)
+- **Status:** doing (slices 1-7 done PR #67, PR #68, PR #69, PR #70 placement review with Option 1 closure, PR #71 engine context types, PR #72 web layering, and PR #73 `App.tsx` prop object; core B21 scope complete; the owner chose ProofDetail Option 2 on 2026-12-20, implementation ready)
 - **Why:** `server.ts` had 318 lines with inline routes >300-line rule (now 270 after slice 1);
   `tools.ts` imports `shell.ts` mid-file (`:82`) and mixes concerns; tool-input parsing was
   duplicated (`diff.ts:103-126` vs `web/src/lib/tools.ts:3-29`, shared in slice 2) and search
@@ -559,8 +559,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   only a field set that an existing typed hook returns as one bundle and `App.tsx` only forwards
   (today `appTheme: AppTheme` from `useAppTheme`). Do not add a global store, catch-all context or
   catch-all prop object, and do not change leaf child props. Recorded in ARCHITECTURE.md.
-- **Remaining slice:** none in the core B21 scope (slices 1-7 done). The two ProofDetail layering
-  options above remain for the owner's decision; behavior and API are unchanged in each slice.
+- **Remaining slice:** none in the core B21 scope (slices 1-7 done). The owner resolved the ProofDetail layering pair as Option 2 on 2026-12-20 (Cayleb: "use your defaults"); Option 2 implementation is ready, behavior and API unchanged until it lands.
 - **Done test:** `npm test` 215/215, typecheck, build, roles, e2e 43 checks, seeded render-check
   PASSED, `design:check` 2 baseline findings; line counts and ARCHITECTURE.md updated; no new
   cycles. Slice 1 verified with route parity; slices 2 and 3 verified with parser/search parity and
@@ -574,7 +573,7 @@ iteration. Status: `ready`, `doing`, `blocked-owner`, `done`. Evidence at main `
   reviewer check.
 
 ### B22 — Unimplemented ACP/feature honesty
-- **Status:** blocked-owner (D-05/D-06)
+- **Status:** ready (D-05 and D-06 resolved 2026-12-20; Cayleb said "use your defaults")
 - **Why:** Only 3 inbound ACP methods (`server/src/engine-request.ts:221`); unknown
   `session/update` silently dropped (`engine-notifications.ts:81-82`); delegate count is a label
   heuristic (`web/src/ide/RightRail.tsx:180-205`); Fleet coordinator is planned only
@@ -779,7 +778,20 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   No schema/API/UI change. Full evidence in `ITERATION_LOG.md`.
 
 ### B30 — Workspace file I/O must reject FIFOs, write atomically, and snapshot the executed edit
-- **Status:** ready
+- **Status:** done (PR #80, iteration 2026-12-20)
+- **Scope shipped:** `openReadFileNoFollow` opens with `O_NONBLOCK` and rejects non-regular files
+  with a normal 400 error before reading, covering preview, ACP read and write pre-read.
+  `performFsWrite` writes a same-directory temp file (exclusive create, mode preserved with
+  `fchmod`), checks same dev/ino (or absence) before an atomic rename, cleans the temp on any
+  failure, and records no snapshot or edit when the write fails; the original bytes stay intact
+  including files over 2 MB. Preview-time snapshots were removed; snapshots are recorded from
+  bytes read at approval/execution time for allowed writes, refreshed immediately before the
+  actual fs write, and discarded for denied, failed-before-write and no-op edits (new
+  `Store.deleteSnapshot`). Tests +8 (233 -> 241): FIFO preview, ACP read and write fail quickly,
+  simulated ENOSPC on a 3 MB file keeps bytes and leaves no temp/snapshot/edit, atomic overwrite
+  keeps mode and replaces the inode, no-op and rejected writes leave no snapshot/restore, and a
+  pending write snapshots external bytes read at execution. Test-safety rule added
+  (`QUALITY_STANDARDS.md`): no `deepEqual` on Buffers.
 - **Severity:** medium/high
 - **Why:** blocking open before `isFile()` hangs the daemon on a FIFO (`server/src/util.ts:90-96`;
   used by preview/read/write). In-place truncate+write can destroy files >2 MB with no snapshot
@@ -794,7 +806,8 @@ than one item in a PR. No owner decision blocks these items unless named in the 
   preserves original bytes, leaves no temp and records no edit; rejected write has no snapshot or
   restore; external change while pending snapshots bytes immediately before the actual write.
 - **Done test:** unit/route tests for FIFO timeout, simulated write failure, denied write and
-  pending external change pass; full baseline stays green.
+  pending external change pass; full baseline stays green. All 5 fix mutations failed their
+  matching new tests; restored tree passed.
 
 ### B31 — Phone running composer controls must not overlap
 - **Status:** ready

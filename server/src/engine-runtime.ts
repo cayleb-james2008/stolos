@@ -27,7 +27,7 @@ export function newRuntime(rec: SessionRec): Runtime {
     promptInFlight: false,
     closing: false,
     creating: false,
-    snapshotKeys: new Set(),
+    snapshotKeys: new Map(),
   };
 }
 

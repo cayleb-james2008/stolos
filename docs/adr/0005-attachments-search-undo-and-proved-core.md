@@ -26,11 +26,13 @@ though Rattle's Bazel proof path was available on this machine.
   was actually left out); the Files sheet searches through it and opens a preview from a
   result. The header's **Search** trigger opens `RunSearch`, which searches transcript messages,
   plans, notices, tool output and proofs (`web/src/lib/search.ts`).
-- **Undo snapshots.** Before an edit tool's preview (only while the tool is still `pending`)
-  or a client `fs/write_text_file` changes a file ≤2 MB and not secret, the engine saves the
-  previous raw bytes (base64 + size) BEFORE writing under
-  `~/.local/share/fleet-ide/snapshots/<session>/`; each write request gets its own snapshot key
-  (repeated auto-mode writes keep every state). `GET /api/sessions/:id/snapshots` lists
+- **Undo snapshots.** For an approval-gated write, the engine saves the previous raw bytes
+  (base64 + size) read at approval or execution time, and refreshes the same snapshot from
+  bytes read immediately before an actual `fs/write_text_file` write, for files ≤2 MB and not
+  secret, under `~/.local/share/fleet-ide/snapshots/<session>/`; each write request gets its own
+  snapshot key (repeated auto-mode writes keep every state). Previews never save snapshots before
+  approval, and denied, failed fs writes and no-op edits keep no snapshot. Updated in B30
+  (2026-12-20). `GET /api/sessions/:id/snapshots` lists
   metadata; `POST .../snapshots/:snapId/restore` restores raw bytes (or unlinks a file that did
   not exist), confined to the lexical path under the real workspace root, refusing secret paths,
   directories and paths with any existing symlink component, and emits a notice. The Changes
