@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { toolCommand, toolPaths } from "../src/diff.ts";
 
 // The web lib files use bundler-style extensionless imports and JSX.
 // Transform them with the Vite/Oxc toolchain already present in web/node_modules
@@ -248,6 +249,46 @@ test("tool helpers extract paths, cwd, commands, output and subtitles", () => {
   assert.equal(tools.toolSubtitle({ rawInput: { command: "node check.mjs", path: "ignored.txt" } } as any), "$ node check.mjs");
   assert.equal(tools.toolSubtitle({ rawInput: { path: "src/a.ts" } } as any), "src/a.ts");
   assert.equal(tools.toolSubtitle({ rawInput: {} } as any), "");
+});
+
+test("server and web tool-input parsers keep their documented behavior", () => {
+  const arrayInput = Object.assign(["x"], { path: "weird.txt", command: "weird" });
+  const cases: Array<{ name: string; input: unknown; path: [string | null, string]; command: [string, string] }> = [
+    { name: "null", input: null, path: [null, ""], command: ["", ""] },
+    { name: "undefined", input: undefined, path: [null, ""], command: ["", ""] },
+    { name: "raw command string", input: "echo hi", path: [null, ""], command: ["echo hi", ""] },
+    { name: "number", input: 42, path: [null, ""], command: ["", ""] },
+    { name: "boolean", input: true, path: [null, ""], command: ["", ""] },
+    { name: "plain array", input: [], path: [null, ""], command: ["", ""] },
+    { name: "array with named fields", input: arrayInput, path: [null, "weird.txt"], command: ["", "weird"] },
+    { name: "empty object", input: {}, path: [null, ""], command: ["", ""] },
+    { name: "empty path does not stop server", input: { path: "", file_path: "src/a.ts" }, path: ["src/a.ts", ""], command: ["", ""] },
+    { name: "type mismatch then valid path and extra field", input: { path: 123, file_path: "src/a.ts", extra: "x" }, path: ["src/a.ts", "src/a.ts"], command: ["", ""] },
+    { name: "path key order", input: { filePath: "src/b.ts", path: "ignored" }, path: ["ignored", "ignored"], command: ["", ""] },
+    { name: "remaining path keys", input: { target: "t", file: "f", filename: "n" }, path: ["t", "t"], command: ["", ""] },
+    { name: "empty filename", input: { filename: "" }, path: [null, ""], command: ["", ""] },
+    { name: "non-string paths", input: { path: ["x"], file_path: null, file: 5 }, path: [null, ""], command: ["", ""] },
+    { name: "empty command does not stop server", input: { command: "", cmd: "ls" }, path: [null, ""], command: ["ls", ""] },
+    { name: "command key order with type mismatch", input: { command: 123, cmd: null, script: "npm test", command_line: "ignored" }, path: [null, ""], command: ["npm test", "npm test"] },
+    { name: "first command string wins", input: { command: "echo hi", cmd: "ignored" }, path: [null, ""], command: ["echo hi", "echo hi"] },
+    { name: "command array joins String values", input: { command: ["node", 1, null, "check.mjs"] }, path: [null, ""], command: ["node 1 null check.mjs", "node 1 null check.mjs"] },
+    { name: "argv only on server", input: { argv: ["git", "status"] }, path: [null, ""], command: ["git status", ""] },
+    { name: "commands only on server", input: { commands: ["npm ci", "npm test"] }, path: [null, ""], command: ["npm ci && npm test", ""] },
+    { name: "empty commands array", input: { commands: [] }, path: [null, ""], command: ["", ""] },
+    { name: "input key only on server", input: { input: "pwd" }, path: [null, ""], command: ["pwd", ""] },
+    { name: "empty command array blocks argv", input: { command: [], argv: ["x"] }, path: [null, ""], command: ["", ""] },
+    { name: "empty argv blocks commands", input: { argv: [], commands: ["a"] }, path: [null, ""], command: ["", ""] },
+    { name: "non-array command falls through to argv", input: { command: {}, argv: ["x"] }, path: [null, ""], command: ["x", ""] },
+    { name: "mismatched input field and command_line", input: { input: 5, command_line: "cl", extra: true }, path: [null, ""], command: ["cl", "cl"] },
+    { name: "path and command together", input: { path: "a", command: "ls" }, path: ["a", "a"], command: ["ls", "ls"] },
+    { name: "command array beats argv", input: { command: ["a"], argv: ["b"] }, path: [null, ""], command: ["a", "a"] },
+    { name: "empty file does not stop server", input: { file: "", filename: "fallback" }, path: ["fallback", ""], command: ["", ""] },
+    { name: "all path values wrong type or empty", input: { file: 0, path: false, file_path: "" }, path: [null, ""], command: ["", ""] },
+  ];
+  for (const c of cases) {
+    assert.deepEqual([toolPaths(c.input), tools.toolPathOf(c.input)], c.path, `${c.name}: path`);
+    assert.deepEqual([toolCommand(c.input), tools.toolCommandOf(c.input)], c.command, `${c.name}: command`);
+  }
 });
 
 test("Markdown renders safe inline and block markdown without raw HTML injection", () => {

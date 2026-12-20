@@ -1,12 +1,10 @@
 import type { ToolState } from "./types";
+import { TOOL_COMMAND_KEYS, TOOL_PATH_KEYS, firstStringField, joinStringArray } from "../../../shared/tool-input";
 
 export function toolPathOf(rawInput: unknown): string {
   if (!rawInput || typeof rawInput !== "object") return "";
   const r = rawInput as Record<string, unknown>;
-  for (const k of ["path", "file_path", "filePath", "target", "file", "filename"]) {
-    if (typeof r[k] === "string") return r[k] as string;
-  }
-  return "";
+  return firstStringField(r, TOOL_PATH_KEYS, false) ?? "";
 }
 
 export function toolCwdOf(rawInput: unknown): string {
@@ -21,11 +19,7 @@ export function toolCwdOf(rawInput: unknown): string {
 export function toolCommandOf(rawInput: unknown): string {
   if (!rawInput || typeof rawInput !== "object") return "";
   const r = rawInput as Record<string, unknown>;
-  for (const k of ["command", "cmd", "script", "command_line"]) {
-    if (typeof r[k] === "string") return r[k] as string;
-  }
-  if (Array.isArray(r.command)) return r.command.map(String).join(" ");
-  return "";
+  return firstStringField(r, TOOL_COMMAND_KEYS, false) ?? joinStringArray(r.command, " ") ?? "";
 }
 
 export function toolOutputText(tool: ToolState | null | undefined): string {

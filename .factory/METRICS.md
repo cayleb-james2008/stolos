@@ -1,15 +1,15 @@
 # Metrics
 
 Measured at main `76e5e16` (v0.3.0) during the 2026-12-20 audit unless noted; server code sizes
-re-measured 2026-12-20 after B21 slice 1. Re-measure after changes that affect them; do not estimate.
+re-measured 2026-12-20 after B21 slice 2. Re-measure after changes that affect them; do not estimate.
 
 ## Product and checks
 
 | Metric | Value | Source |
 | --- | --- | --- |
 | Version / tag | 0.3.0 / `v0.3.0` | `package.json`, release |
-| node:test suite | 212/212 pass local with proved binaries installed after B18 (was 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 210 pass + 2 skipped in CI where no binaries exist | `npm test` |
-| CI test run | 210 pass + 2 skipped (212 total, no Rattle binaries) | CI on PR #65; `gate-core.test.ts:35`, `policy-core.test.ts:43` |
+| node:test suite | 214/214 pass local with proved binaries after B21 slice 2 (was 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13, 180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05, 168 at v0.3.0); 212 pass + 2 skipped in CI where no binaries exist | `npm test` |
+| CI test run | 212 pass + 2 skipped (214 total, no Rattle binaries) | expected from `gate-core.test.ts:35`, `policy-core.test.ts:43`; CI on PR #68 |
 | Browser e2e | 43 checks after B16 (Load earlier history / live tail); 41 after B05 (plain proof snippets); 40 after B04 (real Settings host:port); 39 after B01; 3 consecutive green local runs after B16 | `npm run e2e`, `web/scripts/e2e.mjs` |
 | Render-check | PASSED (`/compact` seeded run, 4 renders + 2 reduced-motion runs) | audit run, `web/scripts/render-check.mjs` |
 | Design check (dev-only) | 2 findings baseline after B23, both `overused-font` warnings on Geist (`web/src/index.css:9`) and Geist Mono (`:12`); Impeccable 4.13.16, 63 rules, not a CI gate | `npm run design:check` |
@@ -26,14 +26,15 @@ re-measured 2026-12-20 after B21 slice 1. Re-measure after changes that affect t
 
 | Area | Value |
 | --- | --- |
-| Server | 51 TypeScript files, 7,048 lines (after B21 slice 1) |
+| Server | 51 TypeScript files, 7,046 lines (after B21 slice 2) |
 | Largest server files | `store-events.ts` 437, `engine.ts` 300, `run-search.ts` 296, `shell-verifiers.ts` 279, `server.ts` 270, `shell-verdict.ts` 250, `engine-operations.ts` 249, `shell-parse.ts` 240, `engine-request.ts` 237, `store.ts` 236, `tools.ts` 221, `routes/projects.ts` 80 |
 | Engine split | `engine.ts` 300 + 17 `engine-*.ts` modules (2,163 lines total) |
 | Server route split | `server.ts` 270 lines + `routes/projects.ts` 80 lines after B21 slice 1 (three project read routes); remaining API routes inline |
+| Tool-input parsing | `shared/tool-input.ts` 19 lines (common string key lookup + array join); policy wrappers in `server/src/diff.ts` 207 and `web/src/lib/tools.ts` 68 keep their differences (B21 slice 2) |
 | Web | ~10,871 lines; `AppScreen.tsx` 314, `App.tsx` 302, `SettingsDialog.tsx` 297, `tokens.css` 527 |
 | Shell classification in TS | ~995 lines across `shell*.ts` (not yet in Rattle) |
 | Rattle kernels | gate `core/rattle/src/main.rt` 178 lines; policy `core/rattle/policy/policy.rt` 236 lines |
-| Tests | 28 `server/test/*.test.ts` files (212 tests after B18) |
+| Tests | 28 `server/test/*.test.ts` files (214 tests after B21 slice 2) |
 
 ## Audit captures
 
