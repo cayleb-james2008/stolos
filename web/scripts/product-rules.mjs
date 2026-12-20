@@ -443,6 +443,9 @@ export async function checkAnswers(page, cfg, width, fail, reload, log = console
   const prep = async () => { await page.evaluate(A1_SRC); return page.evaluate(MARK, { vh }); };
   await reload(page); await page.evaluate(() => window.scrollTo(0, 0));
   let { list, skippedCovered, below } = await prep();
+  if (skippedCovered > 0) {
+    fail(cfg, `A1 control-answers: ${skippedCovered} visible enabled control(s) in the first screenful are covered by another element and were not tested`);
+  }
   const all = list.length; list = list.slice(0, CAP);
   const same = (b) => b.list.length >= list.length && list.every((c, k) => c.name === b.list[k].name);
   const res = new Map(list.map((c) => [c.i, { c, hover: null, press: null, ring: null, how: "tab" }]));
@@ -468,6 +471,9 @@ export async function checkAnswers(page, cfg, width, fail, reload, log = console
 
   // hover and press
   await reload(page); const again = await prep();
+  if (again.skippedCovered > 0) {
+    fail(cfg, `A1 control-answers: ${again.skippedCovered} visible enabled control(s) in the first screenful are covered by another element and were not tested`);
+  }
   if (!same(again)) fail(cfg, `A1 control-answers: the list of controls in the first screenful changed between two loads of the same page (${list.length} then ${again.list.length}); a page that is not the same twice cannot be swept`);
   else {
     const neutral = [2, 2];
