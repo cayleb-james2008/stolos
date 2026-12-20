@@ -709,9 +709,10 @@ than one item in a PR. No owner decision blocks these items unless named in the 
 - **Smallest fix:** validate/sanitize `kind`/`name` and escape every receipt field so one field is
   one safe token; scan pipeline/`||` segments for mutation while suppressing verify; stop
   classifying arbitrary scripts and inline interpreter bodies as checks, keeping known verifiers.
-- **Acceptance criteria:** malicious `kind` cannot add a check line or change the verdict; four
-  pipeline/`||` probes return `isMutatingCommand === true` and no verify; write-capable inline
-  commands are not checks; known verifiers and normal receipts unchanged.
+- **Acceptance criteria:** malicious `kind` cannot add a check line or change the verdict; the
+  plain redirect and three pipeline/`||` probes return `isMutatingCommand === true`, with
+  pipeline/`||` returning no verify; write-capable inline commands are not checks; known
+  verifiers and normal receipts unchanged.
 - **Done test:** focused unit tests for receipt sanitization, pipeline/`||` mutation, and inline
   interpreter commands pass; full baseline stays green.
 
