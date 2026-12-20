@@ -4,15 +4,15 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B28 (gate evaluation and emission stay in turn order after a slow gate; PR #78)",
-  "last_merge_commit": "51096b7188e7bc50ade089e9d218e0540dd7b078",
+  "last_completed_item": "B29 (forged receipt fields and hidden shell writes cannot fake or hide proof; PR #79)",
+  "last_merge_commit": "b00de6af7e181d29e17361e7f41ad15d611b811b",
   "version": "0.3.0",
   "test_counts": {
-    "unit_total": 227,
-    "unit_pass_local_with_rattle_binaries": 227,
-    "unit_pass_without_gate_and_policy_binaries": 225,
+    "unit_total": 233,
+    "unit_pass_local_with_rattle_binaries": 233,
+    "unit_pass_without_gate_and_policy_binaries": 231,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 226,
+    "unit_pass_with_policy_only": 232,
     "e2e": 43,
     "e2e_consecutive_local_runs": 3,
     "render_check": "passed",
@@ -31,5 +31,5 @@
     "D-13 Theme naming",
     "D-14 Public visibility and repository metadata"
   ],
-  "next_item": "B29 — Forged receipt fields and hidden shell writes can fake or hide proof (audit wave B25-B36; B28 done in PR #78; two ProofDetail layering options still await owner decision)"
+  "next_item": "B30 — Workspace file I/O must reject FIFOs, write atomically, and snapshot the executed edit (audit wave B25-B36; B29 done in PR #79; two ProofDetail layering options still await owner decision)"
 }
