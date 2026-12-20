@@ -6,9 +6,12 @@ import { applyEvent, emptyTranscript } from "@/lib/reduce";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { errText, isStaleOpen, upsertSession, verdictLabel } from "@/ide/appHelpers";
 
+import type { LiveTail } from "@/ide/useSessionOpen";
+
 export type AppEventDeps = {
   openSessionInner: (id: string) => Promise<void>;
   bufferRef: MutableRefObject<FleetEvent[]>;
+  liveTailRef: MutableRefObject<LiveTail>;
   activeSessionRef: MutableRefObject<string | null>;
   stateRef: MutableRefObject<AppState | null>;
   openSeqRef: MutableRefObject<number>;
@@ -28,6 +31,7 @@ export function subscribeAppEvents(deps: AppEventDeps): () => void {
   const {
     openSessionInner,
     bufferRef,
+    liveTailRef,
     activeSessionRef,
     stateRef,
     openSeqRef,
@@ -66,12 +70,17 @@ export function subscribeAppEvents(deps: AppEventDeps): () => void {
     }
     bufferRef.current.push(ev);
     if (bufferRef.current.length > 800) bufferRef.current.splice(0, bufferRef.current.length - 800);
+    // Keep every live event for the open run so paging rebuilds never drop events older than the buffer cap.
+    if (liveTailRef.current.sessionId && liveTailRef.current.sessionId === ev.sessionId) {
+      liveTailRef.current.events.push(ev);
+    }
 
     if (ev.type === "session.removed") {
       const id = String(ev.data?.id || ev.sessionId || "");
       if (id) {
         draftsRef.current.delete(id);
         setState((prev) => (prev ? { ...prev, sessions: prev.sessions.filter((x) => x.id !== id) } : prev));
+        if (liveTailRef.current.sessionId === id) liveTailRef.current = { sessionId: null, events: [] };
         if (activeSessionRef.current === id) {
           openSeqRef.current += 1;
           activeSessionRef.current = null;
@@ -98,6 +107,9 @@ export function subscribeAppEvents(deps: AppEventDeps): () => void {
             }
           : prev,
       );
+      if (liveTailRef.current.sessionId && removed.has(liveTailRef.current.sessionId)) {
+        liveTailRef.current = { sessionId: null, events: [] };
+      }
       if (activeSessionRef.current && removed.has(activeSessionRef.current)) {
         openSeqRef.current += 1;
         activeSessionRef.current = null;

@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import type { AppState, FleetEvent, PromptImage, SessionRec } from "@/lib/types";
@@ -6,8 +6,11 @@ import { applyEvent, emptyTranscript } from "@/lib/reduce";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import { errText, isStaleOpen, staleOpenError, upsertSession } from "@/ide/appHelpers";
 
+export type LiveTail = { sessionId: string | null; events: FleetEvent[] };
+
 export type SessionOpenDeps = {
   bufferRef: MutableRefObject<FleetEvent[]>;
+  liveTailRef: MutableRefObject<LiveTail>;
   transcriptRef: MutableRefObject<TranscriptState>;
   activeSessionRef: MutableRefObject<string | null>;
   openSeqRef: MutableRefObject<number>;
@@ -22,9 +25,41 @@ export type SessionOpenDeps = {
   setState: Dispatch<SetStateAction<AppState | null>>;
 };
 
+type SessionResponse = {
+  session: SessionRec;
+  events: FleetEvent[];
+  metaEvents?: FleetEvent[];
+  paging?: { hasEarlier?: boolean; oldestSeq?: number | null };
+};
+
+/** Merge event lists in seq order, dropping duplicate seq values. */
+function mergeBySeq(...lists: FleetEvent[][]): FleetEvent[] {
+  const seen = new Set<number>();
+  const out: FleetEvent[] = [];
+  for (const ev of lists.flat()) {
+    if (seen.has(ev.seq)) continue;
+    seen.add(ev.seq);
+    out.push(ev);
+  }
+  return out.sort((a, b) => a.seq - b.seq);
+}
+
+function lastSeq(events: FleetEvent[]): number {
+  let max = 0;
+  for (const ev of events) if (ev.seq > max) max = ev.seq;
+  return max;
+}
+
+function reduceEvents(events: FleetEvent[]): TranscriptState {
+  let t = emptyTranscript();
+  for (const ev of events) t = applyEvent(t, ev);
+  return t;
+}
+
 export function useSessionOpen(deps: SessionOpenDeps) {
   const {
     bufferRef,
+    liveTailRef,
     transcriptRef,
     activeSessionRef,
     openSeqRef,
@@ -39,9 +74,25 @@ export function useSessionOpen(deps: SessionOpenDeps) {
     setState,
   } = deps;
 
+  const pagingRef = useRef<{ sessionId: string; metaEvents: FleetEvent[]; events: FleetEvent[]; hasEarlier: boolean }>({
+    sessionId: "",
+    metaEvents: [],
+    events: [],
+    hasEarlier: false,
+  });
+  const loadingEarlierRef = useRef(false);
+  const [hasEarlier, setHasEarlier] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+
   const openSessionInner = useCallback(async (id: string) => {
     const token = ++openSeqRef.current;
     openingRef.current = id;
+    setHasEarlier(false);
+    loadingEarlierRef.current = false;
+    setLoadingEarlier(false);
+    // Do not clear the live tail while opening the same session: events may have arrived since the last open.
+    if (liveTailRef.current.sessionId !== id) liveTailRef.current = { sessionId: id, events: [] };
+    pagingRef.current = { sessionId: id, metaEvents: [], events: [], hasEarlier: false };
     const prev = activeSessionRef.current;
     const sameSession = prev === id;
     if (prev) draftsRef.current.set(prev, draftRef.current);
@@ -49,9 +100,9 @@ export function useSessionOpen(deps: SessionOpenDeps) {
       // Detach the run we left only when nothing is running or waiting on it, so another window's turn is safe.
       void api("/api/sessions/" + encodeURIComponent(prev) + "/close", { body: { onlyIfIdle: true } }).catch(() => undefined);
     }
-    let res: { session: SessionRec; events: FleetEvent[] };
+    let res: SessionResponse;
     try {
-      res = await api<{ session: SessionRec; events: FleetEvent[] }>("/api/sessions/" + encodeURIComponent(id));
+      res = await api<SessionResponse>("/api/sessions/" + encodeURIComponent(id));
     } catch (e) {
       if (token === openSeqRef.current && openingRef.current === id) openingRef.current = null;
       if (token !== openSeqRef.current) throw staleOpenError();
@@ -59,18 +110,16 @@ export function useSessionOpen(deps: SessionOpenDeps) {
     }
     if (token !== openSeqRef.current) return;
     openingRef.current = null;
-    let t = emptyTranscript();
-    let maxSeq = 0;
-    for (const ev of res.events) {
-      t = applyEvent(t, ev);
-      if (ev.seq > maxSeq) maxSeq = ev.seq;
-    }
-    for (const ev of bufferRef.current) {
-      if (ev.sessionId === id && ev.seq > maxSeq) {
-        t = applyEvent(t, ev);
-        if (ev.seq > maxSeq) maxSeq = ev.seq;
-      }
-    }
+    const metaEvents = res.metaEvents ?? [];
+    // Seed the tail with buffered events for this run that are newer than the returned page.
+    const pageMax = lastSeq([...metaEvents, ...res.events]);
+    if (liveTailRef.current.sessionId !== id) liveTailRef.current = { sessionId: id, events: [] };
+    const buffered = bufferRef.current.filter((ev) => ev.sessionId === id && ev.seq > pageMax);
+    const tailEvents = mergeBySeq(liveTailRef.current.events, buffered).filter((ev) => ev.seq > pageMax);
+    liveTailRef.current = { sessionId: id, events: tailEvents };
+    pagingRef.current = { sessionId: id, metaEvents, events: res.events.slice(), hasEarlier: Boolean(res.paging?.hasEarlier) };
+    setHasEarlier(Boolean(res.paging?.hasEarlier));
+    let t = reduceEvents(mergeBySeq(metaEvents, res.events, tailEvents));
     t = { ...t, title: t.title || res.session.title };
     activeSessionRef.current = id;
     transcriptRef.current = t;
@@ -108,5 +157,48 @@ export function useSessionOpen(deps: SessionOpenDeps) {
     [openSessionInner],
   );
 
-  return { openSessionInner, openSessionUi };
+  const loadEarlier = useCallback(async () => {
+    const id = activeSessionRef.current;
+    const cur = pagingRef.current;
+    if (!id || loadingEarlierRef.current || cur.sessionId !== id || !cur.hasEarlier) return;
+    const before = cur.events.length ? cur.events[0].seq : null;
+    if (before === null) return;
+    const token = openSeqRef.current;
+    loadingEarlierRef.current = true;
+    setLoadingEarlier(true);
+    try {
+      const res = await api<{ events: FleetEvent[]; paging?: { hasEarlier?: boolean } }>(
+        "/api/sessions/" + encodeURIComponent(id) + "/events?before=" + before,
+      );
+      if (token !== openSeqRef.current || activeSessionRef.current !== id) return;
+      const merged = mergeBySeq(cur.metaEvents, res.events, cur.events);
+      const nextHasEarlier = Boolean(res.paging?.hasEarlier);
+      pagingRef.current = { sessionId: id, metaEvents: cur.metaEvents, events: merged, hasEarlier: nextHasEarlier };
+      setHasEarlier(nextHasEarlier);
+      const previous = transcriptRef.current;
+      // Replay the full live tail (not only the 800-event buffer) so long runs keep recent events.
+      const live = liveTailRef.current.sessionId === id ? liveTailRef.current.events : [];
+      const tail = mergeBySeq(live, bufferRef.current.filter((ev) => ev.sessionId === id)).filter(
+        (ev) => ev.seq > lastSeq(merged),
+      );
+      let t = reduceEvents(mergeBySeq(merged, tail));
+      t = {
+        ...t,
+        title: t.title || previous.title,
+        configOptions: t.configOptions.length ? t.configOptions : previous.configOptions,
+        commands: t.commands.length ? t.commands : previous.commands,
+      };
+      transcriptRef.current = t;
+      setTranscript(t);
+    } catch (e) {
+      if (token === openSeqRef.current) toast("Could not load earlier history: " + errText(e));
+    } finally {
+      if (token === openSeqRef.current) {
+        loadingEarlierRef.current = false;
+        setLoadingEarlier(false);
+      }
+    }
+  }, []);
+
+  return { openSessionInner, openSessionUi, hasEarlier, loadingEarlier, loadEarlier };
 }

@@ -21,6 +21,9 @@ export type AppScreenProps = {
   activeSession: SessionRec | null;
   activeProject: ProjectRec | null;
   transcript: TranscriptState;
+  hasEarlier: boolean;
+  loadingEarlier: boolean;
+  onLoadEarlier: () => void;
   perm: PermissionReq | null;
   busyPerm: boolean;
   draft: string;
@@ -75,6 +78,9 @@ export function AppScreen(props: AppScreenProps) {
     activeSession,
     activeProject,
     transcript,
+    hasEarlier,
+    loadingEarlier,
+    onLoadEarlier,
     perm,
     busyPerm,
     draft,
@@ -168,6 +174,9 @@ return (
                 onSendText={sendText}
                 onStop={handleStop}
                 onSuggestion={(text) => void sendText(text)}
+                hasEarlier={hasEarlier}
+                loadingEarlier={loadingEarlier}
+                onLoadEarlier={onLoadEarlier}
               />
               <div className="shrink-0 border-t border-hairline bg-transparent px-4 pb-4 pt-3 sm:px-6">
                 <div className="mx-auto w-full max-w-[820px]">
