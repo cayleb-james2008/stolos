@@ -63,6 +63,21 @@ async function fakeShell(command, exitCode, stdout = "") {
   return true;
 }
 
+async function fakeShellNoExitCode(command) {
+  const shellId = "call_contract_shell_" + ++toolSeq;
+  const shellInput = { command, cwd: process.cwd() };
+  notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+  const ok = await allowTool({ toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+  if (!ok) return false;
+  notify({
+    sessionUpdate: "tool_call_update",
+    toolCallId: shellId,
+    status: "failed",
+    content: [{ type: "content", content: { type: "text", text: "✖ baseline failed\nℹ tests 1\nℹ pass 0\nℹ fail 1\n" } }],
+  });
+  return true;
+}
+
 async function fakeWrite(relPath, content) {
   const writeId = "call_contract_write_" + ++toolSeq;
   const writeInput = { path: relPath, content };
@@ -1002,6 +1017,18 @@ async function runTurn(id, text, images = []) {
     if (!(await fakeShell("node --test", 0, "check ok\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
     if (!(await fakeShell("test -f ready.txt", 1))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
     notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_bad_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "Create ready.txt with a failing baseline that has no numeric exit code.") {
+    inTurn = true;
+    const contract = { criteria: [{ criterion: "ready.txt exists", check: "npm test" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_noexit", content: { type: "text", text: "<done_contract>" + JSON.stringify(contract) + "</done_contract>" } });
+    if (!(await fakeShellNoExitCode("npm test"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeWrite("ready.txt", "ready\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeShell("npm test", 0, "check ok\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_noexit_done", content: { type: "text", text: "done" } });
     inTurn = false;
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;

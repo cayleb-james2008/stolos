@@ -26,12 +26,19 @@ function parseCriteria(raw: unknown): { criteria?: DoneContractCriterion[]; erro
     const item = list[i];
     if (!item || typeof item !== "object" || Array.isArray(item)) return { error: "criterion " + (i + 1) + " must be an object" };
     const rec = item as Record<string, unknown>;
-    const text = typeof rec.criterion === "string" ? rec.criterion.trim() : "";
-    if (!text) return { error: "criterion " + (i + 1) + " needs observable text" };
+    const hasCriterion = Object.prototype.hasOwnProperty.call(rec, "criterion");
+    const givenText = typeof rec.criterion === "string" ? rec.criterion.trim() : "";
+    // A bare check/artifact can omit the label; a blank label or an unknown label key (such as
+    // "description") is still an unusable plan and keeps the existing invalid-contract note.
+    const unknownKey = Object.keys(rec).some((k) => k !== "criterion" && k !== "check" && k !== "artifact");
+    if (!givenText && (hasCriterion || unknownKey)) return { error: "criterion " + (i + 1) + " needs observable text" };
     const command = typeof rec.check === "string" ? rec.check.trim() : "";
     const artifact = typeof rec.artifact === "string" ? rec.artifact.trim() : "";
     if (Boolean(command) === Boolean(artifact)) return { error: "criterion " + (i + 1) + " needs exactly one check or artifact" };
     if (artifact && !artifactPathOk(artifact)) return { error: "criterion " + (i + 1) + " artifact path must stay inside the workspace" };
+    // Models sometimes omit the label and give only the exact check or artifact. Derive a
+    // plain label from that evidence instead of rejecting an otherwise usable plan.
+    const text = givenText || (command ? "Check passes: " + command : "Artifact exists: " + artifact);
     criteria.push({
       criterion: text.slice(0, 400),
       evidence: command ? { kind: "check", command: command.slice(0, 400) } : { kind: "artifact", path: artifact.slice(0, 400) },
@@ -41,14 +48,32 @@ function parseCriteria(raw: unknown): { criteria?: DoneContractCriterion[]; erro
 }
 
 /** Inspect the JSON inside one <done_contract> block; returns an invalid contract on bad input. */
-export function parseDoneContractJson(block: string, request: string, recordedAt: number): DoneContract {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(block);
-  } catch {
-    return invalidContract(request, recordedAt, "done_contract block is not valid JSON");
+function parseContractBlock(block: string): { ok: true; parsed: unknown } | { ok: false } {
+  const trimmed = block.trim();
+  const untagged = trimmed.replace(/<\/[A-Za-z][A-Za-z0-9-]*>\s*$/, "").trim();
+  const candidates = untagged && untagged !== trimmed ? [trimmed, untagged] : [trimmed];
+  for (const candidate of candidates) {
+    try {
+      return { ok: true, parsed: JSON.parse(candidate) };
+    } catch {
+      // Some models close a complete criteria array with a stray closing tag instead of ]}.
+      if (/^\{\s*"criteria"\s*:\s*\[/.test(candidate)) {
+        try {
+          return { ok: true, parsed: JSON.parse(candidate + "]}") };
+        } catch {
+          // fall through to the invalid plan
+        }
+      }
+    }
   }
-  const result = parseCriteria(parsed);
+  return { ok: false };
+}
+
+/** Inspect the JSON inside one <done_contract> block; returns an invalid contract on bad input. */
+export function parseDoneContractJson(block: string, request: string, recordedAt: number): DoneContract {
+  const parsedBlock = parseContractBlock(block);
+  if (!parsedBlock.ok) return invalidContract(request, recordedAt, "done_contract block is not valid JSON");
+  const result = parseCriteria(parsedBlock.parsed);
   if (!result.criteria) return invalidContract(request, recordedAt, result.error || "done_contract is invalid");
   return { request, criteria: result.criteria, recordedAt };
 }

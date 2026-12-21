@@ -277,7 +277,9 @@ export function ProofDetail({
 
       {gate ? (
         <div className="mt-5 space-y-5">
-          {gate.done_contract ? <DoneContractBlock contract={gate.done_contract} onReplayEvent={replay} /> : null}
+          {gate.done_contract ? (
+            <DoneContractBlock contract={gate.done_contract} verified={gate.verdict === "VERIFIED"} onReplayEvent={replay} />
+          ) : null}
           <div className="flex items-center gap-4 text-xs tabular-nums text-ink-3">
             <span>
               <span className="font-mono text-sm text-ink">{editCount}</span> {editCount === 1 ? "edit" : "edits"}

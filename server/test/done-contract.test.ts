@@ -53,6 +53,26 @@ test("done contract JSON accepts one to three criteria with one exact check or a
   assert.equal(three.invalid, undefined);
 });
 
+test("done contract accepts a criterion label omitted by the model and derives it from the evidence", () => {
+  const fromCheck = parseDoneContractJson(JSON.stringify({ criteria: [{ check: "npm test" }] }), request, 5);
+  assert.equal(fromCheck.invalid, undefined);
+  assert.equal(fromCheck.criteria[0].criterion, "Check passes: npm test");
+  assert.deepEqual(fromCheck.criteria[0].evidence, { kind: "check", command: "npm test" });
+  const fromArtifact = parseDoneContractJson(JSON.stringify({ criteria: [{ artifact: "shots/app.png" }] }), request, 5);
+  assert.equal(fromArtifact.invalid, undefined);
+  assert.equal(fromArtifact.criteria[0].criterion, "Artifact exists: shots/app.png");
+  const wrongKey = parseDoneContractJson(JSON.stringify({ criteria: [{ check: "npm test", description: "tests pass" }] }), request, 5);
+  assert.match(wrongKey.invalid || "", /criterion 1 needs observable text/);
+  const strayTag = parseDoneContractJson(
+    '{"criteria":[{"criterion":"ready","check":"npm test"}</criteria>',
+    request,
+    5,
+  );
+  assert.equal(strayTag.invalid, undefined);
+  assert.equal(strayTag.criteria.length, 1);
+  assert.equal(strayTag.criteria[0].evidence.kind, "check");
+});
+
 test("done contract rejects zero or four criteria, ambiguous evidence, and unsafe artifact paths", () => {
   const cases: Array<[string, unknown]> = [
     ["zero criteria", { criteria: [] }],
@@ -68,6 +88,8 @@ test("done contract rejects zero or four criteria, ambiguous evidence, and unsaf
     assert.ok(parsed.invalid, name + " must be invalid");
     assert.equal(parsed.criteria.length, 0, name + " keeps no criteria");
   }
+  const empty = parseDoneContractJson(JSON.stringify({ criteria: [{ criterion: "", check: "cmd" }] }), request, 5);
+  assert.match(empty.invalid || "", /criterion 1 needs observable text/);
   const badJson = parseDoneContractJson("{not json", request, 5);
   assert.match(badJson.invalid || "", /not valid JSON/);
 });
@@ -158,6 +180,20 @@ test("a verified contract records the user's exact request, pre-edit baseline an
     assert.equal((contractEvents[contractEvents.length - 1].data.done_contract as DoneContract).request, request);
     assert.match(result.gate.receiptText, /^contract_request /m);
     assert.match(result.gate.receiptText, /^criterion 0 check /m);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a failed baseline check with no numeric exit code still verifies after a passing check", async () => {
+  const h = setupContractEngine();
+  try {
+    const { session } = await h.engine.createSession(h.project.id);
+    const result = await runTurnWithApprovals(h, session.id, "Create ready.txt with a failing baseline that has no numeric exit code.");
+    assert.equal(result.gate.verdict, "VERIFIED");
+    assert.equal(result.gate.done_contract?.criteria[0].baseline?.state, "fail");
+    assert.equal(result.gate.done_contract?.criteria[0].baseline?.exitCode, 1);
+    assert.equal(result.gate.done_contract?.criteria[0].result?.state, "pass");
   } finally {
     h.cleanup();
   }
