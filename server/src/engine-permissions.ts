@@ -4,6 +4,8 @@ import { toolPaths } from "./diff.ts";
 import { allowOptionFor, runtimeDoorVerdict } from "./door.ts";
 import { evaluatePermissionAsync } from "./policy.ts";
 import { snapshotBeforeToolWrite } from "./engine-writes.ts";
+import { isExecuteTool } from "./tools.ts";
+import { captureWorkspaceSnapshot } from "./workspace-diff.ts";
 import { finishFsWriteTool } from "./engine-tool-update.ts";
 import { noteApprovalEvent } from "./evidence.ts";
 import { isSecretWorkspacePath, isSecretWriteBlocked, resolveWithin } from "./util.ts";
@@ -28,6 +30,14 @@ function livePermission(rt: Runtime, conn: AcpConn, turn: TurnRuntime | null | u
   return rt.conn === conn && !conn.exited && !!turn && rt.turn === turn && !turn.done;
 }
 
+/** Drop a pending step snapshot when its permission is rejected or cancelled. */
+export function clearApprovedStepSnapshot(rt: Runtime, turn: TurnRuntime | null | undefined, toolCallId: string | null | undefined): void {
+  const target = turn || rt.turn;
+  if (!target?.stepSnapshots || !toolCallId) return;
+  target.stepSnapshots.delete(toolCallId);
+  if (target.stepSnapshots.size === 0) target.stepSnapshots = undefined;
+}
+
 /** Claim a waiter once, answer only a live/current target, and emit one resolution event. */
 export function settlePermission(
   ctx: Pick<PermissionCtx, "emit">,
@@ -38,6 +48,12 @@ export function settlePermission(
   const w = rt.permissions.get(requestId);
   if (!w) return null;
   rt.permissions.delete(requestId);
+  const chosen = opts.optionId ? (w.options || []).find((o) => o.optionId === opts.optionId) : undefined;
+  const allowedOption =
+    !opts.cancelled &&
+    !!opts.optionId &&
+    (chosen ? String(chosen.kind || "").startsWith("allow") : /^allow/.test(opts.optionId));
+  if (!allowedOption) clearApprovedStepSnapshot(rt, opts.turn, w.toolCallId);
   const conn = opts.conn || null;
   const canRespond =
     !!conn &&
@@ -61,6 +77,28 @@ export function settlePermission(
   });
   noteApprovalEvent(rt.turn, ev, w.toolCallId);
   return w;
+}
+
+/** Capture the workspace just before an approved shell command runs, so its edits are a real diff. */
+export function captureApprovedStepSnapshot(
+  ctx: Pick<PermissionCtx, "store">,
+  rt: Runtime,
+  sessionId: string,
+  waiter: PermissionWaiter,
+): void {
+  if (!waiter.toolCallId || !rt.turn || rt.turn.done) return;
+  const tool = rt.tools.get(waiter.toolCallId);
+  if (!tool || !isExecuteTool(tool)) return;
+  const rec = ctx.store.getSession(sessionId);
+  const project = rec ? ctx.store.getProject(rec.projectId) : undefined;
+  if (!project) return;
+  const snap = captureWorkspaceSnapshot(project.path);
+  if (!snap) {
+    clearApprovedStepSnapshot(rt, rt.turn, waiter.toolCallId);
+    return;
+  }
+  if (!rt.turn.stepSnapshots) rt.turn.stepSnapshots = new Map();
+  rt.turn.stepSnapshots.set(waiter.toolCallId, snap);
 }
 
 /** Snapshot a mutation target just before an approved tool (user or batch) runs. */
@@ -210,6 +248,7 @@ export async function resolvePermission(
     policy,
     extra,
     onLive: (liveConn, waiter) => {
+      if (decision.allowed) captureApprovedStepSnapshot(ctx, rt, sessionId, waiter);
       if (decision.allowed && waiter.mutationPath) {
         snapshotApprovedMutation(ctx, rt, sessionId, waiter);
       }

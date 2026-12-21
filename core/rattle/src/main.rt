@@ -114,6 +114,406 @@ fn append_shell_command(token: &[u8], out: &mut Vec<u8>) {
     }
 }
 
+fn bytes_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn bytes_contains(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    let mut i = 0;
+    while i + needle.len() <= haystack.len() {
+        if bytes_eq(&haystack[i..i + needle.len()], needle) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn short_flag_has(word: &[u8], ch: u8) -> bool {
+    if word.len() < 2 || word[0] != b'-' || word[1] == b'-' {
+        return false;
+    }
+    let mut i = 1;
+    while i < word.len() {
+        let b = word[i];
+        if b == ch {
+            return true;
+        }
+        if !((b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z')) {
+            return false;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn short_flag_ending(word: &[u8], ch: u8) -> bool {
+    if word.len() < 2 || word[0] != b'-' || word[1] == b'-' {
+        return false;
+    }
+    if word[word.len() - 1] != ch {
+        return false;
+    }
+    let mut i = 1;
+    while i + 1 < word.len() {
+        let b = word[i];
+        if !((b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z')) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn token_base(word: &[u8]) -> &[u8] {
+    let mut i = word.len();
+    while i > 0 {
+        if word[i - 1] == b'/' {
+            return &word[i..word.len()];
+        }
+        i -= 1;
+    }
+    word
+}
+
+fn is_cmd_sep(b: u8) -> bool {
+    b == b' ' || b == b'\t' || b == b'\n' || b == b'\r' || b == b';' || b == b'|' || b == b'&' || b == b'(' || b == b')' || b == b'<' || b == b'>'
+}
+
+fn encoded_sep_len(c: &[u8], p: usize) -> usize {
+    if p + 2 < c.len() && c[p] == b'%' && c[p + 1] == b'0' {
+        let k = c[p + 2];
+        if k == b'A' || k == b'a' || k == b'D' || k == b'd' || k == b'9' {
+            return 3;
+        }
+    }
+    0
+}
+
+fn is_redirect_target_sep(b: u8) -> bool {
+    b == b' ' || b == b'\t' || b == b'\n' || b == b'\r' || b == b';' || b == b'|' || b == b'&' || b == b'<' || b == b'>' || b == b'(' || b == b')'
+}
+
+fn has_heredoc_write(c: &[u8]) -> bool {
+    let mut i = 0;
+    while i + 1 < c.len() {
+        if c[i] == b'<' && c[i + 1] == b'<' {
+            let mut j = i + 2;
+            if j < c.len() && c[j] == b'-' {
+                j += 1;
+            }
+            while j < c.len() && (c[j] == b' ' || c[j] == b'\t') {
+                j += 1;
+            }
+            if j < c.len() && (c[j] == b'\'' || c[j] == b'"') {
+                j += 1;
+            }
+            if j < c.len() {
+                let b = c[j];
+                if (b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z') || b == b'_' || b == b'\\' {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
+fn has_redirect_write(c: &[u8]) -> bool {
+    let mut i = 0;
+    let mut quote: u8 = 0;
+    while i < c.len() {
+        let ch = c[i];
+        if quote != 0 {
+            if ch == b'\\' && quote == b'"' && i + 1 < c.len() {
+                i += 2;
+                continue;
+            }
+            if ch == quote {
+                quote = 0;
+            }
+            i += 1;
+            continue;
+        }
+        if ch == b'\'' || ch == b'"' {
+            quote = ch;
+            i += 1;
+            continue;
+        }
+        if ch == b'\\' && i + 1 < c.len() {
+            i += 2;
+            continue;
+        }
+        if ch == b'>' {
+            let mut j = i + 1;
+            if j < c.len() && (c[j] == b'>' || c[j] == b'|') {
+                j += 1;
+            }
+            if j < c.len() && c[j] == b'&' {
+                i = j + 1;
+                continue;
+            }
+            while j < c.len() && (c[j] == b' ' || c[j] == b'\t') {
+                j += 1;
+            }
+            let start = j;
+            while j < c.len() && !is_redirect_target_sep(c[j]) {
+                j += 1;
+            }
+            let mut target = &c[start..j];
+            if target.len() >= 2 {
+                let first = target[0];
+                let last = target[target.len() - 1];
+                if (first == b'\'' && last == b'\'') || (first == b'"' && last == b'"') {
+                    target = &target[1..target.len() - 1];
+                }
+            }
+            if target.len() > 0
+                && !bytes_eq(target, b"-")
+                && !bytes_eq(target, b"/dev/null")
+                && !bytes_eq(target, b"/dev/stdout")
+                && !bytes_eq(target, b"/dev/stderr")
+                && !bytes_eq(target, b"/dev/tty")
+            {
+                return true;
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn is_gate_file_writer(t: &[u8]) -> bool {
+    bytes_eq(t, b"rm") || bytes_eq(t, b"rmdir") || bytes_eq(t, b"unlink") || bytes_eq(t, b"shred")
+        || bytes_eq(t, b"mv") || bytes_eq(t, b"cp") || bytes_eq(t, b"ln") || bytes_eq(t, b"touch")
+        || bytes_eq(t, b"truncate") || bytes_eq(t, b"tee") || bytes_eq(t, b"chmod") || bytes_eq(t, b"chown")
+        || bytes_eq(t, b"install") || bytes_eq(t, b"mkdir") || bytes_eq(t, b"dd") || bytes_eq(t, b"patch")
+}
+
+fn is_gate_inline_writer(t: &[u8]) -> bool {
+    bytes_eq(t, b"python") || bytes_eq(t, b"python3") || bytes_eq(t, b"node") || bytes_eq(t, b"nodejs")
+        || bytes_eq(t, b"perl") || bytes_eq(t, b"ruby") || bytes_eq(t, b"php") || bytes_eq(t, b"deno") || bytes_eq(t, b"bun")
+}
+
+fn is_gate_shell(t: &[u8]) -> bool {
+    bytes_eq(t, b"bash") || bytes_eq(t, b"sh") || bytes_eq(t, b"zsh") || bytes_eq(t, b"dash")
+        || bytes_eq(t, b"fish") || bytes_eq(t, b"ksh")
+}
+
+fn is_gate_find_flag(t: &[u8]) -> bool {
+    bytes_eq(t, b"-delete") || bytes_eq(t, b"-exec") || bytes_eq(t, b"-execdir") || bytes_eq(t, b"-ok")
+        || bytes_eq(t, b"-okdir") || bytes_eq(t, b"-fprint") || bytes_eq(t, b"-fprint0")
+        || bytes_eq(t, b"-fprintf") || bytes_eq(t, b"-fls")
+}
+
+fn is_gate_inline_flag(a: &[u8]) -> bool {
+    bytes_eq(a, b"-")
+        || bytes_eq(a, b"-c")
+        || bytes_eq(a, b"-e")
+        || bytes_eq(a, b"--eval")
+        || bytes_eq(a, b"--print")
+        || starts_with_token(a, b"--eval=")
+        || starts_with_token(a, b"--print=")
+        || short_flag_ending(a, b'c')
+        || short_flag_ending(a, b'e')
+}
+
+fn is_gate_write_script(t: &[u8]) -> bool {
+    bytes_eq(t, b"build") || bytes_eq(t, b"prebuild") || bytes_eq(t, b"postbuild") || bytes_eq(t, b"dev")
+        || bytes_eq(t, b"start") || bytes_eq(t, b"prepare") || bytes_eq(t, b"prepublish")
+        || bytes_eq(t, b"prepublishOnly") || bytes_eq(t, b"install") || bytes_eq(t, b"postinstall")
+        || bytes_eq(t, b"codegen") || bytes_eq(t, b"generate") || bytes_eq(t, b"migrate")
+        || bytes_eq(t, b"fix") || bytes_eq(t, b"format") || bytes_eq(t, b"lint:fix")
+        || bytes_eq(t, b"update") || bytes_eq(t, b"release") || bytes_eq(t, b"deploy")
+}
+
+fn is_gate_git_writer(t: &[u8]) -> bool {
+    bytes_eq(t, b"checkout") || bytes_eq(t, b"switch") || bytes_eq(t, b"restore") || bytes_eq(t, b"reset")
+        || bytes_eq(t, b"clean") || bytes_eq(t, b"rm") || bytes_eq(t, b"mv") || bytes_eq(t, b"apply")
+        || bytes_eq(t, b"am") || bytes_eq(t, b"cherry-pick") || bytes_eq(t, b"rebase")
+        || bytes_eq(t, b"merge") || bytes_eq(t, b"stash") || bytes_eq(t, b"pull") || bytes_eq(t, b"clone")
+        || bytes_eq(t, b"init") || bytes_eq(t, b"commit") || bytes_eq(t, b"add") || bytes_eq(t, b"tag")
+        || bytes_eq(t, b"branch") || bytes_eq(t, b"config") || bytes_eq(t, b"gc") || bytes_eq(t, b"prune")
+        || bytes_eq(t, b"worktree")
+}
+
+fn is_gate_package_dirty(t: &[u8]) -> bool {
+    bytes_eq(t, b"install") || bytes_eq(t, b"i") || bytes_eq(t, b"ci") || bytes_eq(t, b"add")
+        || bytes_eq(t, b"remove") || bytes_eq(t, b"uninstall") || bytes_eq(t, b"update")
+        || bytes_eq(t, b"upgrade") || bytes_eq(t, b"dedupe") || bytes_eq(t, b"prune")
+        || bytes_eq(t, b"publish") || bytes_eq(t, b"pack") || bytes_eq(t, b"init") || bytes_eq(t, b"version")
+}
+
+fn gate_strip_quotes(word: &[u8]) -> &[u8] {
+    if word.len() >= 2 {
+        let first = word[0];
+        let last = word[word.len() - 1];
+        if (first == b'\'' && last == b'\'') || (first == b'"' && last == b'"') {
+            return &word[1..word.len() - 1];
+        }
+    }
+    word
+}
+
+fn gate_token_base(word: &[u8]) -> &[u8] {
+    token_base(gate_strip_quotes(word))
+}
+
+fn is_gate_stop_base(t: &[u8]) -> bool {
+    is_gate_file_writer(t) || is_gate_inline_writer(t) || is_gate_shell(t)
+        || bytes_eq(t, b"sed") || bytes_eq(t, b"awk") || bytes_eq(t, b"gawk") || bytes_eq(t, b"mawk")
+        || bytes_eq(t, b"nawk") || bytes_eq(t, b"find") || bytes_eq(t, b"npm") || bytes_eq(t, b"yarn")
+        || bytes_eq(t, b"pnpm") || bytes_eq(t, b"bun") || bytes_eq(t, b"make") || bytes_eq(t, b"gmake")
+        || bytes_eq(t, b"git") || bytes_eq(t, b"eval") || bytes_eq(t, b"curl") || bytes_eq(t, b"wget")
+}
+
+fn check_command_may_write(cmd: &[u8]) -> bool {
+    if cmd.is_empty() {
+        return false;
+    }
+    if has_heredoc_write(cmd) {
+        return true;
+    }
+    if has_redirect_write(cmd) {
+        return true;
+    }
+    let mut tokens: Vec<&[u8]> = Vec::new();
+    let mut p = 0;
+    while p < cmd.len() {
+        let es = encoded_sep_len(cmd, p);
+        if is_cmd_sep(cmd[p]) {
+            p += 1;
+            continue;
+        }
+        if es > 0 {
+            p += es;
+            continue;
+        }
+        let start = p;
+        while p < cmd.len() && !is_cmd_sep(cmd[p]) && encoded_sep_len(cmd, p) == 0 {
+            p += 1;
+        }
+        tokens.push(&cmd[start..p]);
+    }
+    let mut i = 0;
+    while i < tokens.len() {
+        let base = gate_token_base(tokens[i]);
+        if is_gate_file_writer(base) {
+            return true;
+        }
+        if bytes_eq(base, b"sed") {
+            let mut j = i + 1;
+            while j < tokens.len() {
+                let raw = tokens[j];
+                let nb = gate_token_base(raw);
+                if !bytes_eq(nb, b"sed") && is_gate_stop_base(nb) {
+                    break;
+                }
+                if short_flag_has(raw, b'i') || starts_with_token(raw, b"--in-place") {
+                    return true;
+                }
+                j += 1;
+            }
+        }
+        if bytes_eq(base, b"find") {
+            let mut j = i + 1;
+            while j < tokens.len() {
+                if is_gate_find_flag(tokens[j]) {
+                    return true;
+                }
+                if is_gate_stop_base(gate_token_base(tokens[j])) {
+                    break;
+                }
+                j += 1;
+            }
+        }
+        if is_gate_inline_writer(base) {
+            let mut j = i + 1;
+            while j < tokens.len() {
+                let raw = tokens[j];
+                if raw.len() > 0 && raw[0] != b'-' && is_gate_stop_base(gate_token_base(raw)) {
+                    break;
+                }
+                if is_gate_inline_flag(raw) {
+                    return true;
+                }
+                j += 1;
+            }
+        }
+        if is_gate_shell(base) {
+            let mut j = i + 1;
+            while j < tokens.len() {
+                let raw = tokens[j];
+                if raw.len() > 0 && raw[0] != b'-' && is_gate_stop_base(gate_token_base(raw)) {
+                    break;
+                }
+                if bytes_eq(raw, b"-c") || short_flag_ending(raw, b'c') {
+                    return true;
+                }
+                j += 1;
+            }
+        }
+        if bytes_eq(base, b"make") || bytes_eq(base, b"gmake") {
+            return true;
+        }
+        if bytes_eq(base, b"git") {
+            let mut j = i + 1;
+            while j < tokens.len() {
+                let raw = tokens[j];
+                if raw.len() > 0 && raw[0] == b'-' {
+                    j += 1;
+                    continue;
+                }
+                if is_gate_git_writer(raw) {
+                    return true;
+                }
+                break;
+            }
+        }
+        if bytes_eq(base, b"npm") || bytes_eq(base, b"pnpm") || bytes_eq(base, b"yarn") || bytes_eq(base, b"bun") {
+            let mut j = i + 1;
+            while j < tokens.len() && tokens[j].len() > 0 && tokens[j][0] == b'-' {
+                let f = tokens[j];
+                if bytes_eq(f, b"-C") || bytes_eq(f, b"--prefix") || bytes_eq(f, b"--cwd") || bytes_eq(f, b"-c") || bytes_eq(f, b"--dir") {
+                    j += 1;
+                }
+                j += 1;
+            }
+            if j < tokens.len() {
+                let sub = tokens[j];
+                if is_gate_package_dirty(sub) {
+                    return true;
+                }
+                if bytes_eq(sub, b"run") || bytes_eq(sub, b"run-script") {
+                    if j + 1 < tokens.len() && is_gate_write_script(tokens[j + 1]) {
+                        return true;
+                    }
+                } else if (bytes_eq(base, b"yarn") || bytes_eq(base, b"pnpm")) && is_gate_write_script(sub) {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 fn main() -> u8 {
     let path = match env::args().nth(1) {
         Some(it) => it,
@@ -740,6 +1140,11 @@ fn main() -> u8 {
         let mut cmd_out: Vec<u8> = Vec::new();
         append_shell_command(&check_commands[latest_check_i], &mut cmd_out);
         if c.1 {
+            if check_command_may_write(&check_commands[latest_check_i]) {
+                println!("NEEDS_CHECK");
+                println!("The check command can change files; run a check again.");
+                return 0;
+            }
             println!("CHECK_PASSED");
             if cmd_out.is_empty() {
                 println!("Check passed.");

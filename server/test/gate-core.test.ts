@@ -23,6 +23,10 @@ const cases: Array<[string, string, string]> = [
   ["later pass wins", receipt([edit(100)], [check(110, false, 1), check(120, true)]), "VERIFIED"],
   ["no edits no checks", receipt([], []), "NO_CHANGES"],
   ["no edits passing check", receipt([], [check(110, true, 0, "npm test")]), "CHECK_PASSED"],
+  ["no edits newline write check", receipt([], [check(110, true, 0, "npm test\nrm -rf x")]), "NEEDS_CHECK"],
+  ["no edits sed in-place check", receipt([], [check(110, true, 0, "sed 's/a/b/' -i f && npm test")]), "NEEDS_CHECK"],
+  ["no edits build check", receipt([], [check(110, true, 0, "npm run build && npm test")]), "NEEDS_CHECK"],
+  ["no edits git restore check", receipt([], [check(110, true, 0, "git checkout -- f && npm test")]), "NEEDS_CHECK"],
   ["no edits failing check", receipt([], [check(110, false, 1, "npm test")]), "CHECK_FAILED"],
   ["multiple edits, max timestamp", receipt([edit(100), edit(130, "b.txt")], [check(120, true), check(140, true)]), "VERIFIED"],
 ];

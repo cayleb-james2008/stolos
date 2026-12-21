@@ -5,11 +5,9 @@ import type { Store } from "./store.ts";
 import type { TurnRuntime, TurnUndoBaseline, TurnUndoBaselineFile } from "./engine-types.ts";
 import { baseName, splitShell, tokenizeSegment } from "./shell-parse.ts";
 import { isSecretWorkspacePath, openNoFollowSync, openReadFileNoFollow, readBytesFromFd, sha256, uid } from "./util.ts";
+import { realWorkspaceRoot, scanWorkspaceRoot, SKIP_WORKSPACE_DIRS, workspaceLimit, WORKSPACE_MAX_FILE_BYTES } from "./workspace-scan.ts";
 
-const MAX_UNDO_FILE_BYTES = 2 * 1024 * 1024;
-const MAX_UNDO_TOTAL_BYTES = 64 * 1024 * 1024;
-const MAX_UNDO_FILES = 2000;
-const SKIP_DIRS = new Set([".git", "node_modules"]);
+const MAX_UNDO_FILE_BYTES = WORKSPACE_MAX_FILE_BYTES;
 
 export function undoReceiptLines(result: TurnUndoResult): string[] {
   const lines = ["undo status " + result.status];
@@ -24,15 +22,6 @@ export function appendUndoReceipt(receiptText: string, result: TurnUndoResult): 
   if (/\nundo status /.test("\n" + receiptText)) return receiptText;
   const base = receiptText.replace(/\s+$/, "");
   return (base ? base + "\n" : "") + undoReceiptLines(result).join("\n") + "\n";
-}
-
-function realRootFor(projectPath: string): string | null {
-  try {
-    if (!projectPath || !fs.statSync(projectPath).isDirectory()) return null;
-    return fs.realpathSync(projectPath);
-  } catch {
-    return null;
-  }
 }
 
 function readRegular(abs: string, maxBytes: number): Buffer | null {
@@ -51,63 +40,32 @@ function readRegular(abs: string, maxBytes: number): Buffer | null {
 
 function scanWorkspace(root: string): { files: Map<string, TurnUndoBaselineFile>; dirs: Set<string>; truncated: boolean } {
   const out = new Map<string, TurnUndoBaselineFile>();
-  const dirs = new Set<string>();
+  const scanned = scanWorkspaceRoot(root);
   let storedBytes = 0;
-  let truncated = false;
-  const walk = (dir: string): void => {
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
-    } catch {
-      return;
+  for (const entry of scanned.files) {
+    const { rel, abs, stat } = entry;
+    const file: TurnUndoBaselineFile = { size: stat.size, mtimeMs: stat.mtimeMs, mode: stat.mode & 0o777 };
+    const limit = workspaceLimit(stat.size, storedBytes);
+    if (limit === "file") {
+      file.reason = "Larger than the 2 MB undo limit";
+    } else if (limit === "total") {
+      file.reason = "Workspace is too large to snapshot for turn undo";
+    } else {
+      const bytes = readRegular(abs, stat.size);
+      if (bytes === null) file.reason = "The app could not read it before the turn";
+      else {
+        file.bytes = bytes;
+        storedBytes += bytes.length;
+      }
     }
-    for (const entry of entries) {
-      if (truncated) return;
-      const abs = path.join(dir, entry.name);
-      if (isSecretWorkspacePath(root, abs)) continue;
-      if (entry.isSymbolicLink()) continue;
-      if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(entry.name)) continue;
-        dirs.add(path.relative(root, abs));
-        walk(abs);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      if (out.size >= MAX_UNDO_FILES) {
-        truncated = true;
-        return;
-      }
-      let stat: fs.Stats;
-      try {
-        stat = fs.lstatSync(abs);
-      } catch {
-        continue;
-      }
-      if (!stat.isFile()) continue;
-      const rel = path.relative(root, abs);
-      const file: TurnUndoBaselineFile = { size: stat.size, mtimeMs: stat.mtimeMs, mode: stat.mode & 0o777 };
-      if (stat.size > MAX_UNDO_FILE_BYTES) {
-        file.reason = "Larger than the 2 MB undo limit";
-      } else if (storedBytes + stat.size > MAX_UNDO_TOTAL_BYTES) {
-        file.reason = "Workspace is too large to snapshot for turn undo";
-      } else {
-        const bytes = readRegular(abs, MAX_UNDO_FILE_BYTES);
-        if (bytes === null) file.reason = "The app could not read it before the turn";
-        else {
-          file.bytes = bytes;
-          storedBytes += bytes.length;
-        }
-      }
-      out.set(rel, file);
-    }
-  };
-  walk(root);
-  return { files: out, dirs, truncated };
+    out.set(rel, file);
+  }
+  return { files: out, dirs: scanned.dirs, truncated: scanned.truncated };
 }
 
 /** Capture the workspace state before the turn can edit or run shell commands. */
 export function beginTurnUndo(turn: TurnRuntime, projectPath: string): void {
-  const root = realRootFor(projectPath);
+  const root = realWorkspaceRoot(projectPath);
   if (!root) return;
   try {
     const scanned = scanWorkspace(root);
@@ -189,7 +147,7 @@ function pathSnapshotSafe(root: string, raw: string, allowRoot = false): boolean
   if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
   if (isSecretWorkspacePath(root, abs)) return false;
   const parts = rel.split(path.sep).filter(Boolean);
-  if (parts.length && SKIP_DIRS.has(parts[0])) return false;
+  if (parts.length && SKIP_WORKSPACE_DIRS.has(parts[0])) return false;
   let cur = root;
   for (const part of parts) {
     cur = path.join(cur, part);
@@ -262,7 +220,7 @@ function addNotRestored(list: TurnUndoNotRestored[], item: TurnUndoNotRestored):
 export function finalizeTurnUndo(store: Store, turn: TurnRuntime, projectPath: string): TurnUndoInfo | undefined {
   const baseline = turn.undoBaseline;
   if (!baseline) return undefined;
-  const root = realRootFor(projectPath);
+  const root = realWorkspaceRoot(projectPath);
   if (!root || root !== baseline.root) return undefined;
   let current: Map<string, TurnUndoBaselineFile>;
   let currentDirs: Set<string>;
@@ -506,7 +464,7 @@ export async function undoTurn(ctx: UndoTurnCtx, sessionId: string, turnId: stri
   const rec = ctx.store.getTurnUndo(sessionId, turnId);
   if (!rec) throw Object.assign(new Error("This turn has nothing to undo"), { status: 404 });
   if (rec.result) return rec.result;
-  const realRoot = realRootFor(project.path);
+  const realRoot = realWorkspaceRoot(project.path);
   if (!realRoot) throw Object.assign(new Error("Workspace folder no longer exists: " + project.path), { status: 400 });
 
   const restored: string[] = [];

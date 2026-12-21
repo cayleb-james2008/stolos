@@ -1,6 +1,6 @@
 import { allowOptionFor, grantCoversForTurn, reversibleFilesForTurn, runtimeDoorVerdict } from "./door.ts";
 import { evaluatePermissionAsync } from "./policy.ts";
-import { settlePermission, snapshotApprovedMutation } from "./engine-permissions.ts";
+import { captureApprovedStepSnapshot, settlePermission, snapshotApprovedMutation } from "./engine-permissions.ts";
 import { finishFsWriteTool } from "./engine-tool-update.ts";
 import { noteApprovalEvent } from "./evidence.ts";
 import { normalizePermissionMode } from "./permission-mode.ts";
@@ -126,6 +126,7 @@ export async function autoAllowEnginePermission(
       ...(approval === "batch_approval" && grant ? { batchGrantEventSeq: grant.eventSeq } : {}),
     },
     onLive: (liveConn, waiter) => {
+      captureApprovedStepSnapshot({ store: ctx.store }, rt, rt.sessionId, waiter);
       snapshotApprovedMutation({ store: ctx.store, tick: ctx.tick }, rt, rt.sessionId, waiter);
       liveConn.respond(waiter.rpcId, result);
       if (waiter.mutationPath) rt.approvedWritePaths.set(waiter.mutationPath, waiter.toolCallId);
