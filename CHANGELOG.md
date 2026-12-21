@@ -6,6 +6,35 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-21
+
+Permission modes, autonomous continuation, automatic checks and a real use suite.
+
+### Added
+
+- **Permission modes.** Ask asks before edits and one-way steps. Auto, the default for new runs,
+  runs reversible edits, checks and snapshot-backed shell writes without a prompt, and asks only
+  before one-way steps. Full access runs every step without a prompt and records each step's tier
+  (`auto_approval reversible`, `auto_approval one-way`) in the receipt. Undo covers every
+  snapshot-backed step in all modes. The composer shows the mode and the approval card shows what
+  the grant covers.
+- **Autonomous continuation and repair.** A run can start up to three more steps on its own with
+  a quiet `Continuing:` line and a Stop control. When a check fails, it can repair up to two
+  times, and each repair is its own receipt step with the previous attempt's output.
+- **No more limbo.** An edit finishes its check automatically in Auto and Full access, or ends
+  `UNPROVEN` with "No check found, so this edit is unproven." and a Run check button. Read-only
+  probes cost no click and never appear as edits.
+- **Real use suite.** `scripts/use-suite/` runs ten tasks with real `fx` and records time,
+  approval clicks, proof state and whether the work was done. The baseline in
+  `.factory/USE_SUITE.md` is 183.4 s and 5 clicks before, 169.6 s and 3 clicks after, with 10 of
+  10 tasks done.
+
+### Changed
+
+- **Approval card labels follow the grant.** A check-only card names check commands and no longer
+  says "edits".
+- **README cut to install and use.** Longer detail moved to separate pages under `docs/`.
+
 ## [0.8.0] — 2026-12-21
 
 Undo per turn, and quieter skill warnings with failed commands named in the proof summary.
@@ -345,7 +374,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.9.0
 [0.8.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.8.0
 [0.7.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.7.0
 [0.6.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.6.0
