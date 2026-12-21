@@ -130,7 +130,7 @@ export function formatReceipt(
   if (opts?.sessionId) lines.push(...evidenceLines(turnId, edits, checks, done_contract, opts));
   if (done_contract) lines.push(...contractLines(done_contract));
   edits.forEach((e, i) => {
-    if (e.approval === "batch_approval" || e.doorClass === "one-way") {
+    if (e.approval === "batch_approval" || e.doorClass === "one-way" || (e.kind === "shell" && e.doorClass)) {
       lines.push("approval edit " + i + " " + receiptToken(e.approval || "user_approval") + " " + receiptToken(e.doorClass || "-") + " " + receiptToken(e.doorReason || "-", 240));
     }
   });

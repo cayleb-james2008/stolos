@@ -84,3 +84,4 @@ One or two lines per item. Older detail is archived outside the repo.
   (only the failing test is named when others pass), check-only turns show `CHECK_PASSED` or
   `CHECK_FAILED` instead of `NO CHANGES`, and partial undo names each not-restored file once.
   Receipts, `VERIFIED`, `NOT VERIFIED` and `FAILED` stay strict/unchanged.
+- B49 — Reversible shell writes: simple inside-workspace writes by a safe producer with `>`/`>>` to plain relative paths are `reversible` when the turn undo baseline can snapshot every target, covered by the turn grant and restored by undo; deletes (`rm`), writes outside the workspace, unknown commands (`make deploy`), package/network/git-history commands and unsnapshotted writes stay `one-way` and always ask. The card and receipt share plain tier words and reason text, and a reversible shell write with no check ends neutrally with the tier named in the receipt.

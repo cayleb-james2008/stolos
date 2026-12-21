@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { AcpConn } from "./acp.ts";
 import { toolPaths } from "./diff.ts";
-import { allowOptionFor } from "./door.ts";
+import { allowOptionFor, runtimeDoorVerdict } from "./door.ts";
 import { evaluatePermissionAsync } from "./policy.ts";
 import { snapshotBeforeToolWrite } from "./engine-writes.ts";
 import { finishFsWriteTool } from "./engine-tool-update.ts";
@@ -110,8 +110,10 @@ export async function resolvePermission(
   }
   const effectiveOptionId = grant ? chosenAllow!.optionId : optionId;
   const decision = await evaluatePermissionAsync(w.options, effectiveOptionId, { action: w.action || null });
-  const doorClass = decision.doorClass;
-  const doorReason = decision.doorReason;
+  const project = ctx.store.getProject(ctx.store.getSession(sessionId)?.projectId || "");
+  const door = runtimeDoorVerdict(w.action, { doorClass: decision.doorClass, doorReason: decision.doorReason }, project?.path, turn);
+  const doorClass = door.doorClass;
+  const doorReason = door.doorReason;
   const policy = { source: decision.source, ...(decision.policyHash ? { policyHash: decision.policyHash } : {}) };
   if (!turn || !livePermission(rt, conn, turn)) {
     settlePermission(ctx, rt, requestId, {

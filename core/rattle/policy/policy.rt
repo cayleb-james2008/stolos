@@ -567,6 +567,105 @@ fn read_only_rules(command: &[u8]) -> Vec<u8> {
     out
 }
 
+fn write_producer(t: &[u8]) -> bool {
+    in_list(t, &[b"printf", b"echo", b"cat", b"ls", b"pwd", b"date", b"head", b"tail", b"wc", b"grep", b"rg",
+        b"stat", b"true", b"false", b":"])
+}
+
+fn write_forbidden(ch: u8) -> bool {
+    ch == b';' || ch == b'|' || ch == b'&' || ch == b'<' || ch == b'`' || ch == b'$' || ch == b'(' || ch == b')'
+        || ch == b'{' || ch == b'}' || ch == b'*' || ch == b'?' || ch == b'[' || ch == b']' || ch == b'~' || ch == b'\\'
+}
+
+fn write_arg(t: &[u8]) -> bool {
+    if t.len() == 0 || t[0] == b'-' || t[0] == b'/' || t[0] == b'~' { return false; }
+    let mut i = 0;
+    let mut start = 0;
+    while i <= t.len() {
+        if i == t.len() || t[i] == b'/' {
+            if i - start == 2 && t[start] == b'.' && t[start + 1] == b'.' { return false; }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn write_target(t: &[u8]) -> bool {
+    if t.len() == 0 || t.len() > 240 { return false; }
+    if t[0] == b'/' || t[0] == b'~' || t[0] == b'-' { return false; }
+    let mut i = 0;
+    let mut start = 0;
+    while i <= t.len() {
+        if i < t.len() && (t[i] < 32 || t[i] == 127 || t[i] == b'\\') { return false; }
+        if i == t.len() || t[i] == b'/' {
+            let seg = &t[start..i];
+            if seg.len() == 0 || bytes_eq(seg, b".") || bytes_eq(seg, b"..")
+                || bytes_eq(seg, b".git") || bytes_eq(seg, b"node_modules") { return false; }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn write_command_ok(text: &[u8]) -> bool {
+    if text.len() == 0 || text.len() > 2048 { return false; }
+    let mut words: Vec<Vec<u8>> = Vec::new();
+    let mut targets: Vec<Vec<u8>> = Vec::new();
+    let mut cur: Vec<u8> = Vec::new();
+    let mut has = false;
+    let mut quote: u8 = 0;
+    let mut phase: u8 = 0;
+    let mut i = 0;
+    while i < text.len() {
+        let ch = text[i];
+        if quote != 0 {
+            if ch == quote { quote = 0; i += 1; continue; }
+            if ch < 32 || ch == 127 { return false; }
+            if ch == b'\\' && quote == b'"' { return false; }
+            cur.push(ch); has = true; i += 1; continue;
+        }
+        if ch == b'\'' || ch == b'"' { quote = ch; has = true; i += 1; continue; }
+        if ch == b' ' {
+            if has {
+                if phase == 0 { words.push(cur); cur = Vec::new(); has = false; }
+                else if phase == 1 { targets.push(cur); cur = Vec::new(); has = false; phase = 2; }
+                else { return false; }
+            }
+            i += 1; continue;
+        }
+        if ch == b'>' {
+            if has {
+                if phase == 0 { words.push(cur); cur = Vec::new(); has = false; }
+                else { return false; }
+            }
+            if phase == 1 { return false; }
+            phase = 1;
+            i += 1;
+            if i < text.len() && text[i] == b'>' { i += 1; }
+            continue;
+        }
+        if ch < 32 || ch == 127 { return false; }
+        if phase == 2 { return false; }
+        if write_forbidden(ch) { return false; }
+        cur.push(ch); has = true; i += 1;
+    }
+    if quote != 0 { return false; }
+    if has {
+        if phase == 0 { words.push(cur); }
+        else if phase == 1 { targets.push(cur); phase = 2; }
+        else { return false; }
+    }
+    if targets.len() == 0 || words.len() == 0 { return false; }
+    if !write_producer(&words[0]) { return false; }
+    let mut w = 1;
+    while w < words.len() { if !write_arg(&words[w]) { return false; } w += 1; }
+    let mut t = 0;
+    while t < targets.len() { if !write_target(&targets[t]) { return false; } t += 1; }
+    true
+}
+
 fn shell_code(target: &[u8]) -> u64 {
     if credential_target(target) || any(target, &[b"printenv", b"gh auth", b"aws_secret", b"aws_access",
         b"github_token", b"gh_token", b"api_key", b"/etc/shadow", b"find-generic-password"]) { return 11; }
@@ -590,6 +689,7 @@ fn shell_code(target: &[u8]) -> u64 {
     if any(target, &[b"rm ", b"rmdir", b"unlink", b"shred", b"-delete"]) || starts_word(target, b"rm") { return 22; }
     let ro = read_only_rules(target);
     if ro.len() > 0 { return 26; }
+    if write_command_ok(target) { return 27; }
     if any(target, &[b";", b"|", b">", b"<", b"`", b"$(", b"&", b"--output", b"--pre", b"--exec", b"--eval",
         b"--require", b"--loader", b"--import", b"--inspect", b" -o "]) { return 23; }
     let mut i = 0;
@@ -738,7 +838,7 @@ fn main() -> u8 {
     if allowed { println!("allow"); } else { println!("deny"); }
     if always { println!("always"); } else { println!("once"); }
     let code = door_code(version == 2 && action_seen, action_kind, action_name, action_scope, action_target);
-    if code == 1 || code == 2 || code == 3 || code == 4 {
+    if code == 1 || code == 2 || code == 3 || code == 4 || code == 27 {
         println!("reversible");
     } else if code == 26 {
         println!("read-only");
@@ -770,6 +870,7 @@ fn main() -> u8 {
     else if code == 20 { println!("Destroys uncommitted local changes; they cannot be restored."); }
     else if code == 21 { println!("Destructive database migration; deleted data cannot be restored."); }
     else if code == 22 { println!("Shell delete cannot be undone automatically and may target files outside the workspace."); }
+    else if code == 27 { println!("Writes files inside the workspace; turn undo saves a snapshot first."); }
     else if code == 23 { println!("Shell command cannot be classified as safe and reversible."); }
     else if code == 24 { println!("Uses the network; cannot confirm it is read-only."); }
     else if code == 10 { println!("The action was not described, so Stolos cannot classify it as reversible."); }

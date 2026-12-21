@@ -85,7 +85,7 @@ test("git status, git diff and pwd run with no prompt and leave receipt lines na
   }
 });
 
-test("rm, git push, redirection, find -delete, bash -c and unknown commands still prompt and refuse a batch grant", async () => {
+test("rm, git push, outside redirection, find -delete, bash -c and unknown commands still prompt and refuse a batch grant", async () => {
   const t = await setup();
   try {
     const { session } = await t.engine.createSession(t.project.id);

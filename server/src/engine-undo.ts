@@ -49,7 +49,7 @@ function readRegular(abs: string, maxBytes: number): Buffer | null {
   }
 }
 
-function scanWorkspace(root: string): Map<string, TurnUndoBaselineFile> {
+function scanWorkspace(root: string): { files: Map<string, TurnUndoBaselineFile>; truncated: boolean } {
   const out = new Map<string, TurnUndoBaselineFile>();
   let storedBytes = 0;
   let truncated = false;
@@ -100,7 +100,7 @@ function scanWorkspace(root: string): Map<string, TurnUndoBaselineFile> {
     }
   };
   walk(root);
-  return out;
+  return { files: out, truncated };
 }
 
 /** Capture the workspace state before the turn can edit or run shell commands. */
@@ -108,7 +108,8 @@ export function beginTurnUndo(turn: TurnRuntime, projectPath: string): void {
   const root = realRootFor(projectPath);
   if (!root) return;
   try {
-    const baseline: TurnUndoBaseline = { root, files: scanWorkspace(root) };
+    const scanned = scanWorkspace(root);
+    const baseline: TurnUndoBaseline = { root, files: scanned.files, truncated: scanned.truncated };
     turn.undoBaseline = baseline;
   } catch {
     // undo capture must never stop a turn from starting
@@ -147,7 +148,7 @@ export function finalizeTurnUndo(store: Store, turn: TurnRuntime, projectPath: s
   if (!root || root !== baseline.root) return undefined;
   let current: Map<string, TurnUndoBaselineFile>;
   try {
-    current = scanWorkspace(root);
+    current = scanWorkspace(root).files;
   } catch {
     return undefined;
   }

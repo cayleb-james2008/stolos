@@ -13,6 +13,7 @@ export type TurnUndoBaselineFile = {
 export type TurnUndoBaseline = {
   root: string;
   files: Map<string, TurnUndoBaselineFile>;
+  truncated?: boolean;
 };
 
 export type EvidenceEventMeta = { seq: number; sessionId: string; turnId: string; type: string };

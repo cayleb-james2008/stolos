@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { previewForTool, toolPaths } from "./diff.ts";
 import { markEditStarted } from "./done-contract.ts";
-import { allowOptionFor, buildFsWriteAction, buildToolAction, classifyDoorTS } from "./door.ts";
+import { allowOptionFor, buildFsWriteAction, buildToolAction, classifyDoorTS, runtimeDoorVerdict } from "./door.ts";
+import { beginTurnUndo } from "./engine-undo.ts";
 import { autoAllowEnginePermission, autoAllowFsWrite, autoAllowReadOnly, emitPermissionRequest } from "./engine-auto.ts";
 import { attachContractBaselineSeq, noteEvidenceEvent, noteToolEvent } from "./evidence.ts";
 import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT, sanitizeToolKind, sanitizeToolName, validatePermissionOptions } from "./tools.ts";
@@ -56,7 +57,9 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
       const action = merged
         ? buildToolAction(project?.path || "", merged)
         : undefined;
-      const door = classifyDoorTS(action ?? null);
+      const turn = rt.turn;
+      if (turn && project && !turn.undoBaseline) beginTurnUndo(turn, project.path);
+      const door = runtimeDoorVerdict(action, classifyDoorTS(action ?? null), project?.path, turn);
       const waiter: PermissionWaiter = {
         rpcId,
         sessionId: rt.sessionId,
@@ -70,7 +73,6 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         doorReason: door.doorReason,
       };
       rt.permissions.set(requestId, waiter);
-      const turn = rt.turn;
       const grant = turn && !turn.done ? turn.reversibleGrant : null;
       if (turn && !turn.done && door.doorClass === "read-only" && allowOptionFor(options)) {
         void autoAllowReadOnly(ctx, rt, requestId, turn, merged);

@@ -1799,7 +1799,7 @@ try {
   const b40OwDelCard = b40Card(b40OwDel.data.requestId);
   await b40OwDelCard.waitFor({ timeout: 8000 });
   const b40DelReason = await b40OwDelCard.getByTestId("one-way-reason").innerText();
-  assert.ok(b40DelReason.includes("One-way door: Deletes outside the workspace"), "plain one-way reason for delete: " + b40DelReason);
+  assert.ok(b40DelReason.includes("One-way: Deletes outside the workspace"), "plain one-way reason for delete: " + b40DelReason);
   assert.equal(await b40OwDelCard.getByRole("button", { name: "Approve reversible edits for this turn" }).count(), 0, "no batch button on a one-way delete");
   await b40OwDelCard.getByRole("button", { name: "Allow once" }).click();
 
@@ -1807,7 +1807,7 @@ try {
   const b40OwShellCard = b40Card(b40OwShell.data.requestId);
   await b40OwShellCard.waitFor({ timeout: 8000 });
   const b40ShellReason = await b40OwShellCard.getByTestId("one-way-reason").innerText();
-  assert.equal(b40ShellReason, "One-way door: Shell command cannot be classified as safe and reversible.");
+  assert.equal(b40ShellReason, "One-way: Shell command cannot be classified as safe and reversible.");
   assert.equal(await b40OwShellCard.getByRole("button", { name: "Approve reversible edits for this turn" }).count(), 0, "no batch button on an unclassifiable shell command");
   await b40OwShellCard.getByRole("button", { name: "Allow once" }).click();
 
@@ -1818,6 +1818,31 @@ try {
   assert.equal(b40OwDone.events.filter((e) => e.type === "permission.grant").length, 1);
   assert.ok(fs.existsSync(path.join(projectDir, "grant-one.txt")), "the granted edit wrote its file");
   ok("B40: after the grant, the outside delete and unknown shell command still ask with a plain one-way reason");
+
+  // B49: simple inside-workspace shell writes are reversible, use the same plain tier words
+  // as the receipt, are covered by the turn grant, and undo restores them.
+  const b49Notes = path.join(projectDir, "notes.txt");
+  fs.rmSync(b49Notes, { force: true });
+  const b49Session = await b40NewRun();
+  await setPrompt("/b49-shell-write");
+  await prompt.press("Enter");
+  const b49Req = await b40Pending(b49Session, 1);
+  const b49Card = b40Card(b49Req.data.requestId);
+  await b49Card.waitFor({ timeout: 8000 });
+  assert.equal(await b49Card.getByTestId("one-way-reason").count(), 0, "reversible shell write has no one-way warning");
+  const b49Reason = await b49Card.getByTestId("reversible-reason").innerText();
+  assert.equal(b49Reason, "Reversible: Writes files inside the workspace; turn undo saves a snapshot first.");
+  assert.ok((await b49Card.getByTestId("batch-reversible-files").innerText()).includes("notes.txt"));
+  await b49Card.getByRole("button", { name: "Approve reversible edits for this turn" }).click();
+  const b49Done = await b40Gate(b49Session);
+  assert.ok(["NEEDS_CHECK", "DONE"].includes(b49Done.gate.verdict), "reversible shell write ends neutral, got " + b49Done.gate.verdict);
+  assert.match(b49Done.gate.receiptText, /^approval edit 0 batch_approval reversible Writes%20files%20inside%20the%20workspace/m);
+  assert.doesNotMatch(b49Done.gate.receiptText, /^approval edit .* one-way /m);
+  assert.equal(fs.readFileSync(b49Notes, "utf8"), "hello");
+  await page.getByTestId("undo-turn").last().click();
+  await page.getByTestId("turn-undo-result").last().filter({ hasText: /Undone: restored 1 file\./ }).waitFor({ timeout: 8000 });
+  assert.equal(fs.existsSync(b49Notes), false, "reversible shell write is removed by undo");
+  ok("B49: printf hello > notes.txt is offered as reversible, covered by the turn grant, and undone");
 
   // B46: per-turn undo restores all files from one turn, names what cannot come back,
   // stays absent for no-op turns, and survives a reload.
