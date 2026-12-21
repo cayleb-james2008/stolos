@@ -48,7 +48,7 @@ export type ToolState = {
   meta?: Record<string, unknown>;
 };
 
-export type ReceiptCheck = { command: string; exitCode: number | null; passed: boolean; at: number; toolCallId?: string; eventSeq?: number; approvalEventSeq?: number; approval?: string; doorClass?: string; doorReason?: string };
+export type ReceiptCheck = { command: string; exitCode: number | null; passed: boolean; at: number; outputTail?: string; toolCallId?: string; eventSeq?: number; approvalEventSeq?: number; approval?: string; doorClass?: string; doorReason?: string };
 export type ReceiptEdit = { path: string | null; at: number; toolCallId?: string; kind?: string; eventSeq?: number; approvalEventSeq?: number; approval?: string; doorClass?: string; doorReason?: string };
 export type DoneContractEvidence = { kind: "check"; command: string } | { kind: "artifact"; path: string };
 export type DoneContractState = "pass" | "fail" | "error" | "exists" | "absent" | "missing";

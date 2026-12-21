@@ -58,6 +58,33 @@ function buildMessages(transcript: Transcript): ThreadMessageLike[] {
     } else if (it.kind === "proof") {
       const a = ensureAssistant(it.id, it.at);
       a.parts.push({ type: "data-proof", data: { gate: it.gate, id: it.id, turnId: it.turnId } });
+    } else if (it.kind === "continuation") {
+      assistant = null;
+      const a = ensureAssistant(it.id, it.at);
+      a.parts.push({
+        type: "data-continuation",
+        data: {
+          label: it.label,
+          index: it.index,
+          max: it.max,
+          turnId: it.turnId,
+          active: transcript.running && transcript.turnId === it.turnId,
+        },
+      });
+    } else if (it.kind === "repair") {
+      assistant = null;
+      const a = ensureAssistant(it.id, it.at);
+      a.parts.push({
+        type: "data-repair",
+        data: {
+          attempt: it.attempt,
+          max: it.max,
+          failure: it.failure,
+          previousAttempts: it.previousAttempts,
+          turnId: it.turnId,
+          active: transcript.running && transcript.turnId === it.turnId,
+        },
+      });
     }
   }
   return out;

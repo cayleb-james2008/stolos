@@ -39,6 +39,35 @@ function tierLine(item: { doorClass?: string; doorReason?: string; approval?: st
   return tier + (how ? " · " + how : "") + (item.doorReason ? ": " + item.doorReason : "");
 }
 
+function CheckOutput({ passed, output }: { passed: boolean; output: string }) {
+  const [open, setOpen] = useState(!passed);
+  return (
+    <div className="rounded-md border border-hairline bg-surface">
+      <Expandable
+        expandDirection="vertical"
+        expandBehavior="push"
+        expanded={open}
+        onToggle={() => setOpen((v) => !v)}
+        className="w-full"
+      >
+        {({ isExpanded }) => (
+          <>
+            <ExpandableTrigger aria-label="Check output" className="flex w-full items-center justify-between gap-2 px-2 py-1 text-left text-xs leading-4 text-ink-3 outline-none transition-colors duration-(--dur-reveal) hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue">
+              <span>Check output</span>
+              <ChevronDown className={cn("size-3.5 shrink-0 text-icon transition-transform", isExpanded && "rotate-180")} aria-hidden="true" />
+            </ExpandableTrigger>
+            <ExpandableContent preset="fade">
+              <pre data-testid="check-output" className="max-h-40 overflow-auto whitespace-pre-wrap break-all px-2 pb-2 font-mono text-[11px] leading-4 text-ink-2">
+                {output}
+              </pre>
+            </ExpandableContent>
+          </>
+        )}
+      </Expandable>
+    </div>
+  );
+}
+
 function ChecksList({ checks, onReplayEvent }: { checks: ReceiptCheck[]; onReplayEvent?: (seq: number) => void }) {
   if (checks.length === 0) {
     return (
@@ -65,6 +94,7 @@ function ChecksList({ checks, onReplayEvent }: { checks: ReceiptCheck[]; onRepla
                 {tierLine(c)}
               </span>
             ) : null}
+            {c.outputTail ? <CheckOutput passed={c.passed} output={c.outputTail} /> : null}
             {onReplayEvent && (c.eventSeq !== undefined || c.approvalEventSeq !== undefined) ? (
               <div className="flex flex-wrap items-center gap-1">
                 <ReplayLink seq={c.eventSeq} label="Replay check" onClick={onReplayEvent} />

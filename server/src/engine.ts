@@ -26,6 +26,7 @@ import {
   rename as renameOp,
   retro as retroOp,
   setConfig as setConfigOp,
+  startAutonomyTurn as startAutonomyTurnOp,
   steer as steerOp,
 } from "./engine-operations.ts";
 import { resolvePermission as resolvePermissionOp } from "./engine-permissions.ts";
@@ -113,6 +114,7 @@ export class Engine extends EngineEvents {
       spawnRuntime: (rt, resume) => makeSpawnRuntime(this.ctxHost, rt, resume),
       finishBrokenTurn: (rt, stopReason, status) => makeBrokenTurn(this.ctxHost, rt, stopReason, status),
       finishTurn: (rt, turn, res, err) => makeFinishTurn(this.ctxHost, rt, turn, res, err),
+      startAutonomyTurn: (sessionId, text, meta) => this.startAutonomyTurn(sessionId, text, meta),
       applyConfig: (rt, res, emit) => makeApplyConfig(this.ctxHost, rt, res, emit),
       finishFsWriteTool: (rt, w, status, text) => makeFinishFsWriteTool(this.ctxHost, rt, w, status, text),
       performFsWrite: (rt, project, abs, content, toolCallId, snapshotKey) =>
@@ -264,6 +266,10 @@ export class Engine extends EngineEvents {
 
   async steer(sessionId: string, text: string): Promise<{ ok: boolean }> {
     return steerOp(makeOperationsCtx(this.ctxHost), sessionId, text);
+  }
+
+  async startAutonomyTurn(sessionId: string, text: string, meta: Parameters<typeof startAutonomyTurnOp>[3]): Promise<{ turnId: string } | null> {
+    return startAutonomyTurnOp(makeOperationsCtx(this.ctxHost), sessionId, text, meta);
   }
 
   cancel(sessionId: string): { ok: boolean } {

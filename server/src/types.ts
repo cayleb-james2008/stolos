@@ -104,6 +104,8 @@ export type ReceiptCheck = {
   /** Failing test names and pass count from the check output; not part of the receipt. */
   failedTests?: string[];
   passedTests?: number;
+  /** Tail of the check's real output, kept for repair prompts, receipts and proof detail. */
+  outputTail?: string;
   toolCallId?: string;
   eventSeq?: number;
   approvalEventSeq?: number;
@@ -111,6 +113,12 @@ export type ReceiptCheck = {
   doorClass?: string;
   doorReason?: string;
 };
+
+export type ReceiptStepFailure = { command: string; exitCode: number | null; outputTail: string };
+
+export type ReceiptStep =
+  | { kind: "continuation"; index: number; max: number; label: string; fromTurnId: string }
+  | { kind: "repair"; attempt: number; max: number; fromTurnId: string; failure: ReceiptStepFailure };
 
 export type ReceiptEdit = {
   path: string | null;

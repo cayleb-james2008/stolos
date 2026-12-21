@@ -90,8 +90,8 @@ export function FleetThread({ transcript, onSendText, onStop, onSuggestion, rend
   });
 
   const ctxValue = useMemo(
-    () => ({ tools: transcript.tools, toolEventSeq: transcript.toolEventSeq, waiting, renderProof, sessionId, onReplayEvent }),
-    [transcript.tools, transcript.toolEventSeq, waiting, renderProof, sessionId, onReplayEvent],
+    () => ({ tools: transcript.tools, toolEventSeq: transcript.toolEventSeq, waiting, renderProof, sessionId, onReplayEvent, onStop }),
+    [transcript.tools, transcript.toolEventSeq, waiting, renderProof, sessionId, onReplayEvent, onStop],
   );
 
   return (

@@ -139,6 +139,31 @@ async function runPromptWithApprovals(sessionId, text) {
   throw new Error("turn did not finish: " + text);
 }
 
+// A failed check starts an automatic repair step (B56); wait for that chain to settle before the next prompt.
+async function settleChain(sessionId, expectChain = false, timeout = 10000) {
+  const deadline = Date.now() + timeout;
+  let idleSince = 0;
+  while (Date.now() < deadline) {
+    const data = await api("GET", "/api/sessions/" + sessionId + "?eventsLimit=1000");
+    const events = data.events || [];
+    const resolved = new Set(events.filter((e) => e.type === "permission.resolved").map((e) => e.data?.requestId));
+    for (const ev of events) {
+      if (ev.type === "permission.request" && !resolved.has(ev.data?.requestId)) {
+        await api("POST", "/api/sessions/" + sessionId + "/permission", { requestId: ev.data.requestId, optionId: "allow_once" });
+      }
+    }
+    const sawChain = events.some((e) => e.type === "repair" || e.type === "continuation" || e.type === "autonomy.stopped");
+    if (data.session.status !== "running" && (!expectChain || sawChain)) {
+      if (!idleSince) idleSince = Date.now();
+      if (Date.now() - idleSince >= 350) return data;
+    } else {
+      idleSince = 0;
+    }
+    await sleep(100);
+  }
+  throw new Error("autonomy chain did not settle: " + sessionId);
+}
+
 let browser = null;
 const browserErrors = [];
 // True only while the suite intentionally kills/respawns the daemon: reconnect-time
@@ -1359,7 +1384,9 @@ try {
   await api("POST", "/api/settings", { vaultPath: lessonVault });
   const retroSession = (await api("POST", "/api/sessions", { projectId: project.id })).session;
   await runPromptWithApprovals(retroSession.id, "/fail-check");
+  await settleChain(retroSession.id, true);
   await runPromptWithApprovals(retroSession.id, "/unknown-update");
+  await settleChain(retroSession.id);
   await api("POST", "/api/sessions/" + retroSession.id + "/close", {});
   let proposals = [];
   for (let i = 0; i < 80; i++) {

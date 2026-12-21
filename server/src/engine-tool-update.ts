@@ -7,7 +7,8 @@ import { buildToolAction, classifyDoorTS, runtimeDoorVerdict } from "./door.ts";
 import { modeRunsOneWay, modeRunsReversible, normalizePermissionMode, type PermissionMode } from "./permission-mode.ts";
 import { resolveWithin } from "./util.ts";
 import { parseTestFailure } from "./check-summary.ts";
-import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, outputText, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
+import { extractExitCode, extractPassed, isCheckCommand, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, outputText, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
+import { chainVerifyCommands, isProductEdit, OUTPUT_TAIL_MAX, tailText } from "./autonomy.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type { ToolState } from "./types.ts";
 import type { Runtime, ToolUpdateCtx } from "./engine-types.ts";
@@ -168,16 +169,49 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
           rt.turn.edits.push({ path: null, at, toolCallId: id, kind: "shell", exitCode, outcome, command });
         }
       }
+      const checkOutput = outputText(merged.rawOutput, merged.content);
+      const outputTail = tailText(checkOutput, OUTPUT_TAIL_MAX);
+      if (rt.turn.autonomy?.kind === "repair" && isCheckTool(merged) && !readOnly) {
+        const sameCommand = (command || "").trim() === rt.turn.autonomy.failure.command.trim();
+        const hasSuccessfulEdit = rt.turn.edits.some((e) => isProductEdit(e));
+        if (sameCommand && !hasSuccessfulEdit) rt.turn.repairUnchangedRerun = true;
+      }
       if (checkTool) {
-        const failure = passed ? null : parseTestFailure(outputText(merged.rawOutput, merged.content));
+        const failure = passed ? null : parseTestFailure(checkOutput);
         rt.turn.checks.push({
           command: command || merged.title || merged.name || "command",
           exitCode,
           passed,
           at,
           toolCallId: id,
+          outputTail,
           ...(failure?.failedTests.length ? { failedTests: failure.failedTests, passedTests: failure.passedTests } : {}),
         });
+      } else if (!readOnly && approvedOneWay && chainVerifyCommands(command).length > 0) {
+        // An approved one-way shell chain can hide a check after a mutation (for example
+        // `rm old.js && npm test`). Record every allowlisted verification command in it as a real
+        // check after the chain edit, with the chain's real exit status and output tail.
+        const embedded = chainVerifyCommands(command);
+        const chainOk = outcome === "ok" && exitCode === 0;
+        for (const seg of embedded) {
+          const failure = chainOk ? null : parseTestFailure(checkOutput);
+          rt.turn.checks.push({
+            command: seg,
+            exitCode: chainOk ? 0 : exitCode,
+            passed: chainOk,
+            at: ctx.tick(),
+            toolCallId: id,
+            outputTail,
+            ...(failure?.failedTests.length ? { failedTests: failure.failedTests, passedTests: failure.passedTests } : {}),
+            ...(approvalInfo
+              ? {
+                  approval: approvalInfo.approval,
+                  doorClass: approvalInfo.doorClass,
+                  doorReason: "Check ran inside an approved one-way shell chain: " + (approvalInfo.doorReason || "one-way"),
+                }
+              : {}),
+          });
+        }
       }
     }
   }

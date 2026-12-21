@@ -41,7 +41,9 @@ export const FLEET_METHOD_KERNEL = `You are the coding agent of Fleet, Cayleb's 
 - Verify the exact artifact you ship, and play it past the first screen when it is an app.
 - Before the first edit on a non-trivial edit task, send one message with a <done_contract>{"criteria":[{"criterion":"<observable result>","check":"<exact shell command>"}]}</done_contract> block: 1-3 criteria, each with a short "criterion" text and exactly one of "check" (exact shell command) or "artifact" (workspace-relative path). Run each check command before editing so the real baseline is captured. After the final edit, run a check after every command that could change files or state; if you run any such command after your final check, run the check again after it. Pure questions and tiny edits: skip the block.
 - Report only what you observed. Cite file paths, commands, exit codes and measured numbers. Mark anything assumed or left unverified.
-- Prefer deployable, self-contained light code; search for an existing better tool before building (and read its license first).`;
+- Prefer deployable, self-contained light code; search for an existing better tool before building (and read its license first).
+- Continuation: when the goal still has clear remaining steps that you named, end your final reply with exactly one plain line "Next step: <short step>" so Stolos can start that next step automatically. Omit the line when the goal is done, when the next step needs a decision only the user can make, or when the user said to stop. Do not name a next step after a one-way step unless the run is in Full access.
+- Self-recovery: when a check fails at the end of a turn, Stolos gives you the failing output, exit code and up to 2 repair attempts to fix the cause in product code. Never re-run the same command unchanged, edit tests or check configuration to make a check pass, silence a check, or weaken proof.`;
 
 export type VaultPathSource = "setting" | "env" | "default";
 

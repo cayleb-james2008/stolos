@@ -1,6 +1,7 @@
 "use client";
 // Fleet transcript part components, shared context and assistant-ui message renderers.
 import { createContext, useContext, type ComponentType } from "react";
+import { Button } from "@/components/ui/button";
 import { MessagePrimitive } from "@assistant-ui/react";
 import { Brain, CheckCircle2, Circle, CircleDot, FileText, FolderInput, Globe, PencilLine, Search, Terminal, Trash2, Wrench, AlertTriangle, Info, AlertCircle } from "lucide-react";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
@@ -21,6 +22,7 @@ type FleetCtxValue = {
   renderProof: ProofRenderer;
   sessionId?: string;
   onReplayEvent?: (seq: number) => void;
+  onStop?: () => Promise<void> | void;
 };
 const FleetCtx = createContext<FleetCtxValue | null>(null);
 
@@ -116,6 +118,74 @@ function PartNotice({ data }: { data?: { text?: string; tone?: string } }) {
     <div className="flex items-start gap-2 px-1 text-xs leading-5 text-ink-2">
       <Icon className={cn("mt-0.5 size-4 shrink-0", tone === "error" ? "text-destructive-foreground" : tone === "warn" ? "text-warning-foreground" : "text-ink-3")} aria-hidden="true" />
       <span className="min-w-0 flex-1">{data?.text || ""}</span>
+    </div>
+  );
+}
+
+function PartContinuation({ data }: { data?: { label?: string; index?: number; max?: number; active?: boolean } }) {
+  const { onStop } = useFleetCtx();
+  if (!data?.label) return null;
+  return (
+    <div data-testid="continuation-line" className="flex flex-wrap items-center gap-2 px-1 text-xs leading-5 text-ink-3">
+      <span className="min-w-0 flex-1">Continuing: {data.label}</span>
+      {data.active && onStop ? (
+        <Button type="button" variant="ghost" size="xs" data-testid="continuation-stop" onClick={() => void onStop()}>
+          Stop
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+type RepairAttemptView = { attempt?: number; edited?: string[]; command?: string; exitCode?: number | null; outputTail?: string };
+
+function PartRepair({ data }: { data?: { attempt?: number; max?: number; active?: boolean; failure?: { command?: string; exitCode?: number | null; outputTail?: string }; previousAttempts?: RepairAttemptView[] } }) {
+  const { onStop } = useFleetCtx();
+  const failure = data?.failure;
+  if (!failure) return null;
+  const exit = failure.exitCode === null || failure.exitCode === undefined ? "exit unknown" : "exit " + failure.exitCode;
+  return (
+    <div data-testid="repair-step" className="space-y-1 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs leading-5 text-ink-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-ink">Repair attempt {data?.attempt || 1} of {data?.max || 2}</span>
+        {data?.active && onStop ? (
+          <Button type="button" variant="ghost" size="xs" data-testid="repair-stop" onClick={() => void onStop()}>
+            Stop
+          </Button>
+        ) : null}
+      </div>
+      <div className="min-w-0">
+        Failed check: <code className="break-all rounded bg-track px-1 py-0.5 font-mono text-[11px] text-ink">{failure.command || "check"}</code>{" "}
+        <span className="font-mono text-ink-2">{exit}</span>
+      </div>
+      {failure.outputTail ? (
+        <pre data-testid="repair-output" className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-track px-2 py-1 font-mono text-[11px] leading-4 text-ink-2">{failure.outputTail}</pre>
+      ) : (
+        <span className="block text-ink-3">(no output)</span>
+      )}
+      {data?.previousAttempts?.length ? (
+        <div className="space-y-2 border-t border-hairline pt-2">
+          {data.previousAttempts.map((p) => {
+            const priorExit = p.exitCode === null || p.exitCode === undefined ? "exit unknown" : "exit " + p.exitCode;
+            return (
+              <div key={p.attempt} data-testid="repair-previous" className="space-y-1">
+                <div className="text-ink-3">
+                  Attempt {p.attempt}: {p.edited?.length ? p.edited.join(", ") : "no files changed"}
+                </div>
+                {p.command ? (
+                  <div className="min-w-0 text-ink-2">
+                    Failed check: <code className="break-all rounded bg-track px-1 py-0.5 font-mono text-[11px] text-ink">{p.command}</code>{" "}
+                    <span className="font-mono">{priorExit}</span>
+                  </div>
+                ) : null}
+                {p.outputTail ? (
+                  <pre data-testid="repair-previous-output" className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md bg-track px-2 py-1 font-mono text-[11px] leading-4 text-ink-2">{p.outputTail}</pre>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -223,6 +293,8 @@ const ASSISTANT_PARTS = {
       notice: PartNotice as unknown as ComponentType<any>,
       plan: PartPlan as unknown as ComponentType<any>,
       proof: PartProof as unknown as ComponentType<any>,
+      continuation: PartContinuation as unknown as ComponentType<any>,
+      repair: PartRepair as unknown as ComponentType<any>,
     },
   },
 };
@@ -254,4 +326,4 @@ function AssistantMessage() {
 
 const MESSAGE_COMPONENTS = { UserMessage, AssistantMessage };
 
-export { FleetCtx, USER_PARTS, ASSISTANT_PARTS, MESSAGE_COMPONENTS, PartText, PartReasoning, PartTool, PartNotice, PartPlan, PartUserImages, PartSteer, PartProof };
+export { FleetCtx, USER_PARTS, ASSISTANT_PARTS, MESSAGE_COMPONENTS, PartText, PartReasoning, PartTool, PartNotice, PartPlan, PartUserImages, PartSteer, PartProof, PartContinuation, PartRepair };
