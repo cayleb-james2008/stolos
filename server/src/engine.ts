@@ -155,7 +155,7 @@ export class Engine extends EngineEvents {
     snapshotKey?: string | null,
   ): void {
     performFsWriteFile(
-      { store: this.store, isDisposed: () => this.disposed, tick: () => this.tick() },
+      { store: this.store, isDisposed: () => this.disposed, tick: () => this.tick(), emit: (sessionId, type, data) => this.emit(sessionId, type, data) },
       rt,
       project,
       abs,
@@ -197,6 +197,7 @@ export class Engine extends EngineEvents {
       {
         store: this.store,
         emit: this.ctxHost.emit,
+        tick: () => this.tick(),
         performFsWrite: (r, p, abs, content, toolCallId, snapshotKey) =>
           this.performFsWrite(r, p, abs, content, toolCallId, snapshotKey),
       },
