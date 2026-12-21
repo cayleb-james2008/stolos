@@ -1467,6 +1467,110 @@ try {
   await page.getByTestId("verdict-stamp").filter({ hasText: "INCONCLUSIVE" }).first().waitFor({ timeout: 8000 });
   ok("a contract turn with no baseline is INCONCLUSIVE, never VERIFIED");
 
+  // B39: evidence IDs on receipt/proof/contract and read-only replay links to exact events.
+  fs.rmSync(path.join(projectDir, "ready.txt"), { force: true });
+  const b39Prompt = "Create ready.txt.";
+  const proofCountBeforeB39 = await page.getByTestId("turn-proof").count();
+  await setPrompt(b39Prompt);
+  await prompt.press("Enter");
+  await page.locator(".bubble-user", { hasText: b39Prompt }).last().waitFor({ timeout: 8000 });
+  const b39Turn = await waitB38Turn(b38Session.id, b39Prompt, "VERIFIED");
+  await page.waitForFunction((n) => document.querySelectorAll('[data-testid="turn-proof"]').length > n, proofCountBeforeB39, { timeout: 8000 });
+  const b39Gate = b39Turn.gate;
+  const b39Ids = b39Gate.evidenceEventIds || [];
+  const b39BySeq = new Map(b39Turn.data.events.map((e) => [e.seq, e]));
+  assert.ok(b39Ids.length >= 4, "new proof carries evidence IDs");
+  assert.deepEqual(b39Gate.done_contract?.evidenceEventIds, b39Ids, "contract verdict carries evidence IDs");
+  for (const seq of b39Ids) {
+    assert.equal(b39BySeq.get(seq)?.sessionId, b38Session.id, "evidence ID " + seq + " resolves in this session");
+    assert.match(b39Gate.receiptText, new RegExp("^evidence_event " + seq + " " + b38Session.id + " " + b39Turn.turnId + " ", "m"));
+  }
+  const b39Edit = b39Gate.edits.find((e) => e.eventSeq !== undefined);
+  const b39Check = b39Gate.checks.find((c) => c.eventSeq !== undefined);
+  const b39Crit = b39Gate.done_contract?.criteria[0];
+  assert.ok(b39Edit?.eventSeq && b39Edit.approvalEventSeq && b39Check?.eventSeq, "edits, approvals and checks carry event seqs");
+  assert.ok(b39Crit?.baseline?.eventSeq && b39Crit.result?.eventSeq, "contract baseline and result carry event seqs");
+  const b39BeforeView = await api("GET", "/api/sessions/" + b38Session.id + "?eventsLimit=1000");
+  const b39LastSeq = Math.max(...b39BeforeView.events.map((e) => e.seq));
+  await page.getByTestId("turn-proof").last().click();
+  const b39Proof = page.getByRole("dialog");
+  await b39Proof.getByTestId("proof-evidence-links").waitFor({ timeout: 8000 });
+  const clickReplay = async (label, seq, type, expectedText) => {
+    await b39Proof.getByRole("button", { name: label + " in replay event " + seq }).click();
+    await b39Proof.waitFor({ state: "detached", timeout: 5000 });
+    const focus = page.getByTestId("replay-event");
+    await focus.waitFor({ timeout: 8000 });
+    assert.equal(await focus.getAttribute("data-event-seq"), String(seq), label + " opens exact seq");
+    assert.equal(await focus.getAttribute("data-event-type"), type, label + " opens exact event type");
+    await focus.getByText(expectedText).first().waitFor({ timeout: 5000 });
+    ok(label + " opens the exact read-only replay event");
+    await page.getByRole("button", { name: "Close replay event" }).click();
+    await focus.waitFor({ state: "detached", timeout: 5000 });
+  };
+  await b39Proof.getByTestId("proof-evidence-links").getByRole("button").first().waitFor();
+  await clickReplay("Replay edit", b39Edit.eventSeq, "tool.update", "ready.txt");
+  await page.getByTestId("turn-proof").last().click();
+  await b39Proof.getByTestId("proof-evidence-links").waitFor({ timeout: 8000 });
+  await clickReplay("Replay evidence", b39Crit.result.eventSeq, "tool.update", "test -f ready.txt");
+  await page.getByTestId("turn-proof").last().click();
+  await b39Proof.getByTestId("proof-evidence-links").waitFor({ timeout: 8000 });
+  await clickReplay("Approval", b39Edit.approvalEventSeq, "permission.resolved", "Approval decision");
+  await page.getByTestId("turn-proof").last().click();
+  await b39Proof.getByTestId("proof-evidence-links").waitFor({ timeout: 8000 });
+  await clickReplay("Replay baseline", b39Crit.baseline.eventSeq, "done_contract", "Baseline:");
+  const b39AfterView = await api("GET", "/api/sessions/" + b38Session.id + "?eventsLimit=1000");
+  assert.equal(b39AfterView.events.length, b39BeforeView.events.length, "viewing replay links writes no events");
+  assert.equal(Math.max(...b39AfterView.events.map((e) => e.seq)), b39LastSeq, "viewing replay links adds no new seq");
+  ok("replay links resolve exact diff, check, approval and baseline events without writing");
+
+  // A legacy proof record without evidence fields renders with the link area absent.
+  const legacySeq = b39LastSeq + 1000;
+  const legacyEvent = {
+    seq: legacySeq,
+    at: Date.now(),
+    sessionId: b38Session.id,
+    type: "gate",
+    data: {
+      turnId: "turn_legacy_b39",
+      result: {
+        verdict: "VERIFIED",
+        source: "ts",
+        summary: "Legacy proof without evidence links",
+        checks: [],
+        edits: [],
+        receiptText: "fleet-gate-receipt v1\nturn turn_legacy_b39\nstarted_at 1\nended_at 2\nstop end_turn\n",
+        done_contract: {
+          request: "Legacy contract request",
+          criteria: [
+            {
+              criterion: "legacy.txt exists",
+              evidence: { kind: "check", command: "test -f legacy.txt" },
+              baseline: { state: "fail", exitCode: 1, at: 10 },
+              result: { state: "pass", exitCode: 0, at: 20 },
+            },
+          ],
+          recordedAt: 5,
+        },
+        at: Date.now(),
+      },
+    },
+  };
+  fs.appendFileSync(path.join(dataDir, "sessions", b38Session.id + ".jsonl"), JSON.stringify(legacyEvent) + "\n");
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByTestId("turn-proof").last().waitFor({ timeout: 8000 });
+  await page.getByTestId("turn-proof").last().click();
+  const legacyProof = page.getByRole("dialog");
+  await legacyProof.getByText("Legacy proof without evidence links").waitFor({ timeout: 8000 });
+  const legacyBlock = legacyProof.getByTestId("done-contract-block");
+  await legacyBlock.getByTestId("done-contract-baseline").filter({ hasText: "failed" }).waitFor();
+  await legacyBlock.getByTestId("done-contract-evidence").filter({ hasText: "passed" }).waitFor();
+  assert.equal(await legacyProof.getByTestId("replay-link").count(), 0, "legacy proof has no replay links");
+  assert.equal(await legacyBlock.getByTestId("replay-link").count(), 0, "legacy contract has no replay links");
+  assert.equal(await legacyProof.getByTestId("proof-evidence-links").count(), 0, "legacy proof has no evidence area");
+  await page.keyboard.press("Escape");
+  await legacyProof.waitFor({ state: "detached", timeout: 5000 });
+  ok("an old proof record without evidence fields renders unchanged with no link area");
+
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();

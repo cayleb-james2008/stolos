@@ -16,6 +16,8 @@ import { useAppTheme } from "@/ide/useAppTheme";
 import { useRunActions } from "@/ide/useRunActions";
 import { useSessionLifecycle } from "@/ide/useSessionLifecycle";
 import { useSessionOpen } from "@/ide/useSessionOpen";
+import { useReplayFocus } from "@/ide/useReplayFocus";
+import { useAskVerify } from "@/ide/useAskVerify";
 
 export default function App() {
   const [state, setState] = useState<AppState | null>(null);
@@ -58,21 +60,10 @@ export default function App() {
 
   // Proof sheets (transcript cards + header) offer a one-click follow-up prompt; the
   // composer draft is the user's to review and send.
-  useEffect(() => {
-    const onAskVerify = (e: Event) => {
-      const text = (e as CustomEvent).detail;
-      if (typeof text !== "string" || !text) return;
-      draftRef.current = text;
-      setDraft(text);
-      toast("Verify prompt ready in the composer — press Enter to send.");
-    };
-    window.addEventListener("fleet:ask-verify", onAskVerify);
-    return () => window.removeEventListener("fleet:ask-verify", onAskVerify);
-  }, []);
+  useAskVerify(setDraft, draftRef);
 
   const appTheme = useAppTheme();
-
-  const { openSessionInner, openSessionUi, hasEarlier, loadingEarlier, loadEarlier } = useSessionOpen({
+  const { openSessionInner, openSessionUi, hasEarlier, loadingEarlier, loadEarlier, resolveReplayEvent } = useSessionOpen({
     bufferRef,
     liveTailRef,
     transcriptRef,
@@ -149,6 +140,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const { replayFocus, onReplayEvent, onCloseReplayEvent } = useReplayFocus(resolveReplayEvent, activeSessionRef, activeSessionId);
   const activeSession = state ? state.sessions.find((s) => s.id === activeSessionId) || null : null;
   const activeProjectId = activeSession?.projectId || fallbackProjectId;
   const activeProject = state && activeProjectId ? state.projects.find((p) => p.id === activeProjectId) || null : null;
@@ -259,6 +251,9 @@ export default function App() {
       hasEarlier={hasEarlier}
       loadingEarlier={loadingEarlier}
       onLoadEarlier={() => void loadEarlier()}
+      onReplayEvent={(seq) => void onReplayEvent(seq)}
+      replayFocus={replayFocus?.sessionId === activeSessionId ? replayFocus.event : null}
+      onCloseReplayEvent={onCloseReplayEvent}
       perm={perm}
       busyPerm={busyPerm}
       draft={draft}

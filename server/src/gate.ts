@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { runKernelAsync } from "./kernel-spawn.ts";
 import { decodeReceiptToken, formatReceipt, parseReceipt, type Parsed } from "./gate-receipt.ts";
+import { validateEvidence } from "./evidence.ts";
 import { sha256, writePrivateTempFile } from "./util.ts";
 import type { GateResult, GateVerdict } from "./types.ts";
 
@@ -68,12 +69,18 @@ function classifyContract(p: Parsed): Verdict {
 }
 
 export function classifyParsed(p: Parsed): Verdict {
+  const lastEditAt = p.edits.length ? Math.max(...p.edits.map((e) => e.at)) : null;
+  const evidenceError = validateEvidence(p.evidence, {
+    editCount: p.edits.length,
+    checkCount: p.checks.length,
+    criteria: (p.contract?.criteria || []).map((c) => ({ baselineAt: c.baseline.at, resultAt: c.result.at })),
+  });
+  if (evidenceError) return { verdict: "INCONCLUSIVE", summary: evidenceError, lastEditAt };
   if (p.contract) return classifyContract(p);
   if (p.edits.length === 0) {
     return { verdict: "NO_CHANGES", summary: "No file changes to verify.", lastEditAt: null };
   }
-  const lastEditAt = Math.max(...p.edits.map((e) => e.at));
-  const after = p.checks.filter((c) => c.at > lastEditAt);
+  const after = p.checks.filter((c) => lastEditAt !== null && c.at > lastEditAt);
   if (after.length === 0) {
     const hadCheck = p.checks.length > 0;
     return {

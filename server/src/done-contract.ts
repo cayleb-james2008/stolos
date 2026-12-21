@@ -105,8 +105,8 @@ function checkBaseline(turn: TurnRuntime, command: string, now: number): DoneCon
     if (!found || c.at >= found.at) found = c;
   }
   if (!found) return result("missing", null, null);
-  if (found.exitCode === null) return result("error", null, found.at);
-  return result(found.passed ? "pass" : "fail", found.exitCode, found.at);
+  const out = found.exitCode === null ? result("error", null, found.at) : result(found.passed ? "pass" : "fail", found.exitCode, found.at);
+  return found.eventSeq !== undefined ? { ...out, eventSeq: found.eventSeq } : out;
 }
 
 /** Mark that an edit attempt started; capture the contract baseline before any file changes. */
@@ -147,8 +147,8 @@ export function finalizeContract(projectPath: string, turn: TurnRuntime, endedAt
         if (!found || ch.at >= found.at) found = ch;
       }
       if (!found) return { ...c, result: result("missing", null, null) };
-      if (found.exitCode === null) return { ...c, result: result("error", null, found.at) };
-      return { ...c, result: result(found.passed ? "pass" : "fail", found.exitCode, found.at) };
+      const out = found.exitCode === null ? result("error", null, found.at) : result(found.passed ? "pass" : "fail", found.exitCode, found.at);
+      return { ...c, result: found.eventSeq !== undefined ? { ...out, eventSeq: found.eventSeq } : out };
     }
     const final = snapshotArtifact(projectPath, c.evidence.path, endedAt);
     if (final.state === "error") return { ...c, result: final };

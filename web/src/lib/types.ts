@@ -47,19 +47,18 @@ export type ToolState = {
   meta?: Record<string, unknown>;
 };
 
-export type ReceiptCheck = { command: string; exitCode: number | null; passed: boolean; at: number; toolCallId?: string };
-export type ReceiptEdit = { path: string | null; at: number; toolCallId?: string; kind?: string };
-
+export type ReceiptCheck = { command: string; exitCode: number | null; passed: boolean; at: number; toolCallId?: string; eventSeq?: number; approvalEventSeq?: number };
+export type ReceiptEdit = { path: string | null; at: number; toolCallId?: string; kind?: string; eventSeq?: number; approvalEventSeq?: number };
 export type DoneContractEvidence = { kind: "check"; command: string } | { kind: "artifact"; path: string };
 export type DoneContractState = "pass" | "fail" | "error" | "exists" | "absent" | "missing";
-export type DoneContractResult = { state: DoneContractState; exitCode: number | null; at: number | null; detail?: string };
+export type DoneContractResult = { state: DoneContractState; exitCode: number | null; at: number | null; detail?: string; eventSeq?: number };
 export type DoneContractCriterion = {
   criterion: string;
   evidence: DoneContractEvidence;
   baseline?: DoneContractResult;
   result?: DoneContractResult;
 };
-export type DoneContract = { request: string; criteria: DoneContractCriterion[]; recordedAt: number; invalid?: string };
+export type DoneContract = { request: string; criteria: DoneContractCriterion[]; recordedAt: number; invalid?: string; evidenceEventIds?: number[] };
 
 export type GateVerdict =
   | "VERIFIED"
@@ -80,6 +79,7 @@ export type GateResult = {
   receiptText: string;
   at: number;
   done_contract?: DoneContract;
+  evidenceEventIds?: number[];
 };
 
 export type PolicyDecision = {

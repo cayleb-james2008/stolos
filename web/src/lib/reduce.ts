@@ -29,16 +29,14 @@ export function emptyTranscript(): Transcript {
     items: [],
     tools: {},
     toolOrder: [],
+    toolEventSeq: {},
     permissions: [],
     lastPolicy: null,
-    gate: null,
-    done_contract: null,
-    usage: { used: null, size: null },
-    lastTurnUsage: null,
+    gate: null, done_contract: null,
+    usage: { used: null, size: null }, lastTurnUsage: null,
     running: false,
     turnId: null,
-    stopReason: null,
-    error: null,
+    stopReason: null, error: null,
     configOptions: [],
     commands: [],
     title: null,
@@ -186,7 +184,7 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         items = [...items, { kind: "tool" as const, id: "t:" + id }];
         toolOrder = [...toolOrder, id];
       }
-      return { ...next, items, toolOrder, tools: { ...next.tools, [id]: tool } };
+      return { ...next, items, toolOrder, tools: { ...next.tools, [id]: tool }, toolEventSeq: { ...next.toolEventSeq, [id]: ev.seq } };
     }
     case "permission.request": {
       const req: PermissionReq = {
