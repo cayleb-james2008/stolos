@@ -1104,11 +1104,11 @@ than one item in a PR. No owner decision blocks these items unless named in the 
 - **Risks:** deterministic extraction only catches recorded failure patterns, not every good or bad judgment; structured store writes two vault files and rollback is best effort; the index cap surfaces as an accept error until a lesson is rejected.
 
 ### B38 — Proof contract before edit
-- **Status:** queued, not started (iteration 2026-12-20)
+- **Status:** done (PR #108, merge `8d7b154fb460fd1d6ad2b1990fa13707416d46c0`, iteration 2026-12-20/21)
 - **Owner rule:** every choice picks the option that makes it easiest and best for the user to complete any task.
 - **Why:** proof is judged after the edit, so an agent can finish a turn without agreeing upfront what real check will prove done. A written contract makes the user's "done" visible before work starts.
 - **Scope:** before the first edit in a turn, record a compact done contract from a runnable check or explicit no-check choice; show it in the run header; gate verdicts and proof receipts cite the contract; no contract blocks urgent non-edit work.
-- **Done test:** a turn with edits shows the agreed contract before the first diff and the proof sheet says whether it was met; e2e covers contract display and mismatch; unit tests prove a missing contract is reported honestly and revert proofs fail without each guard. Full release gate green.
+- **Done test:** a turn with edits shows the agreed contract before the first diff and the proof sheet says whether it was met; e2e covers contract display and mismatch; unit tests prove a missing contract is reported honestly and revert proofs fail without each guard. Full release gate green. B38 gate (branch): 300/300 unit tests with proved binaries (43 files; 297 pass + 3 skipped in CI), typecheck, build, roles, e2e 68 checks, seeded render-check PASSED on free port 32833, design baseline 2, web audit 0, `git diff --check` clean; all five revert proof groups (bad patch, missing baseline, pure question, both-side parity, no-op eval) failed then restored green; proved Rattle gate rebuilt (`46c46d82…` binary, `532dbf13…` theorem); PR #108 CI run `50708505529` green.
 - **Risks:** adding friction before edits; contract wording can become stale if the task changes; must not turn into another mandatory form.
 
 ### B39 — Replay-linked proof ledger
