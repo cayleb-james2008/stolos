@@ -9,7 +9,7 @@ This folder holds the runtime code written in Rattle: the proof-gate classifier 
 ## Contract (v1)
 
 - Input: path to a receipt file as `argv[1]` (`fleet-gate-receipt v1`, see
-  [`README.md`](../../README.md#gate-receipt-format-v1)).
+  [architecture.md](../../docs/architecture.md#gate-receipt-format-v1)).
 - Output: verdict word on stdout line 1 (`VERIFIED`, `NEEDS_CHECK`, `FAILED`, `NO_CHANGES`) and
   a one-line summary on line 2. Exit 0 for a decision; non-zero for a missing/unreadable file.
 - Reference contract: `server/src/gate.ts` is the executable reference (`classifyTS`).
