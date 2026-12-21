@@ -6,6 +6,8 @@ export type ProjectMemoryStore = Pick<Store, "listSessions" | "readCompactedEven
 
 export const RECENT_RUN_LIMIT = 3;
 export const RECENT_MEMORY_MAX_CHARS = 1600;
+export const RECENT_RUNS_NOTE =
+  "This is the record of recent runs in this workspace; use it to answer questions about past work without reading files or running commands, unless the answer needs the current content.";
 const MAX_CANDIDATES = 12;
 const TITLE_MAX = 90;
 const PROMPT_MAX = 220;
@@ -151,10 +153,14 @@ export function recentProjectRuns(
   const changed = rows.filter((r) => r.changed);
   const chosen = changed.length ? changed : rows;
   chosen.sort((a, b) => (b.at - a.at) || a.id.localeCompare(b.id));
-  const lines: string[] = [];
-  let used = 0;
+  if (!chosen.length) return "";
+  const note = RECENT_RUNS_NOTE;
+  if (note.length >= maxChars) return note.slice(0, maxChars - 1).trimEnd() + "…";
+  const lines: string[] = [note];
+  let used = note.length + 1;
+  let kept = 0;
   for (const row of chosen) {
-    if (lines.length >= maxRows) break;
+    if (kept >= maxRows) break;
     const remaining = maxChars - used;
     if (remaining < 40) break;
     let line = row.line;
@@ -165,6 +171,7 @@ export function recentProjectRuns(
     }
     lines.push(line);
     used += line.length + 1;
+    kept++;
   }
   return lines.join("\n");
 }
