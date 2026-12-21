@@ -92,7 +92,7 @@ const doorCases: Array<[string, PolicyAction | null, "reversible" | "one-way" | 
   ["git history redirect", action("execute", "shell", "none", "git commit -m x > out.txt"), "one-way", "Shell command cannot be classified as safe and reversible."],
   ["network redirect", action("execute", "shell", "none", "curl https://example.com > out.txt"), "one-way", "Sends data to an external service or message; external state cannot be undone."],
   ["find delete", action("execute", "shell", "none", "find . -delete"), "one-way", "Shell delete cannot be undone automatically and may target files outside the workspace."],
-  ["find exec", action("execute", "shell", "none", "find . -exec x"), "one-way", "Read-only shell command; approve it one at a time because it is not an edit or check."],
+  ["find exec", action("execute", "shell", "none", "find . -exec x"), "one-way", "Shell command cannot be classified as safe and reversible."],
   ["bash c", action("execute", "shell", "none", "bash -c 'ls'"), "one-way", "Shell command cannot be classified as safe and reversible."],
   ["xargs", action("execute", "shell", "none", "xargs echo"), "one-way", "Shell command cannot be classified as safe and reversible."],
   ["sudo", action("execute", "shell", "none", "sudo ls"), "one-way", "Shell command cannot be classified as safe and reversible."],

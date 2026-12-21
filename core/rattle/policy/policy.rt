@@ -228,17 +228,98 @@ fn ci_count(value: &[u8], needle: &[u8]) -> u64 {
     count
 }
 
-fn node_inline_writes(body: &[u8]) -> bool {
-    if any(body, &[b"writefile", b"appendfile", b"createwritestream", b"truncate", b"unlink", b"rename",
-        b"mkdir", b"rmdir", b"chmod", b"chown", b"symlink", b"copyfile", b"execsync", b"spawnsync",
-        b"child_process", b"subprocess", b"os.system", b"os.popen", b"popen(", b"popen (", b"shutil", b".rmsync",
-        b".rm(", b".rm (", b".mv(", b".mv (", b".cp(", b".cp (", b"opensync", b"fs.open", b"open(", b"open (",
-        b"exec(", b"exec (", b"spawn(", b"spawn (", b"fork(", b"fork (", b"eval(", b"eval (", b"function(",
-        b"function (", b"remove(", b"remove (", b"system(", b"system ("]) { return true; }
-    let writes = ci_count(body, b".write(") + ci_count(body, b".write (");
-    let stdout_writes = ci_count(body, b"process.stdout.write(") + ci_count(body, b"process.stdout.write (");
-    let stderr_writes = ci_count(body, b"process.stderr.write(") + ci_count(body, b"process.stderr.write (");
-    writes > stdout_writes + stderr_writes
+fn at_eq(b: &[u8], i: usize, s: &[u8]) -> bool {
+    if i + s.len() > b.len() { return false; }
+    let mut k = 0;
+    while k < s.len() { if b[i + k] != s[k] { return false; } k += 1; }
+    true
+}
+
+fn skip_ws(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() && (b[i] == b' ' || b[i] == b'\t' || b[i] == b'\n' || b[i] == b'\r') { i += 1; }
+    i
+}
+
+fn ident_char(c: u8) -> bool {
+    (c >= b'a' && c <= b'z') || (c >= b'A' && c <= b'Z') || (c >= b'0' && c <= b'9') || c == b'_' || c == b'$'
+}
+
+fn word_at(b: &[u8], i: usize, w: &[u8]) -> bool {
+    if !at_eq(b, i, w) { return false; }
+    let e = i + w.len();
+    e >= b.len() || !ident_char(b[e])
+}
+
+fn node_lit_end(b: &[u8], i: usize) -> usize {
+    if i >= b.len() { return 0; }
+    let c = b[i];
+    if c == b'\'' || c == b'"' {
+        let mut j = i + 1;
+        while j < b.len() {
+            if b[j] == b'\\' { j += 2; continue; }
+            if b[j] < 32 || b[j] == 127 { return 0; }
+            if b[j] == c { return j + 1; }
+            j += 1;
+        }
+        return 0;
+    }
+    let mut j = i;
+    if b[j] == b'-' { j += 1; }
+    if j < b.len() && b[j] >= b'0' && b[j] <= b'9' {
+        while j < b.len() && b[j] >= b'0' && b[j] <= b'9' { j += 1; }
+        if j < b.len() && b[j] == b'.' {
+            j += 1;
+            while j < b.len() && b[j] >= b'0' && b[j] <= b'9' { j += 1; }
+        }
+        return j;
+    }
+    if word_at(b, i, b"true") { return i + 4; }
+    if word_at(b, i, b"false") { return i + 5; }
+    if word_at(b, i, b"null") { return i + 4; }
+    if word_at(b, i, b"undefined") { return i + 9; }
+    0
+}
+
+fn node_call_end(b: &[u8], i: usize) -> usize {
+    let prefixes: &[&[u8]] = &[b"console.log", b"console.info", b"console.warn", b"console.error",
+        b"process.stdout.write", b"process.stderr.write"];
+    let mut p = 0;
+    let mut matched = false;
+    let mut j = 0;
+    while p < prefixes.len() {
+        if at_eq(b, i, prefixes[p]) {
+            let e = i + prefixes[p].len();
+            if e >= b.len() || !ident_char(b[e]) { matched = true; j = e; break; }
+        }
+        p += 1;
+    }
+    if !matched { return 0; }
+    j = skip_ws(b, j);
+    if j >= b.len() || b[j] != b'(' { return 0; }
+    j = skip_ws(b, j + 1);
+    if j < b.len() && b[j] == b')' { return j + 1; }
+    loop {
+        let e = node_lit_end(b, j);
+        if e == 0 { return 0; }
+        j = skip_ws(b, e);
+        if j < b.len() && b[j] == b',' { j = skip_ws(b, j + 1); continue; }
+        break;
+    }
+    if j >= b.len() || b[j] != b')' { return 0; }
+    j + 1
+}
+
+fn node_inline_safe(body: &[u8]) -> bool {
+    let mut i = skip_ws(body, 0);
+    let mut count = 0;
+    while i < body.len() {
+        let e = node_call_end(body, i);
+        if e == 0 { return false; }
+        count += 1;
+        i = skip_ws(body, e);
+        if i < body.len() && body[i] == b';' { i = skip_ws(body, i + 1); }
+    }
+    count > 0
 }
 
 fn flag_ok(t: &[u8]) -> bool {
@@ -674,12 +755,15 @@ fn segment_rule_norm(seg: &Vec<Vec<u8>>, stdin_mode: bool) -> u64 {
     if bytes_eq(cmd, b"node") {
         if seg.len() == 2 && bytes_eq(&seg[1], b"--version") { return 25; }
         if seg.len() == 3 && in_list(&seg[1], &[b"-e", b"--eval", b"-p", b"--print"]) && token_safe(&seg[2]) {
-            if !node_inline_writes(&seg[2]) { return 28; }
+            if node_inline_safe(&seg[2]) { return 28; }
             return 0;
         }
         if seg.len() == 2 && token_safe(&seg[1]) {
-            if starts(&seg[1], b"--eval=") || starts(&seg[1], b"--print=") {
-                if !node_inline_writes(&seg[1]) { return 28; }
+            if starts(&seg[1], b"--eval=") {
+                if node_inline_safe(&seg[1][7..]) { return 28; }
+            }
+            if starts(&seg[1], b"--print=") {
+                if node_inline_safe(&seg[1][8..]) { return 28; }
             }
         }
         return 0;
@@ -811,7 +895,18 @@ fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
             }
             cur = Vec::new(); has = false;
             let mut j = i + 1;
-            if j < text.len() && (text[j] == b'>' || text[j] == b'&') { return Vec::new(); }
+            if j < text.len() && (text[j] == b'>' || text[j] == b'|') { return Vec::new(); }
+            // Safe descriptor duplication only: >&1, >&2 or >&- close. Nothing is written to a file.
+            if j < text.len() && text[j] == b'&' {
+                if j + 1 >= text.len() { return Vec::new(); }
+                let fd = text[j + 1];
+                if !(fd == b'1' || fd == b'2' || fd == b'-') { return Vec::new(); }
+                if j + 2 < text.len() {
+                    let after = text[j + 2];
+                    if !(after == b' ' || after == b';' || after == b'|' || after == b'&' || after == b')') { return Vec::new(); }
+                }
+                i = j + 2; continue;
+            }
             while j < text.len() && text[j] == b' ' { j += 1; }
             let mut target: Vec<u8> = Vec::new();
             while j < text.len() {
@@ -819,9 +914,7 @@ fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
                 if c == b' ' || c == b';' || c == b'|' || c == b'&' { break; }
                 target.push(c); j += 1;
             }
-            let devnull = bytes_eq(&target, b"/dev/null");
-            let dup = target.len() == 2 && target[0] == b'&' && (target[1] == b'1' || target[1] == b'2' || target[1] == b'-');
-            if !devnull && !dup { return Vec::new(); }
+            if !bytes_eq(&target, b"/dev/null") { return Vec::new(); }
             i = j; continue;
         }
         if ch == b'<' || ch == b'`' || ch == b'{' || ch == b'}' { return Vec::new(); }
@@ -1029,11 +1122,8 @@ fn write_command_ok(text: &[u8]) -> bool {
             i += 1; continue;
         }
         if ch == b'>' {
-            if has {
-                if phase == 0 { words.push(cur); cur = Vec::new(); has = false; }
-                else { return false; }
-            }
-            if phase != 0 { return false; }
+            // A word attached directly to > is ambiguous (fd redirect such as 2> or an argument); reject it.
+            if has || phase != 0 { return false; }
             phase = 1;
             i += 1;
             if i < text.len() && text[i] == b'>' { i += 1; }
@@ -1067,6 +1157,57 @@ fn simple_test_check(target: &[u8]) -> bool {
     check_segment_ok(&parts[0])
 }
 
+fn ci_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut i = 0;
+    while i < a.len() {
+        if lower(a[i]) != lower(b[i]) { return false; }
+        i += 1;
+    }
+    true
+}
+
+fn git_clean_force(target: &[u8]) -> bool {
+    let mut i = 0;
+    while i <= target.len() {
+        let mut end = i;
+        while end < target.len() && target[end] != b';' && target[end] != b'&' && target[end] != b'|' { end += 1; }
+        let mut tokens: Vec<Vec<u8>> = Vec::new();
+        let mut cur: Vec<u8> = Vec::new();
+        let mut j = i;
+        while j <= end {
+            if j == end || target[j] == b' ' || target[j] == b'\t' {
+                if cur.len() > 0 { tokens.push(cur); cur = Vec::new(); }
+            } else {
+                cur.push(target[j]);
+            }
+            j += 1;
+        }
+        let mut k = 0;
+        while k + 1 < tokens.len() {
+            if ci_eq(&tokens[k], b"git") && ci_eq(&tokens[k + 1], b"clean") {
+                let mut m = k + 2;
+                while m < tokens.len() {
+                    let tok = &tokens[m];
+                    if ci_eq(tok, b"--force") { return true; }
+                    if tok.len() >= 2 && tok[0] == b'-' && tok[1] != b'-' {
+                        let mut c = 1;
+                        while c < tok.len() {
+                            if lower(tok[c]) == b'f' { return true; }
+                            c += 1;
+                        }
+                    }
+                    m += 1;
+                }
+            }
+            k += 1;
+        }
+        if end >= target.len() { break; }
+        i = end + 1;
+    }
+    false
+}
+
 fn shell_code(target: &[u8]) -> u64 {
     if credential_target(target) || any(target, &[b"printenv", b"gh auth", b"aws_secret", b"aws_access",
         b"github_token", b"gh_token", b"api_key", b"/etc/shadow", b"find-generic-password"]) { return 11; }
@@ -1083,9 +1224,10 @@ fn shell_code(target: &[u8]) -> u64 {
     if any(target, &[b"curl", b"wget", b"netcat", b"sendmail", b"mailx", b"mutt", b"smtp", b"gh api",
         b"gh issue create", b"gh issue comment", b"gh pr create", b"gh pr comment", b"gh pr merge", b"ssh ", b"scp ",
         b"sftp ", b"rsync "]) { return 19; }
-    if ci_contains(target, b"git reset --hard") || ci_contains(target, b"git clean -f") { return 20; }
+    if ci_contains(target, b"git reset --hard") || git_clean_force(target) { return 20; }
+    if starts_word(target, b"truncate") { return 28; }
     if any(target, &[b"migrate reset", b"migrate:fresh", b"migrate:reset", b"migrate rollback", b"migrate:rollback",
-        b"db:drop", b"db:reset", b"dropdb", b"drop table", b"drop database", b"drop schema", b"truncate", b"flushall",
+        b"db:drop", b"db:reset", b"dropdb", b"drop table", b"drop database", b"drop schema", b"flushall",
         b"flushdb", b"alembic downgrade", b"flyway clean", b"liquibase dropall"]) { return 21; }
     if any(target, &[b"rm ", b"rmdir", b"unlink", b"shred", b"-delete"]) || starts_word(target, b"rm") { return 22; }
     if simple_test_check(target) { return 4; }
@@ -1095,7 +1237,8 @@ fn shell_code(target: &[u8]) -> u64 {
         b"--import", b"--inspect", b" -o "]) && check_chain(target) { return 4; }
     if write_command_ok(target) { return 27; }
     if any(target, &[b";", b"|", b">", b"<", b"`", b"$(", b"&", b"--output", b"--pre", b"--exec", b"--eval",
-        b"--require", b"--loader", b"--import", b"--inspect", b" -o "]) { return 23; }
+        b"--require", b"--loader", b"--import", b"--inspect", b" -o ", b"-exec", b"-execdir", b"-ok", b"-okdir",
+        b"-fprint", b"-fprintf", b"-fls"]) { return 23; }
     let mut i = 0;
     let checks: &[&[u8]] = &[b"node --test", b"npm test", b"npm run test", b"npm run build", b"npm run typecheck",
         b"npm run lint", b"npm run roles", b"npm run e2e", b"pnpm test", b"pnpm build", b"pnpm lint", b"pnpm typecheck",
@@ -1275,6 +1418,7 @@ fn main() -> u8 {
     else if code == 21 { println!("Destructive database migration; deleted data cannot be restored."); }
     else if code == 22 { println!("Shell delete cannot be undone automatically and may target files outside the workspace."); }
     else if code == 27 { println!("Writes files inside the workspace; turn undo saves a snapshot first."); }
+    else if code == 28 { println!("Truncates or overwrites files; the old contents cannot be restored automatically."); }
     else if code == 23 { println!("Shell command cannot be classified as safe and reversible."); }
     else if code == 24 { println!("Uses the network; cannot confirm it is read-only."); }
     else if code == 10 { println!("The action was not described, so Stolos cannot classify it as reversible."); }

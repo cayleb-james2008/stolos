@@ -37,11 +37,14 @@ const EXTERNAL_TOKENS = [
 ];
 const MIGRATION_TOKENS = [
   "migrate reset", "migrate:fresh", "migrate:reset", "migrate rollback", "migrate:rollback",
-  "db:drop", "db:reset", "dropdb", "drop table", "drop database", "drop schema", "truncate",
+  "db:drop", "db:reset", "dropdb", "drop table", "drop database", "drop schema",
   "flushall", "flushdb", "alembic downgrade", "flyway clean", "liquibase dropall",
 ];
 const DELETE_SHELL_TOKENS = ["rm ", "rmdir", "unlink", "shred", "-delete"];
-const UNSAFE_SHELL_OPS = [";", "|", ">", "<", "`", "$(", "&", "--output", "--pre", "--exec", "--eval", "--require", "--loader", "--import", "--inspect", " -o "];
+const UNSAFE_SHELL_OPS = [
+  ";", "|", ">", "<", "`", "$(", "&", "--output", "--pre", "--exec", "--eval", "--require", "--loader",
+  "--import", "--inspect", " -o ", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls",
+];
 const UNSAFE_SHELL_FLAGS = ["--output", "--pre", "--exec", "--eval", "--require", "--loader", "--import", "--inspect", " -o "];
 const CHECK_WRAPPERS = new Set(["eval", "bash", "sh", "zsh", "dash", "fish", "source", ".", "command", "env", "xargs", "sudo", "timeout", "nice", "nohup", "exec", "trap"]);
 const CHECK_PREFIXES = [
@@ -101,6 +104,20 @@ function checkSegment(tokens: string[]): boolean {
   return CHECK_PREFIXES.some((p) => hasWordPrefix(joined, p));
 }
 
+function gitCleanForce(tl: string): boolean {
+  for (const piece of tl.split(/[;&|]+/)) {
+    const tokens = piece.trim().split(/\s+/).filter(Boolean);
+    for (let i = 0; i + 1 < tokens.length; i++) {
+      if (tokens[i] !== "git" || tokens[i + 1] !== "clean") continue;
+      for (let j = i + 2; j < tokens.length; j++) {
+        const tok = tokens[j];
+        if (tok === "--force" || /^-[a-z]*f[a-z]*$/.test(tok)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 function shellVerdict(raw: string, tl: string): DoorVerdict {
   if (hasAny(tl, CREDENTIAL_TOKENS) || hasAny(tl, SHELL_CREDENTIAL_TOKENS)) {
     return { doorClass: "one-way", doorReason: CREDENTIAL };
@@ -117,8 +134,11 @@ function shellVerdict(raw: string, tl: string): DoorVerdict {
   if (hasAny(tl, EXTERNAL_TOKENS)) {
     return { doorClass: "one-way", doorReason: "Sends data to an external service or message; external state cannot be undone." };
   }
-  if (tl.includes("git reset --hard") || tl.includes("git clean -f")) {
+  if (tl.includes("git reset --hard") || gitCleanForce(tl)) {
     return { doorClass: "one-way", doorReason: "Destroys uncommitted local changes; they cannot be restored." };
+  }
+  if (hasWordPrefix(tl, "truncate")) {
+    return { doorClass: "one-way", doorReason: "Truncates or overwrites files; the old contents cannot be restored automatically." };
   }
   if (hasAny(tl, MIGRATION_TOKENS)) {
     return { doorClass: "one-way", doorReason: "Destructive database migration; deleted data cannot be restored." };
