@@ -30,12 +30,17 @@ Record after B38 closeout 2026-12-21: state `running`; no owner control change d
 5. Record the control state and any new owner decision; never resolve an open owner decision
    (D-05–D-14) without an explicit owner message.
 
+Record after live daemon update 2026-12-20: owner lifted the `:4780` restart/rebuild boundary at 22:28 ("you may rebuild and restart his live daemon on :4780 yourself. Bring it up to current main now, and again after each release"). Live daemon rebuilt and restarted from `main` (`8b2c450`, then `48195d9` after PR #110 merged) and reports version `0.4.0` on `127.0.0.1:4780`; one real `fx` turn in a scratch workspace edited `hello.txt`, proof verdict `NEEDS_CHECK` (no check ran after the edit, source `rattle`), and snapshot undo restored the file. `scripts/update-live.sh` added for future updates. Version stays `0.4.0`.
+
 ## Boundaries
 
 - The factory may commit, branch, open PRs, merge when checks are green, tag/release when asked,
   and update docs/metadata under standing authority.
-- The factory must not restart or rebuild the live daemon on `:4780`, alter the in-app git
-  commit/status workflow, delete old demo run data, change the Kairos look, or push directly to
-  `main`.
+- The owner's assistant and the factory may rebuild and restart the live daemon on `:4780` when
+  asked. The daemon must be brought to current `main` now and again after each release, and must
+  not be left on an older version. Use `scripts/update-live.sh` (fast-forward pull, web build,
+  restart, health check).
+- The factory must not alter the in-app git commit/status workflow, delete old demo run data,
+  change the Kairos look, or push directly to `main`.
 - Owner decisions are listed in `DECISIONS.md`; the control channel can change state or supply
   decisions, and those decisions are then recorded there.
