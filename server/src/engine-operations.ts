@@ -1,4 +1,5 @@
 import { addLesson } from "./fleet.ts";
+import { recordManualRetro } from "./lessons-retro.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
 import { settlePermission } from "./engine-permissions.ts";
 import { normalizePromptImages } from "./tools.ts";
@@ -226,9 +227,9 @@ export async function retro(
 ): Promise<{ ok: boolean; output: string }> {
   const rec = ctx.store.getSession(sessionId);
   if (!rec) throw new Error("Unknown session");
-  const res = await recordLesson(note);
+  const res = recordManualRetro(ctx.store, sessionId, note);
   ctx.emit(sessionId, "notice", {
-    text: res.ok ? "Lesson recorded in the Fleet vault." : "Lesson not recorded: " + res.output,
+    text: res.ok ? "Lesson proposed for review in the lesson inbox." : "Lesson not recorded: " + res.output,
     tone: res.ok ? "info" : "warn",
   });
   return res;

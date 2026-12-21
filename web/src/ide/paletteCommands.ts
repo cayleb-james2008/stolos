@@ -45,7 +45,7 @@ export function buildPaletteCommands(input: PaletteCommandDeps): PaletteCommand[
     out.push({ id: "new-run", group: "Run", label: "Start a new run", hint: "pick a workspace", run: () => setNewRunOpen(true) });
     out.push({ id: "workspaces", group: "Run", label: "Switch or add a workspace", hint: "folders on this machine", run: () => setWorkspaceOpen(true) });
     out.push({ id: "settings", group: "Run", label: "Open settings", hint: "theme, model, method, skills", run: () => setSettingsOpen(true) });
-    out.push({ id: "retro", group: "Run", label: "Record a lesson for the next run", hint: "fleet lessons", run: () => setRetroOpen(true) });
+    out.push({ id: "retro", group: "Run", label: "Review lesson proposals", hint: "lesson inbox", run: () => setRetroOpen(true) });
     if (activeSessionId) {
       if (transcript.running) out.push({ id: "stop", group: "Run", label: "Stop the running turn", hint: "Escape also stops it", run: () => void handleStop() });
       out.push({ id: "compact", group: "Run", label: "Compact context", hint: "summarise older turns", run: () => void handleCompact() });

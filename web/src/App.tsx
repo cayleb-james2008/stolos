@@ -192,7 +192,6 @@ export default function App() {
     handleSetConfig,
     handleComposerCommand,
     handleCloseRuntime,
-    handleRetro,
     insertSkill,
   } = useRunActions({
     activeSessionRef,
@@ -300,7 +299,6 @@ export default function App() {
       handleCompact={handleCompact}
       handleSetConfig={handleSetConfig}
       handleSetVaultPath={handleSetVaultPath}
-      handleRetro={handleRetro}
       insertSkill={insertSkill}
     />
   );

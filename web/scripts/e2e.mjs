@@ -64,6 +64,8 @@ function ok(message) {
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-e2e-"));
 const projectDir = path.join(tempRoot, "workspace-demo");
 const dataDir = path.join(tempRoot, "data");
+const vaultDir = path.join(tempRoot, "vault");
+fs.mkdirSync(vaultDir, { recursive: true });
 let pickerDir = null;
 fs.mkdirSync(path.join(projectDir, "src", "long"), { recursive: true });
 fs.writeFileSync(path.join(projectDir, "README.md"), "# E2E workspace\n");
@@ -111,6 +113,26 @@ async function api(method, pathname, body) {
   }
   if (!res.ok) throw new Error(method + " " + pathname + " -> " + res.status + " " + (json?.error || text));
   return json;
+}
+
+async function runPromptWithApprovals(sessionId, text) {
+  const { turnId } = await api("POST", "/api/sessions/" + sessionId + "/prompt", { text });
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const data = await api("GET", "/api/sessions/" + sessionId + "?eventsLimit=1000");
+    const events = data.events || [];
+    const resolved = new Set(events.filter((e) => e.type === "permission.resolved").map((e) => e.data?.requestId));
+    for (const ev of events) {
+      if (ev.type === "permission.request" && !resolved.has(ev.data?.requestId)) {
+        await api("POST", "/api/sessions/" + sessionId + "/permission", { requestId: ev.data.requestId, optionId: "allow_once" });
+      }
+    }
+    const ended = events.find((e) => e.type === "turn.ended" && e.data?.turnId === turnId);
+    const gate = events.find((e) => e.type === "gate" && e.data?.turnId === turnId);
+    if (ended && gate) return { turnId, events };
+    await sleep(100);
+  }
+  throw new Error("turn did not finish: " + text);
 }
 
 let browser = null;
@@ -163,6 +185,7 @@ try {
     await sleep(100);
   }
   assert.ok(healthy, "daemon did not become healthy on " + base);
+  await api("POST", "/api/settings", { vaultPath: vaultDir });
 
   browser = await chromium.launch({ headless: true, executablePath: chromePath });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
@@ -453,6 +476,10 @@ try {
   await page.locator("h1", { hasText: "Renamed by slash" }).waitFor({ timeout: 5000 });
   ok("slash /rename updates the run title");
 
+  await api("POST", "/api/settings", { vaultPath: path.join(os.homedir(), "Work", "vault") });
+  await page.reload({ waitUntil: "networkidle" });
+  await prompt.waitFor();
+  await page.locator("h1", { hasText: "Renamed by slash" }).waitFor();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const settingsDialog = page.getByRole("dialog");
   await settingsDialog.getByText("Settings", { exact: true }).first().waitFor();
@@ -496,6 +523,7 @@ try {
   await settingsDialog.getByRole("button", { name: "high", exact: true, pressed: true }).waitFor();
   await page.keyboard.press("Escape");
   await settingsDialog.waitFor({ state: "detached", timeout: 5000 });
+  await api("POST", "/api/settings", { vaultPath: vaultDir });
   await page.reload({ waitUntil: "networkidle" });
   await prompt.waitFor();
   await page.locator("h1", { hasText: "Renamed by slash" }).waitFor();
@@ -1307,6 +1335,49 @@ try {
   assert.ok(resumed, "a new prompt after Stop starts and finishes a normal turn");
   ok("Stop cancels /stuck, emits a cancelled turn.ended, and unlocks the composer for a new prompt");
 
+  // B37: automatic Retro capture on session end, evidence links, inbox accept and lessons.index.md.
+  const lessonVault = path.join(tempRoot, "lesson-vault");
+  fs.mkdirSync(lessonVault, { recursive: true });
+  await api("POST", "/api/settings", { vaultPath: lessonVault });
+  const retroSession = (await api("POST", "/api/sessions", { projectId: project.id })).session;
+  await runPromptWithApprovals(retroSession.id, "/fail-check");
+  await runPromptWithApprovals(retroSession.id, "/unknown-update");
+  await api("POST", "/api/sessions/" + retroSession.id + "/close", {});
+  let proposals = [];
+  for (let i = 0; i < 80; i++) {
+    proposals = (await api("GET", "/api/lessons?status=proposed")).lessons;
+    if (proposals.length >= 2) break;
+    await sleep(100);
+  }
+  assert.equal(proposals.length, 2, "seeded session produced two proposals with evidence");
+  for (const p of proposals) {
+    assert.ok(p.evidence?.length > 0, "proposal has evidence");
+    assert.equal(p.evidence[0].session_id, retroSession.id, "evidence names the seeded session");
+    assert.ok(p.evidence[0].turn_id, "evidence names the turn");
+    assert.ok(p.evidence[0].proof && p.evidence[0].receipt, "evidence carries the real proof and receipt");
+  }
+  await page.locator("aside button", { hasText: "Lesson inbox" }).first().click();
+  const inbox = page.getByRole("dialog");
+  await inbox.getByText("Lesson inbox", { exact: true }).waitFor();
+  for (const p of proposals) await inbox.getByText(p.summary).waitFor();
+  assert.ok((await inbox.getByRole("button", { name: /^Open run ses_/ }).count()) >= 2, "both proposals show evidence links");
+  assert.ok((await inbox.locator("code").allInnerTexts()).some((t) => t.includes(retroSession.id)), "evidence links name the session");
+  ok("Lesson inbox shows two proposals with evidence links from a seeded session");
+  const acceptedId = proposals[0].id;
+  await inbox.getByRole("button", { name: "Accept", exact: true }).first().click();
+  const indexFile = path.join(lessonVault, "lessons.index.md");
+  let indexText = "";
+  for (let i = 0; i < 80; i++) {
+    indexText = fs.existsSync(indexFile) ? fs.readFileSync(indexFile, "utf8") : "";
+    if (indexText.includes(acceptedId)) break;
+    await sleep(100);
+  }
+  assert.ok(indexText.includes(acceptedId), "accepting a proposal writes its line to lessons.index.md");
+  assert.equal(indexText.trimEnd().split("\n").length, 1, "one accepted lesson line");
+  ok("accepting one proposal from the Lesson inbox updates lessons.index.md");
+  await page.keyboard.press("Escape");
+  await inbox.waitFor({ state: "detached", timeout: 5000 });
+
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();
@@ -1338,6 +1409,11 @@ try {
     if (browser) await browser.close();
   } catch {
     // ignore
+  }
+  try {
+    await api("POST", "/api/settings", { vaultPath: vaultDir });
+  } catch {
+    // daemon may already be down after the intentional restart test
   }
   let exited = daemon.exitCode !== null || daemon.signalCode !== null;
   daemon.once("exit", () => {
