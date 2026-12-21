@@ -51,6 +51,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
   const allows = options.filter((o) => !isReject(o));
   const rejects = options.filter(isReject);
   const primary = allows.find((o) => o.kind === "allow_once") || allows[0] || null;
+  const reversible = req.doorClass === "reversible" && Boolean(primary);
   const secondary = allows.filter((o) => o !== primary);
   const reject = rejects.find((o) => o.kind === "reject_once") || rejects[0] || null;
   const orderedRejects = reject ? [reject, ...rejects.filter((o) => o !== reject)] : [];
@@ -65,7 +66,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
       if (e.key === "Enter") {
         if (interactive || !primary) return;
         e.preventDefault();
-        onDecide(primary.optionId);
+        onDecide(primary.optionId, reversible ? true : undefined);
       } else if (e.key === "Escape" && reject) {
         // Escape rejects even when a button has focus; only editable fields and open sheets keep the key.
         e.preventDefault();
@@ -74,7 +75,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [primary, reject, onDecide]);
+  }, [primary, reject, reversible, onDecide]);
 
   const kind = tool?.kind || "other";
   const cmd = tool ? toolCommandOf(tool.rawInput) : "";
@@ -89,7 +90,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
       state={"approval-requested" as never}
       data-testid="permission-card"
       data-request-id={req.requestId}
-      className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface p-4"
+      className="flex flex-col gap-2 rounded-xl border border-hairline bg-surface p-3 sm:gap-3 sm:p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
         <Pill variant="warning" className="min-h-6 py-0.5 text-xs">
@@ -126,33 +127,45 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
         </p>
       ) : null}
       {req.doorClass === "reversible" && req.doorReason ? (
-        <p data-testid="reversible-reason" className="text-xs leading-5 text-ink-2">
+        <p data-testid="reversible-reason" className="text-xs leading-4 text-ink-2 sm:leading-5">
           Reversible: {req.doorReason}
         </p>
       ) : null}
+      {reversible ? (
+        <p data-testid="batch-reversible-coverage" className="text-xs leading-4 text-ink-2 sm:leading-5">
+          Covers reversible edits, checks, and inside-workspace shell writes with an undo snapshot for the rest of this turn.
+        </p>
+      ) : null}
       {req.doorClass === "reversible" && req.reversibleFiles?.length ? (
-        <div data-testid="batch-reversible-files" className="text-xs leading-5 text-ink-2">
+        <div data-testid="batch-reversible-files" className="text-xs leading-4 text-ink-2 sm:leading-5">
           <span className="text-ink-3">Files in this turn: </span>
           <span className="break-all font-mono">{req.reversibleFiles.join(", ")}</span>
         </div>
       ) : null}
 
       <ConfirmationActions className="mt-1 flex flex-wrap items-center gap-2">
-        <p className="mr-auto hidden text-xs leading-5 text-ink-3 sm:block">Enter allows once. Escape rejects. Files stay untouched on reject.</p>
+        <p className="mr-auto hidden text-xs leading-5 text-ink-3 sm:block">
+          {reversible ? "Enter approves reversible edits for this turn. Escape rejects. Files stay untouched on reject." : "Enter allows once. Escape rejects. Files stay untouched on reject."}
+        </p>
         {options.length === 0 ? (
           <Button variant="outline" onClick={() => onDecide(null)} disabled={busy}>
             Dismiss
           </Button>
         ) : null}
-        {primary ? (
+        {reversible ? (
+          <Button variant="default" onClick={() => onDecide(primary!.optionId, true)} disabled={busy}>
+            <Check className="size-4" aria-hidden="true" />
+            Approve reversible edits for this turn
+          </Button>
+        ) : primary ? (
           <Button variant="default" onClick={() => onDecide(primary.optionId)} disabled={busy}>
             <Check className="size-4" aria-hidden="true" />
             {labelFor(primary)}
           </Button>
         ) : null}
-        {req.doorClass === "reversible" && primary ? (
-          <Button variant="outline" onClick={() => onDecide(primary.optionId, true)} disabled={busy} className="bg-surface text-ink">
-            Approve reversible edits for this turn
+        {reversible ? (
+          <Button variant="outline" onClick={() => onDecide(primary!.optionId)} disabled={busy} className="bg-surface text-ink">
+            {labelFor(primary!)}
           </Button>
         ) : null}
         {secondary.map((o) => (

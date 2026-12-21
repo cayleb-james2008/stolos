@@ -31,7 +31,10 @@
   command when the turn undo baseline can snapshot every target) and `read-only` allowlisted
   probe runs (exact shell shapes in `server/src/read-only.ts`, mirrored in
   `core/rattle/policy/policy.rt`) can be auto-allowed and are covered by a turn's
-  reversible-edits grant as `batch_approval`; `one-way` actions (outside-workspace delete,
+  reversible-edits grant as `batch_approval`. The main approval button and Enter action on a
+  reversible card grant that turn, and the card shows that it covers reversible edits, checks,
+  and inside-workspace shell writes with an undo snapshot; `Allow once` remains as a
+  one-step option. `one-way` actions (outside-workspace delete,
   force-push, publish/deploy, package installs, git history changes, external messages,
   credentials, destructive migrations, `rm`, unsafe shell operators or write/exec flags,
   arbitrary redirection, anything that cannot be snapshotted, `$(...)`, `xargs`, `sudo`, `env`
