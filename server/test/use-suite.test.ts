@@ -49,6 +49,12 @@ test("use suite seed smoke records proof state, time, clicks and work done for t
     }
     assert.equal(report.results[0].proofState, "VERIFIED");
     assert.equal(report.results[1].proofState, "DONE");
+    assert.equal(report.results[0].firstTryPass, true);
+    assert.equal(report.results[0].repairs, 0);
+    assert.deepEqual(
+      report.results[0].checkRuns.map((r: { name: string; passed: boolean; baseline: boolean }) => ({ name: r.name, passed: r.passed, baseline: r.baseline })),
+      [{ name: "npm test", passed: true, baseline: false }],
+    );
     const table = result.stdout;
     assert.match(table, /\| task-01 \|/);
     assert.match(table, /\| task-05 \|/);

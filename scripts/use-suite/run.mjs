@@ -22,6 +22,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { isFxReady, resolveFxPath } from "../../server/src/engine-fx.ts";
+import { summarizeChecks } from "../suite-checks.mjs";
 import { tasks } from "./tasks.mjs";
 
 const suiteDir = import.meta.dirname;
@@ -235,6 +236,8 @@ async function runTurn({ api, sessionId, prompt, timeoutMs, handledRequests, cli
     proofSource: result && result.source ? String(result.source) : null,
     edits: Array.isArray(result?.edits) ? result.edits.length : 0,
     checks: Array.isArray(result?.checks) ? result.checks.length : 0,
+    rawChecks: Array.isArray(result?.checks) ? result.checks.map((c) => ({ ...c, turnId })) : [],
+    rawEdits: Array.isArray(result?.edits) ? result.edits.map((e) => ({ ...e, turnId })) : [],
     reply: replyParts.join(""),
     gate: result
       ? {
@@ -398,6 +401,10 @@ async function runOneTask(task, opts) {
   const finalReply = finalTurn ? finalTurn.reply : "";
   const verify = evaluateVerify(task.verify || {}, { projectDir, taskRoot, finalReply, beforeSnapshot });
   const seconds = Number(turns.reduce((sum, t) => sum + (Number(t.seconds) || 0), 0).toFixed(1));
+  const rawChecks = turns.flatMap((t) => t.rawChecks || []);
+  const rawEdits = turns.flatMap((t) => t.rawEdits || []);
+  const patterns = task.verify?.command ? [task.verify.command] : [];
+  const checkSummary = summarizeChecks(rawChecks, rawEdits, patterns);
   return {
     id: task.id,
     name: task.name,
@@ -407,6 +414,11 @@ async function runOneTask(task, opts) {
     clickDetails: clickLog,
     proofState: finalTurn ? finalTurn.proofState : "INCONCLUSIVE",
     proofSummary: finalTurn ? finalTurn.summary : "No turn ran.",
+    firstTryPass: Boolean(!finalTurn?.timedOut && checkSummary.firstTryPass && verify.done),
+    repairs: checkSummary.repairs,
+    baselineChecks: checkSummary.baselineChecks,
+    failedChecks: checkSummary.failedChecks,
+    checkRuns: checkSummary.checkRuns,
     workDone: verify.done,
     verifyFailures: verify.failures,
     model,
@@ -496,6 +508,11 @@ async function main() {
         clickDetails: [],
         proofState: "INCONCLUSIVE",
         proofSummary: "Suite error: " + String((err && err.message) || err),
+        firstTryPass: false,
+        repairs: 0,
+        baselineChecks: 0,
+        failedChecks: 0,
+        checkRuns: [],
         workDone: false,
         verifyFailures: ["suite error"],
         turns: [],

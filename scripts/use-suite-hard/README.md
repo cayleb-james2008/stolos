@@ -42,8 +42,12 @@ markdown table and writes a JSON report. Each task records:
 - steps (tool steps across the whole chain),
 - approval clicks (cards the owner had to answer),
 - final proof state,
-- first-try pass (every required check passed on its first run and no repair was needed),
-- repairs (failed required-check runs, or automatic repair turns if higher),
+- first-try pass (every required check passed on its first run after any baseline and no repair was needed),
+- repairs (a required check that reruns after a failed check before the turn ends; failed baseline
+  or probe checks before the first product edit are labeled `baseline` and never count),
+- combined checks (a passing `&&` chain records each part by name; a failed chain names the part
+  its output identifies; an unidentifiable or unsplittable chain is recorded as `chain failed`
+  naming its parts and credits no part as passed),
 - whether the work is done (checked independently on disk by `verify.mjs` and `checks/`).
 
 The runner exits 1 when any task is not done, times out, or ends `FAILED`, `INCONCLUSIVE`,
