@@ -6,6 +6,41 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-21
+
+Honest proof outcomes, a safer update path and a neutral note for unusable check plans.
+
+### Added
+
+- **Shell command results in receipts.** Every shell edit line in a receipt now records the exit
+  code and outcome (`ok`, `failed` or `unknown`), and read-only probe lines do the same. A turn
+  whose last shell command fails ends `NOT VERIFIED` with the failure named in the summary.
+- **Late done contracts.** A valid done contract that arrives after the first edit is kept as a
+  late contract (`contract_late yes`). Stolos runs its check commands against the final edit
+  instead of dropping the turn to `NEEDS_CHECK`.
+
+### Changed
+
+- **One-way and mixed turns end honestly.** Successful mixed edits with a one-way approval, and
+  successful generic one-way shell commands, end `DONE` with every one-way approval named in the
+  receipt when nothing can be checked. When a check applies, the turn stays neutral with **Run
+  check**. A failed check never ends `DONE`.
+- **Update script rebuilds proved binaries.** `./scripts/update-live.sh` runs `npm run core:prove`
+  after the web build and before the daemon restart. If the prove fails, the script stops with one
+  clear error line and leaves the daemon on its current build. It prints the gate and policy
+  binary hashes at the end.
+
+### Fixed
+
+- **A failed command never ends `DONE`.** A turn with a failed shell command ends `NOT VERIFIED`
+  with the failure named, never `DONE`.
+- **Unusable check plans show a neutral note.** A malformed or invalid done contract falls back to
+  the neutral unchecked note with **Run check** and the summary "Edit applied. The model's check
+  plan was unusable." The parse error stays in the receipt as `contract_invalid`.
+- **Approved outside-workspace deletes end `DONE`.** An approved one-way delete with nothing to
+  check ends `DONE` ("Done and recorded, nothing to check.") with the approval named in the
+  receipt, not `NEEDS_CHECK`.
+
 ## [0.6.0] — 2026-12-21
 
 Answers from recent run history and quiet read-only shell probes.
@@ -285,7 +320,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.7.0
 [0.6.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.6.0
 [0.5.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.5.0
 [0.4.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.4.0
