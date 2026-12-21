@@ -121,10 +121,18 @@ function classifyLegacy(p: Parsed, lastEditAt: number | null): Verdict {
     if (!anyCheckFailed && allShellOk && everyOneWayNamed && !p.checkAvailable) {
       return { verdict: "DONE", summary: "Done and recorded, nothing to check.", lastEditAt };
     }
+    const oneWaySuccess = p.edits.some(
+      (e) => e.kind === "shell" && e.doorClass === "one-way" && Boolean(e.approval) && shellOk(e),
+    );
+    const oneWayNote = !anyCheckFailed && allShellOk && oneWaySuccess;
     const hadCheck = p.checks.length > 0;
     return {
       verdict: "NEEDS_CHECK",
-      summary: hadCheck ? "Code changed after the last check — run a check again." : "No check ran after the last edit.",
+      summary: oneWayNote
+        ? "One-way change approved; no check ran after the last edit."
+        : hadCheck
+          ? "Code changed after the last check — run a check again."
+          : "No check ran after the last edit.",
       lastEditAt,
     };
   }

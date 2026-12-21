@@ -63,6 +63,12 @@ fn starts_word(value: &[u8], prefix: &[u8]) -> bool {
     value[prefix.len()] == b' ' || value[prefix.len()] == b'\t'
 }
 
+fn starts_word_exact(value: &[u8], prefix: &[u8]) -> bool {
+    if !starts(value, prefix) { return false; }
+    if value.len() == prefix.len() { return true; }
+    value[prefix.len()] == b' ' || value[prefix.len()] == b'\t'
+}
+
 fn any(value: &[u8], tokens: &[&[u8]]) -> bool {
     let mut i = 0;
     while i < tokens.len() {
@@ -480,17 +486,26 @@ fn label_for(code: u64, out: &mut Vec<u8>) {
         else if code == 8 { b"grep" } else if code == 9 { b"rg" } else if code == 10 { b"printf" } else if code == 11 { b"echo" }
         else if code == 12 { b"find" } else if code == 20 { b"git status" } else if code == 21 { b"git diff" }
         else if code == 22 { b"git log" } else if code == 23 { b"git show" } else if code == 24 { b"git branch --list" }
-        else if code == 25 { b"node --version" } else { b"npm ls" };
+        else if code == 25 { b"node --version" } else if code == 27 { b"cd" } else { b"npm ls" };
     let mut i = 0;
     while i < text.len() { out.push(text[i]); i += 1; }
 }
 
+// Returns alternating token segments and single-token operators: segment, op, segment, ...
 fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
+    let mut pre = 0;
+    while pre + 1 < text.len() {
+        if text[pre] == b'$' && text[pre + 1] == b'(' { return Vec::new(); }
+        pre += 1;
+    }
     let mut segments: Vec<Vec<Vec<u8>>> = Vec::new();
+    let mut opens: Vec<usize> = Vec::new();
     let mut tokens: Vec<Vec<u8>> = Vec::new();
     let mut cur: Vec<u8> = Vec::new();
     let mut has = false;
     let mut quote: u8 = 0;
+    // 0 start, 1 ;, 2 |, 3 &&, 4 (, 5 ), 6 token
+    let mut last_sig: u8 = 0;
     let mut i = 0;
     while i < text.len() {
         let ch = text[i];
@@ -499,7 +514,7 @@ fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
             if quote == b'\'' {
                 if ch == b'\'' { quote = 0; } else { cur.push(ch); has = true; }
             } else if ch == b'"' {
-                quote = 0;
+                if ch == b'"' { quote = 0; } else if ch == b'\\' && i + 1 < text.len() { i += 1; cur.push(text[i]); has = true; } else { cur.push(ch); has = true; }
             } else if ch == b'\\' && i + 1 < text.len() {
                 i += 1; cur.push(text[i]); has = true;
             } else {
@@ -508,48 +523,120 @@ fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
             i += 1;
             continue;
         }
-        if ch == b'\'' || ch == b'"' { quote = ch; has = true; i += 1; continue; }
-        if ch == b'\\' {
-            if i + 1 >= text.len() { return Vec::new(); }
-            i += 1; cur.push(text[i]); has = true; i += 1; continue;
-        }
         if ch == b' ' {
             if has { tokens.push(cur); cur = Vec::new(); has = false; }
             i += 1; continue;
         }
-        if ch == b'>' || ch == b'<' || ch == b'`' || ch == b'(' || ch == b')' || ch == b'{' || ch == b'}' { return Vec::new(); }
+        if ch == b'(' {
+            if has || tokens.len() > 0 { return Vec::new(); }
+            if !(last_sig == 0 || last_sig == 1 || last_sig == 2 || last_sig == 3 || last_sig == 4) { return Vec::new(); }
+            opens.push(segments.len());
+            last_sig = 4;
+            i += 1; continue;
+        }
+        if ch == b')' {
+            if opens.len() == 0 { return Vec::new(); }
+            if has { tokens.push(cur); cur = Vec::new(); has = false; }
+            if tokens.len() > 0 {
+                segments.push(tokens);
+                tokens = Vec::new();
+            }
+            if !(last_sig == 6 || last_sig == 5) { return Vec::new(); }
+            let start = match opens.pop() { Some(v) => v, None => return Vec::new() };
+            if segments.len() <= start { return Vec::new(); }
+            last_sig = 5;
+            i += 1; continue;
+        }
         if ch == b';' || ch == b'|' || ch == b'&' {
-            if ch == b'|' && i + 1 < text.len() && text[i + 1] == b'|' { return Vec::new(); }
-            if ch == b'&' {
+            if ch == b'|' && i + 1 < text.len() && (text[i + 1] == b'|' || text[i + 1] == b'&') { return Vec::new(); }
+            let op: &[u8];
+            let op_kind: u8;
+            if ch == b';' { op = b";"; op_kind = 1; }
+            else if ch == b'|' { op = b"|"; op_kind = 2; }
+            else {
                 if i + 1 >= text.len() || text[i + 1] != b'&' { return Vec::new(); }
+                op = b"&&";
+                op_kind = 3;
                 i += 1;
             }
             if has { tokens.push(cur); cur = Vec::new(); has = false; }
-            if tokens.len() == 0 { return Vec::new(); }
-            segments.push(tokens);
-            tokens = Vec::new();
+            if tokens.len() > 0 {
+                segments.push(tokens);
+                tokens = Vec::new();
+            } else if last_sig != 5 {
+                return Vec::new();
+            }
+            let mut os: Vec<u8> = Vec::new();
+            let mut oi = 0;
+            while oi < op.len() { os.push(op[oi]); oi += 1; }
+            let mut opseg: Vec<Vec<u8>> = Vec::new();
+            opseg.push(os);
+            segments.push(opseg);
+            last_sig = op_kind;
             i += 1; continue;
         }
-        cur.push(ch); has = true; i += 1;
+        if ch == b'>' || ch == b'<' || ch == b'`' || ch == b'{' || ch == b'}' { return Vec::new(); }
+        if last_sig == 5 { return Vec::new(); }
+        if ch == b'\'' || ch == b'"' { quote = ch; has = true; last_sig = 6; i += 1; continue; }
+        if ch == b'\\' {
+            if i + 1 >= text.len() { return Vec::new(); }
+            i += 1; cur.push(text[i]); has = true; last_sig = 6; i += 1; continue;
+        }
+        cur.push(ch); has = true; last_sig = 6; i += 1;
     }
-    if quote != 0 { return Vec::new(); }
+    if quote != 0 || opens.len() > 0 { return Vec::new(); }
+    if last_sig == 0 || last_sig == 1 || last_sig == 2 || last_sig == 3 || last_sig == 4 { return Vec::new(); }
     if has { tokens.push(cur); }
-    if tokens.len() == 0 { return Vec::new(); }
-    segments.push(tokens);
+    if tokens.len() > 0 { segments.push(tokens); }
+    if segments.len() == 0 || segments.len() % 2 == 0 { return Vec::new(); }
     segments
 }
 
+fn op_is_semi(op: &Vec<Vec<u8>>) -> bool {
+    op.len() == 1 && bytes_eq(&op[0], b";")
+}
+
+fn op_is_pipe(op: &Vec<Vec<u8>>) -> bool {
+    op.len() == 1 && bytes_eq(&op[0], b"|")
+}
+
+fn op_is_and(op: &Vec<Vec<u8>>) -> bool {
+    op.len() == 1 && bytes_eq(&op[0], b"&&")
+}
+
+fn valid_op(op: &Vec<Vec<u8>>) -> bool {
+    op_is_semi(op) || op_is_pipe(op) || op_is_and(op)
+}
+
+fn cd_segment(seg: &Vec<Vec<u8>>) -> bool {
+    if seg.len() != 2 || !bytes_eq(&seg[0], b"cd") { return false; }
+    let dir = &seg[1];
+    if dir.len() == 0 || dir[0] == b'-' { return false; }
+    token_safe(dir) && safe_path(dir)
+}
+
 fn read_only_rules(command: &[u8]) -> Vec<u8> {
-    let segments = lex_read_only(command);
+    let parts = lex_read_only(command);
     let mut out: Vec<u8> = Vec::new();
-    if segments.len() == 0 { return out; }
+    if parts.len() == 0 || parts.len() % 2 == 0 { return out; }
     let mut labels: Vec<Vec<u8>> = Vec::new();
     let mut i = 0;
-    while i < segments.len() {
-        let code = segment_rule(&segments[i]);
-        if code == 0 { return Vec::new(); }
+    while i < parts.len() {
+        if i % 2 == 1 {
+            if !valid_op(&parts[i]) { return Vec::new(); }
+            i += 1; continue;
+        }
+        let code = segment_rule(&parts[i]);
+        let mut label_code = code;
+        if code == 0 {
+            if cd_segment(&parts[i]) && i + 2 < parts.len() && (op_is_and(&parts[i + 1]) || op_is_semi(&parts[i + 1])) {
+                label_code = 27;
+            } else {
+                return Vec::new();
+            }
+        }
         let mut label: Vec<u8> = Vec::new();
-        label_for(code, &mut label);
+        label_for(label_code, &mut label);
         let mut seen = false;
         let mut k = 0;
         while k < labels.len() {
@@ -565,6 +652,56 @@ fn read_only_rules(command: &[u8]) -> Vec<u8> {
         i += 1;
     }
     out
+}
+
+fn check_segment_ok(seg: &Vec<Vec<u8>>) -> bool {
+    if seg.len() == 0 { return false; }
+    let mut j = 0;
+    let mut joined: Vec<u8> = Vec::new();
+    while j < seg.len() {
+        let t = &seg[j];
+        if !token_safe(t) { return false; }
+        if t.len() > 0 && t[0] == b'-' && !flag_ok(t) { return false; }
+        if j > 0 { joined.push(b' '); }
+        let mut k = 0;
+        while k < t.len() { joined.push(t[k]); k += 1; }
+        j += 1;
+    }
+    let checks: &[&[u8]] = &[b"node --test", b"npm test", b"npm run test", b"npm run build", b"npm run typecheck",
+        b"npm run lint", b"npm run roles", b"npm run e2e", b"pnpm test", b"pnpm build", b"pnpm lint", b"pnpm typecheck",
+        b"yarn test", b"yarn build", b"yarn lint", b"yarn typecheck", b"bun test", b"pytest", b"cargo test",
+        b"cargo build", b"cargo check", b"go test", b"go build", b"make test", b"make check", b"test", b"["];
+    let mut i = 0;
+    while i < checks.len() {
+        if starts_word_exact(&joined, checks[i]) { return true; }
+        i += 1;
+    }
+    false
+}
+
+fn check_chain(command: &[u8]) -> bool {
+    let parts = lex_read_only(command);
+    if parts.len() == 0 || parts.len() % 2 == 0 { return false; }
+    let mut saw_check = false;
+    let mut saw_pipe = false;
+    let mut i = 0;
+    while i < parts.len() {
+        if i % 2 == 1 {
+            if !valid_op(&parts[i]) { return false; }
+            if op_is_pipe(&parts[i]) { saw_pipe = true; }
+            i += 1; continue;
+        }
+        if segment_rule(&parts[i]) != 0 { i += 1; continue; }
+        if cd_segment(&parts[i]) && i + 2 < parts.len() && (op_is_and(&parts[i + 1]) || op_is_semi(&parts[i + 1])) {
+            i += 1; continue;
+        }
+        if check_segment_ok(&parts[i]) {
+            saw_check = true;
+            i += 1; continue;
+        }
+        return false;
+    }
+    saw_check && !saw_pipe
 }
 
 fn write_producer(t: &[u8]) -> bool {
@@ -689,6 +826,8 @@ fn shell_code(target: &[u8]) -> u64 {
     if any(target, &[b"rm ", b"rmdir", b"unlink", b"shred", b"-delete"]) || starts_word(target, b"rm") { return 22; }
     let ro = read_only_rules(target);
     if ro.len() > 0 { return 26; }
+    if !any(target, &[b"--output", b"--pre", b"--exec", b"--eval", b"--require", b"--loader",
+        b"--import", b"--inspect", b" -o "]) && check_chain(target) { return 4; }
     if write_command_ok(target) { return 27; }
     if any(target, &[b";", b"|", b">", b"<", b"`", b"$(", b"&", b"--output", b"--pre", b"--exec", b"--eval",
         b"--require", b"--loader", b"--import", b"--inspect", b" -o "]) { return 23; }

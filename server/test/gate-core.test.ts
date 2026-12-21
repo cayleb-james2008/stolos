@@ -279,6 +279,41 @@ test("check-only and failed check summaries name the check in the TS mirror and 
   }
 });
 
+test("one-way approval without a check names the tier in the TS mirror and Rattle core", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-oneway-note-"));
+  try {
+    const oneWay = {
+      at: 100,
+      path: null,
+      kind: "shell" as const,
+      approval: "user_approval" as const,
+      doorClass: "one-way" as const,
+      doorReason: "Shell command cannot be classified as safe and reversible.",
+      exitCode: 0,
+      outcome: "ok" as const,
+      command: "make deploy",
+    };
+    const text = formatReceipt("turn_oneway_note", 1, 200, "end_turn", [oneWay], [], undefined, { checkAvailable: true });
+    const mirror = classifyTS(text);
+    assert.equal(mirror.verdict, "NEEDS_CHECK");
+    assert.equal(mirror.summary, "One-way change approved; no check ran after the last edit.");
+    const res = evaluateReceipt(text, { dir, env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
+    if (coreInfo().exists) assert.equal(res.source, "rattle");
+    assert.equal(res.verdict, "NEEDS_CHECK");
+    assert.equal(res.summary, mirror.summary);
+    const unknownText = formatReceipt("turn_oneway_unknown", 1, 200, "end_turn", [{ ...oneWay, exitCode: null, outcome: "unknown" as const }], [], undefined, { checkAvailable: true });
+    const unknownMirror = classifyTS(unknownText);
+    assert.equal(unknownMirror.verdict, "NEEDS_CHECK");
+    assert.equal(unknownMirror.summary, "No check ran after the last edit.");
+    const unknownRes = evaluateReceipt(unknownText, { dir, env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
+    if (coreInfo().exists) assert.equal(unknownRes.source, "rattle");
+    assert.equal(unknownRes.verdict, unknownMirror.verdict);
+    assert.equal(unknownRes.summary, unknownMirror.summary);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the built Rattle core and TypeScript mirror agree on every done-contract verdict", { skip: !fs.existsSync(expectedCore) }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-contract-parity-"));
   try {

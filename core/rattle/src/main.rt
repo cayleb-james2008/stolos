@@ -842,7 +842,9 @@ fn main() -> u8 {
                 println!("Done and recorded, nothing to check.");
             } else {
                 println!("NEEDS_CHECK");
-                if check_count > 0 {
+                if has_one_way_approval && !shell_unknown && !any_shell_failed && !any_check_failed {
+                    println!("One-way change approved; no check ran after the last edit.");
+                } else if check_count > 0 {
                     println!("Code changed after the last check — run a check again.");
                 } else {
                     println!("No check ran after the last edit.");

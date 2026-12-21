@@ -7,8 +7,9 @@
 // Flags are allowlisted per command; forms that read files by option (for example
 // grep -f/--file, rg --ignore-file, wc --files0-from), follow a file or read stdin
 // (cat -, tail -f) are not read-only. Every path-taking command needs a workspace path.
-// A chain is read-only only when every segment is read-only (; , && , |). Any other
-// operator, an unknown shell, an unsafe/write/exec flag, or an outside path is one-way.
+// A chain is read-only only when every segment is read-only (; , && , |, grouped subshells).
+// `cd <workspace path> && ...` is allowed in a chain when a later segment follows it. Any
+// other operator, an unknown shell, an unsafe/write/exec flag, or an outside path is one-way.
 
 const FIND_FLAGS = new Set([
   "-name", "-iname", "-path", "-ipath", "-type", "-maxdepth", "-mindepth", "-not", "-o", "-a", "-and",
@@ -259,14 +260,22 @@ function segmentRule(tokens: string[]): string | null {
   return null;
 }
 
-/** Lex a command into read-only segments; return null on any unsafe operator, redirection or quote error. */
-function lex(command: string): string[][] | null {
+type Chain = { segments: string[][]; ops: string[] };
+
+/** Lex a command into read-only segments and chain operators; null on any unsafe shape, redirection or quote error. */
+function lex(command: string): Chain | null {
   if (/[\r\n\t\0]/.test(command)) return null;
+  if (command.includes("$(")) return null;
   const segments: string[][] = [];
+  const ops: string[] = [];
+  const opens: number[] = [];
   let tokens: string[] = [];
   let cur = "";
   let has = false;
   let quote: "'" | '"' | null = null;
+  let lastSig: "start" | ";" | "|" | "&&" | "(" | ")" | "token" = "start";
+  const canOpen = (sig: string) => sig === "start" || sig === ";" || sig === "|" || sig === "&&" || sig === "(";
+  const dangling = (sig: string) => sig === "start" || sig === ";" || sig === "|" || sig === "&&" || sig === "(";
   const endToken = () => {
     if (has) tokens.push(cur);
     cur = "";
@@ -277,6 +286,16 @@ function lex(command: string): string[][] | null {
     if (!tokens.length) return false;
     segments.push(tokens);
     tokens = [];
+    return true;
+  };
+  const addOp = (op: ";" | "|" | "&&") => {
+    if (tokens.length || has) {
+      if (!endSegment()) return false;
+    } else if (lastSig !== ")") {
+      return false;
+    }
+    ops.push(op);
+    lastSig = op;
     return true;
   };
   for (let i = 0; i < command.length; i++) {
@@ -294,41 +313,96 @@ function lex(command: string): string[][] | null {
       }
       continue;
     }
-    if (ch === "'" || ch === '"') { quote = ch; has = true; continue; }
-    if (ch === "\\") {
-      if (i + 1 >= command.length) return null;
-      cur += command[++i]; has = true; continue;
-    }
     if (ch === " ") { endToken(); continue; }
-    if (ch === ">" || ch === "<" || ch === "`" || ch === "(" || ch === ")" || ch === "{" || ch === "}") return null;
-    if (ch === ";") { if (!endSegment()) return null; continue; }
+    if (ch === "(") {
+      if (tokens.length || has) return null;
+      if (!canOpen(lastSig)) return null;
+      opens.push(segments.length);
+      lastSig = "(";
+      continue;
+    }
+    if (ch === ")") {
+      if (!opens.length) return null;
+      if (tokens.length || has) { if (!endSegment()) return null; }
+      if (!(lastSig === "token" || lastSig === ")")) return null;
+      const start = opens.pop()!;
+      if (segments.length <= start) return null;
+      lastSig = ")";
+      continue;
+    }
+    if (ch === ";") { if (!addOp(";")) return null; continue; }
     if (ch === "|") {
-      if (command[i + 1] === "|") return null;
-      if (!endSegment()) return null;
+      if (command[i + 1] === "|" || command[i + 1] === "&") return null;
+      if (!addOp("|")) return null;
       continue;
     }
     if (ch === "&") {
       if (command[i + 1] !== "&") return null;
       i++;
-      if (!endSegment()) return null;
+      if (!addOp("&&")) return null;
       continue;
     }
-    cur += ch; has = true;
+    if (ch === ">" || ch === "<" || ch === "`" || ch === "{" || ch === "}") return null;
+    if (lastSig === ")") return null;
+    if (ch === "'" || ch === '"') { quote = ch; has = true; lastSig = "token"; continue; }
+    if (ch === "\\") {
+      if (i + 1 >= command.length) return null;
+      cur += command[++i]; has = true; lastSig = "token"; continue;
+    }
+    cur += ch; has = true; lastSig = "token";
   }
-  if (quote) return null;
-  if (!endSegment()) return null;
-  return segments;
+  if (quote || opens.length) return null;
+  if (dangling(lastSig)) return null;
+  if (tokens.length || has) { if (!endSegment()) return null; }
+  if (!segments.length || ops.length !== segments.length - 1) return null;
+  return { segments, ops };
+}
+
+function cdRule(tokens: string[], i: number, segments: string[][], ops: string[]): boolean {
+  if (tokens.length !== 2 || tokens[0] !== "cd" || !tokens.every(tokenSafe)) return false;
+  const dir = tokens[1];
+  if (dir.startsWith("-") || !safePath(dir)) return false;
+  return i < segments.length - 1 && (ops[i] === "&&" || ops[i] === ";");
+}
+
+/**
+ * Rule labels for an allowlisted read-only chain, or for a chain where every segment is
+ * read-only or an existing verifier segment (when checkSegment is given). Null when uncertain.
+ */
+export function shellChainRule(
+  command: string,
+  checkSegment?: (tokens: string[]) => boolean,
+): { rule: string; check: boolean } | null {
+  const chain = lex(String(command || "").trim());
+  if (!chain) return null;
+  const labels: string[] = [];
+  let check = false;
+  let pipe = false;
+  for (let i = 0; i < chain.segments.length; i++) {
+    if (chain.ops[i] === "|") pipe = true;
+    const tokens = chain.segments[i];
+    if (cdRule(tokens, i, chain.segments, chain.ops)) {
+      if (!labels.includes("cd")) labels.push("cd");
+      continue;
+    }
+    const label = segmentRule(tokens);
+    if (label) {
+      if (!labels.includes(label)) labels.push(label);
+      continue;
+    }
+    if (checkSegment && !pipe && tokens.every(tokenSafe) && checkSegment(tokens)) {
+      check = true;
+      continue;
+    }
+    return null;
+  }
+  if (pipe && check) return null;
+  if (!labels.length && !check) return null;
+  return { rule: labels.length ? labels.join(" + ") : "check", check };
 }
 
 /** Rule labels for an allowlisted read-only command chain, or null when uncertain. */
 export function readOnlyRule(command: string): string | null {
-  const segments = lex(String(command || "").trim());
-  if (!segments) return null;
-  const labels: string[] = [];
-  for (const tokens of segments) {
-    const label = segmentRule(tokens);
-    if (!label) return null;
-    if (!labels.includes(label)) labels.push(label);
-  }
-  return labels.length ? labels.join(" + ") : null;
+  const chain = shellChainRule(command);
+  return chain && !chain.check ? chain.rule : null;
 }
