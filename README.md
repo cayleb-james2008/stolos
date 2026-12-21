@@ -119,7 +119,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (297 pass, 2 skipped of 299). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors,   labels results `ts`, and skips the two binary parity tests. CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -214,7 +214,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (299 tests)
+npm test                    # server unit tests, node --test
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage
@@ -233,7 +233,7 @@ CI runs the unit tests, typecheck, build, role coverage, a gitleaks secret scan,
 - **Setup and use:** [INSTALL.md](INSTALL.md) · [GLOSSARY.md](GLOSSARY.md) (every internal word in one place)
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · [CODING_STANDARDS.md](CODING_STANDARDS.md) · [AGENTS.md](AGENTS.md) (agent and contributor rules) · [SECURITY.md](SECURITY.md)
 - **Decisions and history:** [CHANGELOG.md](CHANGELOG.md) · [docs/adr/](docs/adr/) · [Rattle backend plan](docs/rattle-backend-plan.md) · [releases](https://github.com/cayleb-james2008/stolos/releases)
-- **Factory records:** [.factory/](.factory/) (mission, state, backlog, decisions, iteration log)
+- **Factory records:** [.factory/](.factory/) (control, short state, open backlog, short log)
 
 ## License
 

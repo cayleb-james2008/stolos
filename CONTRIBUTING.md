@@ -55,5 +55,5 @@ A pull request should solve one small problem and fill in the PR template: what 
 a task link, and the checks you ran. Run `npm test`, `npm run typecheck`, `npm run build`,
 `npm run roles`, `npm run e2e`, the seeded render-check, and `npm run design:check` (baseline
 2 findings). Update docs and `CHANGELOG.md` when behavior changes, replace sanitized screenshots
-when the UI changes, and update `.factory/` records for factory work. Say what you could not run
-and why. One clean, descriptive commit series; no AI co-author trailers needed.
+when the UI changes, and update the short `.factory/` records (state, open backlog, log) in the
+same PR for factory work. Say what you could not run and why. One clean, descriptive commit series; no AI co-author trailers needed.

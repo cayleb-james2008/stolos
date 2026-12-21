@@ -67,9 +67,9 @@ baseline is known and deliberately lowered.
 - `docs/DESIGN.md` is the design context file for reviewers: product, audience, measured Day Press
   and Night Press tokens, 4px scale, 1.5px Lucide stroke, motion/reduced-motion rules, monospace
   rule and the five taste rules.
-- `.factory/QUALITY_STANDARDS.md` requires a design critique for every UI change at 390 and 1440 in
-  light and dark, with hover, press and focus states, unchanged contrast, render-check green, and
-  no new primitive/component library without an owner decision.
+- `AGENTS.md` requires a design critique for every UI change at 390 and 1440 in light and dark,
+  with hover, press and focus states, unchanged contrast, render-check green, and no new
+  primitive/component library without an owner decision.
 - `npm run design:check` prints the finding count and top findings from Impeccable; it is
   advisory and exits 0 when the scan completes, even with findings. Tool or parse failures exit 1
   and name the fallback checklist.
