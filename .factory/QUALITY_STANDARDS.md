@@ -7,14 +7,14 @@ These rules come from `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `AGENTS.md`, `we
 
 Run on the branch or worktree, record exact counts, and confirm on the merged tree when asked:
 
-1. `npm test` — node:test (267 tests after B21 Option 2; +2 B21 Option 2 tests, 265 after B22, 262 after B07, 258 after B06, 251 after B04b/B36, 249 after B34, 245 after B33, 241 after B30, 233 after B29, 227 after B28, 226 after B27, 222 after B26, 218 after B25, 215 after B21 slice 3, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13,
+1. `npm test` — node:test (277 tests after B37 (+10 B37 tests); 267 after B21 Option 2; +2 B21 Option 2 tests, 265 after B22, 262 after B07, 258 after B06, 251 after B04b/B36, 249 after B34, 245 after B33, 241 after B30, 233 after B29, 227 after B28, 226 after B27, 222 after B26, 218 after B25, 215 after B21 slice 3, 214 after B21 slice 2, 212 after B18, 211 after B16/B24, 202 after B15, 193 after B14, 188 after B13,
    180 after B12, 177 after B11, 176 after B10, 172 after B09, 171 after B08, 169 after B05,
    168 at v0.3.0; Rattle parity skips honestly without local binaries; with proved binaries
-   267/267 pass, 265 pass + 2 skipped in CI after B21 Option 2).
+   277/277 pass, 275 pass + 2 skipped in CI after B37).
 2. `npm run typecheck` — web + server strict TypeScript.
 3. `npm run build` — Vite build to `web/dist`.
 4. `npm run roles` — role coverage and dead-file gate (`web/scripts/role-coverage.mjs`).
-5. `npm run e2e` — full browser path against an isolated fake-fx daemon (62 checks after B21 Option 2:
+5. `npm run e2e` — full browser path against an isolated fake-fx daemon (64 checks after B37 (+2 Lesson inbox checks); 62 after B21 Option 2:
    proof sheet check strengthened with Checks/Edits/Raw receipt and Escape close while keeping count 62;
    61 after B07 plus the rendered right-rail solo-copy/no-delegate check; 60 after B06 plus the rendered start-page fx responsibility/healthy-no-warning check; 59 after
    B04b plus the Settings vault path control/default check; 57 after B35 plus 2
@@ -29,6 +29,8 @@ Run on the branch or worktree, record exact counts, and confirm on the merged tr
 
 CI runs tests, typecheck, build, roles, gitleaks and e2e + isolated render-check with pinned
 actions; CI has no Rattle binaries and never claims `rattle`.
+
+B37 branch gate (2026-12-20, before merge): 277/277 unit tests with proved binaries (40 files; 275 pass + 2 skipped in CI), typecheck, build, roles, e2e 64 checks, seeded render-check PASSED on free port 38619, design check baseline 2, web audit 0, markdown links 39 files/40 local links/0 broken, `git diff --check` clean; all six revert proofs failed as expected and restored green; independent reviewer approved after must-fixes.
 
 v0.4.0 release gate (2026-12-20, committed head `16295cf`, merged as `424467a`): 267/267 unit
 tests with proved binaries (39 files; 265 pass + 2 skipped in CI), typecheck, build, roles, e2e

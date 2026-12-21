@@ -67,7 +67,6 @@ export type AppScreenProps = {
   handleCompact: () => Promise<boolean>;
   handleSetConfig: (configId: string, value: string) => Promise<void>;
   handleSetVaultPath: (vaultPath: string) => Promise<void>;
-  handleRetro: (note: string) => Promise<{ ok: boolean; output: string }>;
   insertSkill: (name: string) => void;
 };
 
@@ -123,7 +122,6 @@ export function AppScreen(props: AppScreenProps) {
     handleCompact,
     handleSetConfig,
     handleSetVaultPath,
-    handleRetro,
     insertSkill,
   } = props;
   const { themeMode, setThemeMode, theme } = appTheme;
@@ -251,7 +249,7 @@ return (
       handleRemoveSession={handleRemoveSession}
       handleSetConfig={handleSetConfig}
       handleSetVaultPath={handleSetVaultPath}
-      handleRetro={handleRetro}
+      onOpenSession={(id) => void openSessionUi(id)}
       insertSkill={insertSkill}
     />
 

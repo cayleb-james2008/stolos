@@ -71,7 +71,7 @@ test("user docs match the setup page, shell edit limits, curl, CI triggers and O
 
   // Vault memory path requirement, setting/env names and default are documented.
   const vaultRequirement =
-    "Fleet Method memory reads `decisions.md` and `lessons.md` from the vault folder. The default is `~/Work/vault`. Set it in Settings → Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting overrides the env var, which overrides the default. The vault folder is optional at the default path: missing files are omitted. A configured path that is missing, unreadable or unsafe fails the run with a visible error.";
+    "Fleet Method memory reads `decisions.md`, hand-editable prose `lessons.md` and the accepted lessons index `lessons.index.md` from the vault folder. The default is `~/Work/vault`. Set it in Settings → Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting overrides the env var, which overrides the default. The vault folder is optional at the default path: missing files are omitted. A configured path that is missing, unreadable or unsafe fails the run with a visible error.";
   assert.ok(readme.includes(vaultRequirement), "README states the vault requirement, both ways to set it and the default");
   assert.match(readme, /`vaultPath` setting/);
   assert.match(readme, /`FLEET_IDE_VAULT` environment variable/);

@@ -40,7 +40,7 @@ export type AppDialogsProps = {
   handleRemoveSession: (id: string) => Promise<void>;
   handleSetConfig: (configId: string, value: string) => Promise<void>;
   handleSetVaultPath: (vaultPath: string) => Promise<void>;
-  handleRetro: (note: string) => Promise<{ ok: boolean; output: string }>;
+  onOpenSession: (sessionId: string) => void;
   insertSkill: (name: string) => void;
 };
 
@@ -73,7 +73,7 @@ export function AppDialogs({
   handleRemoveSession,
   handleSetConfig,
   handleSetVaultPath,
-  handleRetro,
+  onOpenSession,
   insertSkill,
 }: AppDialogsProps) {
   return (
@@ -129,7 +129,7 @@ export function AppDialogs({
       ) : null}
       {retroOpen ? (
         <Suspense fallback={null}>
-          <RetroDialog open onOpenChange={setRetroOpen} onSubmit={handleRetro} />
+          <RetroDialog open onOpenChange={setRetroOpen} onOpenSession={onOpenSession} />
         </Suspense>
       ) : null}
       {manageSession ? (

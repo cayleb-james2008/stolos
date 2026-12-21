@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Evidence-linked Retro lessons.** Runs capture structured lesson proposals automatically when they end, each tied to a real session turn and proof, receipt or `file:line`. A small Lesson inbox shows proposed lessons newest first with evidence links, one-click Accept and Reject with a short reason. Accepted lessons write one line each to `lessons.index.md` (hard cap 50 lines, about 2,000 tokens) loaded at session start; full bodies stay in `lessons.json` and load on demand. A lesson seen in two or more separate sessions proposes a check or policy rule without installing it. Existing hand-edited `lessons.md` prose stays readable and unchanged.
+
 ## [0.4.0] — 2026-12-20
 
 Visual restyle, honesty, safety, accessibility and layering changes merged since v0.3.0. Release

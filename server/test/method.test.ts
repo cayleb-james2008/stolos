@@ -124,7 +124,8 @@ test("readVaultMemory extracts the Now decisions and ranked lessons and counts t
     assert.equal(mem.lessons.split("\n")[1], "- [1x] lesson two");
     assert.equal(mem.lessons.includes("plain note ignored"), false);
     assert.equal(mem.lessons.includes("extra 11"), false);
-    assert.equal(mem.bytes, mem.decisions.length + mem.lessons.length);
+    assert.equal(mem.lessonsIndex, "");
+    assert.equal(mem.bytes, mem.decisions.length + mem.lessons.length + mem.lessonsIndex.length);
   } finally {
     fs.rmSync(vault, { recursive: true, force: true });
   }
@@ -144,7 +145,7 @@ test("readVaultMemory caps long lines, falls back without Now, and omits missing
       assert.ok(mem.decisions.split("\n").every((line) => line.length <= 700), "decision lines cap at 700");
       assert.equal(mem.lessons.length, 420, "lesson lines cap at 420");
       assert.equal(mem.lessons, longLesson.slice(0, 420));
-      assert.equal(mem.bytes, mem.decisions.length + mem.lessons.length);
+      assert.equal(mem.bytes, mem.decisions.length + mem.lessons.length + mem.lessonsIndex.length);
     },
   );
   withVault(
@@ -153,6 +154,7 @@ test("readVaultMemory caps long lines, falls back without Now, and omits missing
       const mem = readVaultMemory({ env: { FLEET_IDE_VAULT: vault } });
       assert.equal(mem.decisions, "");
       assert.equal(mem.lessons, "");
+      assert.equal(mem.lessonsIndex, "");
       assert.equal(mem.bytes, 0);
     },
   );
@@ -199,6 +201,25 @@ test("buildSystemPrompt includes present files, a custom configured path, and om
       assert.doesNotMatch(prompt, /lessons\.md/);
       assert.match(prompt, /## Standing decisions \(top\)\n- D-2 only decisions here/);
       assertNoPlaceholders(prompt);
+    },
+  );
+});
+
+test("readVaultMemory loads the accepted lessons index capped at 50 lines and 160 characters per line", () => {
+  withVault(
+    (vault) => {
+      const lines = Array.from({ length: 55 }, (_, i) => "- [mechanical] lsn_" + i + ": " + "x".repeat(200));
+      fs.writeFileSync(path.join(vault, "lessons.index.md"), lines.join("\n") + "\n");
+    },
+    (vault) => {
+      const mem = readVaultMemory({ vaultPath: vault, env: {} });
+      const lines = mem.lessonsIndex.split("\n");
+      assert.equal(lines.length, 50, "index loads at most 50 lines");
+      assert.ok(lines.every((l) => l.length <= 160), "each loaded index line caps at 160 characters");
+      assert.ok(mem.lessonsIndex.replace(/\n/g, "").length <= 8000, "loaded index stays within the stated 2,000-token budget");
+      const prompt = buildSystemPrompt("Index", "/tmp/index", { vaultPath: vault, env: {} });
+      assert.match(prompt, /## Accepted lessons index \(max 50 lines, about 2000 tokens\)/);
+      assert.match(prompt, /Full lesson bodies load on demand/);
     },
   );
 });
@@ -328,7 +349,7 @@ test("missing default vault is allowed, but unsafe or unreadable files fail visi
   try {
     const missingDefault = defaultVaultPath(home);
     assert.equal(validateConfiguredVaultPath(missingDefault, "Vault path", home), path.resolve(missingDefault));
-    assert.deepEqual(readVaultMemory({ env: {}, home }), { decisions: "", lessons: "", bytes: 0 });
+    assert.deepEqual(readVaultMemory({ env: {}, home }), { decisions: "", lessons: "", lessonsIndex: "", bytes: 0 });
 
     const vault = path.join(home, "Work", "vault");
     fs.mkdirSync(vault, { recursive: true });
