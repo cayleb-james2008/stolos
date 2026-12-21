@@ -24,7 +24,30 @@ export type NoticeItem = { kind: "notice"; id: string; text: string; tone: "info
 export type PlanItem = { kind: "plan"; id: string; entries: Array<{ content?: string; priority?: string; status?: string }>; at: number };
 export type ToolItem = { kind: "tool"; id: string };
 export type ProofItem = { kind: "proof"; id: string; gate: GateResult; turnId: string | null; at: number };
-export type TranscriptItem = MessageItem | NoticeItem | PlanItem | ToolItem | ProofItem;
+export type ContinuationItem = {
+  kind: "continuation";
+  id: string;
+  turnId: string;
+  fromTurnId?: string;
+  index: number;
+  max: number;
+  label: string;
+  at: number;
+};
+export type RepairFailure = { command: string; exitCode: number | null; outputTail: string };
+export type RepairAttemptInfo = { attempt: number; edited: string[]; command: string; exitCode: number | null; outputTail: string };
+export type RepairItem = {
+  kind: "repair";
+  id: string;
+  turnId: string;
+  fromTurnId?: string;
+  attempt: number;
+  max: number;
+  failure: RepairFailure;
+  previousAttempts: RepairAttemptInfo[];
+  at: number;
+};
+export type TranscriptItem = MessageItem | NoticeItem | PlanItem | ToolItem | ProofItem | ContinuationItem | RepairItem;
 
 export type PermissionReq = {
   requestId: string;

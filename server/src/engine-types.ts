@@ -1,7 +1,8 @@
 import type { AcpConn } from "./acp.ts";
 import type { Store } from "./store.ts";
 import type { PermissionWaiter } from "./tools.ts";
-import type { ConfigOption, DoneContract, FleetEvent, ReceiptCheck, ReceiptEdit, ReceiptReadOnly, SessionRec, ToolState } from "./types.ts";
+import type { ConfigOption, DoneContract, FleetEvent, ReceiptCheck, ReceiptEdit, ReceiptReadOnly, ReceiptStep, ReceiptStepFailure, SessionRec, ToolState } from "./types.ts";
+import type { AutonomyState } from "./autonomy.ts";
 
 export type TurnUndoBaselineFile = {
   size: number;
@@ -41,7 +42,17 @@ export type TurnRuntime = {
   reversibleGrant?: { grantedAt: number; requestId: string; eventSeq: number } | null;
   /** Workspace state captured when the turn starts, used to undo all of the turn's file changes. */
   undoBaseline?: TurnUndoBaseline;
+  /** True for a turn started by continuation or repair, with its step metadata. */
+  autonomy?: (ReceiptStep & { kind: "continuation"; fromTurnId: string }) | (Extract<ReceiptStep, { kind: "repair" }> & { fromTurnId: string });
+  /** Full agent message text streamed in this turn, parsed for the final Next step line. */
+  assistantText?: string;
+  /** True when a repair turn re-ran the failed check without a successful change first. */
+  repairUnchangedRerun?: boolean;
 };
+
+export type AutonomyTurnMeta =
+  | { kind: "continuation"; index: number; max: number; label: string; fromTurnId: string }
+  | { kind: "repair"; attempt: number; max: number; fromTurnId: string; failure: ReceiptStepFailure; previous?: Array<{ attempt: number; edited: string[]; command: string; exitCode: number | null; outputTail: string }> };
 
 export type Runtime = {
   sessionId: string;
@@ -67,6 +78,8 @@ export type Runtime = {
   closing: boolean;
   creating: boolean;
   snapshotKeys: Map<string, string>;
+  /** Per-user-prompt autonomy chain state (continuation and repair budgets). */
+  autonomy: AutonomyState | null;
 };
 
 export type EngineEmit = (sessionId: string | undefined, type: string, data: Record<string, unknown>) => FleetEvent;
@@ -94,6 +107,7 @@ export type EngineContext = {
   spawnRuntime: (rt: Runtime, resume: boolean) => Promise<void>;
   finishBrokenTurn: (rt: Runtime, stopReason: string, status: SessionRec["status"]) => void;
   finishTurn: (rt: Runtime, turn: TurnRuntime, result: any, err: Error | null) => void;
+  startAutonomyTurn: (sessionId: string, text: string, meta: AutonomyTurnMeta) => Promise<{ turnId: string } | null>;
   applyConfig: (rt: Runtime, res: any, emit: boolean) => void;
   finishFsWriteTool: (rt: Runtime, w: PermissionWaiter, status: "completed" | "failed", text: string) => void;
   performFsWrite: (
@@ -141,6 +155,7 @@ export type EngineHost = Pick<
   | "spawnRuntime"
   | "finishBrokenTurn"
   | "finishTurn"
+  | "startAutonomyTurn"
   | "applyConfig"
   | "finishFsWriteTool"
   | "performFsWrite"
@@ -192,6 +207,7 @@ export type OperationsCtx = Pick<
   | "finishTurn"
   | "finishFsWriteTool"
   | "armCancelGrace"
+  | "startAutonomyTurn"
 >;
 
 export type PermissionCtx = Pick<EngineContext, "store" | "emit" | "getRuntime" | "performFsWrite" | "finishFsWriteTool" | "isDisposed" | "tick">;
@@ -229,6 +245,7 @@ export type TurnCtx = Pick<
   | "resolvePendingPermissions"
   | "failOpenTools"
   | "scheduleIdle"
+  | "startAutonomyTurn"
 >;
 
 export type WriteCtx = Pick<EngineContext, "store" | "isDisposed" | "tick"> & Partial<Pick<EngineContext, "emit">>;

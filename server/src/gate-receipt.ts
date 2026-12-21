@@ -1,4 +1,4 @@
-import type { DoneContract, DoneContractResult, ReceiptCheck, ReceiptEdit, ReceiptReadOnly } from "./types.ts";
+import type { DoneContract, DoneContractResult, ReceiptCheck, ReceiptEdit, ReceiptReadOnly, ReceiptStep } from "./types.ts";
 import { emptyEvidenceParse, parseEvidenceLine, type EvidenceParse, type ReceiptEvidenceMeta } from "./evidence.ts";
 
 /** Escape one receipt field into a single safe token: no whitespace, controls or line breaks. */
@@ -74,7 +74,15 @@ function contractLines(done_contract: DoneContract): string[] {
   return lines;
 }
 
-export type ReceiptFormatOptions = { sessionId?: string; turnId?: string; evidence?: ReceiptEvidenceMeta[]; readOnly?: ReceiptReadOnly[]; checkAvailable?: boolean };
+export type ReceiptFormatOptions = {
+  sessionId?: string;
+  turnId?: string;
+  evidence?: ReceiptEvidenceMeta[];
+  readOnly?: ReceiptReadOnly[];
+  checkAvailable?: boolean;
+  step?: ReceiptStep;
+  repairGuard?: string;
+};
 
 function evidenceLines(
   turnId: string,
@@ -127,6 +135,30 @@ export function formatReceipt(
   lines.push("ended_at " + receiptToken(endedAt));
   lines.push("stop " + receiptToken(stopReason || "-"));
   if (opts?.checkAvailable !== undefined) lines.push("check_available " + (opts.checkAvailable ? "yes" : "no"));
+  if (opts?.step) {
+    const step = opts.step;
+    if (step.kind === "continuation") {
+      lines.push(
+        "step continuation " + step.index + " " + step.max + " " + receiptToken(step.fromTurnId) + " " + receiptToken(step.label, 400),
+      );
+    } else {
+      lines.push(
+        "step repair " +
+          step.attempt +
+          " " +
+          step.max +
+          " " +
+          receiptToken(step.fromTurnId) +
+          " " +
+          receiptCommand(step.failure.command) +
+          " " +
+          (step.failure.exitCode === null ? "-" : receiptToken(step.failure.exitCode)) +
+          " " +
+          receiptToken(step.failure.outputTail || "-", 1200),
+      );
+    }
+  }
+  if (opts?.repairGuard) lines.push("repair_guard " + receiptToken(opts.repairGuard, 400));
   if (opts?.sessionId) lines.push(...evidenceLines(turnId, edits, checks, done_contract, opts));
   if (done_contract) lines.push(...contractLines(done_contract));
   edits.forEach((e, i) => {
@@ -159,9 +191,12 @@ export function formatReceipt(
     }
     lines.push(line);
   }
-  for (const c of checks) {
+  checks.forEach((c, i) => {
     lines.push("check " + receiptToken(c.at) + " " + (c.passed ? "pass" : "fail") + " " + receiptToken(c.exitCode === null ? "-" : c.exitCode) + " " + receiptCommand(c.command));
-  }
+    if (c.outputTail !== undefined) {
+      lines.push("check_output " + i + " " + receiptToken(c.outputTail || "-", 1200));
+    }
+  });
   return lines.join("\n") + "\n";
 }
 

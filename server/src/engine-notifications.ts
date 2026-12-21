@@ -38,6 +38,7 @@ export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: st
         text,
       });
       if (su === "agent_message_chunk" && rt.turn) {
+        rt.turn.assistantText = ((rt.turn.assistantText || "") + text).slice(-16000);
         const scan = scanAgentContract(rt.turn, messageId, text);
         if (scan.contract) {
           ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: scan.contract });

@@ -1,11 +1,15 @@
 import type { DiffPreview, FleetEvent, GateResult, PermissionOption, PromptImage, ToolState, TurnUndoResult } from "./types";
 import type {
   AgentRole,
+  ContinuationItem,
   MessageItem,
   NoticeItem,
   PermissionReq,
   PlanItem,
   ProofItem,
+  RepairAttemptInfo,
+  RepairFailure,
+  RepairItem,
   ToolItem,
   Transcript,
   TranscriptItem,
@@ -14,11 +18,15 @@ import type {
 
 export type {
   AgentRole,
+  ContinuationItem,
   MessageItem,
   NoticeItem,
   PermissionReq,
   PlanItem,
   ProofItem,
+  RepairAttemptInfo,
+  RepairFailure,
+  RepairItem,
   ToolItem,
   Transcript,
   TranscriptItem,
@@ -186,6 +194,50 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         at: ev.at || g.at || 0,
       };
       return { ...withItem(next, proof), gate: g, done_contract: g.done_contract || next.done_contract || null };
+    }
+    case "continuation": {
+      const item: ContinuationItem = {
+        kind: "continuation",
+        id: "c:" + ev.seq,
+        turnId: String(d.turnId || ""),
+        ...(typeof d.fromTurnId === "string" && d.fromTurnId ? { fromTurnId: d.fromTurnId } : {}),
+        index: Number.isFinite(Number(d.index)) ? Number(d.index) : 1,
+        max: Number.isFinite(Number(d.max)) ? Number(d.max) : 3,
+        label: typeof d.label === "string" && d.label.trim() ? d.label.trim() : "next step",
+        at: ev.at,
+      };
+      return withItem(next, item);
+    }
+    case "repair": {
+      const f = d.failure && typeof d.failure === "object" ? (d.failure as Record<string, unknown>) : {};
+      const failure: RepairFailure = {
+        command: typeof f.command === "string" ? f.command : "check",
+        exitCode: typeof f.exitCode === "number" ? f.exitCode : null,
+        outputTail: typeof f.outputTail === "string" ? f.outputTail : "",
+      };
+      const previousAttempts: RepairAttemptInfo[] = Array.isArray(d.previousAttempts)
+        ? d.previousAttempts
+            .filter((p: unknown): p is Record<string, unknown> => Boolean(p && typeof p === "object"))
+            .map((p: Record<string, unknown>) => ({
+              attempt: Number(p.attempt) || 0,
+              edited: Array.isArray(p.edited) ? p.edited.filter((x: unknown): x is string => typeof x === "string") : [],
+              command: typeof p.command === "string" ? p.command : "check",
+              exitCode: typeof p.exitCode === "number" ? p.exitCode : null,
+              outputTail: typeof p.outputTail === "string" ? p.outputTail : "",
+            }))
+        : [];
+      const item: RepairItem = {
+        kind: "repair",
+        id: "r:" + ev.seq,
+        turnId: String(d.turnId || ""),
+        ...(typeof d.fromTurnId === "string" && d.fromTurnId ? { fromTurnId: d.fromTurnId } : {}),
+        attempt: Number.isFinite(Number(d.attempt)) ? Number(d.attempt) : 1,
+        max: Number.isFinite(Number(d.max)) ? Number(d.max) : 2,
+        failure,
+        previousAttempts,
+        at: ev.at,
+      };
+      return withItem(next, item);
     }
     case "turn.undone": {
       const turnId = typeof d.turnId === "string" ? d.turnId : "";

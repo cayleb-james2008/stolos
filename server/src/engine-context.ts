@@ -58,6 +58,7 @@ export function makeTurnCtx(host: EngineHost): TurnCtx {
     resolvePendingPermissions: (rt) => resolvePendingPermissionsOp({ emit: host.emit }, rt),
     failOpenTools: (rt, reason) => failOpenToolsOp({ emit: host.emit }, rt, reason),
     scheduleIdle: (rt) => scheduleIdleOp(rtCtx, rt),
+    startAutonomyTurn: host.startAutonomyTurn,
   };
 }
 
@@ -112,6 +113,7 @@ export function makeOperationsCtx(host: EngineHost): OperationsCtx {
     finishTurn: host.finishTurn,
     finishFsWriteTool: host.finishFsWriteTool,
     armCancelGrace: (rt) => armCancelGraceOp(makeRuntimeCtx(host), rt),
+    startAutonomyTurn: host.startAutonomyTurn,
   };
 }
 

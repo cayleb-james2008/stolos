@@ -8,6 +8,9 @@ import type { GateResult, SessionRec, ToolState } from "./types.ts";
 import type { Runtime, TurnCtx, TurnRuntime } from "./engine-types.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
 import { finalizeTurnUndo } from "./engine-undo.ts";
+import { decideAutonomy, MAX_CONTINUATIONS, MAX_REPAIRS, repairViolation, stepForTurn, type AutonomyState } from "./autonomy.ts";
+import { normalizePermissionMode } from "./permission-mode.ts";
+import { tailText, OUTPUT_TAIL_MAX } from "./autonomy.ts";
 
 
 async function runLateContractChecks(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, projectPath: string): Promise<void> {
@@ -48,6 +51,7 @@ async function runLateContractChecks(ctx: TurnCtx, rt: Runtime, turn: TurnRuntim
       at: ctx.tick() || startedAt,
       toolCallId,
       eventSeq: ev.seq,
+      outputTail: tailText(result.output, OUTPUT_TAIL_MAX),
       ...(failure?.failedTests.length ? { failedTests: failure.failedTests, passedTests: failure.passedTests } : {}),
     });
   }
@@ -84,6 +88,7 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
   const turn = rt.turn;
   turn.done = true;
   rt.turn = null;
+  rt.autonomy = null;
   ctx.resolvePendingPermissions(rt);
   ctx.failOpenTools(rt, stopReason === "cancelled" ? "The turn was cancelled before this step finished." : "The engine disconnected before this step finished.");
   const rec = ctx.store.updateSession(rt.sessionId, { status, updatedAt: Date.now(), lastStopReason: stopReason });
@@ -101,11 +106,13 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
   }
   const evidenceIds = collectEvidenceEventIds(contract, turn.edits, turn.checks);
   if (contract) contract.evidenceEventIds = evidenceIds;
+  const step = stepForTurn(turn);
   const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks, contract, {
     sessionId: rt.sessionId,
     evidence: evidenceMetaFor(turn, evidenceIds),
     readOnly: turn.readOnly,
     checkAvailable: checkAvailableFor(project?.path || "", contract),
+    ...(step ? { step } : {}),
   });
   await queueGate(ctx, rt.sessionId, async () => {
     if (ctx.isDisposed()) return;
@@ -130,6 +137,7 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
 
 export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, result: any, err: Error | null): Promise<void> {
   if (ctx.isDisposed() || turn.done) return;
+  const autonomyChain = rt.autonomy;
   ctx.clearCancel(rt);
   cancelPendingSteers(rt);
   turn.done = true;
@@ -162,12 +170,18 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
   }
   const evidenceIds = collectEvidenceEventIds(contract, turn.edits, turn.checks);
   if (contract) contract.evidenceEventIds = evidenceIds;
+  const step = stepForTurn(turn);
+  const violation = repairViolation(turn);
+  const guard = violation || (turn.repairUnchangedRerun ? { reason: "unchanged_rerun", paths: [] as string[] } : null);
   const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks, contract, {
     sessionId: rt.sessionId,
     evidence: evidenceMetaFor(turn, evidenceIds),
     readOnly: turn.readOnly,
     checkAvailable: checkAvailableFor(project?.path || "", contract),
+    ...(step ? { step } : {}),
+    ...(guard ? { repairGuard: guard.reason + (guard.paths.length ? ":" + guard.paths.join(",") : "") } : {}),
   });
+  let gateResult: GateResult | null = null;
   await queueGate(ctx, rt.sessionId, async () => {
     if (ctx.isDisposed()) return;
     const g: GateResult = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
@@ -176,9 +190,17 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     g.edits = turn.edits;
     g.readOnly = turn.readOnly;
     applyCheckSummary(g);
+    if (violation) {
+      g.verdict = "NOT VERIFIED";
+      g.summary = "Repair edited test or check configuration (" + violation.paths.join(", ") + "); this check cannot verify the repair.";
+    } else if (turn.repairUnchangedRerun) {
+      g.verdict = "NOT VERIFIED";
+      g.summary = "Repair ran the check again without a change; this check cannot verify the repair.";
+    }
     g.evidenceEventIds = evidenceIds;
     if (contract) g.done_contract = contract;
     if (undoInfo) g.undo = undoInfo;
+    gateResult = g;
     ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });
     try {
@@ -187,5 +209,93 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
       // compaction is maintenance; never break a finished turn
     }
   });
-  if (!ctx.isDisposed()) ctx.scheduleIdle(rt);
+  let startedAutonomy = false;
+  if (!ctx.isDisposed() && gateResult && !err && stopReason === "end_turn") {
+    if (rt.autonomy === autonomyChain && !hasLiveTurn(rt) && !rt.promptInFlight) {
+      startedAutonomy = await continueAutonomy(ctx, rt, turn, gateResult, autonomyChain);
+    }
+  } else if (autonomyChain && rt.autonomy === autonomyChain && (err || stopReason !== "end_turn")) {
+    rt.autonomy = null;
+  }
+  if (autonomyChain && rt.autonomy === autonomyChain && rt.autonomy?.stopped) rt.autonomy = null;
+  if (!ctx.isDisposed() && !startedAutonomy) ctx.scheduleIdle(rt);
+}
+
+function hasLiveTurn(rt: Runtime): boolean {
+  return Boolean(rt.turn && !rt.turn.done);
+}
+
+async function continueAutonomy(
+  ctx: TurnCtx,
+  rt: Runtime,
+  turn: TurnRuntime,
+  gate: GateResult,
+  chain: AutonomyState | null,
+): Promise<boolean> {
+  if (!chain || rt.autonomy !== chain) return false;
+  if (chain.stopped) {
+    rt.autonomy = null;
+    return false;
+  }
+  const mode = normalizePermissionMode(ctx.store.getSession(rt.sessionId)?.mode);
+  const decision = decideAutonomy(rt, turn, gate, mode);
+  if (decision.kind === "stop") {
+    ctx.emit(rt.sessionId, "autonomy.stopped", {
+      turnId: turn.id,
+      reason: decision.reason,
+      text: decision.text,
+      ...(decision.remaining ? { remaining: decision.remaining } : {}),
+      ...(decision.failure ? { failure: decision.failure } : {}),
+      ...(decision.tried ? { tried: decision.tried } : {}),
+    });
+    ctx.emit(rt.sessionId, "notice", {
+      text: decision.text,
+      tone: /limit|test_or_check|unchanged_rerun|unverified/.test(decision.reason) ? "warn" : "info",
+    });
+    return false;
+  }
+  if (decision.kind === "continuation") {
+    const meta = {
+      kind: "continuation" as const,
+      index: decision.index,
+      max: MAX_CONTINUATIONS,
+      label: decision.label,
+      fromTurnId: turn.id,
+    };
+    const started = await ctx.startAutonomyTurn(rt.sessionId, "Next step: " + decision.label, meta);
+    if (!started) {
+      if (rt.autonomy === chain && !hasLiveTurn(rt)) {
+        rt.autonomy = null;
+        ctx.emit(rt.sessionId, "notice", { text: "Could not start the next step; the run stopped.", tone: "warn" });
+        return false;
+      }
+      return true;
+    }
+    return true;
+  }
+  if (decision.kind === "repair") {
+    const meta = {
+      kind: "repair" as const,
+      attempt: decision.attempt,
+      max: MAX_REPAIRS,
+      fromTurnId: turn.id,
+      failure: decision.failure,
+      previous: decision.previous,
+    };
+    const started = await ctx.startAutonomyTurn(
+      rt.sessionId,
+      "Repair attempt " + decision.attempt + ": " + decision.failure.command,
+      meta,
+    );
+    if (!started) {
+      if (rt.autonomy === chain && !hasLiveTurn(rt)) {
+        rt.autonomy = null;
+        ctx.emit(rt.sessionId, "notice", { text: "Could not start a repair attempt; the run stopped.", tone: "warn" });
+        return false;
+      }
+      return true;
+    }
+    return true;
+  }
+  return false;
 }

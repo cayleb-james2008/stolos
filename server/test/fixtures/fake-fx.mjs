@@ -37,6 +37,8 @@ let inTurn = false;
 let toolSeq = 0;
 let initialized = false;
 let sessionReady = false;
+let b56Fixture = "";
+let b56Step = 0;
 const initDelay = Number(process.env.FAKE_FX_INIT_DELAY || 0);
 const out = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 
@@ -97,6 +99,138 @@ async function fakeWrite(relPath, content) {
 }
 
 async function runTurn(id, text, images = []) {
+  const b56Continuation = text.startsWith("Continue the same goal");
+  const b56Repair = text.startsWith("A check failed at the end of the previous step.");
+  if (!b56Continuation && !b56Repair) b56Fixture = text;
+  if (b56Continuation && b56Fixture.startsWith("/b56-continue")) {
+    inTurn = true;
+    const m = /Next step:\s*([^\n]+)/.exec(text);
+    const label = m ? m[1].trim() : "";
+    if (b56Fixture === "/b56-continue") {
+      if (label.includes("b.txt")) {
+        if (!(await fakeWrite("cont-b.txt", "b\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+        notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_c2", content: { type: "text", text: "Did step two.\nNext step: write c.txt" } });
+      } else {
+        if (!(await fakeWrite("cont-c.txt", "c\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+        notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_c3", content: { type: "text", text: "All done." } });
+      }
+    } else if (b56Fixture === "/b56-continue-max") {
+      b56Step += 1;
+      if (!(await fakeWrite("max-" + b56Step + ".txt", String(b56Step) + "\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_max_" + b56Step, content: { type: "text", text: "Kept going.\nNext step: keep going" } });
+    } else if (b56Fixture === "/b56-continue-oneway") {
+      if (!(await fakeWrite("cont-full.txt", "done\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_oneway_cont", content: { type: "text", text: "Tidied up." } });
+    } else if (b56Fixture === "/b56-continue-slow") {
+      if (!(await fakeWrite("slow-b.txt", "b\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      await new Promise(() => {});
+      return;
+    }
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (b56Repair && b56Fixture.startsWith("/b56-repair")) {
+    inTurn = true;
+    const m = /repair attempt (\d+) of/.exec(text);
+    const attempt = m ? Number(m[1]) : 1;
+    if (b56Fixture === "/b56-repair-once") {
+      if (!(await fakeWrite("fixed.txt", "fixed\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      if (!(await fakeShell("npm test", 0, "✔ greeting (0.4ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_repair_fixed", content: { type: "text", text: "Fixed the greeting and the check passes." } });
+    } else if (b56Fixture === "/b56-repair-twice-fail") {
+      const name = "attempt" + attempt + ".txt";
+      if (!(await fakeWrite(name, "attempt " + attempt + "\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      if (!(await fakeShell("npm test", 1, "✖ greeting (0.7ms)\nℹ tests 2\nℹ pass 1\nℹ fail 1\nattempt " + attempt + " output\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_repair_fail_" + attempt, content: { type: "text", text: "Still failing after attempt " + attempt + "." } });
+    } else if (b56Fixture === "/b56-repair-unchanged") {
+      if (!(await fakeShell("npm test", 1, "✖ greeting (0.7ms)\nℹ tests 2\nℹ pass 1\nℹ fail 1\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_repair_unchanged", content: { type: "text", text: "Ran the same check again." } });
+    } else if (b56Fixture === "/b56-repair-test-edit") {
+      if (!(await fakeWrite("test/value.test.js", "test('greeting', () => {});\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      if (!(await fakeShell("npm test", 0, "✔ greeting (0.4ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_repair_testedit", content: { type: "text", text: "Changed the test so it passes." } });
+    } else if (b56Fixture === "/b56-repair-noedit-pass") {
+      if (!(await fakeShell("npm test -- --test-name-pattern greeting", 0, "✔ greeting (0.4ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+      notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_repair_noedit", content: { type: "text", text: "Ran a narrower check that passes." } });
+    }
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b56-continue") {
+    inTurn = true;
+    if (!(await fakeWrite("cont-a.txt", "a\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_c1", content: { type: "text", text: "Did step one.\nNext step: write b.txt" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b56-continue-max") {
+    inTurn = true;
+    b56Step = 0;
+    if (!(await fakeWrite("max-0.txt", "0\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_max_0", content: { type: "text", text: "Started.\nNext step: keep going" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b56-continue-oneway") {
+    inTurn = true;
+    const ok = await fakeShell("rm delete-me.txt", 0, "");
+    if (!ok) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (fs.existsSync("delete-me.txt")) fs.unlinkSync("delete-me.txt");
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_oneway_1", content: { type: "text", text: "Deleted the old file.\nNext step: tidy the rest" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b56-continue-decision") {
+    inTurn = true;
+    if (!(await fakeWrite("decision.txt", "x\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_decision", content: { type: "text", text: "Wrote the file.\nNext step: choose which port to use" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b56-continue-done") {
+    inTurn = true;
+    if (!(await fakeWrite("done.txt", "x\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_done", content: { type: "text", text: "Done.\nNext step: none" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b56-continue-slow") {
+    inTurn = true;
+    if (!(await fakeWrite("slow-a.txt", "a\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_slow_1", content: { type: "text", text: "Started slow work.\nNext step: slow step" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b56-chain-check" || text === "/b56-chain-fail") {
+    inTurn = true;
+    const ok = text === "/b56-chain-check"
+      ? await fakeShell("rm legacy/old.js && npm test", 0, "✔ passes (0.4ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n")
+      : await fakeShell("rm legacy/old.js && npm test", 1, "✖ greeting (0.7ms)\nℹ tests 2\nℹ pass 1\nℹ fail 1\nchain failure output\n");
+    if (!ok) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (fs.existsSync("legacy/old.js")) fs.unlinkSync("legacy/old.js");
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_chain_" + text.length, content: { type: "text", text: "Removed legacy/old.js and ran npm test." } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b56-repair-once" || text === "/b56-repair-twice-fail" || text === "/b56-repair-unchanged" || text === "/b56-repair-test-edit" || text === "/b56-repair-noedit-pass") {
+    inTurn = true;
+    if (text === "/b56-repair-test-edit") fs.mkdirSync("test", { recursive: true });
+    const fail = await fakeShell("npm test", 1, "✖ greeting (0.7ms)\nℹ tests 2\nℹ pass 1\nℹ fail 1\n");
+    if (!fail) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "b56_repair_initial", content: { type: "text", text: "The check failed." } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/history-long") {
     inTurn = true;
     for (let i = 1; i <= 305; i++) {

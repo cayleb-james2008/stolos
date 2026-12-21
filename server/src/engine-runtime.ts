@@ -29,6 +29,7 @@ export function newRuntime(rec: SessionRec): Runtime {
     closing: false,
     creating: false,
     snapshotKeys: new Map(),
+    autonomy: null,
   };
 }
 

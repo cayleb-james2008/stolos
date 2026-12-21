@@ -4,20 +4,18 @@ import { cancelPendingSteers } from "./engine-runtime.ts";
 import { settlePermission } from "./engine-permissions.ts";
 import { normalizePromptImages } from "./tools.ts";
 import { isPermissionMode } from "./permission-mode.ts";
+import { continuationPrompt, newAutonomyState, repairPrompt } from "./autonomy.ts";
 import { oneLine, uid } from "./util.ts";
 import type { ConfigOption, PromptImage, SessionRec } from "./types.ts";
-import type { OperationsCtx, Runtime, TurnRuntime } from "./engine-types.ts";
+import type { AutonomyTurnMeta, OperationsCtx, Runtime, TurnRuntime } from "./engine-types.ts";
 
-export async function prompt(
+async function startTurn(
   ctx: OperationsCtx,
   sessionId: string,
-  text: string,
-  rawImages: unknown = [],
+  message: string,
+  images: PromptImage[],
+  opts: { autonomy?: AutonomyTurnMeta; fxPrompt?: string; emitUserMessage?: boolean } = {},
 ): Promise<{ turnId: string }> {
-  const message = String(text ?? "").trim();
-  const images = normalizePromptImages(rawImages);
-  if (!message && images.length === 0) throw new Error("Empty prompt");
-  if (message.length > 256 * 1024) throw Object.assign(new Error("Prompt text too large (max 256 KB)"), { status: 400 });
   const rt = await ctx.ensureRuntime(sessionId);
   const rec = ctx.store.getSession(sessionId);
   if (!rec) throw new Error("Unknown session");
@@ -27,6 +25,7 @@ export async function prompt(
   if (rt.promptInFlight) throw Object.assign(new Error("Another prompt is in flight (compact or rename); wait for it to finish"), { status: 409 });
 
   const startedAt = ctx.tick();
+  const autonomy = opts.autonomy ? { ...opts.autonomy } : undefined;
   const turn: TurnRuntime = {
     id: uid("turn"),
     startedAt,
@@ -37,8 +36,10 @@ export async function prompt(
     done: false,
     sessionId,
     contractBuffers: new Map(),
+    ...(autonomy ? { autonomy: autonomy as TurnRuntime["autonomy"] } : {}),
   };
   rt.turn = turn;
+  if (!autonomy) rt.autonomy = newAutonomyState();
   ctx.clearIdle(rt);
   ctx.clearCancel(rt);
   rt.approvedWritePaths.clear();
@@ -48,15 +49,42 @@ export async function prompt(
     updatedAt: Date.now(),
     turns: (rec.turns || 0) + 1,
   };
-  if (!rec.titleLocked && (!rec.title || rec.title === "Untitled run")) patch.title = oneLine(message || "Image prompt", 60);
+  if (!autonomy && !rec.titleLocked && (!rec.title || rec.title === "Untitled run")) patch.title = oneLine(message || "Image prompt", 60);
   const updated = ctx.store.updateSession(sessionId, patch)!;
   ctx.emit(sessionId, "session.updated", { session: updated });
-  ctx.emit(sessionId, "user.message", { text: message, turnId: turn.id, ...(images.length ? { images } : {}) });
-  ctx.emit(sessionId, "turn.started", { turnId: turn.id, at: startedAt });
+  if (autonomy?.kind === "continuation") {
+    ctx.emit(sessionId, "continuation", {
+      turnId: turn.id,
+      fromTurnId: autonomy.fromTurnId,
+      index: autonomy.index,
+      max: autonomy.max,
+      label: autonomy.label,
+    });
+  } else if (autonomy?.kind === "repair") {
+    ctx.emit(sessionId, "repair", {
+      turnId: turn.id,
+      fromTurnId: autonomy.fromTurnId,
+      attempt: autonomy.attempt,
+      max: autonomy.max,
+      failure: autonomy.failure,
+      previousAttempts: autonomy.previous || [],
+    });
+  }
+  if (opts.emitUserMessage !== false) {
+    ctx.emit(sessionId, "user.message", { text: message, turnId: turn.id, ...(images.length ? { images } : {}) });
+  }
+  ctx.emit(sessionId, "turn.started", {
+    turnId: turn.id,
+    at: startedAt,
+    ...(autonomy ? { step: autonomy.kind, ...(autonomy.kind === "continuation" ? { label: autonomy.label } : { attempt: autonomy.attempt, max: autonomy.max }) } : {}),
+  });
 
+  const promptText = opts.fxPrompt ?? message;
   const blocks: Array<Record<string, unknown>> = [];
-  if (message) blocks.push({ type: "text", text: message });
-  for (const img of images as PromptImage[]) blocks.push({ type: "image", data: img.data, mimeType: img.mimeType });
+  if (promptText) blocks.push({ type: "text", text: promptText });
+  if (opts.emitUserMessage !== false) {
+    for (const img of images) blocks.push({ type: "image", data: img.data, mimeType: img.mimeType });
+  }
   const payload = { sessionId: rt.fxSessionId, prompt: blocks };
   rt.promptInFlight = true;
   rt.conn!
@@ -70,6 +98,40 @@ export async function prompt(
       ctx.finishTurn(rt, turn, null, err as Error);
     });
   return { turnId: turn.id };
+}
+
+export async function prompt(
+  ctx: OperationsCtx,
+  sessionId: string,
+  text: string,
+  rawImages: unknown = [],
+): Promise<{ turnId: string }> {
+  const message = String(text ?? "").trim();
+  const images = normalizePromptImages(rawImages);
+  if (!message && images.length === 0) throw new Error("Empty prompt");
+  if (message.length > 256 * 1024) throw Object.assign(new Error("Prompt text too large (max 256 KB)"), { status: 400 });
+  return startTurn(ctx, sessionId, message, images as PromptImage[], { emitUserMessage: true });
+}
+
+export async function startAutonomyTurn(
+  ctx: OperationsCtx,
+  sessionId: string,
+  text: string,
+  meta: AutonomyTurnMeta,
+): Promise<{ turnId: string } | null> {
+  const rt = ctx.getRuntime(sessionId);
+  if (!rt || ctx.isDisposed()) return null;
+  if (!rt.autonomy || rt.autonomy.stopped) return null;
+  if (!rt.conn || rt.conn.exited || rt.closing) return null;
+  if (rt.turn && !rt.turn.done) return null;
+  if (rt.promptInFlight) return null;
+  if (!ctx.store.getSession(sessionId)) return null;
+  const fxPrompt = meta.kind === "continuation" ? continuationPrompt(meta.label) : repairPrompt(meta.attempt, meta.failure, meta.previous || []);
+  try {
+    return await startTurn(ctx, sessionId, text, [], { autonomy: meta, fxPrompt, emitUserMessage: false });
+  } catch {
+    return null;
+  }
 }
 
 export async function steer(ctx: OperationsCtx, sessionId: string, text: string): Promise<{ ok: boolean }> {
@@ -116,6 +178,7 @@ export async function steer(ctx: OperationsCtx, sessionId: string, text: string)
 export function cancel(ctx: OperationsCtx, sessionId: string): { ok: boolean } {
   const rt = ctx.getRuntime(sessionId);
   if (!rt || !rt.conn || rt.conn.exited) return { ok: true };
+  if (rt.autonomy) rt.autonomy.stopped = true;
   cancelPendingSteers(rt);
   const conn = rt.conn;
   for (const requestId of [...rt.permissions.keys()]) {

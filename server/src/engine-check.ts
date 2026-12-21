@@ -7,6 +7,7 @@ import { parseReceipt } from "./gate-receipt.ts";
 import type { FleetEvent, GateResult, ReceiptCheck, ToolState } from "./types.ts";
 import type { Store } from "./store.ts";
 import { appendUndoReceipt } from "./engine-undo.ts";
+import { OUTPUT_TAIL_MAX, tailText } from "./autonomy.ts";
 
 export type CheckCtx = {
   store: Store;
@@ -101,6 +102,7 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
       at: ctx.tick() || startedAt,
       toolCallId,
       eventSeq: ev.seq,
+      outputTail: tailText(result.output, OUTPUT_TAIL_MAX),
       approval: "user_approval",
       doorClass: "reversible",
       doorReason: "Runs a check command; no external effect.",
