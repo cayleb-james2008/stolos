@@ -170,6 +170,7 @@ export async function runOneTask(task, opts) {
     firstTryPass: Boolean(!chain?.timedOut && metrics.firstTryPass && verify.done),
     repairs: metrics.repairs,
     repairTurns: metrics.repairTurns,
+    baselineChecks: metrics.baselineChecks,
     failedChecks: metrics.failedChecks,
     checkRuns: metrics.checkRuns,
     reproducedBeforeFix: metrics.reproducedBeforeFix,

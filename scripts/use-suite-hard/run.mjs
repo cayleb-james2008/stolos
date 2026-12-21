@@ -129,6 +129,7 @@ async function main() {
         firstTryPass: false,
         repairs: 0,
         repairTurns: 0,
+        baselineChecks: 0,
         failedChecks: 0,
         checkRuns: [],
         reproducedBeforeFix: false,

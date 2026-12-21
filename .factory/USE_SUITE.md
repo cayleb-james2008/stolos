@@ -25,6 +25,13 @@ Totals: 13 approval clicks, 10 of 10 tasks done, no `FAILED`, `INCONCLUSIVE` or 
 Reversible turn grants covered multi-file edits and their checks in one click. Task-07 ended
 `NEEDS_CHECK` as expected because the owner asked for no commands.
 
+Checks use the same metric as the hard suite: a failed check before the first product edit is
+labeled `baseline` and never counts as a repair; a repair is a check that reruns after a failed
+check before the turn ends; a passing `&&` chain records each part by name, a failed chain names
+the part its output identifies, and an unidentifiable or unsplittable chain says `chain failed`
+and credits no part as passed. Tasks without a required check (task-05 to task-08) are first-try
+unless a failed check or repair occurs.
+
 ## Ranked friction (open items)
 
 1. **Wrong proof when a check runs inside an approved one-way shell chain.** In task-10 the owner

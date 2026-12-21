@@ -14,9 +14,14 @@ Metrics per task:
 - **Time (s)**: prompt sent to the final `turn.ended` in the autonomy chain.
 - **Steps**: agent tool steps (`tool.call` events) across the whole chain.
 - **Clicks**: approval cards the owner had to answer.
-- **First-try pass**: every required check passed on its first run, no repair was needed, and
-  the independent work-done check passed.
-- **Repairs**: failed runs of the required check, or automatic repair turns if higher.
+- **First-try pass**: every required check passed on its first run after any baseline, no
+  repair was needed, and the independent work-done check passed.
+- **Repairs**: a required check that reruns after a failed check before the turn ends. A failed
+  baseline or probe check before the first product edit is labeled `baseline` and never counts as
+  a repair.
+- **Combined checks**: a passing `&&` chain records each part with its own name and result. A
+  failed chain names the part when its output identifies it; an unidentifiable or unsplittable
+  chain says `chain failed`, names its parts, and credits no part as passed.
 
 ## Baseline
 
@@ -34,9 +39,10 @@ or read; `fx` owns its login.
 | hard-06 | Migrate config format and update every caller | 34.9 | 9 | 1 | VERIFIED | yes | 0 | yes |
 
 Totals: 6 of 6 done, 5 VERIFIED and 1 CHECK_PASSED, 2 approval clicks, 5 of 6 first-try,
-1 repair, 123.7 s total. An earlier full run on the same tree gave 3 of 6 first-try (hard-02,
-hard-05, hard-06 needed a repair) and used the TypeScript proof mirror before `core:prove`.
-First-try varies with how the model sequences its checks.
+1 repair, 123.7 s total. Under the current metric, hard-05's required repro failure is a baseline
+check, so that same run is 6 of 6 first-try with 0 repairs. An earlier full run on the same tree
+gave 3 of 6 first-try (hard-02, hard-05, hard-06 needed a repair) and used the TypeScript proof
+mirror before `core:prove`. First-try varies with how the model sequences its checks.
 
 ## Raw friction notes
 

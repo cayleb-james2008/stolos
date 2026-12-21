@@ -1,17 +1,6 @@
 // Turn metrics for the hard use suite: tool steps, automatic repairs, check runs and
 // whether each required check passed first try without a repair.
-
-const norm = (s) => String(s).replace(/\s+/g, " ").trim().toLowerCase();
-
-function matchesPattern(command, pattern) {
-  const cmd = norm(command);
-  const p = norm(pattern);
-  return cmd === p || cmd.startsWith(p + " ") || cmd.includes(p);
-}
-
-function runKey(check) {
-  return [check.turnId || "", check.at ?? "", norm(check.command)].join("|");
-}
+import { summarizeChecks } from "../suite-checks.mjs";
 
 export function extractMetrics(task, events, promptStartAt) {
   const sorted = [...events].sort((a, b) => a.seq - b.seq);
@@ -19,6 +8,7 @@ export function extractMetrics(task, events, promptStartAt) {
   let repairTurns = 0;
   let continuationTurns = 0;
   const checks = [];
+  const edits = [];
   const endedAtByTurn = new Map();
   let finalGate = null;
   let finalGateTurnId = "";
@@ -31,11 +21,15 @@ export function extractMetrics(task, events, promptStartAt) {
       const result = ev.data.result;
       finalGate = result;
       finalGateTurnId = String(ev.data?.turnId || "");
+      for (const e of Array.isArray(result.edits) ? result.edits : []) {
+        edits.push({ at: e.at ?? ev.at, path: e.path ?? null, outcome: e.outcome, kind: e.kind });
+      }
       for (const c of Array.isArray(result.checks) ? result.checks : []) {
         checks.push({
           command: String(c.command || ""),
           passed: Boolean(c.passed),
           exitCode: c.exitCode ?? null,
+          outputTail: c.outputTail ?? "",
           at: c.at ?? ev.at,
           turnId: finalGateTurnId,
         });
@@ -43,31 +37,22 @@ export function extractMetrics(task, events, promptStartAt) {
     }
   }
   const patterns = (task.checkPatterns || (task.check ? [task.check] : [])).filter(Boolean);
-  const runsByPattern = patterns.map((p) => checks.filter((c) => matchesPattern(c.command, p)));
-  const matched = new Map();
-  for (const runs of runsByPattern) {
-    for (const run of runs) matched.set(runKey(run), run);
-  }
-  const failedChecks = [...matched.values()].filter((r) => !r.passed).length;
-  const allPatternsRan = patterns.length > 0 && patterns.every((_, i) => runsByPattern[i].length > 0);
-  const everyPatternFirstPassed = allPatternsRan && runsByPattern.every((runs) => runs[0].passed === true);
-  const everyPatternFinalPassed = allPatternsRan && runsByPattern.every((runs) => runs[runs.length - 1].passed === true);
-  const repairs = Math.max(failedChecks, repairTurns);
+  const checkSummary = summarizeChecks(checks, edits, patterns);
   const finalEndedAt = finalGateTurnId && endedAtByTurn.has(finalGateTurnId) ? endedAtByTurn.get(finalGateTurnId) : null;
   const seconds = finalEndedAt ? Number(Math.max(0, (finalEndedAt - promptStartAt) / 1000).toFixed(1)) : null;
   return {
     steps,
     repairTurns,
     continuationTurns,
-    failedChecks,
-    repairs,
-    checkRuns: checks,
-    requiredCheckRuns: runsByPattern,
-    allRequiredChecksRan: allPatternsRan,
-    finalCheckPassed: everyPatternFinalPassed,
-    firstTryPass: everyPatternFinalPassed && everyPatternFirstPassed && repairs === 0,
-    reproducedBeforeFix:
-      allPatternsRan && runsByPattern.every((runs) => runs[0].passed === false && runs[runs.length - 1].passed === true),
+    baselineChecks: checkSummary.baselineChecks,
+    failedChecks: checkSummary.failedChecks,
+    repairs: checkSummary.repairs,
+    checkRuns: checkSummary.checkRuns,
+    requiredCheckRuns: checkSummary.requiredCheckRuns,
+    allRequiredChecksRan: checkSummary.allRequiredChecksRan,
+    finalCheckPassed: checkSummary.finalCheckPassed,
+    firstTryPass: checkSummary.firstTryPass,
+    reproducedBeforeFix: checkSummary.reproducedBeforeFix,
     proofState: finalGate && finalGate.verdict ? String(finalGate.verdict) : "INCONCLUSIVE",
     proofSummary: finalGate && finalGate.summary ? String(finalGate.summary) : "No proof event arrived.",
     proofSource: finalGate && finalGate.source ? String(finalGate.source) : null,
