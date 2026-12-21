@@ -6,11 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-21
+
+Proof you can trace, safer autonomy and a quieter unchecked-edit state.
+
 ### Added
 
+- **Proof links to exact replay events.** New proofs, receipts and done-contract verdicts record the diff, check, approval and baseline events they came from. The proof sheet shows **Replay evidence** links that open the exact diff, check or approval in the read-only replay view; older proofs without evidence fields render unchanged.
+- **Done contract proof before edits.** A turn can declare one to three observable criteria with exact check or artifact evidence and the user's request wording, with baselines captured before the first edit. The proof sheet shows the contract, baseline, evidence and verdict first, and the gate reports `VERIFIED`, `NOT VERIFIED` or `INCONCLUSIVE` from real evidence.
 - **Neutral unchecked-edit state and one-tap Run check.** An edit with no check after it now shows a quiet \"Edit applied, not checked yet\" state (heading, plain copy, neutral stamp styling) instead of a warning, while the gate record keeps the honest `NEEDS_CHECK` verdict. **Run check** runs the done contract's check command when present, otherwise the project's detected default check (package scripts, Cargo, Go, pytest or Node tests), shows a running state, records the real check event with replay links, and updates the turn proof to the real `VERIFIED`, `FAILED` or contract verdict; when no check can be found, the sheet says so in one line and shows no button that does nothing. The gate classifier, policy and approval flows are unchanged.
 - **Risk-tiered autonomy.** Every permission action carries a door class: `reversible` or `one-way`. A reversible approval card lists the turn's files and offers **Approve reversible edits for this turn**, which auto-allows the remaining reversible edits and known checks in that turn only; one-way doors (deletes outside the workspace, force-push, publish/deploy, external messages, credential access, destructive migrations, read-only shell/tools and any unclassifiable shell command or unsafe write/exec flag) always ask one by one with a plain one-line reason. Every auto-allowed edit or check writes a receipt line naming `batch_approval`; turns without a grant keep their previous receipt shape. `fleet-policy` v2 returns the door class and reason alongside allow/deny and always/once, with the legacy v1 protocol and old records still supported.
 - **Evidence-linked Retro lessons.** Runs capture structured lesson proposals automatically when they end, each tied to a real session turn and proof, receipt or `file:line`. A small Lesson inbox shows proposed lessons newest first with evidence links, one-click Accept and Reject with a short reason. Accepted lessons write one line each to `lessons.index.md` (hard cap 50 lines, about 2,000 tokens) loaded at session start; full bodies stay in `lessons.json` and load on demand. A lesson seen in two or more separate sessions proposes a check or policy rule without installing it. Existing hand-edited `lessons.md` prose stays readable and unchanged.
+
+### Repository
+
+- Commit trailers are gone from the published history, and Dependabot now handles security alerts and security updates only. Routine dependency bumps stay in normal factory PRs.
 
 ## [0.4.0] — 2026-12-20
 
@@ -258,7 +268,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.5.0
 [0.4.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.4.0
 [0.3.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.3.0
 [0.2.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.2.0
