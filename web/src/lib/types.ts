@@ -82,6 +82,24 @@ export type GateResult = {
   at: number;
   done_contract?: DoneContract;
   evidenceEventIds?: number[];
+  undo?: TurnUndoInfo;
+};
+
+export type TurnUndoNotRestored = { path: string; reason: string };
+
+export type TurnUndoResult = {
+  ok: boolean;
+  status: "undone" | "partial";
+  restored: string[];
+  notRestored: TurnUndoNotRestored[];
+  summary: string;
+  at: number;
+};
+
+export type TurnUndoInfo = {
+  files: string[];
+  notRestorable: TurnUndoNotRestored[];
+  result?: TurnUndoResult;
 };
 
 export type PolicyDecision = {

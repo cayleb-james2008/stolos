@@ -1,4 +1,4 @@
-import type { DiffPreview } from "./types";
+import type { DiffPreview, TurnUndoResult } from "./types";
 import type { Transcript } from "./reduce";
 
 export type RunChangeGroup = {
@@ -53,4 +53,26 @@ export function changesSummary(groups: RunChangeGroup[]): string {
     return n + (n === 1 ? " change" : " changes");
   }
   return files + (files === 1 ? " file changed" : " files changed");
+}
+
+/** Turn undo results in transcript order, newest last. */
+export function collectUndoResults(transcript: Transcript): TurnUndoResult[] {
+  const out: TurnUndoResult[] = [];
+  for (const it of transcript.items) {
+    if (it.kind !== "proof") continue;
+    const result = it.gate.undo?.result;
+    if (result) out.push(result);
+  }
+  return out;
+}
+
+/** Latest undo state that mentions one workspace file path. */
+export function undoStateForPath(results: TurnUndoResult[], path: string): { restored: boolean; reason?: string } | null {
+  let found: { restored: boolean; reason?: string } | null = null;
+  for (const result of results) {
+    if (result.restored.includes(path)) found = { restored: true };
+    const blocked = result.notRestored.find((item) => item.path === path);
+    if (blocked) found = { restored: false, reason: blocked.reason };
+  }
+  return found;
 }

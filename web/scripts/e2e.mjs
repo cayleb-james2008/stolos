@@ -1819,6 +1819,82 @@ try {
   assert.ok(fs.existsSync(path.join(projectDir, "grant-one.txt")), "the granted edit wrote its file");
   ok("B40: after the grant, the outside delete and unknown shell command still ask with a plain one-way reason");
 
+  // B46: per-turn undo restores all files from one turn, names what cannot come back,
+  // stays absent for no-op turns, and survives a reload.
+  const b46Allow = async (count = 1) => {
+    for (let i = 0; i < count; i++) {
+      await page.getByTestId("permission-card").getByRole("button", { name: "Allow once" }).click({ timeout: 8000 });
+    }
+  };
+  await b40NewRun();
+  await setPrompt("/turn-three");
+  await prompt.press("Enter");
+  await b46Allow(3);
+  await page.getByTestId("undo-turn").filter({ hasText: /Undo this turn \(3 files\)/ }).waitFor({ timeout: 10000 });
+  assert.ok(fs.existsSync(path.join(projectDir, "one.txt")), "one.txt exists before undo");
+  assert.ok(fs.existsSync(path.join(projectDir, "two.txt")), "two.txt exists before undo");
+  assert.ok(fs.existsSync(path.join(projectDir, "three.txt")), "three.txt exists before undo");
+  await page.getByTestId("undo-turn").last().click();
+  await page.getByTestId("turn-undo-result").last().filter({ hasText: /Turn undone/ }).waitFor({ timeout: 8000 });
+  await page.getByTestId("turn-undo-result").last().filter({ hasText: /Undone: restored 3 files\./ }).waitFor({ timeout: 8000 });
+  for (const rel of ["one.txt", "two.txt", "three.txt"]) {
+    assert.equal(fs.existsSync(path.join(projectDir, rel)), false, rel + " is removed after turn undo");
+  }
+  const undoProof = page.getByTestId("turn-proof").last();
+  await undoProof.click();
+  const undoDialog = page.getByRole("dialog");
+  await undoDialog.getByTestId("proof-undo-result").filter({ hasText: /Turn undone/ }).waitFor({ timeout: 8000 });
+  await undoDialog.getByText("Raw receipt").click();
+  await undoDialog.locator("pre").filter({ hasText: /undo status undone/ }).waitFor({ timeout: 8000 });
+  await undoDialog.locator("pre").filter({ hasText: /undo restored one\.txt/ }).waitFor({ timeout: 8000 });
+  await page.keyboard.press("Escape");
+  await undoDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("B46: one click undoes a turn that edited three files and the receipt shows the restored state");
+
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByTestId("turn-undo-result").last().filter({ hasText: /Undone: restored 3 files\./ }).waitFor({ timeout: 8000 });
+  assert.equal(await page.getByTestId("undo-turn").count(), 0, "undo control is gone after the turn was undone");
+  await page.getByTestId("run-changes-trigger").click();
+  const b46UndoneChanges = page.getByRole("dialog");
+  await b46UndoneChanges.getByTestId("changes-undo-summary").filter({ hasText: /Undone: restored 3 files\./ }).waitFor({ timeout: 8000 });
+  assert.equal(await b46UndoneChanges.getByTestId("change-restored").count(), 3, "the changes list shows all three files restored");
+  await page.keyboard.press("Escape");
+  await b46UndoneChanges.waitFor({ state: "detached", timeout: 5000 });
+  ok("B46: turn undo state and restored file list survive a reload");
+
+  await b40NewRun();
+  await setPrompt("/turn-shell-write");
+  await prompt.press("Enter");
+  await b46Allow(1);
+  await page.getByTestId("undo-turn").filter({ hasText: /Undo this turn \(1 file\)/ }).waitFor({ timeout: 10000 });
+  assert.equal(fs.readFileSync(path.join(projectDir, "shell.txt"), "utf8"), "new\n");
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByTestId("undo-turn").filter({ hasText: /Undo this turn \(1 file\)/ }).waitFor({ timeout: 8000 });
+  await page.getByTestId("undo-turn").last().click();
+  await page.getByTestId("turn-undo-result").last().filter({ hasText: /Undone: restored 1 file\./ }).waitFor({ timeout: 8000 });
+  assert.equal(fs.existsSync(path.join(projectDir, "shell.txt")), false, "shell-written file is removed after turn undo");
+  ok("B46: an approved shell write inside the workspace is restored by turn undo");
+
+  await b40NewRun();
+  await setPrompt("/outside-delete");
+  await prompt.press("Enter");
+  await b46Allow(1);
+  const outsideUndo = page.getByTestId("undo-turn").filter({ hasText: /Undo this turn \(0 files\)/ });
+  await outsideUndo.waitFor({ timeout: 10000 });
+  await page.getByTestId("turn-undo-control").last().filter({ hasText: /1 change cannot be restored: \.\.\/outside-keep\.txt/ }).waitFor({ timeout: 8000 });
+  await outsideUndo.click();
+  await page.getByTestId("turn-undo-result").last().filter({ hasText: /Turn partially undone/ }).waitFor({ timeout: 8000 });
+  await page.getByTestId("turn-undo-result").last().filter({ hasText: /Not restored: \.\.\/outside-keep\.txt/ }).waitFor({ timeout: 8000 });
+  assert.equal(await page.getByTestId("turn-undo-result").last().filter({ hasText: /^Turn undone/ }).count(), 0, "a partial undo does not read as fully undone");
+  ok("B46: an outside-workspace delete undoes to a partial result naming the file");
+
+  await b40NewRun();
+  await setPrompt("What is this project?");
+  await prompt.press("Enter");
+  await page.getByTestId("verdict-stamp").filter({ hasText: "NO CHANGES" }).first().waitFor({ timeout: 8000 });
+  assert.equal(await page.getByTestId("undo-turn").count(), 0, "a turn with no changes shows no undo control");
+  ok("B46: a turn with no changes shows no undo control");
+
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();

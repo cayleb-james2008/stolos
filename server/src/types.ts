@@ -185,6 +185,7 @@ export type GateResult = {
   at: number;
   done_contract?: DoneContract;
   evidenceEventIds?: number[];
+  undo?: TurnUndoInfo;
 };
 
 export type FleetEvent = {
@@ -216,6 +217,47 @@ export type SnapshotRec = {
 };
 
 export type SnapshotMeta = Omit<SnapshotRec, "beforeBase64">;
+
+export type TurnUndoNotRestored = { path: string; reason: string };
+
+export type TurnUndoResult = {
+  ok: boolean;
+  status: "undone" | "partial";
+  restored: string[];
+  notRestored: TurnUndoNotRestored[];
+  summary: string;
+  at: number;
+};
+
+export type TurnUndoInfo = {
+  /** Workspace files this turn changed that can be restored (including files created by the turn). */
+  files: string[];
+  /** Changes named as impossible or unsafe to restore (for example outside the workspace). */
+  notRestorable: TurnUndoNotRestored[];
+  result?: TurnUndoResult;
+};
+
+export type TurnUndoFileRec = {
+  path: string;
+  existedBefore: boolean;
+  beforeBase64: string | null;
+  size: number;
+  afterExisted: boolean;
+  afterHash: string | null;
+  afterSize: number;
+  afterMtimeMs: number;
+  mode: number;
+};
+
+export type TurnUndoRec = {
+  id: string;
+  sessionId: string;
+  turnId: string;
+  at: number;
+  files: TurnUndoFileRec[];
+  notRestorable: TurnUndoNotRestored[];
+  result?: TurnUndoResult;
+};
 
 export type SkillInfo = { name: string; description: string; path: string };
 

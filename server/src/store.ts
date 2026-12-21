@@ -2,9 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ensurePrivateDir, expandHome, isSecretWorkspaceRoot, sha256, uid, writePrivateFileSync } from "./util.ts";
-import type { FleetEvent, ProjectRec, SessionRec, SnapshotMeta, SnapshotRec, State } from "./types.ts";
+import type { FleetEvent, ProjectRec, SessionRec, SnapshotMeta, SnapshotRec, State, TurnUndoRec } from "./types.ts";
 import { EMPTY_STATE, isValidState, nameFor } from "./store-schema.ts";
 import { SAFE_ID, deleteSnapshotFile, getSnapshotFile, listSnapshotFiles, saveSnapshotFile, snapshotPathFor, snapshotsDirFor } from "./store-snapshots.ts";
+import { deleteUndoSessionFiles, getTurnUndoFile, saveTurnUndoFile } from "./store-undo.ts";
 import { EventLog, compactEvents, type AppendResult, type LogStatus } from "./store-events.ts";
 
 export { compactEvents };
@@ -219,6 +220,7 @@ export class Store {
         } catch {
           // snapshots folder may not exist
         }
+        deleteUndoSessionFiles(this.dir, id);
       }
       this.scheduleSave();
       return true;
@@ -272,6 +274,15 @@ export class Store {
 
   getSnapshot(sessionId: string, snapshotId: string): SnapshotRec | null {
     return getSnapshotFile(this.dir, sessionId, snapshotId);
+  }
+
+  // ---- per-turn undo records ----
+  saveTurnUndo(rec: TurnUndoRec): TurnUndoRec {
+    return saveTurnUndoFile(this.dir, rec);
+  }
+
+  getTurnUndo(sessionId: string, turnId: string): TurnUndoRec | null {
+    return getTurnUndoFile(this.dir, sessionId, turnId);
   }
 
   /** Read a session log. By default returns every event so prompts and turns are never dropped on reload. */

@@ -5,6 +5,7 @@ import { evaluateReceiptAsync, formatReceipt } from "./gate.ts";
 import { parseReceipt } from "./gate-receipt.ts";
 import type { FleetEvent, GateResult, ReceiptCheck, ToolState } from "./types.ts";
 import type { Store } from "./store.ts";
+import { appendUndoReceipt } from "./engine-undo.ts";
 
 export type CheckCtx = {
   store: Store;
@@ -138,6 +139,8 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
   gate.edits = edits;
   if (contract) gate.done_contract = contract;
   if (includeLedger) gate.evidenceEventIds = ids;
+  if (base.gate.undo) gate.undo = base.gate.undo;
+  if (gate.undo?.result) gate.receiptText = appendUndoReceipt(gate.receiptText, gate.undo.result);
   if (ctx.isDisposed()) return { ok: false, available: false, message: "Engine is shutting down." };
   ctx.emit(sessionId, "gate", { result: gate, turnId: receiptTurn });
   return { ok: true, gate, check: latestCheck };

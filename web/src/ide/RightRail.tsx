@@ -97,7 +97,7 @@ function ProofSection({ gate, running, interrupted }: { gate: GateResult | null;
               </p>
             </div>
           ) : (
-            <p className="text-sm leading-5 text-ink-2">{gate.summary}</p>
+            <p className="text-sm leading-5 text-ink-2">{gate.undo?.result ? gate.undo.result.summary : gate.summary}</p>
           )}
           <div className="mt-3 grid grid-cols-2 gap-4">
             <div>
