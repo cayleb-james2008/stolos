@@ -4,8 +4,8 @@
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "v0.4.0 release and GitHub hygiene closeout (release PR #104 merged as 424467a1516fd15320dd6f2fb2474a0e357d30ac; annotated tag v0.4.0 on 424467a; GitHub release v0.4.0 published 2026-12-20; README/INSTALL have no explicit version line; CHANGELOG 0.4.0 filled; issue form placeholder and PR template counts updated)",
-  "last_merge_commit": "424467a1516fd15320dd6f2fb2474a0e357d30ac",
+  "last_completed_item": "B37 evidence-linked Retro lessons (feature PR #106 merged as fc91016eefe8aaac03c562e961ef199627e8bcee; commits 818114e feature and 8fd794e absent-default-vault inbox fix; B37-B40 backlog records and D-15 owner rule added; PR #106 CI green and main CI green on fc91016; records-only closeout PR follows)",
+  "last_merge_commit": "fc91016eefe8aaac03c562e961ef199627e8bcee",
   "version": "0.4.0",
   "release": {
     "tag": "v0.4.0",
@@ -16,23 +16,25 @@
     "ci_on_tag_commit": "success"
   },
   "test_counts": {
-    "unit_total": 267,
-    "unit_files": 39,
-    "unit_pass_local_with_rattle_binaries": 267,
-    "unit_pass_without_gate_and_policy_binaries": 265,
+    "unit_total": 277,
+    "unit_files": 40,
+    "unit_pass_local_with_rattle_binaries": 277,
+    "unit_pass_without_gate_and_policy_binaries": 275,
     "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 266,
-    "e2e": 62,
+    "unit_pass_with_policy_only": 276,
+    "e2e": 64,
     "e2e_consecutive_local_runs": 1,
     "render_check": "passed",
-    "render_check_free_port": 44151,
+    "render_check_free_port": 38619,
+    "render_check_absent_default_vault_port": 48327,
     "design_check_findings_baseline": 2,
     "design_label_checks": 2
   },
   "open_decisions": [],
   "resolved_decisions": [
     "D-05 to D-14 resolved 2026-12-20 via Cayleb \"use your defaults\" (see DECISIONS.md; Cayleb can overrule)",
-    "B21 ProofDetail layering: Option 2 chosen; wider shared layer stays; below-the-cap dead exports stay"
+    "B21 ProofDetail layering: Option 2 chosen; wider shared layer stays; below-the-cap dead exports stay",
+    "D-15 owner decision rule (owner message 2026-12-20, from B37 forward): every decision picks the option that makes it easiest and best for the user to complete any task; closeouts state the chosen option and why"
   ],
   "implemented_observations": [
     "O-12 permission-mode wording (D-12) implemented in B04b",
@@ -40,7 +42,9 @@
     "D-07 vault memory path (vaultPath setting, FLEET_IDE_VAULT, default ~/Work/vault) implemented in B06",
     "D-08 real fx login guidance and optional local real-fx smoke implemented in B07 (real fx 0.0.21 smoke passed 2026-12-20)",
     "D-05 solo-run copy and D-06 ACP honesty implemented in B22 (right-rail delegate count removed, 3 inbound ACP methods stated, unknown session/update variants get one visible warning notice per variant per runtime episode)",
-    "B21 ProofDetail Option 2 implemented (ProofDetail stays in ide; required renderProof prop; fleet -> ide imports 1 -> 0; roles keeps ProofDetail screen credit)"
+    "B21 ProofDetail Option 2 implemented (ProofDetail stays in ide; required renderProof prop; fleet -> ide imports 1 -> 0; roles keeps ProofDetail screen credit)",
+    "B37 evidence-linked Retro lessons implemented (structured lessons.json records, generated 50-line lessons.index.md loaded at session start, automatic capture on session end, evidence-or-drop extraction, 2+ session check/policy promotion proposed only, Lesson inbox Accept/Reject with reason, legacy lessons.md untouched; D-15 applied)",
+    "B38 proof contract before edit, B39 replay-linked proof ledger and B40 risk-tiered autonomy recorded in BACKLOG only; not started"
   ],
   "hygiene": {
     "branches": "main after closeout cleanup",
@@ -62,5 +66,5 @@
     "social_preview_owner_upload_pending": true
   },
   "next_item": null,
-  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b completed (O-12 and O-13 implemented); B06 completed (D-07 implemented); B07 completed (D-08 implemented); B22 completed (D-05 and D-06 implemented); B21 completed (slice 8 ProofDetail Option 2); v0.4.0 release and GitHub hygiene closeout completed (PR #104, tag v0.4.0, release published, main and tag-commit CI green); all queued backlog items are done; no next item queued"
+  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b, B06, B07, B22, B21 (including ProofDetail Option 2), v0.4.0 release/hygiene and B37 evidence-linked Retro lessons are complete; B38-B40 are queued and not started; no next item selected"
 }
