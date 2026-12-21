@@ -76,6 +76,12 @@ function updateMessage(t: Transcript, id: string, text: string): Transcript | nu
   return found ? { ...t, items } : null;
 }
 
+function isBrokenOnlySkillDiscoveryWarning(text: string): boolean {
+  if (!text.startsWith("skill discovery warning:")) return false;
+  const matches = [...text.matchAll(/candidate "([^"]+)" was skipped because ([^;]+)/g)];
+  return matches.length > 0 && matches.every((m) => /linked skill directory could not be resolved/i.test(m[2]));
+}
+
 export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
   const d = ev.data || {};
   let next: Transcript = { ...t, seq: Math.max(t.seq, ev.seq || 0) };
@@ -218,8 +224,9 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         }
         const updated = next.items.some((it) => it.id === id) ? updateMessage(next, id, text) : null;
         if (updated) return updated;
-        if (text.startsWith("skill discovery warning:")) {
-          // Housekeeping noise from fx's skill scan (broken links in ~/.agents/skills): keep the channel clean.
+        if (isBrokenOnlySkillDiscoveryWarning(text)) {
+          // Legacy stored records of fx's broken-link scan; the server now reports these once as a plain notice.
+          // Real loading errors are not hidden.
           return messageId ? { ...next, ignoredMessageIds: [...next.ignoredMessageIds, messageId] } : next;
         }
         return withItem(next, { kind: "message", id, role: "agent", text, at: ev.at, messageId });

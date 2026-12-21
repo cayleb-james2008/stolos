@@ -337,6 +337,31 @@ test("gate malformed stdout falls back to the TS mirror", () => {
   }
 });
 
+test("failed shell summary names the command in the TS mirror and Rattle core", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-shell-summary-"));
+  try {
+    const cases: Array<[string, string]> = [
+      ["false", "The command `false` failed. The edit is still applied."],
+      ["rm -- ../outside-keep.txt", "The command `rm -- ../outside-keep.txt` failed. The edit is still applied."],
+      ["echo x > partial.txt; exit 1", "The command `echo x > partial.txt; exit 1` failed. The edit is still applied."],
+    ];
+    for (const [command, expected] of cases) {
+      const text = formatReceipt("turn_shell_fail", 1, 200, "end_turn", [
+        { at: 100, path: null, kind: "shell", exitCode: 1, outcome: "failed", command },
+      ], []);
+      const mirror = classifyTS(text);
+      assert.equal(mirror.verdict, "NOT VERIFIED", command + " mirror verdict");
+      assert.equal(mirror.summary, expected, command + " mirror summary");
+      const res = evaluateReceipt(text, { dir, env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
+      if (coreInfo().exists) assert.equal(res.source, "rattle", command + " core source");
+      assert.equal(res.verdict, "NOT VERIFIED", command + " verdict");
+      assert.equal(res.summary, expected, command + " summary");
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("gate malformed request (bad receipt) falls back to the TS mirror", () => {
   const f = fakeGate(
     "echo invoked > \"$(dirname \"$0\")/invoked\"\n" +

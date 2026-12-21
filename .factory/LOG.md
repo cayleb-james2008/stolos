@@ -75,3 +75,6 @@ One or two lines per item. Older detail is archived outside the repo.
   changed outside the app, too large or conflicting) with a partial result that never reads as
   fully undone. The turn receipt and Changes list show the restored state, and undo state and
   results survive reload; per-file snapshot restore stays, and no-change turns show no control.
+- B47 — Warning and proof wording: broken skill links show one plain warning with their paths
+  (once, across turns, runs and reload) while real skill loading errors stay visible; failed
+  shell commands name the command in the one-line `NOT VERIFIED` summary, with receipt unchanged.

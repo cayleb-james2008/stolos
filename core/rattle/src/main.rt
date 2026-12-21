@@ -67,6 +67,53 @@ fn starts_with_token(token: &[u8], prefix: &[u8]) -> bool {
     true
 }
 
+fn hex_digit(b: u8) -> u8 {
+    if b >= b'0' && b <= b'9' {
+        b - b'0'
+    } else if b >= b'a' && b <= b'f' {
+        b - b'a' + 10
+    } else if b >= b'A' && b <= b'F' {
+        b - b'A' + 10
+    } else {
+        255
+    }
+}
+
+fn append_shell_command(token: &[u8], out: &mut Vec<u8>) {
+    let mut i = 0;
+    let mut truncated = false;
+    while i < token.len() {
+        let mut b = token[i];
+        let mut step: usize = 1;
+        if b == b'%' && i + 2 < token.len() {
+            let hi = hex_digit(token[i + 1]);
+            let lo = hex_digit(token[i + 2]);
+            if hi != 255 && lo != 255 {
+                b = (hi << 4) | lo;
+                step = 3;
+            }
+        }
+        i += step;
+        if b == b'\n' || b == b'\r' || b == b'\t' {
+            b = b' ';
+        }
+        if b < 32 || b > 126 {
+            b = b'?';
+        }
+        if out.len() < 80 {
+            out.push(b);
+        } else {
+            truncated = true;
+            break;
+        }
+    }
+    if truncated {
+        out.push(b'.');
+        out.push(b'.');
+        out.push(b'.');
+    }
+}
+
 fn main() -> u8 {
     let path = match env::args().nth(1) {
         Some(it) => it,
@@ -95,7 +142,7 @@ fn main() -> u8 {
     let mut malformed_criterion = false;
     let mut shell_failed = false;
     let mut any_shell_failed = false;
-    let mut shell_failed_exit: Option<i64> = None;
+    let mut shell_failed_cmd: Option<&[u8]> = None;
     let mut shell_unknown = false;
     let mut one_way_delete_indices: Vec<u64> = Vec::new();
     let mut one_way_indices: Vec<u64> = Vec::new();
@@ -248,13 +295,13 @@ fn main() -> u8 {
                             if tokens[5] == b"failed" || (exit_opt.is_some() && exit_opt != Some(0)) {
                                 shell_failed = true;
                                 any_shell_failed = true;
-                                shell_failed_exit = exit_opt;
+                                shell_failed_cmd = if tokens.len() >= 7 && tokens[6] != b"-" { Some(tokens[6]) } else { None };
                             } else {
                                 shell_unknown = true;
                             }
                         } else {
                             shell_failed = false;
-                            shell_failed_exit = None;
+                            shell_failed_cmd = None;
                         }
                     }
                 }
@@ -709,9 +756,23 @@ fn main() -> u8 {
         None => {
             if shell_failed {
                 println!("NOT VERIFIED");
-                match shell_failed_exit {
-                    None => println!("Shell command failed."),
-                    Some(code) => println!("Shell command failed (exit {}).", code),
+                let mut printed = false;
+                if let Some(tok) = shell_failed_cmd {
+                    let mut cmd: Vec<u8> = Vec::new();
+                    append_shell_command(tok, &mut cmd);
+                    if !cmd.is_empty() {
+                        print!("The command `");
+                        let mut ci = 0;
+                        while ci < cmd.len() {
+                            print!("{}", cmd[ci] as char);
+                            ci += 1;
+                        }
+                        println!("` failed. The edit is still applied.");
+                        printed = true;
+                    }
+                }
+                if !printed {
+                    println!("A shell command failed. The edit is still applied.");
                 }
             } else if has_contract && contract_invalid {
                 println!("NEEDS_CHECK");

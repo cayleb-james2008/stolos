@@ -336,6 +336,29 @@ test("turn.steered becomes a steer-role message; a bare steer event is ignored",
   assert.equal(item.messageId, "");
 });
 
+test("skill discovery warnings hide only broken-link noise and keep real loading errors", () => {
+  const broken = ev(1, "message.delta", {
+    messageId: "w1",
+    role: "agent",
+    text: 'skill discovery warning: candidate "/home/tester/.agents/skills/omarchy" was skipped because its linked skill directory could not be resolved to an authorized readable directory; see "/tmp/fx.log" for details',
+  });
+  assert.equal(messages([broken]).length, 0, "legacy broken-link diagnostic wall stays hidden");
+
+  const real = ev(2, "message.delta", {
+    messageId: "w2",
+    role: "agent",
+    text: 'skill discovery warning: candidate "/home/tester/.agents/skills/real-skill" was skipped because SKILL.md could not be read; see "/tmp/fx.log" for details',
+  });
+  const kept = messages([real]);
+  assert.equal(kept.length, 1, "a real skill loading error is not hidden");
+  assert.match(kept[0].text, /SKILL\.md could not be read/);
+
+  const t = reduceEvents([ev(3, "notice", { text: "Broken skill link: /home/tester/.agents/skills/omarchy. Repair or remove the link, then reload skills.", tone: "warn" })]);
+  const notices = t.items.filter((it) => it.kind === "notice");
+  assert.equal(notices.length, 1);
+  assert.match(String((notices[0] as { text?: string }).text), /Broken skill link: \/home\/tester\/\.agents\/skills\/omarchy/);
+});
+
 test("unknown event types are ignored without throwing", () => {
   let t: ReturnType<typeof reduceEvents> | undefined;
   assert.doesNotThrow(() => {

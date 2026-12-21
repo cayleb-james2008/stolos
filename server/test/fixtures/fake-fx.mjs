@@ -523,6 +523,36 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/skill-warning") {
+    inTurn = true;
+    notify({
+      sessionUpdate: "agent_message_chunk",
+      messageId: "fake_skill_warning_" + ++toolSeq,
+      content: {
+        type: "text",
+        text: 'skill discovery warning: candidate "/home/tester/.agents/skills/omarchy" was skipped because its linked skill directory could not be resolved to an authorized readable directory; repair or remove the link, or authorize its external location, then reload skills; candidate "/home/tester/.agents/skills/omarchy-make-app" was skipped because its linked skill directory could not be resolved to an authorized readable directory; repair or remove the link, or authorize its external location, then reload skills; see "/tmp/fx.log" for details',
+      },
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_skill_ok", content: { type: "text", text: "ok" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/skill-warning-error") {
+    inTurn = true;
+    notify({
+      sessionUpdate: "agent_message_chunk",
+      messageId: "fake_skill_warning_error_" + ++toolSeq,
+      content: {
+        type: "text",
+        text: 'skill discovery warning: candidate "/home/tester/.agents/skills/real-skill" was skipped because SKILL.md could not be read; see "/tmp/fx.log" for details',
+      },
+    });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_skill_error_ok", content: { type: "text", text: "ok" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/shell-write-fail") {
     inTurn = true;
     const shellId = "call_shell_write_fail_" + ++toolSeq;

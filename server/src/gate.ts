@@ -82,9 +82,12 @@ function classifyLegacy(p: Parsed, lastEditAt: number | null): Verdict {
     const lastShell = shellEdits.length > 0 ? shellEdits[shellEdits.length - 1] : undefined;
     const failedShell = lastShell && shellFailed(lastShell) ? lastShell : undefined;
     if (failedShell) {
-      const exit = typeof failedShell.exitCode === "number" ? " (exit " + failedShell.exitCode + ")" : "";
-      const command = failedShell.command ? ": " + failedShell.command.slice(0, 140) : ".";
-      return { verdict: "NOT VERIFIED", summary: "Shell command failed" + exit + command, lastEditAt };
+      const oneLineCommand = (failedShell.command || "").replace(/\s+/g, " ").trim();
+      const short = oneLineCommand.length > 80 ? oneLineCommand.slice(0, 80) + "..." : oneLineCommand;
+      const summary = short
+        ? "The command `" + short + "` failed. The edit is still applied."
+        : "A shell command failed. The edit is still applied.";
+      return { verdict: "NOT VERIFIED", summary, lastEditAt };
     }
     const shellOk = (e: Parsed["edits"][number]): boolean => e.outcome === "ok" && e.exitCode === 0;
     const allShellOk = shellEdits.every((e) => !shellFailed(e) && shellOk(e));

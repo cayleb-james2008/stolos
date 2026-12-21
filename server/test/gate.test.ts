@@ -156,7 +156,7 @@ test("a one-way approved edit is named in the receipt and ends DONE, never NEEDS
   const failedDelete = { ...oneWay, exitCode: 1, outcome: "failed" };
   const failed = classifyTS(formatReceipt("turn_failed", 1, 200, "end_turn", [failedDelete], []));
   assert.equal(failed.verdict, "NOT VERIFIED");
-  assert.match(failed.summary, /failed \(exit 1\): rm -- \.\.\/outside-keep\.txt/);
+  assert.equal(failed.summary, "The command `rm -- ../outside-keep.txt` failed. The edit is still applied.");
 });
 
 test("read-only receipt lines round-trip, stay visible, and cannot inject checks or change the verdict", () => {
