@@ -19,7 +19,7 @@
 - [ ] `npm run design:check` (baseline: 2 findings, no new findings)
 - [ ] Docs and `CHANGELOG.md` updated if behavior or user-visible text changed
 - [ ] Screenshots replaced if UI changed (sanitized, no private paths)
-- [ ] `.factory/` records updated (backlog, log, state, metrics) when factory work
+- [ ] `.factory/` short records updated (state, open backlog, log) in this PR; no copied hashes, PR numbers, CI run ids or counts
 
 ## Could not run
 

@@ -27,7 +27,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 ## Commands
 
 - `npm --prefix web ci` — install web dependencies (server has none)
-- `npm test` — node:test suite (277 tests; Rattle parity skips honestly when binaries are absent)
+- `npm test` — node:test suite (Rattle parity skips honestly when binaries are absent)
 - `npm run design:check` / `npm run design:label-check` — dev-only Impeccable baseline report and 390px policy-label check (not CI gates; see `docs/DESIGN.md`)
 - `npm run typecheck` — web + server strict TypeScript
 - `npm run build` — Vite build to `web/dist`
@@ -46,10 +46,9 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 - Decisions: `docs/adr/0001`–`0012`; Rattle plan `docs/rattle-backend-plan.md`.
 - UI: `web/JOB.md`, `web/ROLE-COVERAGE.md`, `web/STACK.lock.md`, `web/src/tokens.css`,
   `web/src/motion.ts`.
-- Factory: `.factory/PROJECT_MISSION.md`, `PROJECT_STATE.md`, `REQUIREMENTS.md`,
-  `ARCHITECTURE.md`, `QUALITY_STANDARDS.md`, `BACKLOG.md`, `DECISIONS.md`, `ITERATION_LOG.md`,
-  `METRICS.md`, `CONTROL.md`, `EXECUTION_STATE.json`; iteration skill at
-  `.agents/skills/project-factory/SKILL.md`.
+- Factory: `.factory/CONTROL.md` (control and boundaries), `.factory/EXECUTION_STATE.json` (short
+  state), `.factory/BACKLOG.md` (open items only) and `.factory/LOG.md` (short log); iteration
+  skill at `.agents/skills/project-factory/SKILL.md`.
 - Outside plugin: OpenCode Fleet sidebar lives in `cayleb-james2008/fleet` (`opencode-plugin/`,
   tabs **Fleet** `:18430` and **IDE** `:4780`); build there, don't restart desktop apps.
 
@@ -60,7 +59,9 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
   sentence-case labels; colours from `web/src/tokens.css` (no hardcoded hex), motion from
   `web/src/motion.ts`, text ≥12px, body contrast ≥4.5:1, reduced motion honest; flat `bg-scrim`
   overlays; `web/JOB.md` questions stay in the first fold at 1440x900 and 390x844. Register new
-  library roles in `web/ROLE-COVERAGE.md`.
+  library roles in `web/ROLE-COVERAGE.md`. For every UI change, critique the changed screen at
+  390x844 and 1440x900 in light and dark (hover, press, focus, contrast), keep render-check
+  green, and add no new primitive or component library without an owner decision.
 - **Server/security:** paths go through `resolveWithin` / `expandHome`; secret files and hidden
   folder rules stay; no credentials in code, fixtures, state, logs or UI; unfinished tool steps
   become `failed` with a truthful reason; receipts/verdicts unchanged by recovery. Workspace file
@@ -88,6 +89,9 @@ when it can avoid it). Open a PR, get an independent read-only review, run the f
 merge when CI is green, then delete the merged branch. Use Conventional Commit titles. Bump the
 version in `package.json`, `web/package.json`/lock, `server/src/version.ts` and `CHANGELOG.md`,
 then tag and create a GitHub release once the merged tree is green. Never force-push `main` or
-rewrite shared history. Keep one version everywhere. Do not commit `node_modules`, build output,
-logs, caches, scratch, captures or secrets. Keep the README true today and update it with any
-change that makes it wrong. `~/.agents/AGENTS.md` is the only global rule file.
+rewrite shared history. Keep one version everywhere. Routine dependency bumps (patch/minor
+updates and lockfile refreshes) are the factory's job under Cayleb's name; Dependabot stays
+enabled only for security alerts and security updates. Do not commit `node_modules`, build
+output, logs, caches, scratch, captures, audit dumps, internal experiment notes or secrets. Keep
+the README true today and update it with any change that makes it wrong. `~/.agents/AGENTS.md`
+is the only global rule file.

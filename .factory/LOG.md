@@ -1,0 +1,49 @@
+# Log
+
+One or two lines per item. Older detail is archived outside the repo.
+
+- Bootstrap — factory setup, records and iteration skill.
+- B01 — Search and All runs reachable from an empty run.
+- B02 — README and GitHub presentation polish.
+- B03 — Compact phone run header.
+- B04 — Settings shows the real daemon port.
+- B04b — Settings theme names and permission-mode copy.
+- B05 — Readable all-runs proof snippets.
+- B06 — Configurable vault memory path.
+- B07 — Real `fx` login guidance and optional local real-fx smoke.
+- B08 — Refuse project roots inside secret directories.
+- B09 — User-only temp permissions for gate receipts.
+- B10 — Bound daemon log reads and search cost.
+- B11 — Bound SSE buffering and daemon memory on slow clients.
+- B12 — Expose policy source/hash in runtime events.
+- B13 — Complete Rattle fallback and timeout tests.
+- B14 — Fix launcher stop fallback.
+- B15 — Path TOCTOU and permission/steer robustness.
+- B16 — Add missing behavior tests.
+- B17 — Stop background-toast e2e race.
+- B18 — Gate/policy spawn off the event loop and smaller temp handling.
+- B19 — Fix stale docs contradictions.
+- B20 — GitHub hygiene polish.
+- B21 — Structural cleanup after features, including ProofDetail layering.
+- B22 — Unimplemented ACP and feature honesty (solo runs, ACP notice).
+- B23 — Design guardrails for the factory.
+- B24 — Migrate remaining Radix primitives to Base UI.
+- B25 — State load and save failures do not lose saved workspaces.
+- B26 — Daemon shutdown waits for or kills the `fx` child.
+- B27 — Approval resolution survives close, cancel or reconnect.
+- B28 — Gate events stay in turn order.
+- B29 — Forged receipts and hidden shell writes cannot fake or hide proof.
+- B30 — File I/O rejects FIFOs, writes atomically, snapshots the executed edit.
+- B31 — Phone running composer controls do not overlap.
+- B32 — Modals and phone sheets contain focus and keep content reachable.
+- B33 — Tighter local secret and data-file boundaries.
+- B34 — Dropped event logs visible; lesson helper bounded.
+- B35 — Folder picker and stop/steer covered end to end.
+- B36 — Build page and user docs match shipped behavior.
+- v0.4.0 — Release and GitHub hygiene closeout.
+- B37 — Evidence-linked Retro lessons.
+- B38 — Proof contract before edit.
+- B39 — Replay-linked proof ledger.
+- Live daemon — Rebuilt and restarted on current main; one real `fx` turn verified proof and undo.
+- Records — Collapsed factory records, archived old detail outside the repo, and removed routine
+  Dependabot version-bump config while keeping security alerts and security updates on.

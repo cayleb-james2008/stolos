@@ -43,7 +43,7 @@ directly.
 
 ### Backend surface (inventory)
 
-Line counts in this 2026-12-19 inventory are historical; see `.factory/METRICS.md` for current size.
+Line counts in this 2026-12-19 inventory are historical.
 
 | Module | Lines | Nature | Rattle fit today |
 | --- | ---: | --- | --- |
