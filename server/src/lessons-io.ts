@@ -33,6 +33,20 @@ export function lessonVaultDir(store: LessonStore, opts: { env?: NodeJS.ProcessE
   }
 }
 
+/** The default vault is optional for read-only listing: a fresh install with no vault shows an empty inbox. */
+export function optionalLessonVaultDir(store: LessonStore, opts: { env?: NodeJS.ProcessEnv; home?: string } = {}): string | null {
+  const home = opts.home ?? os.homedir();
+  const selection = resolveVaultPath(store.getVaultPath(), opts.env ?? process.env, home);
+  if (selection.source !== "default") return lessonVaultDir(store, opts);
+  const resolved = validateConfiguredVaultPath(selection.path, "Vault path", home);
+  try {
+    if (!fs.statSync(resolved).isDirectory()) return null;
+    return fs.realpathSync(resolved);
+  } catch {
+    return null;
+  }
+}
+
 function readVaultFile(vault: string, name: string): Buffer | null {
   const file = path.join(vault, name);
   if (isSecretWorkspacePath(vault, file)) throw lessonError("Unsafe vault file: " + name);

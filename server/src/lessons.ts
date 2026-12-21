@@ -11,6 +11,7 @@ import {
 } from "./lessons-model.ts";
 import {
   lessonVaultDir,
+  optionalLessonVaultDir,
   readLessonFile,
   summarize,
   writeLessonFile,
@@ -117,7 +118,8 @@ export function recordCandidates(store: LessonStore, sessionId: string, candidat
 export function listLessons(store: LessonStore, opts: { status?: string; env?: NodeJS.ProcessEnv; home?: string } = {}): LessonSummary[] {
   const status = opts.status || "proposed";
   if (status !== "all" && !LESSON_STATUSES.includes(status as LessonStatus)) throw lessonError("Bad lesson status: " + status);
-  const vault = lessonVaultDir(store, opts);
+  const vault = optionalLessonVaultDir(store, opts);
+  if (!vault) return [];
   const data = readLessonFile(vault);
   return data.lessons
     .filter((l) => status === "all" || l.status === status)
