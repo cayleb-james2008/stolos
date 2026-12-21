@@ -2,15 +2,102 @@ import path from "node:path";
 import { finalizeContract } from "./done-contract.ts";
 import { attachContractResultSeq, attachTurnEvidence, collectEvidenceEventIds, evidenceMetaFor, noteEvidenceEvent } from "./evidence.ts";
 import { evaluateReceiptAsync, formatReceipt } from "./gate.ts";
-import { detectDefaultCheck, runCheckCommand } from "./check-run.ts";
+import { detectDefaultCheck, runCheckCommand, sessionCheckCommandsFromEvents } from "./check-run.ts";
 import { applyCheckSummary, parseTestFailure } from "./check-summary.ts";
 import type { GateResult, SessionRec, ToolState } from "./types.ts";
 import type { Runtime, TurnCtx, TurnRuntime } from "./engine-types.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
 import { finalizeTurnUndo } from "./engine-undo.ts";
-import { decideAutonomy, MAX_CONTINUATIONS, MAX_REPAIRS, repairViolation, stepForTurn, type AutonomyState } from "./autonomy.ts";
-import { normalizePermissionMode } from "./permission-mode.ts";
+import { decideAutonomy, isProductEdit, MAX_CONTINUATIONS, MAX_REPAIRS, repairViolation, stepForTurn, type AutonomyState } from "./autonomy.ts";
+import { modeRunsReversible, normalizePermissionMode } from "./permission-mode.ts";
 import { tailText, OUTPUT_TAIL_MAX } from "./autonomy.ts";
+import { isCheckCommand } from "./shell.ts";
+import { shortCheckCommand } from "./check-summary.ts";
+
+function autoCheckLine(command: string): string {
+  const short = shortCheckCommand(command) || command;
+  const lower = short.toLowerCase();
+  if (/\b(test|tests|pytest|jest|vitest|mocha)\b/.test(lower)) return "Running tests to check the edit";
+  if (/\blint\b/.test(lower)) return "Running lint to check the edit";
+  if (/\btypecheck\b/.test(lower)) return "Running typecheck to check the edit";
+  if (/\bbuild\b/.test(lower)) return "Running build to check the edit";
+  return "Running " + short + " to check the edit";
+}
+
+function knownAutoCheckCommand(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, projectPath: string): string | null {
+  for (let i = turn.checks.length - 1; i >= 0; i--) {
+    const command = String(turn.checks[i].command || "").trim();
+    if (command && isCheckCommand(command)) return command;
+  }
+  const contract = turn.done_contract;
+  if (contract && !contract.invalid) {
+    for (const criterion of contract.criteria) {
+      if (criterion.evidence.kind !== "check") continue;
+      const command = criterion.evidence.command.trim();
+      if (command && isCheckCommand(command)) return command;
+    }
+  }
+  const detected = projectPath ? detectDefaultCheck(projectPath) : null;
+  if (detected) return detected;
+  const known = sessionCheckCommandsFromEvents(ctx.eventsFor(rt.sessionId), turn.id);
+  if (known.length) return known[0];
+  return null;
+}
+
+/** In Auto and Full access, run one known check for a product edit when no check ran after it. */
+async function runAutoCheck(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, projectPath: string): Promise<void> {
+  if (ctx.isDisposed() || !projectPath) return;
+  const mode = normalizePermissionMode(ctx.store.getSession(rt.sessionId)?.mode);
+  if (!modeRunsReversible(mode)) return;
+  if (turn.done_contract?.invalid) return;
+  const productEdits = turn.edits.filter((e) => {
+    if (!isProductEdit(e)) return false;
+    if (e.kind === "shell") {
+      const command = String(e.command || "").trim();
+      if (/(^|(?:&&|\|\||;|\|)\s*)(?:rm|rmdir|unlink|shred)\b/.test(command) || /\bfind\b.*\s-delete\b/.test(command)) return false;
+    }
+    return true;
+  });
+  if (!productEdits.length) return;
+  const lastEditAt = Math.max(...productEdits.map((e) => e.at));
+  if (turn.checks.some((c) => c.at > lastEditAt)) return;
+  const command = knownAutoCheckCommand(ctx, rt, turn, projectPath);
+  if (!command) return;
+  ctx.emit(rt.sessionId, "notice", { text: autoCheckLine(command), tone: "info" });
+  const startedAt = ctx.tick();
+  const result = await runCheckCommand(projectPath, command);
+  const passed = !result.timedOut && result.exitCode === 0;
+  const toolCallId = "check_" + ctx.tick();
+  const tool: ToolState = {
+    toolCallId,
+    name: "shell",
+    title: result.timedOut ? "Check timed out" : "Check",
+    kind: "execute",
+    status: result.timedOut ? "failed" : "completed",
+    rawInput: { command, cwd: projectPath },
+    rawOutput: {
+      ...(result.exitCode !== null ? { exit_code: result.exitCode } : {}),
+      ...(result.timedOut ? { timed_out: true } : {}),
+      stdout: result.output,
+    },
+  };
+  const ev = ctx.emit(rt.sessionId, "tool.update", { tool });
+  noteEvidenceEvent(turn, ev);
+  const failure = passed ? null : parseTestFailure(result.output);
+  turn.checks.push({
+    command,
+    exitCode: result.exitCode,
+    passed,
+    at: ctx.tick() || startedAt,
+    toolCallId,
+    eventSeq: ev.seq,
+    outputTail: tailText(result.output, OUTPUT_TAIL_MAX),
+    approval: "auto_approval",
+    doorClass: "reversible",
+    doorReason: "Runs a check command; no external effect.",
+    ...(failure?.failedTests.length ? { failedTests: failure.failedTests, passedTests: failure.passedTests } : {}),
+  });
+}
 
 
 async function runLateContractChecks(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, projectPath: string): Promise<void> {
@@ -57,8 +144,9 @@ async function runLateContractChecks(ctx: TurnCtx, rt: Runtime, turn: TurnRuntim
   }
 }
 
-function checkAvailableFor(projectPath: string, contract: TurnRuntime["done_contract"]): boolean {
+function checkAvailableFor(projectPath: string, contract: TurnRuntime["done_contract"], sessionCommands: string[] = []): boolean {
   if (contract?.criteria.some((c) => c.evidence.kind === "check" && c.evidence.command.trim())) return true;
+  if (sessionCommands.some((command) => isCheckCommand(command))) return true;
   return Boolean(projectPath && detectDefaultCheck(projectPath));
 }
 
@@ -111,7 +199,11 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
     sessionId: rt.sessionId,
     evidence: evidenceMetaFor(turn, evidenceIds),
     readOnly: turn.readOnly,
-    checkAvailable: checkAvailableFor(project?.path || "", contract),
+    checkAvailable: checkAvailableFor(
+      project?.path || "",
+      contract,
+      sessionCheckCommandsFromEvents(ctx.eventsFor(rt.sessionId), turn.id),
+    ),
     ...(step ? { step } : {}),
   });
   await queueGate(ctx, rt.sessionId, async () => {
@@ -152,13 +244,14 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
   rt.turn = null;
   ctx.resolvePendingPermissions(rt);
   ctx.failOpenTools(rt, stopReason === "cancelled" ? "The turn was cancelled before this step finished." : "The turn ended before this step finished.");
+  const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
+  if (!err && stopReason === "end_turn") await runAutoCheck(ctx, rt, turn, project?.path || "");
   ctx.emit(rt.sessionId, "turn.ended", {
     turnId: turn.id,
     stopReason,
     usage,
     error: err ? String(err.message || err) : undefined,
   });
-  const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
   const undoInfo = finalizeTurnUndo(ctx.store, turn, project?.path || "");
   await runLateContractChecks(ctx, rt, turn, project?.path || "");
   attachTurnEvidence(turn);
@@ -177,7 +270,11 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     sessionId: rt.sessionId,
     evidence: evidenceMetaFor(turn, evidenceIds),
     readOnly: turn.readOnly,
-    checkAvailable: checkAvailableFor(project?.path || "", contract),
+    checkAvailable: checkAvailableFor(
+      project?.path || "",
+      contract,
+      sessionCheckCommandsFromEvents(ctx.eventsFor(rt.sessionId), turn.id),
+    ),
     ...(step ? { step } : {}),
     ...(guard ? { repairGuard: guard.reason + (guard.paths.length ? ":" + guard.paths.join(",") : "") } : {}),
   });

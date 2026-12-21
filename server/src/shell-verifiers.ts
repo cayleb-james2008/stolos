@@ -81,7 +81,7 @@ function inlineCode(args: string[], flags: string[]): string | undefined {
 
 /** Inline code that can write files or run write-capable commands counts as a mutation, never a check. */
 function inlineWrites(body: string): boolean {
-  return /(?:open\s*\([^)]*['"](?:[wax]|r\+|w\+|a\+|x\+)['"]|\bwrite(?:File|FileSync|Text|Bytes)?\s*\(|appendFile|createWriteStream|\.write\s*\(|truncate|unlink|remove\s*\(|rename|mkdir|rmdir|chmod|chown|symlink|copyfile|copyFile|execSync|spawnSync|child_process|subprocess|os\.system|os\.popen|system\s*\(|popen\s*\(|shutil|fs\.|\.rmSync|\.rm\s*\(|\.mv\s*\(|\.cp\s*\()/i.test(
+  return /(?:open\s*\([^)]*['"](?:[wax]|r\+|w\+|a\+|x\+)['"]|\bwrite(?:File|FileSync|Text|Bytes)?\s*\(|appendFile|createWriteStream|\.write\s*\(|truncate|unlink|remove\s*\(|rename|mkdir|rmdir|chmod|chown|symlink|copyfile|copyFile|execSync|spawnSync|child_process|subprocess|os\.system|os\.popen|system\s*\(|popen\s*\(|shutil|\.rmSync|\.rm\s*\(|\.mv\s*\(|\.cp\s*\()/i.test(
     body,
   );
 }

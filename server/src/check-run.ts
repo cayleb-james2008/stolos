@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { isCheckCommand } from "./shell.ts";
-import type { DoneContract, GateResult, ReceiptCheck } from "./types.ts";
+import type { DoneContract, FleetEvent, GateResult, ReceiptCheck } from "./types.ts";
 
-export type CheckSource = "contract" | "project";
+export type CheckSource = "contract" | "session" | "project";
 export type CheckInfo = { available: boolean; commands: string[]; sources: CheckSource[]; message?: string };
 export type CheckRun = { exitCode: number | null; output: string; timedOut: boolean };
 
@@ -88,8 +88,25 @@ export function detectDefaultCheck(projectPath: string): string | null {
   return null;
 }
 
-/** Contract check commands first; otherwise the project's detected default check. */
-export function checkCommandsForGate(gate: GateResult, projectPath: string): CheckInfo {
+/** Check commands from every gate in the session, newest first, excluding one turn when asked. */
+export function sessionCheckCommandsFromEvents(events: FleetEvent[], excludeTurnId?: string): string[] {
+  const out: string[] = [];
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i];
+    if (ev.type !== "gate") continue;
+    if (excludeTurnId && ev.data?.turnId === excludeTurnId) continue;
+    const gate = ev.data?.result as GateResult | undefined;
+    const checks = Array.isArray(gate?.checks) ? gate!.checks : [];
+    for (let j = checks.length - 1; j >= 0; j--) {
+      const command = String(checks[j].command || "").trim();
+      if (command && !out.includes(command) && isCheckCommand(command)) out.push(command);
+    }
+  }
+  return out;
+}
+
+/** Contract check commands first; then session-known checks; otherwise the project's detected default check. */
+export function checkCommandsForGate(gate: GateResult, projectPath: string, knownCommands: string[] = []): CheckInfo {
   const commands: string[] = [];
   const sources: CheckSource[] = [];
   const contract = gate.done_contract;
@@ -105,6 +122,13 @@ export function checkCommandsForGate(gate: GateResult, projectPath: string): Che
   if (commands.length) return { available: true, commands, sources };
   const detected = detectDefaultCheck(projectPath);
   if (detected) return { available: true, commands: [detected], sources: ["project"] };
+  for (const raw of knownCommands) {
+    const command = String(raw || "").trim();
+    if (!command || commands.includes(command) || !isCheckCommand(command)) continue;
+    commands.push(command);
+    sources.push("session");
+  }
+  if (commands.length) return { available: true, commands, sources };
   return { available: false, commands: [], sources: [], message: NO_CHECK_MESSAGE };
 }
 

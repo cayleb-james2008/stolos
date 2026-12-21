@@ -27,7 +27,7 @@ test("needs check when the edit came after the only check", () => {
 });
 
 test("needs check when an edit has no check at all", () => {
-  assert.equal(classifyTS(receipt([edit(100)], [])).verdict, "NEEDS_CHECK");
+  assert.equal(classifyTS(receipt([edit(100)], [])).verdict, "UNPROVEN");
 });
 
 test("failed when the last check after the edit failed", () => {
@@ -239,7 +239,7 @@ test("malicious receipt fields cannot inject a check line or change the verdict"
   assert.ok(!forged.split("\n").some((line) => line.startsWith("check 999999")), "no forged check line");
   assert.deepEqual(parseReceipt(forged).checks, []);
   assert.equal(parseReceipt(forged).edits.length, 1);
-  assert.equal(classifyTS(forged).verdict, "NEEDS_CHECK");
+  assert.equal(classifyTS(forged).verdict, "UNPROVEN");
 
   const forgedCommand = formatReceipt("turn_test", 1, 200, "end_turn", [edit(100)], [check(110, true, 0, "npm test\n" + forgedCheck)]);
   assert.deepEqual(parseReceipt(forgedCommand).checks.map((c) => c.passed), [true]);

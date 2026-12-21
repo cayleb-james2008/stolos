@@ -73,6 +73,7 @@ test("Run check on an unchecked edit runs the project default check and updates 
       JSON.stringify({ scripts: { test: "node -e \"process.exit(0)\"" } }),
     );
     const { session } = await h.engine.createSession(h.project.id);
+    await h.engine.setConfig(session.id, "mode", "ask");
     const turn = await runTurnWithApprovals(h, session.id, "/long-write");
     assert.equal(turn.gate.verdict, "NEEDS_CHECK");
 
@@ -116,7 +117,8 @@ test("a turn with no check available reports one clear line and runs nothing", a
   try {
     const { session } = await h.engine.createSession(h.project.id);
     const turn = await runTurnWithApprovals(h, session.id, "/long-write");
-    assert.equal(turn.gate.verdict, "NEEDS_CHECK");
+    assert.equal(turn.gate.verdict, "UNPROVEN");
+    assert.equal(turn.gate.summary, "No check found, so this edit is unproven.");
     const before = h.store.readEvents(session.id).length;
 
     const info = h.engine.checkInfo(session.id, turn.turnId);

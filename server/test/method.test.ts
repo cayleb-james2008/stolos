@@ -78,6 +78,8 @@ test("FLEET_METHOD_KERNEL names all twelve rules and the working conventions wit
   assert.match(FLEET_METHOD_KERNEL, /Verify the exact artifact you ship/);
   assert.match(FLEET_METHOD_KERNEL, /"criterion":"<observable result>","check":"<exact shell command>"/);
   assert.match(FLEET_METHOD_KERNEL, /run a check after every command that could change files or state/);
+  assert.match(FLEET_METHOD_KERNEL, /Tiny explicit edits .*skip orientation reads and extra confirmation steps/);
+  assert.match(FLEET_METHOD_KERNEL, /not to run commands, do not read AGENTS\.md, README or config just to confirm/);
   assert.match(FLEET_METHOD_KERNEL, /Mark anything assumed or left unverified/);
   assert.doesNotMatch(FLEET_METHOD_KERNEL, /project note/i, "the kernel does not tell the agent to read a project note");
   assert.match(FLEET_METHOD_KERNEL, /Read the README, GLOSSARY\.md, docs\/adr, SCOPE\.md/);

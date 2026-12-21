@@ -177,6 +177,7 @@ export type DoneContract = {
 
 export type GateVerdict =
   | "VERIFIED"
+  | "UNPROVEN"
   | "NEEDS_CHECK"
   | "FAILED"
   | "CHECK_PASSED"

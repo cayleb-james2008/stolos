@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Expandable, ExpandableContent, ExpandableTrigger } from "@/components/ui/expandable";
 import type { Slots } from "@/chrome/FocusSheet";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { GateResult, ReceiptCheck } from "@/lib/types";
@@ -139,7 +140,8 @@ export function ProofDetail({
     : undefined;
   const editCount = gate ? gate.edits.length : 0;
   const checkCount = gate ? gate.checks.length : 0;
-  const unchecked = Boolean(gate && gate.verdict === "NEEDS_CHECK" && editCount > 0);
+  const unproven = Boolean(gate && gate.verdict === "UNPROVEN");
+  const unchecked = Boolean(gate && (gate.verdict === "NEEDS_CHECK" || gate.verdict === "UNPROVEN") && editCount > 0);
   const invalidPlan = Boolean(gate?.done_contract?.invalid);
 
   const [checkInfo, setCheckInfo] = useState<{ loaded: boolean; available: boolean; commands: string[]; message?: string }>({
@@ -149,12 +151,14 @@ export function ProofDetail({
   });
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
+  const [checkCommand, setCheckCommand] = useState("");
 
   useEffect(() => {
     if (!unchecked || !sessionId) {
       setCheckInfo({ loaded: false, available: false, commands: [] });
       setChecking(false);
       setCheckError(null);
+      setCheckCommand("");
       return;
     }
     let alive = true;
@@ -186,9 +190,12 @@ export function ProofDetail({
     setChecking(true);
     setCheckError(null);
     try {
+      const custom = checkCommand.trim();
+      const body: Record<string, unknown> = { ...(turnId ? { turnId } : {}) };
+      if (custom) body.command = custom;
       const res = await api<{ ok?: boolean; message?: string }>(
         "/api/sessions/" + encodeURIComponent(sessionId) + "/check",
-        { body: turnId ? { turnId } : {} },
+        { body },
       );
       if (res && res.ok === false) {
         setCheckInfo({
@@ -246,7 +253,9 @@ export function ProofDetail({
 
       <S.Desc className="mt-4 block">
         {gate ? (
-          unchecked ? (
+          unproven ? (
+            <p data-testid="unproven-proof" className="text-sm leading-5 text-ink-2">{gate.summary}</p>
+          ) : unchecked ? (
             <div data-testid="unchecked-proof" className="rounded-lg border border-hairline bg-track p-3">
               <h2 className="text-sm font-medium leading-5 text-ink">{invalidPlan ? INVALID_PLAN_HEADING : UNCHECKED_HEADING}</h2>
               <p className="mt-1 text-sm leading-5 text-ink-2">{invalidPlan ? INVALID_PLAN_COPY : UNCHECKED_COPY}</p>
@@ -318,9 +327,24 @@ export function ProofDetail({
               Run check
             </Button>
           ) : (
-            <p data-testid="no-check-message" className="text-sm leading-5 text-ink-2">
-              {checkInfo.message || NO_CHECK_FALLBACK}
-            </p>
+            <div className="space-y-1.5">
+              <p data-testid="no-check-message" className="text-sm leading-5 text-ink-2">
+                {checkInfo.message || NO_CHECK_FALLBACK}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  data-testid="check-command"
+                  aria-label="Check command"
+                  value={checkCommand}
+                  onChange={(e) => setCheckCommand(e.target.value)}
+                  placeholder="npm test"
+                  className="h-8 max-w-64 font-mono text-xs"
+                />
+                <Button variant="default" size="sm" disabled={!checkCommand.trim()} onClick={() => void runCheck()}>
+                  Run check
+                </Button>
+              </div>
+            </div>
           )}
           {checkError ? (
             <p data-testid="check-error" className="text-sm leading-5 text-ink-2">

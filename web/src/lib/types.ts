@@ -63,6 +63,7 @@ export type DoneContract = { request: string; criteria: DoneContractCriterion[];
 
 export type GateVerdict =
   | "VERIFIED"
+  | "UNPROVEN"
   | "NEEDS_CHECK"
   | "FAILED"
   | "CHECK_PASSED"

@@ -249,7 +249,8 @@ export function createHttpServer(opts: HttpOptions): http.Server {
               return sendJson(res, 200, await engine.compact(id));
             case "check": {
               const turnId = typeof body.turnId === "string" && body.turnId.trim() ? body.turnId.trim() : undefined;
-              return sendJson(res, 200, await engine.runCheck(id, turnId));
+              const command = typeof body.command === "string" ? body.command : undefined;
+              return sendJson(res, 200, await engine.runCheck(id, turnId, command));
             }
             case "rename": {
               if (typeof body.title !== "string") return sendJson(res, 400, { error: "Missing title" });

@@ -109,6 +109,7 @@ export class Engine extends EngineEvents {
       setDisposed: () => { this.disposed = true; },
       tick: () => this.tick(),
       emit: (sessionId, type, data) => this.emit(sessionId, type, data),
+      eventsFor: (sessionId) => this.eventsFor(sessionId),
       runtimeFor: (rec) => this.runtimeFor(rec),
       ensureRuntime: (sessionId) => this.ensureRuntime(sessionId),
       spawnRuntime: (rt, resume) => makeSpawnRuntime(this.ctxHost, rt, resume),
@@ -296,7 +297,7 @@ export class Engine extends EngineEvents {
     );
   }
 
-  async runCheck(sessionId: string, turnId?: string): Promise<CheckRunResult> {
+  async runCheck(sessionId: string, turnId?: string, command?: string): Promise<CheckRunResult> {
     if (this.disposed) throw Object.assign(new Error("Engine is shutting down"), { status: 503 });
     const rt = this.runtimes.get(sessionId);
     if (rt && ((rt.turn && !rt.turn.done) || rt.busy > 0 || rt.promptInFlight)) {
@@ -309,6 +310,7 @@ export class Engine extends EngineEvents {
         { store: this.store, emit: this.ctxHost.emit, tick: () => this.tick(), eventsFor: (id) => this.eventsFor(id), isDisposed: () => this.disposed },
         sessionId,
         turnId,
+        command,
       );
     } finally {
       this.checkRuns.delete(sessionId);

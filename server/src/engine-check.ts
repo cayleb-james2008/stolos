@@ -1,5 +1,14 @@
 import path from "node:path";
-import { checkCommandsForGate, NO_CHECK_MESSAGE, receiptHead, runCheckCommand, updatedContract, type CheckInfo } from "./check-run.ts";
+import {
+  checkCommandsForGate,
+  NO_CHECK_MESSAGE,
+  receiptHead,
+  runCheckCommand,
+  sessionCheckCommandsFromEvents,
+  updatedContract,
+  type CheckInfo,
+} from "./check-run.ts";
+import { isCheckCommand } from "./shell.ts";
 import { applyCheckSummary, parseTestFailure } from "./check-summary.ts";
 import { collectEvidenceEventIds } from "./evidence.ts";
 import { evaluateReceiptAsync, formatReceipt } from "./gate.ts";
@@ -47,9 +56,10 @@ function projectPathFor(ctx: CheckCtx, sessionId: string): string {
 export function checkInfo(ctx: CheckCtx, sessionId: string, turnId?: string): CheckInfo {
   if (!ctx.store.getSession(sessionId)) throw Object.assign(new Error("Unknown session"), { status: 404 });
   const projectPath = projectPathFor(ctx, sessionId);
-  const base = latestGate(ctx.eventsFor(sessionId), turnId);
+  const events = ctx.eventsFor(sessionId);
+  const base = latestGate(events, turnId);
   if (!base) return { available: true, commands: [], sources: [], message: "No proof to check yet." };
-  return checkCommandsForGate(base.gate, projectPath);
+  return checkCommandsForGate(base.gate, projectPath, sessionCheckCommandsFromEvents(events, turnId));
 }
 
 function evidenceComplete(edits: GateResult["edits"], checks: ReceiptCheck[], contract: GateResult["done_contract"]): boolean {
@@ -64,17 +74,22 @@ function evidenceComplete(edits: GateResult["edits"], checks: ReceiptCheck[], co
   return true;
 }
 
-export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string): Promise<CheckRunResult> {
+export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string, commandOverride?: string): Promise<CheckRunResult> {
   if (!ctx.store.getSession(sessionId)) throw Object.assign(new Error("Unknown session"), { status: 404 });
   const projectPath = projectPathFor(ctx, sessionId);
   const events = ctx.eventsFor(sessionId);
   const base = latestGate(events, turnId);
   if (!base) throw Object.assign(new Error("No proof to check yet"), { status: 409 });
-  const info = checkCommandsForGate(base.gate, projectPath);
-  if (!info.available) return { ok: false, available: false, message: info.message || NO_CHECK_MESSAGE };
+  const info = checkCommandsForGate(base.gate, projectPath, sessionCheckCommandsFromEvents(events, turnId));
+  const custom = typeof commandOverride === "string" ? commandOverride.trim() : "";
+  if (commandOverride !== undefined && (!custom || !isCheckCommand(custom))) {
+    return { ok: false, available: false, message: "That command is not a check command." };
+  }
+  const commands = custom ? [custom] : info.commands;
+  if (!custom && !info.available) return { ok: false, available: false, message: info.message || NO_CHECK_MESSAGE };
 
   const newChecks: ReceiptCheck[] = [];
-  for (const command of info.commands) {
+  for (const command of commands) {
     if (ctx.isDisposed()) break;
     const toolCallId = "check_" + ctx.tick();
     const startedAt = ctx.tick();
@@ -139,7 +154,7 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
     {
       ...(includeLedger ? { sessionId, evidence } : {}),
       ...(baseReadOnly.length ? { readOnly: baseReadOnly } : {}),
-      checkAvailable: baseParsed.checkAvailable || info.available,
+      checkAvailable: baseParsed.checkAvailable || info.available || Boolean(custom),
     },
   );
   const gate = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });

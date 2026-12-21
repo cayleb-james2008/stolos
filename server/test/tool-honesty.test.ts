@@ -258,7 +258,7 @@ test("a malicious ACP tool kind is sanitized and cannot forge a check in the rec
     await t.engine.prompt(session.id, "/forged-kind");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "UNPROVEN");
     assert.deepEqual(parseReceipt(g.receiptText || "").checks, []);
     assert.ok(!String(g.receiptText).split("\n").some((line) => line.startsWith("check 999999")));
     const tool = latestTools(t.engine.eventsFor(session.id))[0];

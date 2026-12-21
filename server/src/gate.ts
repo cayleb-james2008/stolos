@@ -126,6 +126,9 @@ function classifyLegacy(p: Parsed, lastEditAt: number | null): Verdict {
     );
     const oneWayNote = !anyCheckFailed && allShellOk && oneWaySuccess;
     const hadCheck = p.checks.length > 0;
+    if (!hadCheck && !anyCheckFailed && !p.checkAvailable) {
+      return { verdict: "UNPROVEN", summary: "No check found, so this edit is unproven.", lastEditAt };
+    }
     return {
       verdict: "NEEDS_CHECK",
       summary: oneWayNote
@@ -162,7 +165,7 @@ export function classifyParsed(p: Parsed): Verdict {
   if (evidenceError) return { verdict: "INCONCLUSIVE", summary: evidenceError, lastEditAt };
   if (p.contract && !p.contract.invalid) return classifyContract(p);
   const legacy = classifyLegacy(p, lastEditAt);
-  if (p.contract?.invalid && (legacy.verdict === "NEEDS_CHECK" || legacy.verdict === "DONE")) {
+  if (p.contract?.invalid && (legacy.verdict === "NEEDS_CHECK" || legacy.verdict === "DONE" || legacy.verdict === "UNPROVEN")) {
     return { ...legacy, verdict: "NEEDS_CHECK", summary: "Edit applied. The model's check plan was unusable." };
   }
   return legacy;
@@ -192,7 +195,7 @@ type GateOutput = { verdict: GateVerdict; summary: string };
 function parseGateOutput(stdout: string): GateOutput | null {
   const out = stdout.split("\n").map((l) => l.trim()).filter(Boolean);
   const verdict = out[0] as GateVerdict;
-  if (!["VERIFIED", "NEEDS_CHECK", "FAILED", "CHECK_PASSED", "CHECK_FAILED", "NO_CHANGES", "NOT VERIFIED", "INCONCLUSIVE", "DONE"].includes(verdict)) return null;
+  if (!["VERIFIED", "NEEDS_CHECK", "FAILED", "CHECK_PASSED", "CHECK_FAILED", "NO_CHANGES", "NOT VERIFIED", "INCONCLUSIVE", "DONE", "UNPROVEN"].includes(verdict)) return null;
   return { verdict, summary: out.slice(1).join(" ") };
 }
 

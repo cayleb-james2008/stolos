@@ -18,7 +18,7 @@ const receipt = (edits: ReceiptEdit[], checks: ReceiptCheck[]): string => format
 const cases: Array<[string, string, string]> = [
   ["verified", receipt([edit(100)], [check(110, true)]), "VERIFIED"],
   ["edit after check", receipt([edit(100)], [check(90, true)]), "NEEDS_CHECK"],
-  ["no check", receipt([edit(100)], []), "NEEDS_CHECK"],
+  ["no check", receipt([edit(100)], []), "UNPROVEN"],
   ["failed", receipt([edit(100)], [check(110, false, 2)]), "FAILED"],
   ["later pass wins", receipt([edit(100)], [check(110, false, 1), check(120, true)]), "VERIFIED"],
   ["no edits no checks", receipt([], []), "NO_CHANGES"],
@@ -122,7 +122,7 @@ const contractCases: Array<[string, string, string]> = [
         doorReason: "Shell delete cannot be undone automatically and may target files outside the workspace.",
       },
     ], []),
-    "NEEDS_CHECK",
+    "UNPROVEN",
   ],
   [
     "one-way delete followed by passing check stays strict",

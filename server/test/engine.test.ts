@@ -230,7 +230,7 @@ test("allow-for-session on a tool write still records one edit", async () => {
     await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_always");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "UNPROVEN");
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].path, "auto-fs.txt");
   } finally {
@@ -248,7 +248,7 @@ test("a write approved through the tool permission lets the client fs write thro
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal(fs.readFileSync(path.join(t.projectDir, "auto-fs.txt"), "utf8"), "via approved\n");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "UNPROVEN");
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].path, "auto-fs.txt");
     assert.equal(t.events.filter((e) => e.type === "permission.request").length, 1);
@@ -811,7 +811,7 @@ test("inspection-only shell commands are not counted as checks", async () => {
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "UNPROVEN");
     assert.equal(g.edits.length, 1);
     assert.equal(g.checks.length, 0);
     assert.equal(
@@ -920,8 +920,8 @@ test("a shell command that writes a file is recorded as an edit and needs a chec
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
-    assert.equal(g.summary, "No check ran after the last edit.");
+    assert.equal(g.verdict, "UNPROVEN");
+    assert.equal(g.summary, "No check found, so this edit is unproven.");
     assert.equal(g.checks.length, 0);
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].kind, "shell");
@@ -1180,7 +1180,7 @@ test("a write preview computed after completion still records the edit", async (
     await t.engine.prompt(session.id, "/late-write");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "UNPROVEN");
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].path, "late.txt");
   } finally {
@@ -1241,7 +1241,7 @@ test("a bare client fs write gets one synthetic tool card and one receipt edit",
     await t.engine.resolvePermission(session.id, w.requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "UNPROVEN");
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].path, "bare.txt");
     assert.equal(fs.readFileSync(path.join(t.projectDir, "bare.txt"), "utf8"), "bare\n");
@@ -1266,7 +1266,7 @@ test("raw input arriving on an in_progress update still records the edit", async
     await t.engine.prompt(session.id, "/late-in-progress");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "UNPROVEN");
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].path, "late2.txt");
   } finally {
@@ -1287,7 +1287,7 @@ test("a path-only fx edit card picks up the fs write content and diff", async ()
     await t.engine.resolvePermission(session.id, d.requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "UNPROVEN");
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].path, "note.txt");
     assert.equal(fs.readFileSync(path.join(t.projectDir, "note.txt"), "utf8"), "hello from fs\n");
@@ -1388,7 +1388,7 @@ test("snapshots preserve binary bytes, restore created files, and refuse symlink
     const p = await t.next((e) => e.type === "permission.request", "write permission");
     await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
-    assert.equal((gate.data as GateData).result.verdict, "NEEDS_CHECK");
+    assert.equal((gate.data as GateData).result.verdict, "UNPROVEN");
     const writtenBin = fs.readFileSync(path.join(t.projectDir, "bin.dat"));
     assert.equal(writtenBin.length, 3);
     assert.equal(writtenBin.equals(Buffer.from([0x31, 0x32, 0x0a])), true);
@@ -1447,7 +1447,7 @@ test("repeated auto-mode writes to one file keep a snapshot for each write", asy
     await t.engine.setConfig(session.id, "mode", "auto");
     await t.engine.prompt(session.id, "/fs-auto-twice");
     const gate = await t.next((e) => e.type === "gate", "gate");
-    assert.equal((gate.data as GateData).result.verdict, "NEEDS_CHECK");
+    assert.equal((gate.data as GateData).result.verdict, "UNPROVEN");
     assert.equal(fs.readFileSync(path.join(t.projectDir, "auto-two.txt"), "utf8"), "two\n");
     const snaps = t.store.listSnapshots(session.id).filter((s) => s.path === "auto-two.txt");
     assert.equal(snaps.length, 2);
