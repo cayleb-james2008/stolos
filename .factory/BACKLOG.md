@@ -1112,12 +1112,14 @@ than one item in a PR. No owner decision blocks these items unless named in the 
 - **Risks:** adding friction before edits; contract wording can become stale if the task changes; must not turn into another mandatory form.
 
 ### B39 — Replay-linked proof ledger
-- **Status:** queued, not started (iteration 2026-12-20)
+- **Status:** done (PR #110, merge `48195d9e57bdb6419db6d34a4343cbb640d5b630`, feature commit `bcb2765`, iteration 2026-12-20/21)
 - **Owner rule:** every choice picks the option that makes it easiest and best for the user to complete any task.
 - **Why:** proof verdicts, receipts, edits and checks live in session logs and become harder to connect across replay pages and searches. A ledger makes each proof traceable to its replay moment.
 - **Scope:** derive a bounded proof ledger from real event logs (turn id, verdict, proof summary, checks, edits, replay seq); link each proof card and search result to its turn/seq; do not store a second source of truth or invent missing hashes.
 - **Done test:** seeded runs show ledger rows that open the matching replay turn; pagination and cross-run search keep links valid; unit tests cover missing/duplicate events and revert proofs fail without each guard. Full release gate green.
 - **Risks:** full log reads can cost CPU; ledger must stay bounded; compaction can merge events and must keep stable seq links.
+- **Chosen option:** reuse existing stable event identity `seq` and the existing session replay transcript/event log; add `evidenceEventIds` plus per-item seqs and one read-only focus path in the existing transcript. No separate ledger file, new endpoint or second log format. Why: smallest, always tied to the real log, stable across restart/compaction, no extra writes.
+- **B39 gate (branch):** 307/307 unit tests with proved binaries (45 files; 0 skipped), typecheck, build, roles, e2e 74 checks, seeded render-check PASSED on free port 42183, design baseline 2, web audit 0, `npm run core:prove` passed (15/15 parity; gate binary `9dcaac8c…`, theorem `8b91edbe…`; policy `cfdb2eed…`/`da08432e…`), `git diff --check` clean; all four revert proof groups (evidence IDs/collector, ReplayLink hidden, gate validation bypassed, legacy link area shown, foreign-session accepted) failed as expected then restored green; PR #110 CI run `50720907847` green.
 
 ### B40 — Risk-tiered autonomy
 - **Status:** queued, not started (iteration 2026-12-20)
