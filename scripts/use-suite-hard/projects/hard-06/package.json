@@ -1,0 +1,8 @@
+{
+  "name": "hard-06-config",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
