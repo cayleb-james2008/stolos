@@ -57,7 +57,7 @@ function buildMessages(transcript: Transcript): ThreadMessageLike[] {
       a.parts.push({ type: "data-plan", data: { entries: it.entries } });
     } else if (it.kind === "proof") {
       const a = ensureAssistant(it.id, it.at);
-      a.parts.push({ type: "data-proof", data: { gate: it.gate, id: it.id } });
+      a.parts.push({ type: "data-proof", data: { gate: it.gate, id: it.id, turnId: it.turnId } });
     }
   }
   return out;

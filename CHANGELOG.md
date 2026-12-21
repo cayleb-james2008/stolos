@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Neutral unchecked-edit state and one-tap Run check.** An edit with no check after it now shows a quiet \"Edit applied, not checked yet\" state (heading, plain copy, neutral stamp styling) instead of a warning, while the gate record keeps the honest `NEEDS_CHECK` verdict. **Run check** runs the done contract's check command when present, otherwise the project's detected default check (package scripts, Cargo, Go, pytest or Node tests), shows a running state, records the real check event with replay links, and updates the turn proof to the real `VERIFIED`, `FAILED` or contract verdict; when no check can be found, the sheet says so in one line and shows no button that does nothing. The gate classifier, policy and approval flows are unchanged.
 - **Evidence-linked Retro lessons.** Runs capture structured lesson proposals automatically when they end, each tied to a real session turn and proof, receipt or `file:line`. A small Lesson inbox shows proposed lessons newest first with evidence links, one-click Accept and Reject with a short reason. Accepted lessons write one line each to `lessons.index.md` (hard cap 50 lines, about 2,000 tokens) loaded at session start; full bodies stay in `lessons.json` and load on demand. A lesson seen in two or more separate sessions proposes a check or policy rule without installing it. Existing hand-edited `lessons.md` prose stays readable and unchanged.
 
 ## [0.4.0] — 2026-12-20

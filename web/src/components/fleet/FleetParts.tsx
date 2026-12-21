@@ -19,6 +19,7 @@ type FleetCtxValue = {
   toolEventSeq: Record<string, number>;
   waiting: Set<string>;
   renderProof: ProofRenderer;
+  sessionId?: string;
   onReplayEvent?: (seq: number) => void;
 };
 const FleetCtx = createContext<FleetCtxValue | null>(null);
@@ -180,10 +181,19 @@ function PartSteer() {
   );
 }
 
-function PartProof({ data }: { data?: { gate?: GateResult; id?: string } }) {
-  const { renderProof, onReplayEvent } = useFleetCtx();
+function PartProof({ data }: { data?: { gate?: GateResult; id?: string; turnId?: string | null } }) {
+  const { renderProof, onReplayEvent, sessionId } = useFleetCtx();
   if (!data?.gate) return null;
-  return <TurnProof gate={data.gate} id={data.id || String(data.gate.at)} renderProof={renderProof} onReplayEvent={onReplayEvent} />;
+  return (
+    <TurnProof
+      gate={data.gate}
+      id={data.id || String(data.gate.at)}
+      turnId={data.turnId || undefined}
+      sessionId={sessionId}
+      renderProof={renderProof}
+      onReplayEvent={onReplayEvent}
+    />
+  );
 }
 
 function UserText({ text }: { text?: string }) {

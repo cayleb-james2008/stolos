@@ -177,6 +177,7 @@ return (
             <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Agent chat">
               <Transcript
                 transcript={transcript}
+                sessionId={activeSessionId || undefined}
                 onSendText={sendText}
                 onStop={handleStop}
                 onSuggestion={(text) => void sendText(text)}

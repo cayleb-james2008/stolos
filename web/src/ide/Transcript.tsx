@@ -13,12 +13,13 @@ type Props = {
   hasEarlier?: boolean;
   loadingEarlier?: boolean;
   onLoadEarlier?: () => void;
+  sessionId?: string;
   onReplayEvent?: (seq: number) => void;
   replayFocus?: FleetEvent | null;
   onCloseReplayEvent?: () => void;
 };
 
-export function Transcript({ transcript, onSendText, onStop, onSuggestion, hasEarlier, loadingEarlier, onLoadEarlier, onReplayEvent, replayFocus, onCloseReplayEvent }: Props) {
+export function Transcript({ transcript, onSendText, onStop, onSuggestion, sessionId, hasEarlier, loadingEarlier, onLoadEarlier, onReplayEvent, replayFocus, onCloseReplayEvent }: Props) {
   return (
     <FleetThread
       transcript={transcript}
@@ -26,6 +27,7 @@ export function Transcript({ transcript, onSendText, onStop, onSuggestion, hasEa
       onStop={onStop}
       onSuggestion={onSuggestion}
       renderProof={ProofDetail}
+      sessionId={sessionId}
       hasEarlier={hasEarlier}
       loadingEarlier={loadingEarlier}
       onLoadEarlier={onLoadEarlier}

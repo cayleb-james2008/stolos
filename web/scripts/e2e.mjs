@@ -442,17 +442,26 @@ try {
   await longCard.getByText("Large diff trimmed by the server; open the file to see everything.").waitFor();
   await longCard.getByText("line 700", { exact: true }).waitFor();
   await longCard.getByRole("button", { name: "Allow once" }).click();
-  await page.getByTestId("verdict-stamp").filter({ hasText: "NEEDS CHECK" }).first().waitFor({ timeout: 8000 });
+  await page.getByTestId("verdict-stamp").filter({ hasText: "NOT CHECKED" }).first().waitFor({ timeout: 8000 });
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="turn-proof"]').length === 2);
-  ok("a large edit expands the trimmed preview and ends NEEDS CHECK without a check");
-  await page.getByTestId("turn-proof").last().click();
+  const neutralProof = page.getByTestId("turn-proof").last();
+  await neutralProof.filter({ hasText: "Edit applied, not checked yet" }).waitFor();
+  assert.equal(await neutralProof.locator(".stamp-warn").count(), 0, "unchecked proof has no warning stamp");
+  assert.ok((await neutralProof.locator(".stamp-quiet").count()) > 0, "unchecked proof uses neutral stamp styling");
+  ok("a large edit expands the trimmed preview and ends in the neutral not-checked state");
+  await neutralProof.click();
   const needsDialog = page.getByRole("dialog");
-  await needsDialog.getByRole("button", { name: "Ask Fleet to verify" }).waitFor();
+  await needsDialog.getByTestId("unchecked-proof").getByText("Edit applied, not checked yet").waitFor({ timeout: 8000 });
+  await needsDialog.getByText("The change is in place. No check has run since the edit.").waitFor();
+  const neutralDialogText = await needsDialog.innerText();
+  assert.ok(!/NEEDS CHECK|No check ran after the last edit/.test(neutralDialogText), "unchecked proof has no failure wording");
+  await needsDialog.getByTestId("no-check-message").filter({ hasText: "No check command was found for this project." }).waitFor();
+  assert.equal(await needsDialog.getByRole("button", { name: "Run check" }).count(), 0, "no dead Run check button when no check exists");
   await needsDialog.getByRole("button", { name: "Ask Fleet to verify" }).click();
   await page.waitForFunction(() =>
     document.querySelector('textarea[aria-label="Prompt"]')?.value?.startsWith("Verify the last change"),
   );
-  ok("the proof sheet offers a verify prompt for NEEDS CHECK");
+  ok("the proof sheet shows neutral copy, a one-line no-check message, and a verify prompt");
   await page.keyboard.press("Escape");
   await needsDialog.waitFor({ state: "detached", timeout: 5000 });
   await setPrompt("");
@@ -1570,6 +1579,55 @@ try {
   await page.keyboard.press("Escape");
   await legacyProof.waitFor({ state: "detached", timeout: 5000 });
   ok("an old proof record without evidence fields renders unchanged with no link area");
+
+  // Unchecked edit with a real check: neutral state -> Run check -> real verdict.
+  const writeTestScript = (script) =>
+    fs.writeFileSync(path.join(projectDir, "package.json"), JSON.stringify({ scripts: { test: script } }));
+  const startUncheckedTurn = async (label) => {
+    const before = await page.getByTestId("turn-proof").count();
+    await setPrompt("/late-write");
+    await prompt.press("Enter");
+    await page.waitForFunction((n) => document.querySelectorAll('[data-testid="turn-proof"]').length > n, before, { timeout: 8000 });
+    const proof = page.getByTestId("turn-proof").last();
+    await proof.filter({ hasText: "Edit applied, not checked yet" }).waitFor({ timeout: 8000 });
+    await proof.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByTestId("unchecked-proof").getByText("Edit applied, not checked yet").waitFor({ timeout: 8000 });
+    return { dialog, label };
+  };
+  writeTestScript('node -e "setTimeout(() => process.exit(0), 1200)"');
+  const passTurn = await startUncheckedTurn("pass");
+  await passTurn.dialog.getByRole("button", { name: "Run check" }).waitFor({ timeout: 8000 });
+  await passTurn.dialog.getByRole("button", { name: "Run check" }).click();
+  await passTurn.dialog.getByRole("button", { name: "Running check…" }).waitFor({ timeout: 5000 });
+  await passTurn.dialog.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).waitFor({ timeout: 15000 });
+  await passTurn.dialog.getByText(/Last check passed after the final edit: npm test/).waitFor();
+  await passTurn.dialog.getByTestId("proof-evidence-links").waitFor();
+  const checkReplay = passTurn.dialog.getByRole("button", { name: /Replay check in replay event/ }).first();
+  await checkReplay.waitFor();
+  const checkSeq = await checkReplay.getAttribute("data-event-seq");
+  await checkReplay.click();
+  await passTurn.dialog.waitFor({ state: "detached", timeout: 5000 });
+  const checkReplayCard = page.getByTestId("replay-event");
+  await checkReplayCard.waitFor({ timeout: 8000 });
+  assert.equal(await checkReplayCard.getAttribute("data-event-seq"), checkSeq, "Replay check opens the exact check event");
+  assert.equal(await checkReplayCard.getAttribute("data-event-type"), "tool.update");
+  await checkReplayCard.getByText("npm test").first().waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Close replay event" }).click();
+  await checkReplayCard.waitFor({ state: "detached", timeout: 5000 });
+  ok("Run check shows a running state, then VERIFIED with evidence and replay links");
+
+  writeTestScript('node -e "process.exit(1)"');
+  fs.rmSync(path.join(projectDir, "late.txt"), { force: true });
+  const failTurn = await startUncheckedTurn("fail");
+  await failTurn.dialog.getByRole("button", { name: "Run check" }).click();
+  await failTurn.dialog.getByTestId("verdict-stamp").filter({ hasText: "FAILED" }).waitFor({ timeout: 15000 });
+  await failTurn.dialog.getByText(/Last check failed \(exit 1\): npm test/).waitFor();
+  assert.ok((await failTurn.dialog.locator(".stamp-fail").count()) > 0, "a failing check still uses failure styling");
+  await failTurn.dialog.getByRole("button", { name: "Ask Fleet to fix and re-check" }).waitFor();
+  await page.keyboard.press("Escape");
+  await failTurn.dialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("a genuinely failing check after Run check still shows as FAILED");
 
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");

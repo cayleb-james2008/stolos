@@ -1,14 +1,20 @@
+import { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, Copy, PencilLine, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Expandable, ExpandableContent, ExpandableTrigger } from "@/components/ui/expandable";
 import type { Slots } from "@/chrome/FocusSheet";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
 import type { GateResult, ReceiptCheck } from "@/lib/types";
 import { fmtClockSec } from "@/lib/format";
 import { VerdictStamp } from "@/components/Marks";
 import { DoneContractBlock } from "@/ide/DoneContractBlock";
 import { ReplayLink } from "@/ide/ReplayLink";
+
+const UNCHECKED_HEADING = "Edit applied, not checked yet";
+const UNCHECKED_COPY = "The change is in place. No check has run since the edit.";
+const NO_CHECK_FALLBACK = "No check command was found for this project.";
 
 function ChecksList({ checks, onReplayEvent }: { checks: ReceiptCheck[]; onReplayEvent?: (seq: number) => void }) {
   if (checks.length === 0) {
@@ -53,6 +59,8 @@ export function ProofDetail({
   quiet = false,
   interrupted = false,
   title,
+  sessionId,
+  turnId,
   onReplayEvent,
 }: {
   slots: Slots;
@@ -60,6 +68,8 @@ export function ProofDetail({
   quiet?: boolean;
   interrupted?: boolean;
   title: string;
+  sessionId?: string;
+  turnId?: string;
   onReplayEvent?: (seq: number) => void;
 }) {
   const S = slots;
@@ -71,6 +81,70 @@ export function ProofDetail({
     : undefined;
   const editCount = gate ? gate.edits.length : 0;
   const checkCount = gate ? gate.checks.length : 0;
+  const unchecked = Boolean(gate && gate.verdict === "NEEDS_CHECK" && editCount > 0);
+
+  const [checkInfo, setCheckInfo] = useState<{ loaded: boolean; available: boolean; commands: string[]; message?: string }>({
+    loaded: false,
+    available: false,
+    commands: [],
+  });
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!unchecked || !sessionId) {
+      setCheckInfo({ loaded: false, available: false, commands: [] });
+      setChecking(false);
+      setCheckError(null);
+      return;
+    }
+    let alive = true;
+    const query = turnId ? "?turnId=" + encodeURIComponent(turnId) : "";
+    setCheckError(null);
+    api<{ available?: boolean; commands?: unknown; message?: string }>(
+      "/api/sessions/" + encodeURIComponent(sessionId) + "/check" + query,
+    )
+      .then((res) => {
+        if (!alive) return;
+        setCheckInfo({
+          loaded: true,
+          available: Boolean(res?.available),
+          commands: Array.isArray(res?.commands) ? res.commands.map((c) => String(c)) : [],
+          ...(typeof res?.message === "string" ? { message: res.message } : {}),
+        });
+      })
+      .catch(() => {
+        if (!alive) return;
+        setCheckInfo({ loaded: true, available: false, commands: [], message: NO_CHECK_FALLBACK });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [unchecked, sessionId, turnId, gate?.at]);
+
+  const runCheck = async () => {
+    if (!sessionId || checking) return;
+    setChecking(true);
+    setCheckError(null);
+    try {
+      const res = await api<{ ok?: boolean; message?: string }>(
+        "/api/sessions/" + encodeURIComponent(sessionId) + "/check",
+        { body: turnId ? { turnId } : {} },
+      );
+      if (res && res.ok === false) {
+        setCheckInfo({
+          loaded: true,
+          available: false,
+          commands: [],
+          message: res.message || NO_CHECK_FALLBACK,
+        });
+      }
+    } catch (e) {
+      setCheckError(String((e as Error)?.message || e || "The check could not run."));
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const askVerify = () => {
     if (!gate) return;
@@ -113,10 +187,17 @@ export function ProofDetail({
 
       <S.Desc className="mt-4 block">
         {gate ? (
-          <div className="flex items-start gap-3">
-            <VerdictStamp verdict={gate.verdict} size="lg" />
-            <p className="min-w-0 flex-1 pt-0.5 text-sm leading-5 text-ink-2">{gate.summary}</p>
-          </div>
+          unchecked ? (
+            <div data-testid="unchecked-proof" className="rounded-lg border border-hairline bg-track p-3">
+              <h2 className="text-sm font-medium leading-5 text-ink">{UNCHECKED_HEADING}</h2>
+              <p className="mt-1 text-sm leading-5 text-ink-2">{UNCHECKED_COPY}</p>
+            </div>
+          ) : (
+            <div className="flex items-start gap-3">
+              <VerdictStamp verdict={gate.verdict} size="lg" />
+              <p className="min-w-0 flex-1 pt-0.5 text-sm leading-5 text-ink-2">{gate.summary}</p>
+            </div>
+          )
         ) : (
           <p className="text-sm leading-5 text-ink-2">
             {interrupted
@@ -128,11 +209,38 @@ export function ProofDetail({
         )}
       </S.Desc>
 
+      {gate && unchecked ? (
+        <div className="mt-4 space-y-2">
+          {checking ? (
+            <Button variant="default" size="sm" disabled aria-busy="true">
+              Running check…
+            </Button>
+          ) : !sessionId ? null : !checkInfo.loaded ? (
+            <span className="block text-xs leading-5 text-ink-3">Looking for a check command…</span>
+          ) : checkInfo.available ? (
+            <Button variant="default" size="sm" onClick={() => void runCheck()}>
+              Run check
+            </Button>
+          ) : (
+            <p data-testid="no-check-message" className="text-sm leading-5 text-ink-2">
+              {checkInfo.message || NO_CHECK_FALLBACK}
+            </p>
+          )}
+          {checkError ? (
+            <p data-testid="check-error" className="text-sm leading-5 text-ink-2">
+              {checkError}
+            </p>
+          ) : null}
+          <div>
+            <Button variant="outline" size="sm" onClick={askVerify}>
+              Ask Fleet to verify
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {gate &&
-      (gate.verdict === "NEEDS_CHECK" ||
-        gate.verdict === "FAILED" ||
-        gate.verdict === "NOT VERIFIED" ||
-        gate.verdict === "INCONCLUSIVE") ? (
+      (gate.verdict === "FAILED" || gate.verdict === "NOT VERIFIED" || gate.verdict === "INCONCLUSIVE") ? (
         <div className="mt-4">
           <Button variant="default" size="sm" onClick={askVerify}>
             {gate.verdict === "FAILED" || gate.verdict === "NOT VERIFIED" ? "Ask Fleet to fix and re-check" : "Ask Fleet to verify"}

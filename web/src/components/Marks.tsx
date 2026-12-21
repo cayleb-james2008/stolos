@@ -42,7 +42,7 @@ export function CrownMark({ size = 22, className }: { size?: number; className?:
   );
 }
 
-/** The proof stamp: emerald for VERIFIED, amber for a missing check, red for a failed check. */
+/** The proof stamp: emerald for VERIFIED, neutral for an unchecked edit, red for a failed check. */
 export function VerdictStamp({
   verdict,
   size = "sm",
@@ -54,7 +54,7 @@ export function VerdictStamp({
 }) {
   const meta: Record<string, { word: string; tone: string }> = {
     VERIFIED: { word: "VERIFIED", tone: "stamp-verified" },
-    NEEDS_CHECK: { word: "NEEDS CHECK", tone: "stamp-warn" },
+    NEEDS_CHECK: { word: "NOT CHECKED", tone: "stamp-quiet" },
     FAILED: { word: "FAILED", tone: "stamp-fail" },
     "NOT VERIFIED": { word: "NOT VERIFIED", tone: "stamp-fail" },
     INCONCLUSIVE: { word: "INCONCLUSIVE", tone: "stamp-warn" },
