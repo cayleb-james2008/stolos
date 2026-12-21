@@ -1,7 +1,8 @@
 import { toolCommand, toolPaths } from "./diff.ts";
 import { shellChainRule } from "./read-only.ts";
 import { isCheckCommand } from "./shell.ts";
-import { normalizedToolPath } from "./tools.ts";
+import { isCheckTool, isMutationTool, normalizedToolPath } from "./tools.ts";
+import type { PermissionWaiter } from "./tools.ts";
 import { resolveWithin } from "./util.ts";
 import { parseShellWrite, SHELL_WRITE_REASON, SHELL_WRITE_UNSNAPSHOTTABLE_REASON, shellWriteSnapshotReady } from "./shell-write.ts";
 import type { DoorClass, PermissionOption, PolicyAction, ToolState } from "./types.ts";
@@ -249,4 +250,53 @@ export function reversibleFilesForTurn(rt: Runtime, projectPath: string, extraPa
   for (const e of rt.turn?.edits || []) add(e.path);
   if (extraPath) add(extraPath);
   return out;
+}
+
+export type GrantCovers = {
+  edits: boolean;
+  checks: boolean;
+  shellWrites: boolean;
+  checkCommands?: string[];
+};
+
+/** What a reversible grant card covers in this turn: edit turns keep the full edit grant wording, check-only turns name the check commands. */
+export function grantCoversForTurn(
+  rt: Runtime,
+  waiter: PermissionWaiter,
+  tool: ToolState | null,
+): GrantCovers {
+  const turn = rt.turn;
+  const pending = [...rt.tools.values()].filter((t) => t && t.status !== "completed" && t.status !== "failed");
+  const currentCheck = Boolean(tool && isCheckTool(tool));
+  const currentEdit =
+    Boolean(waiter.fsWrite) ||
+    Boolean(tool && isMutationTool(tool)) ||
+    waiter.doorReason === SHELL_WRITE_REASON;
+  const edits =
+    currentEdit ||
+    pending.some((t) => isMutationTool(t)) ||
+    (turn?.edits.length || 0) > 0;
+  const hasCheck =
+    currentCheck ||
+    pending.some((t) => isCheckTool(t)) ||
+    (turn?.checks.length || 0) > 0;
+  if (edits || !hasCheck) return { edits: true, checks: true, shellWrites: true };
+  const commands: string[] = [];
+  const add = (value: string | null | undefined) => {
+    const clean = normalizePolicyField(value).slice(0, 200);
+    if (clean && !commands.includes(clean) && commands.length < 5) commands.push(clean);
+  };
+  if (currentCheck) {
+    add(tool ? toolCommand(tool.rawInput) : "");
+    add(waiter.action?.target);
+    if (!commands.length && tool) add(tool.title || tool.name);
+  }
+  for (const t of pending) if (isCheckTool(t)) add(toolCommand(t.rawInput));
+  for (const c of turn?.checks || []) add(c.command);
+  return {
+    edits: false,
+    checks: true,
+    shellWrites: false,
+    ...(commands.length ? { checkCommands: commands } : {}),
+  };
 }

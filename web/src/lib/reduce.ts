@@ -259,6 +259,20 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
       const reversibleFiles = Array.isArray(d.reversibleFiles)
         ? d.reversibleFiles.filter((f: unknown): f is string => typeof f === "string").slice(0, 20)
         : undefined;
+      const rawCovers = d.grantCovers && typeof d.grantCovers === "object" && !Array.isArray(d.grantCovers) ? (d.grantCovers as Record<string, unknown>) : null;
+      const grantCovers = rawCovers &&
+        typeof rawCovers.edits === "boolean" &&
+        typeof rawCovers.checks === "boolean" &&
+        typeof rawCovers.shellWrites === "boolean"
+        ? {
+            edits: rawCovers.edits,
+            checks: rawCovers.checks,
+            shellWrites: rawCovers.shellWrites,
+            ...(Array.isArray(rawCovers.checkCommands)
+              ? { checkCommands: rawCovers.checkCommands.filter((c: unknown): c is string => typeof c === "string").slice(0, 5) }
+              : {}),
+          }
+        : undefined;
       const req: PermissionReq = {
         requestId: String(d.requestId),
         sessionId: String(ev.sessionId || ""),
@@ -268,6 +282,7 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         ...(doorClass ? { doorClass } : {}),
         ...(doorReason ? { doorReason } : {}),
         ...(reversibleFiles && reversibleFiles.length ? { reversibleFiles } : {}),
+        ...(grantCovers ? { grantCovers } : {}),
         at: ev.at,
       };
       const exists = next.permissions.some((p) => p.requestId === req.requestId);

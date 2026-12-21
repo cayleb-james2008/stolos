@@ -1,4 +1,4 @@
-import { allowOptionFor, reversibleFilesForTurn, runtimeDoorVerdict } from "./door.ts";
+import { allowOptionFor, grantCoversForTurn, reversibleFilesForTurn, runtimeDoorVerdict } from "./door.ts";
 import { evaluatePermissionAsync } from "./policy.ts";
 import { settlePermission, snapshotApprovedMutation } from "./engine-permissions.ts";
 import { finishFsWriteTool } from "./engine-tool-update.ts";
@@ -22,6 +22,7 @@ export function emitPermissionRequest(
     if (updated) ctx.emit(rt.sessionId, "session.updated", { session: updated });
   }
   const files = projectPath && waiter.doorClass === "reversible" ? reversibleFilesForTurn(rt, projectPath, waiter.fsWrite?.rel) : [];
+  const grantCovers = waiter.doorClass === "reversible" ? grantCoversForTurn(rt, waiter, tool) : undefined;
   ctx.emit(rt.sessionId, "permission.request", {
     requestId: waiter.requestId,
     toolCallId: waiter.toolCallId,
@@ -30,6 +31,7 @@ export function emitPermissionRequest(
     options: waiter.options,
     ...(waiter.doorClass ? { doorClass: waiter.doorClass, doorReason: waiter.doorReason } : {}),
     ...(files.length ? { reversibleFiles: files } : {}),
+    ...(grantCovers ? { grantCovers } : {}),
   });
 }
 

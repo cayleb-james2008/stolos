@@ -51,11 +51,14 @@ file edits made through Stolos. Auto and Full access skip those file edit approv
 command approval follows the `fx` permission requests and Stolos policy.
 
 A reversible approval card also shows the turn's file list, names the tier and reason
-(`Reversible:` or `One-way:`) with the same plain words used in the receipt, and shows what the
-grant covers: reversible edits, checks, and inside-workspace shell writes with an undo snapshot
-for the rest of this turn. **Approve reversible edits for this turn** is the main button and
-Enter action, so the first approval covers the remaining reversible edits, checks, and
-snapshot-backed shell writes in that turn only; **Allow once** stays available for one step.
+(`Reversible:` or `One-way:`) with the same plain words used in the receipt, and derives its
+main button, one-line coverage text and Enter hint from what the grant covers in this turn: an
+edit or mixed turn keeps **Approve reversible edits for this turn**, covering reversible edits,
+checks, and inside-workspace shell writes with an undo snapshot for the rest of this turn; a
+check-only turn uses **Approve check commands for this turn** and names the check command or
+commands and any later reversible steps it covers, with no mention of edits. The first approval
+covers the remaining reversible actions in that turn only; **Allow once** stays available for one
+step.
 Each covered or auto-allowed action writes a receipt line naming `batch_approval`, the tier
 used, and the same reason; read-only allowlisted shell runs in that turn also use
 `batch_approval`. A simple shell write inside the workspace by a safe producer command using `>`

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { activePermission, reduceEvents } from "../../web/src/lib/reduce.ts";
+import { grantCardCopy } from "../../web/src/lib/grant-copy.ts";
 import type { MessageItem, PlanItem, ProofItem } from "../../web/src/lib/reduce.ts";
 import type { FleetEvent, GateResult, ToolState } from "../../web/src/lib/types.ts";
 
@@ -94,11 +95,29 @@ test("permission.request keeps optional door fields and old stored events withou
       doorClass: "reversible",
       doorReason: "Edits a workspace file; a snapshot is saved before the write.",
       reversibleFiles: ["a.txt", "b.txt", 7],
+      grantCovers: { edits: true, checks: true, shellWrites: true },
     }),
   ]);
   assert.equal(withDoor.permissions[0].doorClass, "reversible");
   assert.equal(withDoor.permissions[0].doorReason, "Edits a workspace file; a snapshot is saved before the write.");
   assert.deepEqual(withDoor.permissions[0].reversibleFiles, ["a.txt", "b.txt"]);
+  assert.deepEqual(withDoor.permissions[0].grantCovers, { edits: true, checks: true, shellWrites: true });
+
+  const checkOnly = reduceEvents([
+    ev(1, "permission.request", {
+      requestId: "r-check",
+      options: [],
+      doorClass: "reversible",
+      doorReason: "Runs a check command; no external effect.",
+      grantCovers: { edits: false, checks: true, shellWrites: false, checkCommands: ["npm test", 7] },
+    }),
+  ]);
+  assert.deepEqual(checkOnly.permissions[0].grantCovers, {
+    edits: false,
+    checks: true,
+    shellWrites: false,
+    checkCommands: ["npm test"],
+  });
 
   const oneWay = reduceEvents([
     ev(1, "permission.request", {
@@ -115,6 +134,26 @@ test("permission.request keeps optional door fields and old stored events withou
   assert.equal(legacy.permissions[0].doorClass, undefined);
   assert.equal(legacy.permissions[0].doorReason, undefined);
   assert.equal(legacy.permissions[0].reversibleFiles, undefined);
+  assert.equal(legacy.permissions[0].grantCovers, undefined);
+});
+
+test("grant card copy follows the turn scope and never says edits for a check-only turn", () => {
+  const edit = grantCardCopy({ edits: true, checks: true, shellWrites: true });
+  assert.equal(edit.label, "Approve reversible edits for this turn");
+  assert.equal(edit.coverage, "Covers reversible edits, checks, and inside-workspace shell writes with an undo snapshot for the rest of this turn.");
+  assert.equal(edit.enterHint, "Enter approves reversible edits for this turn. Escape rejects. Files stay untouched on reject.");
+  assert.deepEqual(grantCardCopy(undefined), edit, "old stored events keep today's wording");
+
+  const one = grantCardCopy({ edits: false, checks: true, shellWrites: false, checkCommands: ["npm test"] });
+  assert.equal(one.label, "Approve check commands for this turn");
+  assert.equal(one.coverage, "Covers this check command and any later check commands or reversible steps in this turn: npm test.");
+  assert.equal(one.enterHint, "Enter approves check commands for this turn. Escape rejects. Files stay untouched on reject.");
+  assert.equal(/edit/i.test([one.label, one.coverage, one.enterHint].join(" ")), false);
+
+  const many = grantCardCopy({ edits: false, checks: true, shellWrites: false, checkCommands: ["node --test", "npm test", "npm test"] });
+  assert.equal(many.label, "Approve check commands for this turn");
+  assert.equal(many.coverage, "Covers these check commands and any later check commands or reversible steps in this turn: node --test, npm test.");
+  assert.equal(/edit/i.test([many.label, many.coverage, many.enterHint].join(" ")), false);
 });
 
 test("turn.ended clears pending permissions and ends the turn", () => {

@@ -16,7 +16,7 @@ const BATCH_TEXT = "Edit three files and run the check.";
 const ONEWAY_TEXT = "Edit one file, then delete an outside file, then run an unknown shell command.";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type PermData = { requestId: string; doorClass?: string; doorReason?: string; reversibleFiles?: string[] };
+type PermData = { requestId: string; doorClass?: string; doorReason?: string; reversibleFiles?: string[]; grantCovers?: { edits: boolean; checks: boolean; shellWrites: boolean; checkCommands?: string[] } };
 type Json = { status: number; text: string; json: any };
 
 function httpJson(port: number, method: string, url: string, body?: unknown): Promise<Json> {
@@ -127,6 +127,7 @@ test("three reversible edits: four prompts before, one grant and zero further pr
     const first = await nextPending(t, granted.session.id);
     const firstData = first.data as PermData;
     assert.deepEqual(firstData.reversibleFiles, ["a.txt", "b.txt", "c.txt"]);
+    assert.deepEqual(firstData.grantCovers, { edits: true, checks: true, shellWrites: true }, "edit turns keep the full edit grant scope");
     const res = await postPerm(t, granted.session.id, {
       requestId: firstData.requestId,
       optionId: "allow_once",
@@ -205,6 +206,55 @@ test("a one-way door still asks after the grant and refuses a batch grant", asyn
     assert.equal(resolved[1].data.doorClass, "one-way");
     assert.equal(resolved[2].data.doorClass, "one-way");
     assert.equal(fs.readFileSync(path.join(t.projectDir, "grant-one.txt"), "utf8"), "granted\n");
+  } finally {
+    await t.close();
+  }
+});
+
+test("a check-only card carries check scope and no edits, and one grant covers the check", async () => {
+  const t = await setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    const turn = await t.engine.prompt(session.id, "/check-only-pass");
+    const first = await nextPending(t, session.id);
+    const data = first.data as PermData;
+    assert.equal(data.doorClass, "reversible");
+    assert.deepEqual(data.grantCovers, { edits: false, checks: true, shellWrites: false, checkCommands: ["npm test"] });
+    assert.equal(data.reversibleFiles, undefined, "a check-only card has no file list");
+    const res = await postPerm(t, session.id, { requestId: data.requestId, optionId: "allow_once", grantReversible: true });
+    assert.equal(res.status, 200, res.text);
+    const gate = await waitTurn(t, turn.turnId);
+    assert.equal(gate.verdict, "CHECK_PASSED");
+    assert.equal(gate.edits.length, 0);
+    assert.equal(gate.checks.length, 1);
+    assert.equal(gate.checks[0].approval, "batch_approval");
+    assert.equal(gate.checks[0].doorReason, "Runs a check command; no external effect.");
+    assert.match(gate.receiptText, /^approval check 0 batch_approval reversible Runs%20a%20check%20command%3B%20no%20external%20effect\./m);
+    assert.equal(/^approval edit /m.test(gate.receiptText), false, "no edit approval line on a check-only turn");
+    assert.equal(t.events.filter((e) => e.sessionId === session.id && e.type === "permission.request").length, 1);
+  } finally {
+    await t.close();
+  }
+});
+
+test("a later check in a check-only turn lists the check command group on its card", async () => {
+  const t = await setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    const turn = await t.engine.prompt(session.id, "/b54-check-series");
+    const first = (await nextPending(t, session.id)).data as PermData;
+    assert.deepEqual(first.grantCovers, { edits: false, checks: true, shellWrites: false, checkCommands: ["npm test"] });
+    assert.equal((await t.engine.resolvePermission(session.id, first.requestId, "allow_once")).ok, true);
+    const second = (await nextPending(t, session.id)).data as PermData;
+    assert.equal(second.requestId === first.requestId, false);
+    assert.deepEqual(second.grantCovers, { edits: false, checks: true, shellWrites: false, checkCommands: ["node --test", "npm test"] });
+    assert.equal((await postPerm(t, session.id, { requestId: second.requestId, optionId: "allow_once", grantReversible: true })).status, 200);
+    const gate = await waitTurn(t, turn.turnId);
+    assert.equal(gate.verdict, "CHECK_PASSED");
+    assert.equal(gate.edits.length, 0);
+    assert.equal(gate.checks.length, 2);
+    assert.deepEqual(gate.checks.map((c) => c.approval), ["user_approval", "batch_approval"]);
+    assert.equal(fs.existsSync(path.join(t.projectDir, "note.txt")), false);
   } finally {
     await t.close();
   }

@@ -45,8 +45,8 @@ Install Stolos (Fleet IDE) from https://github.com/cayleb-james2008/stolos
 3. **Approve the edit.** Before a write or shell command, a permission card shows the path,
    command, working folder and diff. Ask asks before file edits made through Stolos. Auto and
    Full access skip those file edit approvals. Shell command approval follows the `fx`
-   permission requests and Stolos policy. Choose **Allow once** or approve reversible edits for
-   the rest of the turn.
+   permission requests and Stolos policy. Choose **Allow once** or approve the covered actions
+   for the rest of the turn.
 4. **Read the result.** Each turn ends with a plain-text **proof receipt** and a verdict from the
    **gate**: `VERIFIED`, `NEEDS_CHECK`, `FAILED`, `CHECK_PASSED`, `CHECK_FAILED` or `NO_CHANGES`.
    The inline proof card opens the full receipt. You can undo a whole turn. Each turn that

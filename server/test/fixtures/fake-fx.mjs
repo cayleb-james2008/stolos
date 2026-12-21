@@ -1282,6 +1282,23 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/b54-check-series") {
+    inTurn = true;
+    if (!(await fakeShell("npm test", 0, "✔ first (0.4ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    if (!(await fakeShell("node --test", 0, "✔ second (0.4ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_check_series", content: { type: "text", text: "checks passed" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/check-only-fail") {
     inTurn = true;
     if (!(await fakeShell("npm test", 1, "✔ convert works (0.4ms)\n✖ greeting (0.7ms)\nℹ tests 2\nℹ pass 1\nℹ fail 1\n"))) {

@@ -5,6 +5,7 @@ import { Pill } from "@/components/kibo-ui/pill";
 import { Confirmation, ConfirmationActions, ConfirmationTitle } from "@/components/ai-elements/confirmation";
 import { DiffView } from "@/components/fleet/DiffView";
 import { toolCommandOf, toolCwdOf, toolPathOf } from "@/lib/tools";
+import { grantCardCopy } from "@/lib/grant-copy";
 import { maskHome } from "@/lib/format";
 import type { PermissionOption } from "@/lib/types";
 import type { PermissionReq } from "@/lib/reduce";
@@ -52,6 +53,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
   const rejects = options.filter(isReject);
   const primary = allows.find((o) => o.kind === "allow_once") || allows[0] || null;
   const reversible = req.doorClass === "reversible" && Boolean(primary);
+  const copy = grantCardCopy(req.grantCovers);
   const secondary = allows.filter((o) => o !== primary);
   const reject = rejects.find((o) => o.kind === "reject_once") || rejects[0] || null;
   const orderedRejects = reject ? [reject, ...rejects.filter((o) => o !== reject)] : [];
@@ -133,7 +135,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
       ) : null}
       {reversible ? (
         <p data-testid="batch-reversible-coverage" className="text-xs leading-4 text-ink-2 sm:leading-5">
-          Covers reversible edits, checks, and inside-workspace shell writes with an undo snapshot for the rest of this turn.
+          {copy.coverage}
         </p>
       ) : null}
       {req.doorClass === "reversible" && req.reversibleFiles?.length ? (
@@ -145,7 +147,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
 
       <ConfirmationActions className="mt-1 flex flex-wrap items-center gap-2">
         <p className="mr-auto hidden text-xs leading-5 text-ink-3 sm:block">
-          {reversible ? "Enter approves reversible edits for this turn. Escape rejects. Files stay untouched on reject." : "Enter allows once. Escape rejects. Files stay untouched on reject."}
+          {reversible ? copy.enterHint : "Enter allows once. Escape rejects. Files stay untouched on reject."}
         </p>
         {options.length === 0 ? (
           <Button variant="outline" onClick={() => onDecide(null)} disabled={busy}>
@@ -155,7 +157,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
         {reversible ? (
           <Button variant="default" onClick={() => onDecide(primary!.optionId, true)} disabled={busy}>
             <Check className="size-4" aria-hidden="true" />
-            Approve reversible edits for this turn
+            {copy.label}
           </Button>
         ) : primary ? (
           <Button variant="default" onClick={() => onDecide(primary.optionId)} disabled={busy}>
