@@ -28,8 +28,10 @@ and note that in the log.
 
 Take exactly one backlog item. State its ID, scope, why and done test from `BACKLOG.md`. If it is
 too large for one reviewable PR, split it in `BACKLOG.md` and take the smallest useful slice.
-Leave owner decisions (live daemon `:4780` restart/rebuild, in-app git commit/status workflow, old
-demo run data, Kairos visual look) untouched unless the owner explicitly asks.
+Leave owner decisions (in-app git commit/status workflow, old demo run data, Kairos visual look)
+untouched unless the owner explicitly asks. The owner's assistant and the factory may rebuild and
+restart the live daemon on `:4780` when asked; bring it to current `main` after each release and
+never leave it on an older version (use `scripts/update-live.sh`).
 
 ## 3. Implement with one implementer
 
