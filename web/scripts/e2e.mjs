@@ -1668,6 +1668,33 @@ try {
   await doneDialog.waitFor({ state: "detached", timeout: 5000 });
   ok("a successful outside-workspace delete shows DONE and the receipt names its one-way approval");
 
+  await setPrompt("/outside-delete-fail");
+  await prompt.press("Enter");
+  await page.getByTestId("permission-card").getByRole("button", { name: "Allow once" }).click({ timeout: 8000 });
+  await page.getByTestId("verdict-stamp").filter({ hasText: "NOT VERIFIED" }).first().waitFor({ timeout: 8000 });
+  const failedDeleteProof = page.getByTestId("turn-proof").last();
+  await failedDeleteProof.filter({ hasText: /Shell command failed \(exit 1\)/ }).waitFor({ timeout: 8000 });
+  await failedDeleteProof.click();
+  const failedDeleteDialog = page.getByRole("dialog");
+  await failedDeleteDialog.getByText(/Shell command failed \(exit 1\)/).waitFor({ timeout: 8000 });
+  await page.keyboard.press("Escape");
+  await failedDeleteDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("a failed outside-workspace delete shows NOT VERIFIED and names the failure");
+
+  await setPrompt("/late-valid-contract");
+  await prompt.press("Enter");
+  await page.getByTestId("permission-card").getByRole("button", { name: "Allow once" }).click({ timeout: 8000 });
+  await page.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).first().waitFor({ timeout: 15000 });
+  const lateProof = page.getByTestId("turn-proof").last();
+  await lateProof.filter({ hasText: /Done contract verified/ }).waitFor({ timeout: 8000 });
+  await lateProof.click();
+  const lateDialog = page.getByRole("dialog");
+  await lateDialog.getByText("Raw receipt").click();
+  await lateDialog.locator("pre").filter({ hasText: /contract_late yes/ }).waitFor({ timeout: 8000 });
+  await page.keyboard.press("Escape");
+  await lateDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("a contract that arrives after the edit runs against the final edit and shows VERIFIED");
+
   // B40: risk-tiered autonomy. Prompts before a grant, one grant for three reversible edits and a check,
   // a one-way delete outside the workspace and an unknown shell command still ask one by one.
   const b40Events = async (sid) => (await api("GET", "/api/sessions/" + sid + "?eventsLimit=1000")).events;

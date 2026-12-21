@@ -115,7 +115,7 @@ test("permission.resolved records the TS mirror source and omits policyHash on f
     assert.equal(data.source, "ts");
     assert.equal(data.policyHash, undefined);
     assert.equal("policyHash" in data, false, "mirror event does not invent a hash");
-    assert.equal((gate.data as GateData).result.verdict, "NEEDS_CHECK");
+    assert.equal((gate.data as GateData).result.verdict, "DONE");
   } finally {
     if (previous === undefined) delete process.env.FLEET_IDE_RATTLE_POLICY;
     else process.env.FLEET_IDE_RATTLE_POLICY = previous;

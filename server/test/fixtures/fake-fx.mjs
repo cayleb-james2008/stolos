@@ -956,6 +956,36 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/outside-delete-fail") {
+    inTurn = true;
+    if (!(await fakeShell("rm -- ../outside-keep.txt && test ! -e ../outside-keep.txt", 1, "rm failed\n"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_outside_delete_fail", content: { type: "text", text: "the delete command failed" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/late-valid-contract" || text === "Create late-ready.txt and send the check plan after the edit.") {
+    inTurn = true;
+    if (!(await fakeWrite("late-ready.txt", "ready\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    const contract = { criteria: [{ criterion: "late-ready.txt exists", check: "test -f late-ready.txt" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_late_valid_contract", content: { type: "text", text: "<done_contract>" + JSON.stringify(contract) + "</done_contract>" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_late_valid_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/unknown-shell") {
+    inTurn = true;
+    if (!(await fakeShell("python3 mystery.py", 0, ""))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_unknown_shell", content: { type: "text", text: "ran unknown command" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/fail-check") {
     inTurn = true;
     const writeId = "call_fail_write_" + ++toolSeq;

@@ -96,22 +96,42 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
     }
     if (isExecuteTool(merged)) {
       const command = toolCommand(merged.rawInput);
-      // Shell commands that write files are edits even when the engine did not report an edit tool;
-      // a failed command may have written a partial file before exiting.
-      if (isMutatingCommand(command) && !rt.turn.edits.some((e) => e.toolCallId === id && e.kind === "shell")) {
-        rt.turn.edits.push({ path: null, at, toolCallId: id, kind: "shell" });
+      const reportedExit = extractExitCode(merged);
+      const passed = extractPassed(merged, reportedExit);
+      // fx's ACP shell result reports a successful command as status "completed" without a numeric
+      // exit code; a non-zero exit is status "failed". Record completed as exit 0 so every shell
+      // command in the receipt has an outcome and successful one-way commands can be DONE.
+      const exitCode = reportedExit === null && newStatus === "completed" && passed ? 0 : reportedExit;
+      const outcome = newStatus === "completed" && passed ? "ok" : "failed";
+      for (const ro of rt.turn.readOnly) {
+        if (ro.toolCallId !== id) continue;
+        ro.exitCode = exitCode;
+        ro.outcome = outcome;
       }
-    }
-    if (isCheckTool(merged)) {
-      const exitCode = extractExitCode(merged);
-      const passed = extractPassed(merged, exitCode);
-      rt.turn.checks.push({
-        command: toolCommand(merged.rawInput) || merged.title || merged.name || "command",
-        exitCode,
-        passed,
-        at,
-        toolCallId: id,
-      });
+      const approvalInfo = rt.turn.approvalInfo?.get(id);
+      const approvedOneWay = approvalInfo?.doorClass === "one-way" && Boolean(approvalInfo?.approval);
+      // Shell commands that write files are edits even when the engine did not report an edit tool;
+      // a failed command may have written a partial file before exiting. An approved one-way shell
+      // command is also recorded, so its result and approval stay visible even when it writes nothing.
+      if (!isCheckTool(merged) && (isMutatingCommand(command) || approvedOneWay)) {
+        const existingEdit = rt.turn.edits.find((e) => e.toolCallId === id && e.kind === "shell");
+        if (existingEdit) {
+          existingEdit.exitCode = exitCode;
+          existingEdit.outcome = outcome;
+          existingEdit.command = command;
+        } else {
+          rt.turn.edits.push({ path: null, at, toolCallId: id, kind: "shell", exitCode, outcome, command });
+        }
+      }
+      if (isCheckTool(merged)) {
+        rt.turn.checks.push({
+          command: command || merged.title || merged.name || "command",
+          exitCode,
+          passed,
+          at,
+          toolCallId: id,
+        });
+      }
     }
   }
 

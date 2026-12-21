@@ -76,6 +76,8 @@ export type ReceiptReadOnly = {
   approval?: string;
   doorClass?: string;
   doorReason?: string;
+  exitCode?: number | null;
+  outcome?: string;
   eventSeq?: number;
   approvalEventSeq?: number;
 };
@@ -117,6 +119,9 @@ export type ReceiptEdit = {
   approval?: string;
   doorClass?: string;
   doorReason?: string;
+  exitCode?: number | null;
+  outcome?: string;
+  command?: string;
 };
 
 export type Receipt = {
@@ -155,6 +160,7 @@ export type DoneContract = {
   criteria: DoneContractCriterion[];
   recordedAt: number;
   invalid?: string;
+  late?: boolean;
   evidenceEventIds?: number[];
 };
 

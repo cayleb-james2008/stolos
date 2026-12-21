@@ -890,11 +890,16 @@ test("a shell command that writes a file is recorded as an edit and needs a chec
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "DONE");
+    assert.equal(g.summary, "Done and recorded, nothing to check.");
     assert.equal(g.checks.length, 0);
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].kind, "shell");
     assert.equal(g.edits[0].path, null);
+    assert.equal(g.edits[0].exitCode, 0);
+    assert.equal(g.edits[0].outcome, "ok");
+    assert.match(g.receiptText, /^edit \d+ - shell 0 ok /m);
+    assert.match(g.receiptText, /^approval edit 0 user_approval one-way /m);
   } finally {
     t.engine.dispose();
   }
@@ -1162,10 +1167,13 @@ test("a failed shell command that wrote a file is recorded as a shell edit", asy
     await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.verdict, "NOT VERIFIED");
+    assert.match(g.summary, /Shell command failed \(exit 1\)/);
     assert.equal(g.checks.length, 0);
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].kind, "shell");
+    assert.equal(g.edits[0].exitCode, 1);
+    assert.equal(g.edits[0].outcome, "failed");
     assert.equal(fs.existsSync(path.join(t.projectDir, "partial.txt")), true);
   } finally {
     t.engine.dispose();

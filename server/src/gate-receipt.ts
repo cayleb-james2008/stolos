@@ -43,6 +43,7 @@ function resultState(r: DoneContractResult | undefined): string {
 function contractLines(done_contract: DoneContract): string[] {
   const lines: string[] = [];
   lines.push("contract_request " + receiptToken(done_contract.request || "-", 2048));
+  if (done_contract.late) lines.push("contract_late yes");
   if (done_contract.invalid) lines.push("contract_invalid " + receiptToken(done_contract.invalid, 400));
   done_contract.criteria.forEach((c, index) => {
     const kind = c.evidence.kind === "artifact" ? "artifact" : "check";
@@ -73,7 +74,7 @@ function contractLines(done_contract: DoneContract): string[] {
   return lines;
 }
 
-export type ReceiptFormatOptions = { sessionId?: string; turnId?: string; evidence?: ReceiptEvidenceMeta[]; readOnly?: ReceiptReadOnly[] };
+export type ReceiptFormatOptions = { sessionId?: string; turnId?: string; evidence?: ReceiptEvidenceMeta[]; readOnly?: ReceiptReadOnly[]; checkAvailable?: boolean };
 
 function evidenceLines(
   turnId: string,
@@ -125,6 +126,7 @@ export function formatReceipt(
   lines.push("started_at " + receiptToken(startedAt));
   lines.push("ended_at " + receiptToken(endedAt));
   lines.push("stop " + receiptToken(stopReason || "-"));
+  if (opts?.checkAvailable !== undefined) lines.push("check_available " + (opts.checkAvailable ? "yes" : "no"));
   if (opts?.sessionId) lines.push(...evidenceLines(turnId, edits, checks, done_contract, opts));
   if (done_contract) lines.push(...contractLines(done_contract));
   edits.forEach((e, i) => {
@@ -142,10 +144,20 @@ export function formatReceipt(
     lines.push("approval read_only " + i + " " + receiptToken(r.approval || "auto_approval") + " " + receiptToken(r.doorClass || "read-only") + " " + receiptToken(r.doorReason || r.rule || "-", 240));
   });
   readOnly.forEach((r, i) => {
-    lines.push("read_only " + i + " " + receiptToken(r.at) + " " + receiptToken(r.command, 400) + " " + receiptToken(r.rule || r.doorReason || "-", 240));
+    let line = "read_only " + i + " " + receiptToken(r.at) + " " + receiptToken(r.command, 400) + " " + receiptToken(r.rule || r.doorReason || "-", 240);
+    if (r.exitCode !== undefined || r.outcome !== undefined) {
+      line += " " + (r.exitCode === null || r.exitCode === undefined ? "-" : receiptToken(r.exitCode)) + " " + receiptToken(r.outcome || "unknown");
+    }
+    lines.push(line);
   });
   for (const e of edits) {
-    lines.push("edit " + receiptToken(e.at) + " " + receiptToken(e.path || "-") + " " + receiptToken(e.kind || "-"));
+    let line = "edit " + receiptToken(e.at) + " " + receiptToken(e.path || "-") + " " + receiptToken(e.kind || "-");
+    if (e.kind === "shell" || e.exitCode !== undefined || e.outcome !== undefined) {
+      const exit = e.exitCode === null || e.exitCode === undefined ? "-" : receiptToken(e.exitCode);
+      const outcome = e.outcome || (e.kind === "shell" ? "unknown" : "-");
+      line += " " + exit + " " + receiptToken(outcome) + " " + (e.kind === "shell" ? receiptToken(e.command || "-", 400) : "-");
+    }
+    lines.push(line);
   }
   for (const c of checks) {
     lines.push("check " + receiptToken(c.at) + " " + (c.passed ? "pass" : "fail") + " " + receiptToken(c.exitCode === null ? "-" : c.exitCode) + " " + receiptCommand(c.command));
@@ -163,9 +175,9 @@ export type ParsedCriterion = {
   result: ParsedResult;
 };
 
-export type ParsedContract = { request: string; invalid: string; criteria: ParsedCriterion[] };
+export type ParsedContract = { request: string; invalid: string; late?: boolean; criteria: ParsedCriterion[] };
 
-export type ParsedEdit = { at: number; path: string; kind: string; approval?: string; doorClass?: string; doorReason?: string };
+export type ParsedEdit = { at: number; path: string; kind: string; approval?: string; doorClass?: string; doorReason?: string; exitCode?: number | null; outcome?: string; command?: string };
 export type ParsedCheck = { at: number; passed: boolean; exitCode: number | null; command: string; approval?: string; doorClass?: string; doorReason?: string };
 
 export type Parsed = {
@@ -175,6 +187,7 @@ export type Parsed = {
   contract: ParsedContract | null;
   evidence: EvidenceParse;
   readOnly: ReceiptReadOnly[];
+  checkAvailable: boolean;
 };
 
 function parseResultFields(state: string, exitToken: string, atToken: string): ParsedResult {
@@ -196,7 +209,7 @@ export function decodeReceiptToken(token: string): string {
 }
 
 export function parseReceipt(text: string): Parsed {
-  const out: Parsed = { edits: [], checks: [], ended: false, contract: null, evidence: emptyEvidenceParse(), readOnly: [] };
+  const out: Parsed = { edits: [], checks: [], ended: false, contract: null, evidence: emptyEvidenceParse(), readOnly: [], checkAvailable: false };
   const editApprovals = new Map<number, { approval: string; doorClass: string; doorReason: string }>();
   const checkApprovals = new Map<number, { approval: string; doorClass: string; doorReason: string }>();
   let malformedCriterion = false;
@@ -207,7 +220,20 @@ export function parseReceipt(text: string): Parsed {
     if (parseEvidenceLine(parts, out.evidence)) continue;
     if (parts[0] === "edit" && parts.length >= 4) {
       const at = Number(parts[1]);
-      if (Number.isFinite(at)) out.edits.push({ at, path: parts[2] === "-" ? "" : parts[2], kind: parts[3] });
+      if (Number.isFinite(at)) {
+        const exitTok = parts[4];
+        const exitCode = exitTok === undefined || exitTok === "-" ? null : Number(exitTok);
+        const outcome = parts[5] && parts[5] !== "-" ? parts[5] : "";
+        const command = parts[6] && parts[6] !== "-" ? decodeReceiptToken(parts[6]) : "";
+        out.edits.push({
+          at,
+          path: parts[2] === "-" ? "" : parts[2],
+          kind: parts[3],
+          ...(exitTok !== undefined ? { exitCode: Number.isFinite(exitCode as number) ? exitCode : null } : {}),
+          ...(outcome ? { outcome } : {}),
+          ...(command ? { command } : {}),
+        });
+      }
     } else if (parts[0] === "check" && parts.length >= 5) {
       const at = Number(parts[1]);
       const passed = parts[2] === "pass";
@@ -218,8 +244,12 @@ export function parseReceipt(text: string): Parsed {
       out.contract = {
         request: parts.slice(1).join(" "),
         invalid: malformedCriterion ? "malformed criterion line" : out.contract?.invalid || "",
+        ...(out.contract?.late ? { late: true } : {}),
         criteria: out.contract?.criteria || [],
       };
+    } else if (parts[0] === "contract_late") {
+      if (!out.contract) out.contract = { request: "", invalid: "", late: true, criteria: [] };
+      out.contract.late = true;
     } else if (parts[0] === "contract_invalid") {
       if (!out.contract) out.contract = { request: "", invalid: "", criteria: [] };
       out.contract.invalid = parts.slice(1).join(" ") || "invalid done contract";
@@ -238,13 +268,23 @@ export function parseReceipt(text: string): Parsed {
           result: parseResultFields(parts[8], parts[9], parts[10]),
         });
       }
-    } else if (parts[0] === "read_only" && parts.length === 5 && /^\d+$/.test(parts[1])) {
+    } else if (parts[0] === "check_available" && parts.length === 2) {
+      out.checkAvailable = parts[1] === "yes";
+    } else if (parts[0] === "read_only" && parts.length >= 5 && /^\d+$/.test(parts[1])) {
       const idx = Number(parts[1]);
       const at = Number(parts[2]);
       const command = decodeReceiptToken(parts[3]);
       const rule = decodeReceiptToken(parts[4]);
       while (out.readOnly.length <= idx) out.readOnly.push({ command: "", rule: "", at: 0 });
-      out.readOnly[idx] = { ...out.readOnly[idx], at: Number.isFinite(at) ? at : 0, command, rule };
+      const exitCode = parts[5] === undefined || parts[5] === "-" ? null : Number(parts[5]);
+      out.readOnly[idx] = {
+        ...out.readOnly[idx],
+        at: Number.isFinite(at) ? at : 0,
+        command,
+        rule,
+        ...(parts[5] !== undefined ? { exitCode: Number.isFinite(exitCode as number) ? exitCode : null } : {}),
+        ...(parts[6] && parts[6] !== "-" ? { outcome: parts[6] } : {}),
+      };
     } else if (parts[0] === "approval" && parts[1] === "read_only" && parts.length >= 6 && /^\d+$/.test(parts[2])) {
       const idx = Number(parts[2]);
       while (out.readOnly.length <= idx) out.readOnly.push({ command: "", rule: "", at: 0 });

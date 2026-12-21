@@ -85,13 +85,14 @@ test("contract block can be split across chunks and is accepted only before the 
   const lateTurn = turn({ baselineCaptured: true });
   const late = scanAgentContract(lateTurn, "m2", full);
   assert.equal(late.found, true);
-  assert.equal(late.late, true, "a block after the first edit is ignored");
-  assert.equal(lateTurn.done_contract, undefined);
+  assert.equal(late.late, true, "a block after the first edit is marked late and kept");
+  assert.equal(lateTurn.done_contract?.late, true);
+  assert.equal(lateTurn.done_contract?.criteria.length, 1);
 
   const pendingTurn = turn({ editStarted: true });
   const pending = scanAgentContract(pendingTurn, "m3", full);
-  assert.equal(pending.late, true, "a block after a mutation tool started is ignored before completion");
-  assert.equal(pendingTurn.done_contract, undefined);
+  assert.equal(pending.late, true, "a block after a mutation tool started is marked late and kept");
+  assert.equal(pendingTurn.done_contract?.late, true);
 
   const baseTurn = turn({
     done_contract: parseDoneContractJson(
@@ -303,7 +304,7 @@ test("a successful outside-workspace delete is DONE and its receipt names the on
     assert.equal(result.gate.edits[0].kind, "shell");
     assert.equal(result.gate.checks.length, 0);
     assert.match(result.gate.receiptText, /^approval edit 0 user_approval one-way Shell%20delete%20cannot%20be%20undone/m);
-    assert.match(result.gate.receiptText, /^edit \d+ - shell$/m);
+    assert.match(result.gate.receiptText, /^edit \d+ - shell 0 ok /m);
     assert.match(result.gate.receiptText, /^evidence_ledger v1$/m, "the receipt and replay ledger stay intact");
     assert.match(result.gate.receiptText, /^evidence_ref edit 0 /m);
     assert.match(result.gate.receiptText, /^evidence_ref edit_approval 0 /m);
@@ -313,6 +314,91 @@ test("a successful outside-workspace delete is DONE and its receipt names the on
     assert.ok(contractEvent, "the gate event is written");
     const again = await h.engine.runCheck(session.id, result.turnId);
     assert.equal(again.ok, false, "nothing to run for a one-way delete turn");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("an approved outside delete whose command fails ends NOT VERIFIED and names the failure", async () => {
+  const h = setupContractEngine();
+  try {
+    const { session } = await h.engine.createSession(h.project.id);
+    const result = await runTurnWithApprovals(h, session.id, "/outside-delete-fail");
+    assert.equal(result.gate.verdict, "NOT VERIFIED");
+    assert.match(result.gate.summary, /Shell command failed \(exit 1\)/);
+    assert.equal(result.gate.edits.length, 1);
+    assert.equal(result.gate.edits[0].kind, "shell");
+    assert.equal(result.gate.edits[0].exitCode, 1);
+    assert.equal(result.gate.edits[0].outcome, "failed");
+    assert.match(result.gate.receiptText, /^edit \d+ - shell 1 failed rm%20--%20\.\.\/outside-keep\.txt/m);
+    assert.match(result.gate.receiptText, /^approval edit 0 user_approval one-way Shell%20delete/m);
+    assert.match(result.gate.receiptText, /^evidence_ledger v1$/m);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a contract that arrives after the edit is used and the turn reaches VERIFIED", async () => {
+  const h = setupContractEngine();
+  try {
+    const { session } = await h.engine.createSession(h.project.id);
+    const result = await runTurnWithApprovals(h, session.id, "/late-valid-contract");
+    assert.equal(result.gate.verdict, "VERIFIED");
+    assert.equal(result.gate.done_contract?.late, true);
+    assert.equal(result.gate.done_contract?.criteria[0]?.result?.state, "pass");
+    assert.ok(result.gate.checks.some((c) => c.command === "test -f late-ready.txt" && c.passed && c.exitCode === 0));
+    assert.match(result.gate.receiptText, /^contract_late yes$/m);
+    assert.match(result.gate.receiptText, /^check \d+ pass 0 test -f late-ready\.txt$/m);
+    assert.equal(result.turnEvents.some((e) => e.type === "notice" && /Done contract ignored/.test(String(e.data.text))), false);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("mixed edits plus a one-way delete with no check ends DONE with the approval named", async () => {
+  const h = setupContractEngine();
+  try {
+    const { session } = await h.engine.createSession(h.project.id);
+    const result = await runTurnWithApprovals(h, session.id, "Edit one file, then delete an outside file, then run an unknown shell command.");
+    assert.equal(result.gate.verdict, "DONE");
+    assert.equal(result.gate.summary, "Done and recorded, nothing to check.");
+    const approvals = result.gate.receiptText.split("\n").filter((l) => l.startsWith("approval edit ") && l.includes(" one-way "));
+    assert.equal(approvals.length, 2, "the outside delete and unknown shell approvals are named");
+    assert.ok(approvals.some((l) => l.includes("Deletes%20outside")));
+    assert.ok(approvals.some((l) => l.includes("Shell%20command%20cannot%20be%20classified")));
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a successful unknown write with no check ends the neutral DONE state", async () => {
+  const h = setupContractEngine();
+  try {
+    const { session } = await h.engine.createSession(h.project.id);
+    const result = await runTurnWithApprovals(h, session.id, "/shell-write");
+    assert.equal(result.gate.verdict, "DONE");
+    assert.equal(result.gate.summary, "Done and recorded, nothing to check.");
+    assert.match(result.gate.receiptText, /^edit \d+ - shell 0 ok echo%20hi%20%3E%20created\.txt$/m);
+    assert.match(result.gate.receiptText, /^approval edit 0 user_approval one-way Shell%20command%20cannot%20be%20classified/m);
+    assert.match(result.gate.receiptText, /^check_available no$/m);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a successful unknown shell command with no check ends the neutral DONE state", async () => {
+  const h = setupContractEngine();
+  try {
+    const { session } = await h.engine.createSession(h.project.id);
+    const result = await runTurnWithApprovals(h, session.id, "/unknown-shell");
+    assert.equal(result.gate.verdict, "DONE");
+    assert.equal(result.gate.summary, "Done and recorded, nothing to check.");
+    assert.equal(result.gate.edits.length, 1);
+    assert.equal(result.gate.edits[0].kind, "shell");
+    assert.equal(result.gate.edits[0].exitCode, 0);
+    assert.equal(result.gate.edits[0].outcome, "ok");
+    assert.match(result.gate.receiptText, /^edit \d+ - shell 0 ok python3%20mystery\.py$/m);
+    assert.match(result.gate.receiptText, /^approval edit 0 user_approval one-way Shell%20command%20cannot%20be%20classified/m);
   } finally {
     h.cleanup();
   }

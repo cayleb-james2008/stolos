@@ -2,9 +2,57 @@ import path from "node:path";
 import { finalizeContract } from "./done-contract.ts";
 import { attachContractResultSeq, attachTurnEvidence, collectEvidenceEventIds, evidenceMetaFor, noteEvidenceEvent } from "./evidence.ts";
 import { evaluateReceiptAsync, formatReceipt } from "./gate.ts";
-import type { GateResult, SessionRec } from "./types.ts";
+import { detectDefaultCheck, runCheckCommand } from "./check-run.ts";
+import type { GateResult, SessionRec, ToolState } from "./types.ts";
 import type { Runtime, TurnCtx, TurnRuntime } from "./engine-types.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
+
+
+async function runLateContractChecks(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, projectPath: string): Promise<void> {
+  const contract = turn.done_contract;
+  if (!contract || !contract.late || contract.invalid || !projectPath) return;
+  const lastEditAt = turn.edits.length ? Math.max(...turn.edits.map((e) => e.at)) : null;
+  const ran = new Set<string>();
+  for (const criterion of contract.criteria) {
+    if (criterion.evidence.kind !== "check") continue;
+    const command = criterion.evidence.command.trim();
+    if (!command || ran.has(command)) continue;
+    if (turn.checks.some((c) => c.command.trim() === command && lastEditAt !== null && c.at > lastEditAt)) continue;
+    ran.add(command);
+    const startedAt = ctx.tick();
+    const result = await runCheckCommand(projectPath, command);
+    const passed = !result.timedOut && result.exitCode === 0;
+    const toolCallId = "check_" + ctx.tick();
+    const tool: ToolState = {
+      toolCallId,
+      name: "shell",
+      title: result.timedOut ? "Check timed out" : "Check",
+      kind: "execute",
+      status: result.timedOut ? "failed" : "completed",
+      rawInput: { command, cwd: projectPath },
+      rawOutput: {
+        ...(result.exitCode !== null ? { exit_code: result.exitCode } : {}),
+        ...(result.timedOut ? { timed_out: true } : {}),
+        stdout: result.output,
+      },
+    };
+    const ev = ctx.emit(rt.sessionId, "tool.update", { tool });
+    noteEvidenceEvent(turn, ev);
+    turn.checks.push({
+      command,
+      exitCode: result.exitCode,
+      passed,
+      at: ctx.tick() || startedAt,
+      toolCallId,
+      eventSeq: ev.seq,
+    });
+  }
+}
+
+function checkAvailableFor(projectPath: string, contract: TurnRuntime["done_contract"]): boolean {
+  if (contract?.criteria.some((c) => c.evidence.kind === "check" && c.evidence.command.trim())) return true;
+  return Boolean(projectPath && detectDefaultCheck(projectPath));
+}
 
 /** Run gate work in finish order per session, even when an earlier kernel evaluation is slow. */
 function queueGate(ctx: TurnCtx, sessionId: string, work: () => Promise<void>): Promise<void> {
@@ -37,8 +85,9 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
   const rec = ctx.store.updateSession(rt.sessionId, { status, updatedAt: Date.now(), lastStopReason: stopReason });
   ctx.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason, usage: null });
   const endedAt = ctx.tick();
-  attachTurnEvidence(turn);
   const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
+  await runLateContractChecks(ctx, rt, turn, project?.path || "");
+  attachTurnEvidence(turn);
   const contract = finalizeContract(project?.path || "", turn, endedAt);
   if (contract) {
     const ev = ctx.emit(rt.sessionId, "done_contract", { turnId: turn.id, done_contract: contract });
@@ -51,6 +100,7 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
     sessionId: rt.sessionId,
     evidence: evidenceMetaFor(turn, evidenceIds),
     readOnly: turn.readOnly,
+    checkAvailable: checkAvailableFor(project?.path || "", contract),
   });
   await queueGate(ctx, rt.sessionId, async () => {
     if (ctx.isDisposed()) return;
@@ -92,8 +142,9 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     usage,
     error: err ? String(err.message || err) : undefined,
   });
-  attachTurnEvidence(turn);
   const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
+  await runLateContractChecks(ctx, rt, turn, project?.path || "");
+  attachTurnEvidence(turn);
   const contract = finalizeContract(project?.path || "", turn, endedAt);
   if (contract) {
     const ev = ctx.emit(rt.sessionId, "done_contract", { turnId: turn.id, done_contract: contract });
@@ -106,6 +157,7 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     sessionId: rt.sessionId,
     evidence: evidenceMetaFor(turn, evidenceIds),
     readOnly: turn.readOnly,
+    checkAvailable: checkAvailableFor(project?.path || "", contract),
   });
   await queueGate(ctx, rt.sessionId, async () => {
     if (ctx.isDisposed()) return;

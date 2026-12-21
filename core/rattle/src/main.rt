@@ -89,8 +89,16 @@ fn main() -> u8 {
     let mut checks: Vec<(u64, bool, Option<i64>)> = Vec::new();
     let mut has_contract = false;
     let mut contract_invalid = false;
+    let mut contract_late = false;
+    let mut check_available = false;
+    let mut any_check_failed = false;
     let mut malformed_criterion = false;
+    let mut shell_failed = false;
+    let mut any_shell_failed = false;
+    let mut shell_failed_exit: Option<i64> = None;
+    let mut shell_unknown = false;
     let mut one_way_delete_indices: Vec<u64> = Vec::new();
+    let mut one_way_indices: Vec<u64> = Vec::new();
     let mut evidence_active = false;
     let mut evidence_malformed: u64 = 0;
     let mut evidence_bad_id: u64 = 0;
@@ -222,6 +230,34 @@ fn main() -> u8 {
             }
         } else if tokens.len() >= 4 && tokens[0] == b"edit" {
             if let Some(at) = parse_u64(tokens[1]) {
+                if tokens[3] == b"shell" {
+                    if tokens.len() < 6 {
+                        shell_unknown = true;
+                    } else {
+                        let exit_opt = if tokens[4] == b"-" {
+                            None
+                        } else {
+                            parse_i64(tokens[4])
+                        };
+                        let outcome_ok = tokens[5] == b"ok";
+                        let exit_ok = match exit_opt {
+                            Some(0) => true,
+                            _ => false,
+                        };
+                        if !outcome_ok || !exit_ok {
+                            if tokens[5] == b"failed" || (exit_opt.is_some() && exit_opt != Some(0)) {
+                                shell_failed = true;
+                                any_shell_failed = true;
+                                shell_failed_exit = exit_opt;
+                            } else {
+                                shell_unknown = true;
+                            }
+                        } else {
+                            shell_failed = false;
+                            shell_failed_exit = None;
+                        }
+                    }
+                }
                 edit_count += 1;
                 if !has_edit || at < first_edit {
                     first_edit = at;
@@ -235,6 +271,9 @@ fn main() -> u8 {
             if let Some(at) = parse_u64(tokens[1]) {
                 check_count += 1;
                 let passed = tokens[2] == b"pass";
+                if !passed {
+                    any_check_failed = true;
+                }
                 let exit_code = if tokens[3] == b"-" {
                     None
                 } else {
@@ -243,8 +282,21 @@ fn main() -> u8 {
                 checks.push((at, passed, exit_code));
             }
         } else if tokens.len() >= 6 && tokens[0] == b"approval" && tokens[1] == b"edit" && tokens[4] == b"one-way" {
-            if starts_with_token(tokens[5], b"Shell%20delete") || starts_with_token(tokens[5], b"Deletes%20outside") {
-                if let Some(idx) = parse_u64(tokens[2]) {
+            if let Some(idx) = parse_u64(tokens[2]) {
+                if tokens[3] != b"-" && tokens[3].len() > 0 {
+                    let mut seen = false;
+                    let mut j = 0;
+                    while j < one_way_indices.len() {
+                        if one_way_indices[j] == idx {
+                            seen = true;
+                        }
+                        j += 1;
+                    }
+                    if !seen {
+                        one_way_indices.push(idx);
+                    }
+                }
+                if starts_with_token(tokens[5], b"Shell%20delete") || starts_with_token(tokens[5], b"Deletes%20outside") {
                     let mut seen = false;
                     let mut j = 0;
                     while j < one_way_delete_indices.len() {
@@ -258,8 +310,13 @@ fn main() -> u8 {
                     }
                 }
             }
+        } else if tokens.len() == 2 && tokens[0] == b"check_available" {
+            check_available = tokens[1] == b"yes";
         } else if tokens.len() >= 2 && tokens[0] == b"contract_request" {
             has_contract = true;
+        } else if tokens.len() >= 2 && tokens[0] == b"contract_late" {
+            has_contract = true;
+            contract_late = true;
         } else if tokens.len() >= 2 && tokens[0] == b"contract_invalid" {
             has_contract = true;
             contract_invalid = true;
@@ -552,9 +609,9 @@ fn main() -> u8 {
         let mut i = 0;
         while i < criteria.len() {
             let c = criteria[i];
-            if !c.0 || !c.1 {
+            if !contract_late && (!c.0 || !c.1) {
                 inconclusive = true;
-            } else if edit_count > 0 && c.2 >= first_edit {
+            } else if !contract_late && edit_count > 0 && c.2 >= first_edit {
                 baseline_after_edit = true;
             } else if edit_count > 0 {
                 if c.3 == 0 || !c.4 {
@@ -635,18 +692,36 @@ fn main() -> u8 {
         }
         i += 1;
     }
-    let all_one_way_delete = edit_count > 0 && one_way_delete_count == edit_count;
+    let all_one_way_delete = edit_count > 0 && one_way_delete_count == edit_count && !shell_unknown && !any_shell_failed && !any_check_failed;
+
+    let mut one_way_named_count: u64 = 0;
+    let mut i = 0;
+    while i < one_way_indices.len() {
+        if one_way_indices[i] < edit_count {
+            one_way_named_count += 1;
+        }
+        i += 1;
+    }
+    let has_one_way_approval = one_way_named_count > 0;
+    let done_ok = all_one_way_delete || (has_one_way_approval && !shell_unknown && !any_shell_failed && !check_available && !any_check_failed);
 
     match latest {
         None => {
-            if all_one_way_delete {
+            if shell_failed {
+                println!("NOT VERIFIED");
+                match shell_failed_exit {
+                    None => println!("Shell command failed."),
+                    Some(code) => println!("Shell command failed (exit {}).", code),
+                }
+            } else if has_contract && contract_invalid {
+                println!("NEEDS_CHECK");
+                println!("Edit applied. The model's check plan was unusable.");
+            } else if done_ok {
                 println!("DONE");
                 println!("Done and recorded, nothing to check.");
             } else {
                 println!("NEEDS_CHECK");
-                if has_contract && contract_invalid {
-                    println!("Edit applied. The model's check plan was unusable.");
-                } else if check_count > 0 {
+                if check_count > 0 {
                     println!("Code changed after the last check — run a check again.");
                 } else {
                     println!("No check ran after the last edit.");
