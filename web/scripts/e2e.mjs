@@ -1673,10 +1673,10 @@ try {
   await page.getByTestId("permission-card").getByRole("button", { name: "Allow once" }).click({ timeout: 8000 });
   await page.getByTestId("verdict-stamp").filter({ hasText: "NOT VERIFIED" }).first().waitFor({ timeout: 8000 });
   const failedDeleteProof = page.getByTestId("turn-proof").last();
-  await failedDeleteProof.filter({ hasText: /Shell command failed \(exit 1\)/ }).waitFor({ timeout: 8000 });
+  await failedDeleteProof.filter({ hasText: /The command `rm -- \.\.\/outside-keep\.txt/ }).waitFor({ timeout: 8000 });
   await failedDeleteProof.click();
   const failedDeleteDialog = page.getByRole("dialog");
-  await failedDeleteDialog.getByText(/Shell command failed \(exit 1\)/).waitFor({ timeout: 8000 });
+  await failedDeleteDialog.getByText(/The command `rm -- \.\.\/outside-keep\.txt/).waitFor({ timeout: 8000 });
   await page.keyboard.press("Escape");
   await failedDeleteDialog.waitFor({ state: "detached", timeout: 5000 });
   ok("a failed outside-workspace delete shows NOT VERIFIED and names the failure");
@@ -1894,6 +1894,23 @@ try {
   await page.getByTestId("verdict-stamp").filter({ hasText: "NO CHANGES" }).first().waitFor({ timeout: 8000 });
   assert.equal(await page.getByTestId("undo-turn").count(), 0, "a turn with no changes shows no undo control");
   ok("B46: a turn with no changes shows no undo control");
+
+  await b40NewRun();
+  await setPrompt("/skill-warning");
+  await prompt.press("Enter");
+  await page.getByText(/Broken skill links: .*omarchy/).waitFor({ timeout: 8000 });
+  await setPrompt("/skill-warning");
+  await prompt.press("Enter");
+  await page.getByTestId("turn-proof").nth(1).waitFor({ timeout: 8000 });
+  assert.equal(await page.getByText(/Broken skill links:/).count(), 1, "broken skill links show one plain warning, not one per turn");
+  assert.equal(await page.getByText(/skill discovery warning:/).count(), 0, "raw skill discovery diagnostics are hidden when they are only broken links");
+  ok("B47: broken skill links show one plain warning, not one per turn");
+
+  await b40NewRun();
+  await setPrompt("/skill-warning-error");
+  await prompt.press("Enter");
+  await page.getByText(/SKILL\.md could not be read/).waitFor({ timeout: 8000 });
+  ok("B47: a real skill loading error stays visible");
 
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");

@@ -1168,7 +1168,7 @@ test("a failed shell command that wrote a file is recorded as a shell edit", asy
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NOT VERIFIED");
-    assert.match(g.summary, /Shell command failed \(exit 1\)/);
+    assert.equal(g.summary, "The command `echo x > partial.txt; exit 1` failed. The edit is still applied.");
     assert.equal(g.checks.length, 0);
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].kind, "shell");

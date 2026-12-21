@@ -1,6 +1,8 @@
 import type { NotificationCtx, Runtime } from "./engine-types.ts";
 import { scanAgentContract } from "./done-contract.ts";
 import { oneLine } from "./util.ts";
+import { brokenSkillLinksNotice, parseSkillDiscoveryWarning } from "./skill-warnings.ts";
+import { loadSeenSkillLinks, saveSeenSkillLinks } from "./store-skill-warnings.ts";
 
 export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: string, params: any): void {
   if (rt.detaching) return;
@@ -14,6 +16,22 @@ export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: st
       const text = u.content && u.content.type === "text" ? String(u.content.text ?? "") : "";
       if (!text) return;
       const messageId = String(u.messageId || "");
+      if (su === "agent_message_chunk") {
+        const skillWarning = parseSkillDiscoveryWarning(text);
+        if (skillWarning) {
+          if (skillWarning.brokenLinks.length > 0) {
+            const seen = loadSeenSkillLinks(ctx.store.dir);
+            const fresh = skillWarning.brokenLinks.filter((p) => !seen.has(p));
+            if (fresh.length > 0) {
+              for (const p of fresh) seen.add(p);
+              saveSeenSkillLinks(ctx.store.dir, seen);
+              ctx.emit(rt.sessionId, "notice", { text: brokenSkillLinksNotice(fresh), tone: "warn" });
+            }
+          }
+          // Hide only the broken-link diagnostic wall; real loading errors stay visible.
+          if (!skillWarning.hasRealErrors) return;
+        }
+      }
       ctx.emit(rt.sessionId, "message.delta", {
         messageId,
         role: su === "agent_message_chunk" ? "agent" : "thought",

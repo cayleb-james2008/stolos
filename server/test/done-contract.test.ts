@@ -325,7 +325,7 @@ test("an approved outside delete whose command fails ends NOT VERIFIED and names
     const { session } = await h.engine.createSession(h.project.id);
     const result = await runTurnWithApprovals(h, session.id, "/outside-delete-fail");
     assert.equal(result.gate.verdict, "NOT VERIFIED");
-    assert.match(result.gate.summary, /Shell command failed \(exit 1\)/);
+    assert.match(result.gate.summary, /^The command `rm -- \.\.\/outside-keep\.txt[^`]*` failed\. The edit is still applied\.$/);
     assert.equal(result.gate.edits.length, 1);
     assert.equal(result.gate.edits[0].kind, "shell");
     assert.equal(result.gate.edits[0].exitCode, 1);
