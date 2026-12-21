@@ -354,6 +354,102 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/b50-unsnap-pair") {
+    inTurn = true;
+    const editId = "call_b50_pair_edit_" + ++toolSeq;
+    const editInput = { path: "note-a.txt", content: "one\n" };
+    const shellId = "call_b50_pair_shell_" + ++toolSeq;
+    const shellInput = { command: "printf hello > big.txt", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: editId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: editInput });
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    const editDecision = await askPermission(
+      { toolCallId: editId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: editInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(editDecision?.outcome === "selected" && String(editDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    fs.writeFileSync("note-a.txt", "one\n");
+    notify({ sessionUpdate: "tool_call_update", toolCallId: editId, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote note-a.txt" } }] });
+    const shellDecision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    fs.writeFileSync("big.txt", "hello");
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b50_pair_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b50-edit-and-shell" || text === "/b50-edits-and-oneway") {
+    inTurn = true;
+    const oneWay = text === "/b50-edits-and-oneway";
+    const edits = [
+      { id: "call_b50_edit_a_" + ++toolSeq, input: { path: "note-a.txt", content: "one\n" } },
+      { id: "call_b50_edit_b_" + ++toolSeq, input: { path: "note-b.txt", content: "two\n" } },
+      { id: "call_b50_edit_c_" + ++toolSeq, input: { path: "note-c.txt", content: "three\n" } },
+    ];
+    const shellId = "call_b50_shell_" + ++toolSeq;
+    const shellInput = { command: oneWay ? "rm notes.txt" : "printf hello > notes.txt", cwd: process.cwd() };
+    for (const edit of edits) {
+      notify({ sessionUpdate: "tool_call", toolCallId: edit.id, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: edit.input });
+    }
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    for (const edit of edits) {
+      const editDecision = await askPermission(
+        { toolCallId: edit.id, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: edit.input },
+        [
+          { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+          { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
+          { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+        ],
+      );
+      if (!(editDecision?.outcome === "selected" && String(editDecision.optionId).startsWith("allow"))) {
+        inTurn = false;
+        promptResolve?.({ stopReason: "cancelled", usage: null });
+        return;
+      }
+      fs.writeFileSync(edit.input.path, edit.input.content);
+      notify({ sessionUpdate: "tool_call_update", toolCallId: edit.id, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote " + edit.input.path } }] });
+    }
+    const shellDecision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    if (oneWay) {
+      if (fs.existsSync("notes.txt")) fs.unlinkSync("notes.txt");
+    } else {
+      fs.writeFileSync("notes.txt", "hello");
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b50_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/read-secret") {
     inTurn = true;
     const rpcId = 700 + ++toolSeq;

@@ -221,7 +221,7 @@ export function reversibleFilesForTurn(rt: Runtime, projectPath: string, extraPa
   for (const [, tool] of rt.tools) {
     if (!tool || tool.status === "completed" || tool.status === "failed") continue;
     const action = buildToolAction(projectPath, tool);
-    if (classifyDoorTS(action).doorClass !== "reversible") continue;
+    if (runtimeDoorVerdict(action, classifyDoorTS(action), projectPath, rt.turn).doorClass !== "reversible") continue;
     if (action.pathScope === "inside") {
       const rel = toolPaths(tool.rawInput);
       if (rel) add(normalizedToolPath(rel, projectPath));

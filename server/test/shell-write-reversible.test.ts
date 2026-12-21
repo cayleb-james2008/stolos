@@ -139,6 +139,74 @@ test("B49 printf hello > notes.txt is reversible, covered by the turn grant, and
   }
 });
 
+test("B50 a reversible edit grant covers several edits and a following inside-workspace shell write with one prompt", async () => {
+  const t = await setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    const turn = await t.engine.prompt(session.id, "/b50-edit-and-shell");
+    const data = (await nextPending(t, session.id)).data as PermData;
+    assert.equal(data.doorClass, "reversible");
+    assert.equal(data.doorReason, "Edits a workspace file; a snapshot is saved before the write.");
+    assert.deepEqual(data.reversibleFiles, ["note-a.txt", "note-b.txt", "note-c.txt", "notes.txt"]);
+    assert.equal((await postPerm(t, session.id, { requestId: data.requestId, grantReversible: true, optionId: "allow_once" })).status, 200);
+    const gate = await waitTurn(t, turn.turnId);
+    assert.equal(t.events.filter((e) => e.sessionId === session.id && e.type === "permission.request").length, 1, "one prompt covers three edits and the shell write");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "note-a.txt"), "utf8"), "one\n");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "note-b.txt"), "utf8"), "two\n");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "note-c.txt"), "utf8"), "three\n");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "notes.txt"), "utf8"), "hello");
+    assert.equal(gate.edits.length, 4);
+    assert.ok(gate.edits.every((e) => e.approval === "batch_approval" && e.doorClass === "reversible"));
+    const lines = gate.receiptText.split("\n").filter((l) => /^approval edit \d+ /.test(l));
+    assert.equal(lines.length, 4);
+    const reasonOf = (line: string) => decodeURIComponent(line.split(" ").slice(5).join(" "));
+    for (const line of lines.slice(0, 3)) {
+      assert.match(line, /^approval edit \d+ batch_approval reversible /);
+      assert.equal(reasonOf(line), "Edits a workspace file; a snapshot is saved before the write.");
+    }
+    assert.match(lines[3], /^approval edit 3 batch_approval reversible /);
+    assert.equal(reasonOf(lines[3]), SHELL_WRITE_REASON);
+    assert.equal(gate.verdict, "NEEDS_CHECK");
+    assert.equal(gate.summary, "No check ran after the last edit.");
+    assert.doesNotMatch(gate.receiptText, /^approval edit .* one-way /m);
+  } finally {
+    await t.close();
+  }
+});
+
+test("B50 several reversible edits followed by one one-way shell command ask twice total", async () => {
+  const t = await setup();
+  try {
+    fs.writeFileSync(path.join(t.projectDir, "notes.txt"), "keep\n");
+    const { session } = await t.engine.createSession(t.project.id);
+    const turn = await t.engine.prompt(session.id, "/b50-edits-and-oneway");
+    const first = (await nextPending(t, session.id)).data as PermData;
+    assert.equal(first.doorClass, "reversible");
+    assert.equal((await postPerm(t, session.id, { requestId: first.requestId, grantReversible: true, optionId: "allow_once" })).status, 200);
+    const secondEvent = await nextPending(t, session.id);
+    const second = secondEvent.data as PermData;
+    assert.equal(second.doorClass, "one-way");
+    assert.equal(second.doorReason, "Shell delete cannot be undone automatically and may target files outside the workspace.");
+    assert.equal((await postPerm(t, session.id, { requestId: second.requestId, grantReversible: true, optionId: "allow_once" })).status, 400);
+    assert.equal((await postPerm(t, session.id, { requestId: second.requestId, optionId: "allow_once" })).status, 200);
+    const gate = await waitTurn(t, turn.turnId);
+    assert.equal(t.events.filter((e) => e.sessionId === session.id && e.type === "permission.request").length, 2, "three edits use one grant, then the one-way command asks once");
+    assert.equal(t.events.filter((e) => e.sessionId === session.id && e.type === "permission.grant").length, 1);
+    for (const [name, text] of [["note-a.txt", "one\n"], ["note-b.txt", "two\n"], ["note-c.txt", "three\n"]]) {
+      assert.equal(fs.readFileSync(path.join(t.projectDir, name), "utf8"), text);
+    }
+    assert.equal(fs.existsSync(path.join(t.projectDir, "notes.txt")), false);
+    const lines = gate.receiptText.split("\n").filter((l) => /^approval edit \d+ /.test(l));
+    assert.equal(lines.length, 4);
+    assert.ok(lines.slice(0, 3).every((l) => /^approval edit \d+ batch_approval reversible /.test(l)));
+    assert.match(lines[3], /^approval edit 3 user_approval one-way /);
+    assert.equal(decodeURIComponent(lines[3].split(" ").slice(5).join(" ")), second.doorReason);
+    assert.notEqual(gate.verdict, "FAILED");
+  } finally {
+    await t.close();
+  }
+});
+
 test("B49 rm notes.txt stays one-way and is never covered by a grant", async () => {
   const t = await setup();
   try {
@@ -194,6 +262,27 @@ test("B49 make deploy stays one-way and is never covered by a grant", async () =
   }
 });
 
+test("B50 an unsnapshottable pending shell write is not listed in the turn grant coverage", async () => {
+  const t = await setup();
+  try {
+    fs.writeFileSync(path.join(t.projectDir, "big.txt"), Buffer.alloc(2 * 1024 * 1024 + 1, "x"));
+    const { session } = await t.engine.createSession(t.project.id);
+    const turn = await t.engine.prompt(session.id, "/b50-unsnap-pair");
+    const first = (await nextPending(t, session.id)).data as PermData;
+    assert.equal(first.doorClass, "reversible");
+    assert.deepEqual(first.reversibleFiles, ["note-a.txt"]);
+    assert.equal((await postPerm(t, session.id, { requestId: first.requestId, grantReversible: true, optionId: "allow_once" })).status, 200);
+    const second = (await nextPending(t, session.id)).data as PermData;
+    assert.equal(second.doorClass, "one-way");
+    assert.equal(second.doorReason, SHELL_WRITE_UNSNAPSHOTTABLE_REASON);
+    assert.equal((await postPerm(t, session.id, { requestId: second.requestId, optionId: "allow_once" })).status, 200);
+    await waitTurn(t, turn.turnId);
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "note-a.txt"), "utf8"), "one\n");
+  } finally {
+    await t.close();
+  }
+});
+
 test("B49 a write the app cannot snapshot is downgraded to one-way", async () => {
   const t = await setup();
   try {
@@ -203,6 +292,7 @@ test("B49 a write the app cannot snapshot is downgraded to one-way", async () =>
     const data = (await nextPending(t, session.id)).data as PermData;
     assert.equal(data.doorClass, "one-way");
     assert.equal(data.doorReason, SHELL_WRITE_UNSNAPSHOTTABLE_REASON);
+    assert.equal((data.reversibleFiles || []).includes("big.txt"), false, "an unsnapshottable write is not listed as covered by the turn grant");
     assert.equal((await postPerm(t, session.id, { requestId: data.requestId, grantReversible: true, optionId: "allow_once" })).status, 400);
     assert.equal((await postPerm(t, session.id, { requestId: data.requestId, optionId: "allow_once" })).status, 200);
     await waitTurn(t, turn.turnId);

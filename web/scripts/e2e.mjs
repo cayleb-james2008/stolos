@@ -1744,6 +1744,10 @@ try {
       await card.getByRole("heading", { name: "Allow this edit?" }).waitFor();
       const filesText = await card.getByTestId("batch-reversible-files").innerText();
       for (const rel of ["a.txt", "b.txt", "c.txt"]) assert.ok(filesText.includes(rel), "file list names " + rel);
+      assert.equal(
+        await card.getByTestId("batch-reversible-coverage").innerText(),
+        "Covers reversible edits, checks, and inside-workspace shell writes with an undo snapshot for the rest of this turn.",
+      );
       await card.getByRole("button", { name: "Approve reversible edits for this turn" }).waitFor();
     }
     await card.getByRole("button", { name: "Allow once" }).click();
@@ -1768,6 +1772,10 @@ try {
   await b40GrantCard.waitFor({ timeout: 8000 });
   const b40Files = await b40GrantCard.getByTestId("batch-reversible-files").innerText();
   for (const rel of ["a.txt", "b.txt", "c.txt"]) assert.ok(b40Files.includes(rel), "grant file list names " + rel);
+  assert.equal(
+    await b40GrantCard.getByTestId("batch-reversible-coverage").innerText(),
+    "Covers reversible edits, checks, and inside-workspace shell writes with an undo snapshot for the rest of this turn.",
+  );
   await b40GrantCard.getByRole("button", { name: "Approve reversible edits for this turn" }).click();
   const b40GrantDone = await b40Gate(b40Grant);
   assert.equal(b40GrantDone.gate.verdict, "VERIFIED");
@@ -1800,6 +1808,7 @@ try {
   await b40OwDelCard.waitFor({ timeout: 8000 });
   const b40DelReason = await b40OwDelCard.getByTestId("one-way-reason").innerText();
   assert.ok(b40DelReason.includes("One-way: Deletes outside the workspace"), "plain one-way reason for delete: " + b40DelReason);
+  assert.equal(await b40OwDelCard.getByTestId("batch-reversible-coverage").count(), 0, "no grant coverage on a one-way delete");
   assert.equal(await b40OwDelCard.getByRole("button", { name: "Approve reversible edits for this turn" }).count(), 0, "no batch button on a one-way delete");
   await b40OwDelCard.getByRole("button", { name: "Allow once" }).click();
 
@@ -1843,6 +1852,54 @@ try {
   await page.getByTestId("turn-undo-result").last().filter({ hasText: /Undone: restored 1 file\./ }).waitFor({ timeout: 8000 });
   assert.equal(fs.existsSync(b49Notes), false, "reversible shell write is removed by undo");
   ok("B49: printf hello > notes.txt is offered as reversible, covered by the turn grant, and undone");
+
+  // B50: the default approval on a reversible card grants the turn, covers several edits
+  // and an inside-workspace shell write with one click, and names the tier in the receipt.
+  const b50FilesToClear = ["note-a.txt", "note-b.txt", "note-c.txt", "notes.txt"];
+  for (const rel of b50FilesToClear) fs.rmSync(path.join(projectDir, rel), { force: true });
+  const b50Session = await b40NewRun();
+  await setPrompt("/b50-edit-and-shell");
+  await prompt.press("Enter");
+  const b50Req = await b40Pending(b50Session, 1);
+  const b50Card = b40Card(b50Req.data.requestId);
+  await b50Card.waitFor({ timeout: 8000 });
+  assert.equal(await b50Card.getByTestId("batch-reversible-coverage").count(), 1, "grant coverage is shown before the click");
+  const b50Files = await b50Card.getByTestId("batch-reversible-files").innerText();
+  for (const rel of b50FilesToClear) assert.ok(b50Files.includes(rel), "coverage file list names " + rel);
+  assert.equal(await b50Card.getByRole("button", { name: "Approve reversible edits for this turn" }).count(), 1);
+  assert.equal(await b50Card.getByRole("button", { name: "Allow once" }).count(), 1);
+  await b50Card.getByRole("button", { name: "Approve reversible edits for this turn" }).click();
+  const b50Done = await b40Gate(b50Session);
+  assert.equal(b50Done.events.filter((e) => e.type === "permission.request").length, 1, "one approval click covers the edits and shell write");
+  assert.equal(b50Done.events.filter((e) => e.type === "permission.grant").length, 1);
+  assert.equal(b50Done.gate.edits.length, 4);
+  assert.ok(b50Done.gate.edits.every((e) => e.approval === "batch_approval" && e.doorClass === "reversible"));
+  assert.equal(b50Done.gate.receiptText.split("\n").filter((l) => /^approval edit \d+ batch_approval reversible /.test(l)).length, 4);
+  assert.doesNotMatch(b50Done.gate.receiptText, /^approval edit .* one-way /m);
+  for (const [rel, text] of [["note-a.txt", "one\n"], ["note-b.txt", "two\n"], ["note-c.txt", "three\n"], ["notes.txt", "hello"]]) {
+    assert.equal(fs.readFileSync(path.join(projectDir, rel), "utf8"), text);
+  }
+  assert.equal(b50Done.gate.verdict, "NEEDS_CHECK", "a covered edit with no check ends neutrally with the tier named");
+  ok("B50: one default approval covers three edits and an inside-workspace shell write, with batch_approval reversible in the receipt");
+
+  // B50: Enter on a reversible card (with no button focused) is the same turn grant.
+  for (const rel of b50FilesToClear) fs.rmSync(path.join(projectDir, rel), { force: true });
+  const b50EnterSession = await b40NewRun();
+  await setPrompt("/b50-edit-and-shell");
+  await prompt.press("Enter");
+  const b50EnterReq = await b40Pending(b50EnterSession, 1);
+  await b40Card(b50EnterReq.data.requestId).waitFor({ timeout: 8000 });
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  await page.keyboard.press("Enter");
+  const b50EnterDone = await b40Gate(b50EnterSession);
+  assert.equal(b50EnterDone.events.filter((e) => e.type === "permission.request").length, 1, "Enter grants the turn and covers the remaining edits and shell write");
+  assert.equal(b50EnterDone.events.filter((e) => e.type === "permission.grant").length, 1);
+  assert.equal(b50EnterDone.gate.edits.length, 4);
+  assert.ok(b50EnterDone.gate.edits.every((e) => e.approval === "batch_approval" && e.doorClass === "reversible"));
+  for (const [rel, text] of [["note-a.txt", "one\n"], ["note-b.txt", "two\n"], ["note-c.txt", "three\n"], ["notes.txt", "hello"]]) {
+    assert.equal(fs.readFileSync(path.join(projectDir, rel), "utf8"), text);
+  }
+  ok("B50: Enter on a reversible card grants the turn and covers the remaining edits and inside-workspace shell write");
 
   // B46: per-turn undo restores all files from one turn, names what cannot come back,
   // stays absent for no-op turns, and survives a reload.
