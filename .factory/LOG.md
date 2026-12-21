@@ -63,3 +63,8 @@ One or two lines per item. Older detail is archived outside the repo.
   with the same one-tap Run check (parse error stays in the receipt record); successful
   one-way-approved outside-workspace deletes end `DONE` ("Done and recorded, nothing to check")
   with the approval named in the receipt, never `NEEDS_CHECK`.
+- B45 — Proof truth: receipts record the exit status of every shell command, failed commands end
+  `NOT VERIFIED` and are never `DONE`, and late valid contracts run against the final edit.
+  Mixed edits with a one-way delete and successful generic one-way shell commands end `DONE`
+  with every approval named when nothing can be checked (or stay neutral with Run check when a
+  check applies); failed checks never become `DONE`.

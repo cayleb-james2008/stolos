@@ -79,7 +79,24 @@ export function scanAgentContract(turn: TurnRuntime, messageId: string, text: st
       turn.done_contract = lateContract;
       return { found: true, late: true, contract: lateContract };
     }
-    return { found: true, late: true };
+    lateContract.late = true;
+    const firstEditAt = turn.edits.length ? Math.min(...turn.edits.map((e) => e.at)) : null;
+    if (firstEditAt !== null) {
+      lateContract.criteria = lateContract.criteria.map((c) => {
+        if (c.evidence.kind !== "check") return c;
+        const wanted = c.evidence.command.trim();
+        let found: (typeof turn.checks)[number] | null = null;
+        for (const ch of turn.checks) {
+          if (ch.at >= firstEditAt || ch.command.trim() !== wanted) continue;
+          if (!found || ch.at >= found.at) found = ch;
+        }
+        if (!found) return c;
+        const base = found.exitCode === null ? result("error", null, found.at) : result(found.passed ? "pass" : "fail", found.exitCode, found.at);
+        return { ...c, baseline: found.eventSeq !== undefined ? { ...base, eventSeq: found.eventSeq } : base };
+      });
+    }
+    turn.done_contract = lateContract;
+    return { found: true, late: true, contract: lateContract };
   }
   const contract = parseDoneContractJson(block, turn.userRequest, Date.now());
   turn.done_contract = contract;

@@ -135,6 +135,9 @@ test("a one-way approved edit is named in the receipt and ends DONE, never NEEDS
     approval: "user_approval",
     doorClass: "one-way",
     doorReason: "Shell delete cannot be undone automatically and may target files outside the workspace.",
+    exitCode: 0,
+    outcome: "ok",
+    command: "rm -- ../outside-keep.txt",
   };
   const text = formatReceipt("turn_outside", 1, 200, "end_turn", [oneWay], []);
   assert.match(text, /^approval edit 0 user_approval one-way /m);
@@ -147,7 +150,13 @@ test("a one-way approved edit is named in the receipt and ends DONE, never NEEDS
   assert.equal(classifyTS(formatReceipt("turn_outside", 1, 200, "end_turn", [oneWay], [check(110, false, 1)])).verdict, "FAILED");
   assert.equal(classifyTS(formatReceipt("turn_outside", 1, 200, "end_turn", [oneWay], [check(110, true)])).verdict, "VERIFIED");
   const mixed = formatReceipt("turn_mixed", 1, 200, "end_turn", [edit(100), oneWay], []);
-  assert.equal(classifyTS(mixed).verdict, "NEEDS_CHECK", "a reversible edit still needs a check");
+  assert.equal(classifyTS(mixed).verdict, "DONE", "mixed edits plus a one-way delete with nothing to check end DONE");
+  const mixedWithCheck = formatReceipt("turn_mixed", 1, 200, "end_turn", [edit(100), oneWay], [], undefined, { checkAvailable: true });
+  assert.equal(classifyTS(mixedWithCheck).verdict, "NEEDS_CHECK", "a reversible edit still offers Run check when one applies");
+  const failedDelete = { ...oneWay, exitCode: 1, outcome: "failed" };
+  const failed = classifyTS(formatReceipt("turn_failed", 1, 200, "end_turn", [failedDelete], []));
+  assert.equal(failed.verdict, "NOT VERIFIED");
+  assert.match(failed.summary, /failed \(exit 1\): rm -- \.\.\/outside-keep\.txt/);
 });
 
 test("read-only receipt lines round-trip, stay visible, and cannot inject checks or change the verdict", () => {

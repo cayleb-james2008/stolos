@@ -77,7 +77,7 @@ test("git status, git diff and pwd run with no prompt and leave receipt lines na
     assert.equal(lines.filter((l) => l.startsWith("read_only ")).length, 5, "each read-only run is in the receipt");
     assert.equal(lines.filter((l) => l.startsWith("approval read_only ")).length, 5);
     assert.match(gate.receiptText, /^approval read_only 0 auto_approval read-only read-only:%20git%20status$/m);
-    assert.match(gate.receiptText, /^read_only 0 \d+ git%20status read-only:%20git%20status$/m);
+    assert.match(gate.receiptText, /^read_only 0 \d+ git%20status read-only:%20git%20status 0 ok$/m);
     assert.match(gate.receiptText, /^approval read_only 3 auto_approval read-only read-only:%20git%20diff$/m);
     assert.match(gate.receiptText, /^approval read_only 4 auto_approval read-only read-only:%20git%20status$/m);
   } finally {

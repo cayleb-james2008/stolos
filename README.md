@@ -132,20 +132,22 @@ turn <id>
 started_at <epoch ms>
 ended_at <epoch ms>
 stop <reason>
+[check_available <yes|no>]
 [evidence_ledger v1]
 [session <encoded session id>]
 [evidence_event <seq> <encoded session id> <encoded turn id> <event type>]
 [evidence_ref <edit|check|edit_approval|check_approval|baseline|result> <index> <seq>]
 [approval <edit|check|read_only> <index> <approval> <doorClass> <encoded reason>]
-[read_only <index> <epoch ms> <encoded command> <encoded rule>]
+[read_only <index> <epoch ms> <encoded command> <encoded rule> <exit code or -> <ok|failed|unknown>]
 [contract_request <encoded request>]
+[contract_late yes]
 [contract_invalid <encoded reason>]
 [criterion <index> <check|artifact> <encoded target> <encoded criterion> <baseline state> <baseline exit or -> <baseline at or -> <result state> <result exit or -> <result at or ->]
-edit <epoch ms> <path or -> <kind>
+edit <epoch ms> <path or -> <kind> [<exit code or -> <ok|failed|unknown> <encoded command>] (shell edits carry these fields)
 check <epoch ms> <pass|fail> <exit code or -> <command>
 ```
 
-Contract, evidence and approval lines are optional; old receipts without them keep the legacy classifier behavior. Approval lines appear for edits or checks auto-allowed by a turn's reversible-edits grant (`batch_approval`), for one-way approved edits or checks (`user_approval` with the `one-way` door class and plain reason), and for every allowlisted read-only shell run (`auto_approval`, or `batch_approval` when a grant is active), with the door class and plain reason. `read_only` lines record each read-only command and the rule that allowed it, for example `read-only: git diff`; read-only runs are never hidden and never count as edits or checks. Evidence lines store IDs and tiny resolution metadata only, never event payloads. When `evidence_ledger v1` is present, the gate verifies every referenced ID resolves in the receipt's own session and turn, and every edit, check, timestamped contract baseline and timestamped result has an in-range, unique reference; a missing, duplicate, malformed, foreign, out-of-range or unbound ID returns `INCONCLUSIVE` naming the ID and reason.
+Contract, evidence and approval lines are optional; old receipts without them keep the legacy classifier behavior. Every shell command carries its exit status and outcome: check lines already had `pass|fail` and the exit code, and shell edits and `read_only` lines now add the exit code and `ok|failed|unknown`. A failed shell command ends `NOT VERIFIED` with the failure in plain words. `check_available yes|no` records whether a default or contract check can run in the workspace. A contract that arrives after the first edit is marked `contract_late yes`, and Stolos runs its check commands against the final edit instead of ignoring it. Approval lines appear for edits or checks auto-allowed by a turn's reversible-edits grant (`batch_approval`), for one-way approved edits or checks (`user_approval` with the `one-way` door class and plain reason), and for every allowlisted read-only shell run (`auto_approval`, or `batch_approval` when a grant is active), with the door class and plain reason. `read_only` lines record each read-only command and the rule that allowed it, for example `read-only: git diff`; read-only runs are never hidden and never count as edits or checks. Evidence lines store IDs and tiny resolution metadata only, never event payloads. When `evidence_ledger v1` is present, the gate verifies every referenced ID resolves in the receipt's own session and turn, and every edit, check, timestamped contract baseline and timestamped result has an in-range, unique reference; a missing, duplicate, malformed, foreign, out-of-range or unbound ID returns `INCONCLUSIVE` naming the ID and reason.
 
 Each receipt field is percent-escaped into one safe token (whitespace, control characters and `%` are encoded), so no field can add a line or split into another token. ACP tool `kind` and `name` are validated and sanitized before storage. Only known verifier commands count as checks; arbitrary scripts and inline interpreter bodies do not. The shell classifier scans pipeline and `||` segments for writes, but those forms never count as checks.
 

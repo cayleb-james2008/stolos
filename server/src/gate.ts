@@ -30,13 +30,15 @@ function classifyContract(p: Parsed): Verdict {
   for (let i = 0; i < contract.criteria.length; i++) {
     const c = contract.criteria[i];
     const label = decodeReceiptToken(c.text) || decodeReceiptToken(c.target) || "criterion " + (i + 1);
-    const baseOk = c.kind === "artifact" ? c.baseline.state === "exists" || c.baseline.state === "absent" : c.baseline.state === "pass" || c.baseline.state === "fail";
-    const baseExitOk = c.kind === "artifact" || c.baseline.exitCode !== null;
-    if (!baseOk || !baseExitOk || c.baseline.at === null) {
-      return inconclusive("Missing baseline before the first edit for: " + label.slice(0, 120));
-    }
-    if (p.edits.length > 0 && (firstEditAt === null || c.baseline.at >= firstEditAt)) {
-      return inconclusive("Missing baseline before the first edit for: " + label.slice(0, 120));
+    if (!contract.late) {
+      const baseOk = c.kind === "artifact" ? c.baseline.state === "exists" || c.baseline.state === "absent" : c.baseline.state === "pass" || c.baseline.state === "fail";
+      const baseExitOk = c.kind === "artifact" || c.baseline.exitCode !== null;
+      if (!baseOk || !baseExitOk || c.baseline.at === null) {
+        return inconclusive("Missing baseline before the first edit for: " + label.slice(0, 120));
+      }
+      if (p.edits.length > 0 && (firstEditAt === null || c.baseline.at >= firstEditAt)) {
+        return inconclusive("Missing baseline before the first edit for: " + label.slice(0, 120));
+      }
     }
     if (p.edits.length === 0) continue;
     if (c.result.state === "missing" || c.result.state === "error" || c.result.state === "pass" || c.result.state === "fail") {
@@ -74,10 +76,35 @@ function classifyLegacy(p: Parsed, lastEditAt: number | null): Verdict {
   }
   const after = p.checks.filter((c) => lastEditAt !== null && c.at > lastEditAt);
   if (after.length === 0) {
-    const oneWayDeleteOnly = p.edits.every(
-      (e) => e.doorClass === "one-way" && Boolean(e.approval) && /^(?:Shell delete|Deletes outside)/.test(e.doorReason || ""),
-    );
+    const shellEdits = p.edits.filter((e) => e.kind === "shell");
+    const shellFailed = (e: Parsed["edits"][number]): boolean =>
+      e.outcome === "failed" || (typeof e.exitCode === "number" && e.exitCode !== 0);
+    const lastShell = shellEdits.length > 0 ? shellEdits[shellEdits.length - 1] : undefined;
+    const failedShell = lastShell && shellFailed(lastShell) ? lastShell : undefined;
+    if (failedShell) {
+      const exit = typeof failedShell.exitCode === "number" ? " (exit " + failedShell.exitCode + ")" : "";
+      const command = failedShell.command ? ": " + failedShell.command.slice(0, 140) : ".";
+      return { verdict: "NOT VERIFIED", summary: "Shell command failed" + exit + command, lastEditAt };
+    }
+    const shellOk = (e: Parsed["edits"][number]): boolean => e.outcome === "ok" && e.exitCode === 0;
+    const allShellOk = shellEdits.every((e) => !shellFailed(e) && shellOk(e));
+    const oneWayEdits = p.edits.filter((e) => e.doorClass === "one-way");
+    const everyOneWayNamed = oneWayEdits.length > 0 && oneWayEdits.every((e) => Boolean(e.approval));
+    const anyCheckFailed = p.checks.some((c) => !c.passed);
+    const oneWayDeleteOnly =
+      !anyCheckFailed &&
+      p.edits.every(
+        (e) =>
+          e.kind === "shell" &&
+          shellOk(e) &&
+          e.doorClass === "one-way" &&
+          Boolean(e.approval) &&
+          /^(?:Shell delete|Deletes outside)/.test(e.doorReason || ""),
+      );
     if (oneWayDeleteOnly) {
+      return { verdict: "DONE", summary: "Done and recorded, nothing to check.", lastEditAt };
+    }
+    if (!anyCheckFailed && allShellOk && everyOneWayNamed && !p.checkAvailable) {
       return { verdict: "DONE", summary: "Done and recorded, nothing to check.", lastEditAt };
     }
     const hadCheck = p.checks.length > 0;
@@ -113,8 +140,8 @@ export function classifyParsed(p: Parsed): Verdict {
   if (evidenceError) return { verdict: "INCONCLUSIVE", summary: evidenceError, lastEditAt };
   if (p.contract && !p.contract.invalid) return classifyContract(p);
   const legacy = classifyLegacy(p, lastEditAt);
-  if (p.contract?.invalid && legacy.verdict === "NEEDS_CHECK") {
-    return { ...legacy, summary: "Edit applied. The model's check plan was unusable." };
+  if (p.contract?.invalid && (legacy.verdict === "NEEDS_CHECK" || legacy.verdict === "DONE")) {
+    return { ...legacy, verdict: "NEEDS_CHECK", summary: "Edit applied. The model's check plan was unusable." };
   }
   return legacy;
 }

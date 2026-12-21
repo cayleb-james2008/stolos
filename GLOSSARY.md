@@ -46,17 +46,21 @@
 - **Done contract** — optional record on a turn with one to three observable criteria, each with
   an exact check command or workspace-relative artifact, the user's request in their own words,
   a baseline captured before the first edit and post-last-edit evidence. Pure questions and tiny
-  edits have no contract.
+  edits have no contract. A valid contract that arrives after the first edit is kept as a late
+  contract (`contract_late yes`): Stolos runs its check commands against the final edit instead
+  of dropping the turn to `NEEDS_CHECK`.
 - **Verdicts** — without a contract: `VERIFIED` (a check passed after the last edit),
-  `NEEDS_CHECK` (edits after the last passing check or no check), `FAILED` (last check failed),
-  `DONE` (only one-way approved actions such as an outside-workspace delete, with no check to
-  run and no check claim), `NO_CHANGES` (no edits; a write that leaves a file byte-identical is
-  not an edit). With a contract: `VERIFIED` (every criterion has a valid pre-edit baseline and
-  passed after the last edit), `NOT VERIFIED` (a mapped criterion failed or no edit happened),
-  `INCONCLUSIVE` (missing baseline, command could not run, or criterion not mapped to post-edit
-  evidence). An invalid contract is logged in the receipt as `contract_invalid` for debugging
-  but falls back to the neutral unchecked note (with Run check), never showing the raw parse
-  error in the user's proof.
+  `NEEDS_CHECK` (edits after the last passing check or no check, with Run check available when a
+  check applies), `FAILED` (last check failed), `DONE` (successful one-way approved actions or
+  successful mixed edits with a one-way approval when no check applies and no check failed;
+  every one-way approval is named in the receipt), `NOT VERIFIED` (a shell command failed, or
+  the contract criteria failed), `NO_CHANGES` (no edits; a write that leaves a file
+  byte-identical is not an edit). With a contract: `VERIFIED` (every criterion has a valid
+  pre-edit baseline unless the contract is late, and passed after the last edit), `NOT VERIFIED`
+  (a mapped criterion failed or no edit happened), `INCONCLUSIVE` (missing baseline, command
+  could not run, or criterion not mapped to post-edit evidence). An invalid contract is logged
+  in the receipt as `contract_invalid` for debugging but falls back to the neutral unchecked
+  note (with Run check), never showing the raw parse error in the user's proof.
 - **Turn proof** — the inline proof card a finished turn leaves in the transcript; opens the full
   receipt sheet (checks, edits, raw receipt). The header and right rail track the latest verdict.
 - **Files sheet** — the read-only workspace browser opened from the run header: folders, file
