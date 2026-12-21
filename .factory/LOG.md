@@ -78,3 +78,5 @@ One or two lines per item. Older detail is archived outside the repo.
 - B47 — Warning and proof wording: broken skill links show one plain warning with their paths
   (once, across turns, runs and reload) while real skill loading errors stay visible; failed
   shell commands name the command in the one-line `NOT VERIFIED` summary, with receipt unchanged.
+- v0.8.0 — Release: per-turn undo, one plain notice for broken skill links, failed command named
+  in the `NOT VERIFIED` summary.
