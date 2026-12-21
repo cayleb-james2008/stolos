@@ -33,7 +33,7 @@ async function connectRuntime(ctx: ConnectionCtx, rt: Runtime, resume: boolean):
 
   // Build the prompt before spawning fx or writing logs so an unsafe or unreadable
   // configured vault path fails visibly at the point of use with no child left behind.
-  const sysPrompt = ctx.systemPromptFor(project);
+  const sysPrompt = ctx.systemPromptFor(project, rec.id);
 
   const logsDir = path.join(ctx.store.dir, "logs");
   ensurePrivateDir(logsDir);

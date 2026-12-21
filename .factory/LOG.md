@@ -51,3 +51,5 @@ One or two lines per item. Older detail is archived outside the repo.
   with a plain reason, and receipts name batch approval.
 - v0.5.0 — Release: proof replay links, risk-tiered autonomy, neutral unchecked-edit Run
   check, and repository hygiene.
+- B41 — Recent project run memory: new sessions in a workspace receive a short bounded summary
+  of the last three runs (prompt, proof, edits, checks) from saved history.

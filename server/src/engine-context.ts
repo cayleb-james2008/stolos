@@ -19,6 +19,7 @@ import type {
   WriteCtx,
 } from "./engine-types.ts";
 import { systemPromptFor } from "./engine-fx.ts";
+import { recentProjectRuns } from "./project-memory.ts";
 import {
   applyConfig as applyConfigOp,
   armCancelGrace as armCancelGraceOp,
@@ -67,7 +68,12 @@ export function makeConnectionCtx(host: EngineHost): ConnectionCtx {
     isDisposed: host.isDisposed,
     closingSessions: host.closingSessions,
     scheduleIdle: (rt) => scheduleIdleOp(makeRuntimeCtx(host), rt),
-    systemPromptFor: (project) => systemPromptFor(project, host.store.state.settings?.vaultPath ?? null),
+    systemPromptFor: (project, sessionId) =>
+      systemPromptFor(
+        project,
+        host.store.state.settings?.vaultPath ?? null,
+        recentProjectRuns(host.store, project.id, { excludeSessionId: sessionId }),
+      ),
     applyConfig: host.applyConfig,
     onNotification: host.onNotification,
     onRequest: host.onRequest,

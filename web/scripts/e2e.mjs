@@ -1715,6 +1715,7 @@ try {
   assert.equal(b40GrantDone.gate.receiptText.split("\n").filter((l) => /^approval edit \d+ batch_approval reversible /.test(l)).length, 3);
   assert.equal(b40GrantDone.gate.receiptText.split("\n").filter((l) => /^approval check \d+ batch_approval reversible /.test(l)).length, 1);
   for (const rel of ["a.txt", "b.txt", "c.txt"]) assert.ok(fs.existsSync(path.join(projectDir, rel)), rel + " written after grant");
+  for (let i = 0; i < 40 && (await b40Card(b40First.data.requestId).count()) > 0; i++) await sleep(50);
   assert.equal(await b40Card(b40First.data.requestId).count(), 0, "grant card is gone; no other card was shown");
   ok("B40: one batch grant auto-allows the remaining edits and check with receipts naming batch_approval");
 
