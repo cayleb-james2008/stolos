@@ -26,7 +26,16 @@ export async function prompt(
   if (rt.promptInFlight) throw Object.assign(new Error("Another prompt is in flight (compact or rename); wait for it to finish"), { status: 409 });
 
   const startedAt = ctx.tick();
-  const turn: TurnRuntime = { id: uid("turn"), startedAt, edits: [], checks: [], done: false, sessionId };
+  const turn: TurnRuntime = {
+    id: uid("turn"),
+    startedAt,
+    userRequest: message,
+    edits: [],
+    checks: [],
+    done: false,
+    sessionId,
+    contractBuffers: new Map(),
+  };
   rt.turn = turn;
   ctx.clearIdle(rt);
   ctx.clearCancel(rt);

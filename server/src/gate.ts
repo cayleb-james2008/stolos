@@ -2,81 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { runKernelAsync } from "./kernel-spawn.ts";
+import { decodeReceiptToken, formatReceipt, parseReceipt, type Parsed } from "./gate-receipt.ts";
 import { sha256, writePrivateTempFile } from "./util.ts";
-import type { GateResult, GateVerdict, Receipt, ReceiptCheck, ReceiptEdit } from "./types.ts";
+import type { GateResult, GateVerdict } from "./types.ts";
 
-/** Escape one receipt field into a single safe token: no whitespace, controls or line breaks. */
-function receiptToken(value: unknown, max = 512): string {
-  const text = String(value ?? "").slice(0, max);
-  let out = "";
-  for (const ch of text) {
-    if (ch === "%") out += "%25";
-    else if (/[A-Za-z0-9_.+:=/@-]/.test(ch)) out += ch;
-    else {
-      for (const byte of Buffer.from(ch, "utf8")) out += "%" + byte.toString(16).toUpperCase().padStart(2, "0");
-    }
-  }
-  return out;
-}
-
-/** Escape a check command field while keeping ordinary printable commands readable. */
-function receiptCommand(value: unknown, max = 400): string {
-  const text = String(value ?? "").slice(0, max);
-  let out = "";
-  for (const ch of text) {
-    const code = ch.codePointAt(0) || 0;
-    if (ch === "%") out += "%25";
-    else if (ch === "\n" || ch === "\r" || ch === "\t" || code < 0x20 || code === 0x7f) out += "%" + code.toString(16).toUpperCase().padStart(2, "0");
-    else out += ch;
-  }
-  return out.replace(/ +/g, " ").trim();
-}
-
-export function formatReceipt(turnId: string, startedAt: number, endedAt: number, stopReason: string, edits: ReceiptEdit[], checks: ReceiptCheck[]): string {
-  const lines: string[] = [];
-  lines.push("fleet-gate-receipt v1");
-  lines.push("turn " + receiptToken(turnId || "-"));
-  lines.push("started_at " + receiptToken(startedAt));
-  lines.push("ended_at " + receiptToken(endedAt));
-  lines.push("stop " + receiptToken(stopReason || "-"));
-  for (const e of edits) {
-    lines.push("edit " + receiptToken(e.at) + " " + receiptToken(e.path || "-") + " " + receiptToken(e.kind || "-"));
-  }
-  for (const c of checks) {
-    lines.push("check " + receiptToken(c.at) + " " + (c.passed ? "pass" : "fail") + " " + receiptToken(c.exitCode === null ? "-" : c.exitCode) + " " + receiptCommand(c.command));
-  }
-  return lines.join("\n") + "\n";
-}
-
-type Parsed = {
-  edits: Array<{ at: number; path: string; kind: string }>;
-  checks: Array<{ at: number; passed: boolean; exitCode: number | null; command: string }>;
-  ended: boolean;
-};
-
-export function parseReceipt(text: string): Parsed {
-  const out: Parsed = { edits: [], checks: [], ended: false };
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (!line || line === "fleet-gate-receipt v1") continue;
-    const parts = line.split(" ");
-    if (parts[0] === "edit" && parts.length >= 4) {
-      const at = Number(parts[1]);
-      if (Number.isFinite(at)) out.edits.push({ at, path: parts[2] === "-" ? "" : parts[2], kind: parts[3] });
-    } else if (parts[0] === "check" && parts.length >= 5) {
-      const at = Number(parts[1]);
-      const passed = parts[2] === "pass";
-      const exitCode = parts[3] === "-" ? null : Number(parts[3]);
-      const command = parts.slice(4).join(" ");
-      if (Number.isFinite(at)) out.checks.push({ at, passed, exitCode: Number.isFinite(exitCode as number) ? exitCode : null, command });
-    } else if (parts[0] === "ended_at") {
-      out.ended = true;
-    } else if (parts[0] === "stop") {
-      out.ended = true;
-    }
-  }
-  return out;
-}
+export { formatReceipt, parseReceipt } from "./gate-receipt.ts";
 
 export type Verdict = { verdict: GateVerdict; summary: string; lastEditAt: number | null };
 
@@ -86,7 +16,59 @@ export function classifyTS(text: string): Verdict {
   return classifyParsed(p);
 }
 
+function classifyContract(p: Parsed): Verdict {
+  const contract = p.contract!;
+  const lastEditAt = p.edits.length ? Math.max(...p.edits.map((e) => e.at)) : null;
+  const firstEditAt = p.edits.length ? Math.min(...p.edits.map((e) => e.at)) : null;
+  const inconclusive = (summary: string): Verdict => ({ verdict: "INCONCLUSIVE", summary, lastEditAt });
+  if (contract.invalid) return inconclusive("Done contract is invalid: " + decodeReceiptToken(contract.invalid).slice(0, 140));
+  if (contract.criteria.length < 1 || contract.criteria.length > 3) {
+    return inconclusive("Done contract must have one to three criteria.");
+  }
+  let failedCriterion: string | null = null;
+  for (let i = 0; i < contract.criteria.length; i++) {
+    const c = contract.criteria[i];
+    const label = decodeReceiptToken(c.text) || decodeReceiptToken(c.target) || "criterion " + (i + 1);
+    const baseOk = c.kind === "artifact" ? c.baseline.state === "exists" || c.baseline.state === "absent" : c.baseline.state === "pass" || c.baseline.state === "fail";
+    const baseExitOk = c.kind === "artifact" || c.baseline.exitCode !== null;
+    if (!baseOk || !baseExitOk || c.baseline.at === null) {
+      return inconclusive("Missing baseline before the first edit for: " + label.slice(0, 120));
+    }
+    if (p.edits.length > 0 && (firstEditAt === null || c.baseline.at >= firstEditAt)) {
+      return inconclusive("Missing baseline before the first edit for: " + label.slice(0, 120));
+    }
+    if (p.edits.length === 0) continue;
+    if (c.result.state === "missing" || c.result.state === "error" || c.result.state === "pass" || c.result.state === "fail") {
+      if (c.result.state === "missing") {
+        return inconclusive("No post-edit evidence mapped to: " + label.slice(0, 120));
+      }
+      if (c.result.state === "error") {
+        return inconclusive("Evidence command could not run for: " + label.slice(0, 120));
+      }
+    } else {
+      return inconclusive("Unknown evidence state for: " + label.slice(0, 120));
+    }
+    if (c.result.at === null || lastEditAt === null || c.result.at <= lastEditAt) {
+      return inconclusive("Evidence was not recorded after the final edit for: " + label.slice(0, 120));
+    }
+    if (c.kind !== "artifact" && c.result.exitCode === null) {
+      return inconclusive("Evidence command could not run for: " + label.slice(0, 120));
+    }
+    if (c.result.state === "fail" && failedCriterion === null) failedCriterion = label;
+  }
+  if (p.edits.length === 0) return { verdict: "NOT VERIFIED", summary: "No file changes to verify against the done contract.", lastEditAt: null };
+  if (failedCriterion !== null) {
+    return { verdict: "NOT VERIFIED", summary: "Done contract not verified: " + failedCriterion.slice(0, 140), lastEditAt };
+  }
+  return {
+    verdict: "VERIFIED",
+    summary: "Done contract verified: " + contract.criteria.length + "/" + contract.criteria.length + " criteria passed after the final edit.",
+    lastEditAt,
+  };
+}
+
 export function classifyParsed(p: Parsed): Verdict {
+  if (p.contract) return classifyContract(p);
   if (p.edits.length === 0) {
     return { verdict: "NO_CHANGES", summary: "No file changes to verify.", lastEditAt: null };
   }
@@ -140,7 +122,7 @@ type GateOutput = { verdict: GateVerdict; summary: string };
 function parseGateOutput(stdout: string): GateOutput | null {
   const out = stdout.split("\n").map((l) => l.trim()).filter(Boolean);
   const verdict = out[0] as GateVerdict;
-  if (!["VERIFIED", "NEEDS_CHECK", "FAILED", "NO_CHANGES"].includes(verdict)) return null;
+  if (!["VERIFIED", "NEEDS_CHECK", "FAILED", "NO_CHANGES", "NOT VERIFIED", "INCONCLUSIVE"].includes(verdict)) return null;
   return { verdict, summary: out.slice(1).join(" ") };
 }
 

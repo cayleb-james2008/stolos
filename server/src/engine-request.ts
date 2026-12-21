@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { previewForTool, toolPaths } from "./diff.ts";
+import { markEditStarted } from "./done-contract.ts";
 import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT, sanitizeToolKind, sanitizeToolName, validatePermissionOptions } from "./tools.ts";
 import { isSecretWriteBlocked, openReadFileNoFollow, readBytesFromFd, resolveWithin, uid } from "./util.ts";
 import type { PermissionOption, ToolState } from "./types.ts";
@@ -118,6 +119,8 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         return conn.respondError(rpcId, -32602, "secret file cannot be written by the agent");
       }
       if (!rt.turn || rt.turn.done) return conn.respondError(rpcId, -32002, "No active turn for file write");
+      const contract = markEditStarted(project.path, rt.turn, ctx.tick());
+      if (contract) ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
       const content = String(params?.content ?? "");
       const mode = String(rec?.mode || "ask");
       const trustMode = mode === "auto" || mode === "full-access";

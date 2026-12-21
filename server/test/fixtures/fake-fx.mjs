@@ -45,6 +45,35 @@ function askPermission(toolCall, options) {
   });
 }
 
+async function allowTool(toolCall) {
+  const decision = await askPermission(toolCall, [
+    { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+    { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+  ]);
+  return decision?.outcome === "selected" && String(decision.optionId).startsWith("allow");
+}
+
+async function fakeShell(command, exitCode, stdout = "") {
+  const shellId = "call_contract_shell_" + ++toolSeq;
+  const shellInput = { command, cwd: process.cwd() };
+  notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+  const ok = await allowTool({ toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+  if (!ok) return false;
+  notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: exitCode, stdout } });
+  return true;
+}
+
+async function fakeWrite(relPath, content) {
+  const writeId = "call_contract_write_" + ++toolSeq;
+  const writeInput = { path: relPath, content };
+  notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+  const ok = await allowTool({ toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+  if (!ok) return false;
+  fs.writeFileSync(relPath, content);
+  notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote " + relPath } }] });
+  return true;
+}
+
 async function runTurn(id, text, images = []) {
   if (text === "/history-long") {
     inTurn = true;
@@ -651,6 +680,103 @@ async function runTurn(id, text, images = []) {
       content: [{ type: "content", content: { type: "text", text: "No changes to same.txt; it already contains the requested content" } }],
     });
     notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_noop", content: { type: "text", text: "unchanged" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/question" || text === "What is this project?") {
+    inTurn = true;
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_question", content: { type: "text", text: "This is a demo project." } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/contract-verified" || text === "Create ready.txt.") {
+    inTurn = true;
+    const contract = { criteria: [{ criterion: "ready.txt exists", check: "test -f ready.txt" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_ok", content: { type: "text", text: "<done_contract>" + JSON.stringify(contract) + "</done_contract>" } });
+    if (!(await fakeShell("test -f ready.txt", 1))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeWrite("ready.txt", "ready\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeShell("test -f ready.txt", 0))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_ok_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/contract-artifact" || text === "Create shot.png.") {
+    inTurn = true;
+    const contract = { criteria: [{ criterion: "shot.png is produced", artifact: "shot.png" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_artifact", content: { type: "text", text: "<done_contract>" + JSON.stringify(contract) + "</done_contract>" } });
+    if (!(await fakeWrite("shot.png", "png bytes"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_artifact_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/contract-bad-patch" || text === "Create ready.txt and run node --test.") {
+    inTurn = true;
+    const contract = { criteria: [{ criterion: "ready.txt exists", check: "test -f ready.txt" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_bad", content: { type: "text", text: "<done_contract>" + JSON.stringify(contract) + "</done_contract>" } });
+    if (!(await fakeShell("test -f ready.txt", 1))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeWrite("report.txt", "wrong\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeShell("node --test", 0, "check ok\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeShell("test -f ready.txt", 1))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_bad_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/contract-no-baseline" || text === "Create ready.txt without a baseline check.") {
+    inTurn = true;
+    const contract = { criteria: [{ criterion: "ready.txt exists", check: "test -f ready.txt" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_nobase", content: { type: "text", text: "<done_contract>" + JSON.stringify(contract) + "</done_contract>" } });
+    if (!(await fakeWrite("ready.txt", "ready\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeShell("test -f ready.txt", 0))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_nobase_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/contract-no-mapping" || text === "Create ready.txt but only run node --test after editing.") {
+    inTurn = true;
+    const contract = { criteria: [{ criterion: "ready.txt exists", check: "test -f ready.txt" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_nomap", content: { type: "text", text: "<done_contract>" + JSON.stringify(contract) + "</done_contract>" } });
+    if (!(await fakeShell("test -f ready.txt", 1))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeWrite("report.txt", "wrong\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeShell("node --test", 0, "check ok\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_nomap_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/contract-noop" || text === "Keep same.txt as it is.") {
+    inTurn = true;
+    const contract = { criteria: [{ criterion: "same.txt stays present", check: "test -f same.txt" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_noop", content: { type: "text", text: "<done_contract>" + JSON.stringify(contract) + "</done_contract>" } });
+    if (!(await fakeShell("test -f same.txt", 0))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeWrite("same.txt", "same\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_noop_done", content: { type: "text", text: "unchanged" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/contract-fs-bare" || text === "Create bare-ready.txt via fs and check it.") {
+    inTurn = true;
+    const contract = { criteria: [{ criterion: "bare-ready.txt exists", check: "test -f bare-ready.txt" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_fs", content: { type: "text", text: "<done_contract>" + JSON.stringify(contract) + "</done_contract>" } });
+    if (!(await fakeShell("test -f bare-ready.txt", 1))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    const rpcId = 700 + ++toolSeq;
+    const resp = await new Promise((resolve) => {
+      pendingClientRequest = { rpcId, resolve };
+      out({ jsonrpc: "2.0", id: rpcId, method: "fs/write_text_file", params: { sessionId, path: "bare-ready.txt", content: "ready\n" } });
+    });
+    if (resp?.error) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "error", usage: null });
+      return;
+    }
+    if (!(await fakeShell("test -f bare-ready.txt", 0))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_fs_done", content: { type: "text", text: "done" } });
     inTurn = false;
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;

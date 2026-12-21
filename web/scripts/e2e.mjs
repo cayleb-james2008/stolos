@@ -1378,6 +1378,95 @@ try {
   await page.keyboard.press("Escape");
   await inbox.waitFor({ state: "detached", timeout: 5000 });
 
+  // B38: done contract before edit, three-state verdict, proof sheet order and raw checks on demand.
+  await page.getByRole("button", { name: "New run" }).click();
+  const b38Dialog = page.getByRole("dialog");
+  await b38Dialog.getByText("Start a run").waitFor();
+  const b38Created = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/sessions",
+  );
+  await b38Dialog.getByRole("button", { name: "Start run" }).click();
+  const b38Session = (await (await b38Created).json()).session;
+  await prompt.waitFor({ timeout: 8000 });
+  const waitB38Turn = async (sessionId, text, expectedVerdict) => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const data = await api("GET", "/api/sessions/" + sessionId + "?eventsLimit=1000");
+      const users = data.events.filter((e) => e.type === "user.message" && e.data?.text === text);
+      const turnId = users[users.length - 1]?.data?.turnId;
+      if (turnId) {
+        const gate = data.events.find((e) => e.type === "gate" && e.data?.turnId === turnId);
+        if (gate) {
+          assert.equal(gate.data.result.verdict, expectedVerdict, text + " verdict");
+          return { data, turnId, gate: gate.data.result };
+        }
+      }
+      const resolved = new Set(data.events.filter((e) => e.type === "permission.resolved").map((e) => e.data?.requestId));
+      const pending = data.events.find((e) => e.type === "permission.request" && !resolved.has(e.data?.requestId));
+      if (pending) await api("POST", "/api/sessions/" + sessionId + "/permission", { requestId: pending.data.requestId, optionId: "allow_once" });
+      await sleep(100);
+    }
+    throw new Error("B38 turn did not finish: " + text);
+  };
+  const badPrompt = "Create ready.txt and run node --test.";
+  await setPrompt(badPrompt);
+  await prompt.press("Enter");
+  const badTurn = await waitB38Turn(b38Session.id, badPrompt, "NOT VERIFIED");
+  const badContractEvent = badTurn.data.events.find((e) => e.type === "done_contract" && e.data?.turnId === badTurn.turnId);
+  assert.ok(badContractEvent, "bad patch turn records a done_contract");
+  assert.equal(badContractEvent.data.done_contract.request, badPrompt, "contract request uses the user's exact message");
+  const badCrit = badTurn.gate.done_contract.criteria[0];
+  assert.equal(badCrit.evidence.kind, "check");
+  assert.equal(badCrit.evidence.command, "test -f ready.txt");
+  assert.equal(badCrit.baseline.state, "fail", "pre-edit baseline is captured");
+  assert.ok(badCrit.baseline.at < badTurn.gate.edits[0].at, "baseline lands before the first edit");
+  assert.equal(badCrit.result.state, "fail", "the real criterion failed");
+  assert.ok(badTurn.gate.checks.some((c) => c.command === "node --test" && c.passed), "generic check passed");
+  assert.match(badTurn.gate.receiptText, /^contract_request /m);
+  await page.getByTestId("verdict-stamp").filter({ hasText: "NOT VERIFIED" }).first().waitFor({ timeout: 8000 });
+  await page.getByTestId("done-contract").filter({ hasText: badPrompt }).waitFor({ timeout: 8000 });
+  ok("a bad patch that passes a generic check but fails the contract criterion ends NOT VERIFIED");
+  await page.getByTestId("turn-proof").last().click();
+  const b38Proof = page.getByRole("dialog");
+  await b38Proof.getByTestId("done-contract-block").waitFor({ timeout: 8000 });
+  await b38Proof.getByTestId("done-contract-request").filter({ hasText: badPrompt }).waitFor();
+  await b38Proof.getByTestId("done-contract-criterion").filter({ hasText: "ready.txt exists" }).waitFor();
+  await b38Proof.getByTestId("done-contract-baseline").filter({ hasText: "failed" }).waitFor();
+  await b38Proof.getByTestId("done-contract-evidence").filter({ hasText: "failed" }).waitFor();
+  const contractBeforeRaw = await b38Proof.evaluate((dialog) => {
+    const contract = dialog.querySelector('[data-testid="done-contract-block"]');
+    const raw = [...dialog.querySelectorAll("button, [role=button]")].find((el) => (el.textContent || "").includes("Raw checks"));
+    if (!contract || !raw) return false;
+    return Boolean(contract.compareDocumentPosition(raw) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  assert.ok(contractBeforeRaw, "contract, baseline and evidence appear before raw checks");
+  const rawCheckText = b38Proof.locator("code", { hasText: "node --test" });
+  assert.equal(await rawCheckText.first().isVisible().catch(() => false), false, "raw checks are hidden until asked for");
+  await b38Proof.getByText("Raw checks").click();
+  await rawCheckText.first().waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  await b38Proof.waitFor({ state: "detached", timeout: 5000 });
+  ok("the proof sheet shows contract, baseline, evidence and verdict first; raw checks open on demand");
+
+  const questionTurn = await runPromptWithApprovals(b38Session.id, "What is this project?");
+  assert.equal(questionTurn.events.some((e) => e.type === "done_contract" && e.data?.turnId === questionTurn.turnId), false, "pure question gets no contract");
+  await page.getByTestId("verdict-stamp").filter({ hasText: "NO CHANGES" }).first().waitFor({ timeout: 8000 });
+  await page.getByTestId("turn-proof").last().click();
+  const questionProof = page.getByRole("dialog");
+  await questionProof.getByText("Proof").first().waitFor({ timeout: 8000 });
+  await questionProof.getByText("No file changes to verify.").waitFor();
+  assert.equal(await questionProof.getByTestId("done-contract-block").count(), 0, "no contract block for a pure question");
+  await page.keyboard.press("Escape");
+  await questionProof.waitFor({ state: "detached", timeout: 5000 });
+  ok("a pure question turn gets no contract and its proof still renders");
+
+  const noBaselinePrompt = "Create ready.txt without a baseline check.";
+  const noBaselineTurn = await runPromptWithApprovals(b38Session.id, noBaselinePrompt);
+  const noBaselineGate = noBaselineTurn.events.find((e) => e.type === "gate" && e.data?.turnId === noBaselineTurn.turnId);
+  assert.equal(noBaselineGate?.data.result.verdict, "INCONCLUSIVE", "a turn with no baseline is INCONCLUSIVE, never VERIFIED");
+  await page.getByTestId("verdict-stamp").filter({ hasText: "INCONCLUSIVE" }).first().waitFor({ timeout: 8000 });
+  ok("a contract turn with no baseline is INCONCLUSIVE, never VERIFIED");
+
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");
   await wsDialog.getByText("Workspaces").first().waitFor();

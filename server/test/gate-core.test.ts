@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { classifyTS, coreInfo, evaluateReceipt, formatReceipt, resolveCorePath } from "../src/gate.ts";
-import type { ReceiptCheck, ReceiptEdit } from "../src/types.ts";
+import type { DoneContract, DoneContractCriterion, DoneContractResult, ReceiptCheck, ReceiptEdit } from "../src/types.ts";
 
 const edit = (at: number, p = "hello.txt"): ReceiptEdit => ({ at, path: p, kind: "edit" });
 const check = (at: number, passed: boolean, exitCode: number | null = passed ? 0 : 1, command = "cat hello.txt"): ReceiptCheck => ({
@@ -23,6 +23,67 @@ const cases: Array<[string, string, string]> = [
   ["later pass wins", receipt([edit(100)], [check(110, false, 1), check(120, true)]), "VERIFIED"],
   ["no edits", receipt([], [check(110, true)]), "NO_CHANGES"],
   ["multiple edits, max timestamp", receipt([edit(100), edit(130, "b.txt")], [check(120, true), check(140, true)]), "VERIFIED"],
+];
+
+const r = (state: DoneContractResult["state"], exitCode: number | null = null, at: number | null = null): DoneContractResult => ({ state, exitCode, at });
+const cc = (
+  criterion: string,
+  evidence: DoneContractCriterion["evidence"],
+  baseline: DoneContractResult,
+  result: DoneContractResult,
+): DoneContractCriterion => ({ criterion, evidence, baseline, result });
+const contract = (criteria: DoneContractCriterion[], invalid?: string): DoneContract => ({
+  request: "Write report.txt with the word ready.",
+  criteria,
+  recordedAt: 1,
+  ...(invalid ? { invalid } : {}),
+});
+const checkEvidence = { kind: "check" as const, command: "grep -qx ready report.txt" };
+const contractReceipt = (
+  criteria: DoneContractCriterion[],
+  edits: ReceiptEdit[] = [edit(100)],
+  checks: ReceiptCheck[] = [],
+  invalid?: string,
+): string => formatReceipt("turn_contract", 1, 200, "end_turn", edits, checks, contract(criteria, invalid));
+
+const contractCases: Array<[string, string, string]> = [
+  ["verified", contractReceipt([cc("report.txt says ready", checkEvidence, r("fail", 1, 90), r("pass", 0, 110))]), "VERIFIED"],
+  [
+    "bad patch passes generic check but fails real criterion",
+    contractReceipt(
+      [cc("report.txt says ready", checkEvidence, r("fail", 1, 90), r("fail", 1, 120))],
+      [edit(100)],
+      [check(110, true, 0, "node --test")],
+    ),
+    "NOT VERIFIED",
+  ],
+  ["missing baseline", contractReceipt([cc("report.txt says ready", checkEvidence, r("missing"), r("pass", 0, 110))]), "INCONCLUSIVE"],
+  ["baseline after first edit", contractReceipt([cc("report.txt says ready", checkEvidence, r("fail", 1, 100), r("pass", 0, 110))]), "INCONCLUSIVE"],
+  ["result before last edit", contractReceipt([cc("report.txt says ready", checkEvidence, r("fail", 1, 90), r("pass", 0, 100))]), "INCONCLUSIVE"],
+  ["result unmapped", contractReceipt([cc("report.txt says ready", checkEvidence, r("fail", 1, 90), r("missing"))]), "INCONCLUSIVE"],
+  ["command could not run", contractReceipt([cc("report.txt says ready", checkEvidence, r("error"), r("error"))]), "INCONCLUSIVE"],
+  [
+    "check result missing exit code",
+    contractReceipt([cc("report.txt says ready", checkEvidence, r("fail", 1, 90), r("pass", null, 110))]),
+    "INCONCLUSIVE",
+  ],
+  [
+    "malformed criterion line",
+    contractReceipt([cc("report.txt says ready", checkEvidence, r("fail", 1, 90), r("pass", 0, 110))]).replace(/^criterion .*$/m, "criterion 0 check truncated"),
+    "INCONCLUSIVE",
+  ],
+  ["zero edits with valid contract", contractReceipt([cc("report.txt says ready", checkEvidence, r("pass", 0, 90), r("pass", 0, 110))], []), "NOT VERIFIED"],
+  ["invalid contract", contractReceipt([], [edit(100)], [], "done_contract needs one to three criteria"), "INCONCLUSIVE"],
+  [
+    "artifact changed",
+    contractReceipt([cc("screenshot exists", { kind: "artifact", path: "shot.png" }, r("absent", null, 90), r("pass", null, 110))]),
+    "VERIFIED",
+  ],
+  [
+    "artifact unchanged",
+    contractReceipt([cc("screenshot exists", { kind: "artifact", path: "shot.png" }, r("exists", null, 90), r("fail", null, 110))]),
+    "NOT VERIFIED",
+  ],
 ];
 
 const expectedCore = process.env.FLEET_IDE_RATTLE_CORE || path.resolve(import.meta.dirname, "../../core/build/fleet-gate");
@@ -65,6 +126,47 @@ test("the built Rattle core agrees with the TypeScript mirror on the verdict tab
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the built Rattle core and TypeScript mirror agree on every done-contract verdict", { skip: !fs.existsSync(expectedCore) }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-contract-parity-"));
+  try {
+    for (const [name, text, expected] of contractCases) {
+      const mirror = classifyTS(text).verdict;
+      const res = evaluateReceipt(text, { dir, env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
+      assert.equal(res.source, "rattle", "contract core source for \"" + name + "\"");
+      assert.equal(
+        res.verdict,
+        mirror,
+        "contract parity mismatch for \"" + name + "\": Rattle=" + res.verdict + " mirror=" + mirror + " expected=" + expected,
+      );
+      assert.equal(mirror, expected, "contract mirror expected verdict for \"" + name + "\" (got " + mirror + ")");
+      assert.equal(res.verdict, expected, "contract core expected verdict for \"" + name + "\" (got " + res.verdict + ")");
+      assert.match(res.summary, /\S/, name + " summary");
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("gate bridge accepts the new contract verdicts from the kernel", () => {
+  for (const [verdict, summary] of [
+    ["NOT VERIFIED", "Done contract not verified: criterion failed."],
+    ["INCONCLUSIVE", "Done contract inconclusive: missing baseline."],
+  ] as const) {
+    const f = fakeGate("echo " + verdict + "\necho '" + summary + "'\nexit 0\n");
+    try {
+      const res = evaluateReceipt(receipt([edit(100)], [check(110, true)]), {
+        dir: f.tmp,
+        env: { ...process.env, FLEET_IDE_RATTLE_CORE: f.fake },
+      });
+      assert.equal(res.source, "rattle", verdict + " source");
+      assert.equal(res.verdict, verdict);
+      assert.equal(res.summary, summary);
+    } finally {
+      fs.rmSync(f.root, { recursive: true, force: true });
+    }
   }
 });
 
