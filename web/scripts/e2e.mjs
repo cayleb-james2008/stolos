@@ -1648,6 +1648,10 @@ try {
   assert.equal(/needs observable text|not valid JSON/.test(invalidPlanText), false, "the parse error is not shown in the user's proof");
   await invalidPlanDialog.getByRole("button", { name: "Run check" }).click();
   await invalidPlanDialog.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).waitFor({ timeout: 15000 });
+  await invalidPlanDialog
+    .getByTestId("done-contract-note")
+    .filter({ hasText: "The model's own check plan was unusable. The recorded check passed after the final edit." })
+    .waitFor({ timeout: 8000 });
   await page.keyboard.press("Escape");
   await invalidPlanDialog.waitFor({ state: "detached", timeout: 5000 });
   ok("an invalid contract plan shows the neutral unusable-plan note and Run check verifies the edit");

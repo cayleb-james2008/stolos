@@ -73,7 +73,18 @@ function CriterionRow({ criterion, onReplayEvent }: { criterion: DoneContractCri
   );
 }
 
-export function DoneContractBlock({ contract, onReplayEvent }: { contract: DoneContract; onReplayEvent?: (seq: number) => void }) {
+export function DoneContractBlock({
+  contract,
+  verified,
+  onReplayEvent,
+}: {
+  contract: DoneContract;
+  verified?: boolean;
+  onReplayEvent?: (seq: number) => void;
+}) {
+  const invalidPlanNote = verified
+    ? "The model's own check plan was unusable. The recorded check passed after the final edit."
+    : "The model's own check plan was unusable, and the edit is applied.";
   return (
     <section className="space-y-3" aria-label="Done contract" data-testid="done-contract-block">
       <div>
@@ -85,7 +96,7 @@ export function DoneContractBlock({ contract, onReplayEvent }: { contract: DoneC
       </div>
       {contract.invalid ? (
         <p className="rounded-lg border border-hairline bg-track p-3 text-sm leading-5 text-ink-2" data-testid="done-contract-note">
-          The model's own check plan was unusable, and the edit is applied.
+          {invalidPlanNote}
         </p>
       ) : (
         <ul className="space-y-2">

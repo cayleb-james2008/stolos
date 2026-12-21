@@ -103,10 +103,20 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
       const command = toolCommand(merged.rawInput);
       const reportedExit = extractExitCode(merged);
       const passed = extractPassed(merged, reportedExit);
-      // fx's ACP shell result reports a successful command as status "completed" without a numeric
-      // exit code; a non-zero exit is status "failed". Record completed as exit 0 so every shell
-      // command in the receipt has an outcome and successful one-way commands can be DONE.
-      const exitCode = reportedExit === null && newStatus === "completed" && passed ? 0 : reportedExit;
+      // fx's ACP shell result reports success as status "completed" and failure as status "failed"
+      // without a numeric exit code. Record completed as exit 0 and other failure as exit 1 so every
+      // shell command has an outcome, failed baselines stay real failures, and one-way commands can
+      // be judged honestly. A timeout keeps no exit code because the command did not finish.
+      const rawOut = merged.rawOutput;
+      const timedOut = Boolean(rawOut && typeof rawOut === "object" && ((rawOut as Record<string, unknown>).timed_out === true || (rawOut as Record<string, unknown>).timedOut === true));
+      const exitCode =
+        reportedExit !== null
+          ? reportedExit
+          : newStatus === "completed" && passed
+            ? 0
+            : newStatus === "failed" && !timedOut
+              ? 1
+              : null;
       const outcome = newStatus === "completed" && passed ? "ok" : "failed";
       for (const ro of rt.turn.readOnly) {
         if (ro.toolCallId !== id) continue;
