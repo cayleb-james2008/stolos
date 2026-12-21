@@ -36,6 +36,9 @@ export function Composer({
   onAddImages,
   onRemoveImage,
 }: Props) {
+  // Keep both composer controls in the first paint: connection loss must not
+  // disable Attach image, and the model label can arrive after the first frame.
+  const shownModelHint = modelHint?.trim() || "Model";
   const ref = useRef<HTMLTextAreaElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -251,24 +254,22 @@ export function Composer({
                 toast("Choose an image to attach");
                 fileRef.current?.click();
               }}
-              disabled={running || blocked || busy}
+              disabled={running || busy}
               aria-label="Attach image"
               title="Attach image"
               className="max-sm:h-11 max-sm:min-w-11"
             >
               <Paperclip className="size-4" aria-hidden="true" />
             </PromptInputButton>
-            {modelHint ? (
-              <PromptInputButton
-                type="button"
-                onClick={onOpenPalette}
-                aria-label="Change model or permission mode"
-                className="max-sm:h-11 max-sm:min-w-11 max-sm:shrink"
-              >
-                <Cpu className="size-4" aria-hidden="true" />
-                <span className="truncate font-mono">{modelHint}</span>
-              </PromptInputButton>
-            ) : null}
+            <PromptInputButton
+              type="button"
+              onClick={onOpenPalette}
+              aria-label="Change model or permission mode"
+              className="max-sm:h-11 max-sm:min-w-11 max-sm:shrink"
+            >
+              <Cpu className="size-4" aria-hidden="true" />
+              <span className="truncate font-mono">{shownModelHint}</span>
+            </PromptInputButton>
             <span className="hidden items-center gap-1.5 text-xs text-ink-3 md:inline-flex">
               <Kbd>Enter</Kbd>
               <span>{running ? "steer" : "send"}</span>
