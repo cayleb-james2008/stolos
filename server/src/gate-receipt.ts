@@ -127,6 +127,16 @@ export function formatReceipt(
   lines.push("stop " + receiptToken(stopReason || "-"));
   if (opts?.sessionId) lines.push(...evidenceLines(turnId, edits, checks, done_contract, opts));
   if (done_contract) lines.push(...contractLines(done_contract));
+  edits.forEach((e, i) => {
+    if (e.approval) {
+      lines.push("approval edit " + i + " " + receiptToken(e.approval) + " " + receiptToken(e.doorClass || "-") + " " + receiptToken(e.doorReason || "-", 240));
+    }
+  });
+  checks.forEach((c, i) => {
+    if (c.approval) {
+      lines.push("approval check " + i + " " + receiptToken(c.approval) + " " + receiptToken(c.doorClass || "-") + " " + receiptToken(c.doorReason || "-", 240));
+    }
+  });
   for (const e of edits) {
     lines.push("edit " + receiptToken(e.at) + " " + receiptToken(e.path || "-") + " " + receiptToken(e.kind || "-"));
   }

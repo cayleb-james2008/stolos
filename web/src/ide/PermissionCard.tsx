@@ -13,7 +13,7 @@ type Props = {
   req: PermissionReq;
   busy: boolean;
   home?: string;
-  onDecide: (optionId: string | null) => void;
+  onDecide: (optionId: string | null, grantReversible?: boolean) => void;
 };
 
 function labelFor(o: PermissionOption): string {
@@ -88,6 +88,7 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
       approval={{ id: req.requestId }}
       state={"approval-requested" as never}
       data-testid="permission-card"
+      data-request-id={req.requestId}
       className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -119,6 +120,17 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
         </div>
       ) : null}
       {tool?.diff ? <DiffView key={req.requestId} diff={tool.diff} maxLines={10} /> : null}
+      {req.doorClass === "one-way" && req.doorReason ? (
+        <p data-testid="one-way-reason" className="text-xs leading-5 text-ink">
+          One-way door: {req.doorReason}
+        </p>
+      ) : null}
+      {req.doorClass === "reversible" && req.reversibleFiles?.length ? (
+        <div data-testid="batch-reversible-files" className="text-xs leading-5 text-ink-2">
+          <span className="text-ink-3">Files in this turn: </span>
+          <span className="break-all font-mono">{req.reversibleFiles.join(", ")}</span>
+        </div>
+      ) : null}
 
       <ConfirmationActions className="mt-1 flex flex-wrap items-center gap-2">
         <p className="mr-auto hidden text-xs leading-5 text-ink-3 sm:block">Enter allows once. Escape rejects. Files stay untouched on reject.</p>
@@ -131,6 +143,11 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
           <Button variant="default" onClick={() => onDecide(primary.optionId)} disabled={busy}>
             <Check className="size-4" aria-hidden="true" />
             {labelFor(primary)}
+          </Button>
+        ) : null}
+        {req.doorClass === "reversible" && primary ? (
+          <Button variant="outline" onClick={() => onDecide(primary.optionId, true)} disabled={busy} className="bg-surface text-ink">
+            Approve reversible edits for this turn
           </Button>
         ) : null}
         {secondary.map((o) => (

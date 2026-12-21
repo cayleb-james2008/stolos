@@ -1601,7 +1601,7 @@ try {
   await passTurn.dialog.getByRole("button", { name: "Run check" }).click();
   await passTurn.dialog.getByRole("button", { name: "Running check…" }).waitFor({ timeout: 5000 });
   await passTurn.dialog.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).waitFor({ timeout: 15000 });
-  await passTurn.dialog.getByText(/Last check passed after the final edit: npm test/).waitFor();
+  await passTurn.dialog.getByText(/Last check passed after the final edit: npm test|Last check passed after the final edit \(exit 0\)\./).waitFor();
   await passTurn.dialog.getByTestId("proof-evidence-links").waitFor();
   const checkReplay = passTurn.dialog.getByRole("button", { name: /Replay check in replay event/ }).first();
   await checkReplay.waitFor();
@@ -1622,12 +1622,135 @@ try {
   const failTurn = await startUncheckedTurn("fail");
   await failTurn.dialog.getByRole("button", { name: "Run check" }).click();
   await failTurn.dialog.getByTestId("verdict-stamp").filter({ hasText: "FAILED" }).waitFor({ timeout: 15000 });
-  await failTurn.dialog.getByText(/Last check failed \(exit 1\): npm test/).waitFor();
+  await failTurn.dialog.getByText(/Last check failed \(exit 1\): npm test|Last check failed \(exit 1\)\./).waitFor();
   assert.ok((await failTurn.dialog.locator(".stamp-fail").count()) > 0, "a failing check still uses failure styling");
   await failTurn.dialog.getByRole("button", { name: "Ask Fleet to fix and re-check" }).waitFor();
   await page.keyboard.press("Escape");
   await failTurn.dialog.waitFor({ state: "detached", timeout: 5000 });
   ok("a genuinely failing check after Run check still shows as FAILED");
+
+  // B40: risk-tiered autonomy. Prompts before a grant, one grant for three reversible edits and a check,
+  // a one-way delete outside the workspace and an unknown shell command still ask one by one.
+  const b40Events = async (sid) => (await api("GET", "/api/sessions/" + sid + "?eventsLimit=1000")).events;
+  const b40NewRun = async () => {
+    await page.getByRole("button", { name: "New run" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByText("Start a run").waitFor();
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/sessions");
+    await dlg.getByRole("button", { name: "Start run" }).click();
+    const session = (await (await created).json()).session;
+    await prompt.waitFor({ timeout: 8000 });
+    return session.id;
+  };
+  const b40Pending = async (sid, count, timeout = 10000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const events = await b40Events(sid);
+      const done = new Set(events.filter((e) => e.type === "permission.resolved").map((e) => e.data?.requestId));
+      const reqs = events.filter((e) => e.type === "permission.request");
+      const open = reqs.filter((e) => !done.has(e.data?.requestId));
+      if (reqs.length >= count && open.length === 1) return open[0];
+      await sleep(50);
+    }
+    throw new Error("B40: no pending permission request " + count + " for " + sid);
+  };
+  const b40Card = (requestId) => page.locator('[data-testid="permission-card"][data-request-id="' + requestId + '"]');
+  const b40Gate = async (sid, timeout = 15000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const events = await b40Events(sid);
+      const gate = events.find((e) => e.type === "gate");
+      if (gate && events.some((e) => e.type === "turn.ended")) return { events, gate: gate.data.result };
+      await sleep(60);
+    }
+    throw new Error("B40: turn did not finish for " + sid);
+  };
+
+  const b40Plain = await b40NewRun();
+  await setPrompt("Edit three files and run the check.");
+  await prompt.press("Enter");
+  await page.locator(".bubble-user", { hasText: "Edit three files and run the check." }).last().waitFor();
+  for (let i = 0; i < 4; i++) {
+    const ev = await b40Pending(b40Plain, i + 1);
+    const card = b40Card(ev.data.requestId);
+    await card.waitFor({ timeout: 8000 });
+    if (i === 0) {
+      await card.getByRole("heading", { name: "Allow this edit?" }).waitFor();
+      const filesText = await card.getByTestId("batch-reversible-files").innerText();
+      for (const rel of ["a.txt", "b.txt", "c.txt"]) assert.ok(filesText.includes(rel), "file list names " + rel);
+      await card.getByRole("button", { name: "Approve reversible edits for this turn" }).waitFor();
+    }
+    await card.getByRole("button", { name: "Allow once" }).click();
+  }
+  const b40PlainDone = await b40Gate(b40Plain);
+  assert.equal(b40PlainDone.gate.verdict, "VERIFIED");
+  const b40PlainReqs = b40PlainDone.events.filter((e) => e.type === "permission.request");
+  const b40PlainRes = b40PlainDone.events.filter((e) => e.type === "permission.resolved");
+  assert.equal(b40PlainReqs.length, 4, "four individual prompts before any grant");
+  assert.equal(b40PlainDone.events.filter((e) => e.type === "permission.grant").length, 0);
+  assert.equal(b40PlainRes.length, 4);
+  assert.ok(b40PlainRes.every((e) => e.data.approval === "user_approval"));
+  ok("B40: three reversible edits plus a check take four prompts before a grant, with the file list shown");
+
+  for (const rel of ["a.txt", "b.txt", "c.txt"]) fs.rmSync(path.join(projectDir, rel), { force: true });
+  const b40Grant = await b40NewRun();
+  await setPrompt("Edit three files and run the check.");
+  await prompt.press("Enter");
+  await page.locator(".bubble-user", { hasText: "Edit three files and run the check." }).last().waitFor();
+  const b40First = await b40Pending(b40Grant, 1);
+  const b40GrantCard = b40Card(b40First.data.requestId);
+  await b40GrantCard.waitFor({ timeout: 8000 });
+  const b40Files = await b40GrantCard.getByTestId("batch-reversible-files").innerText();
+  for (const rel of ["a.txt", "b.txt", "c.txt"]) assert.ok(b40Files.includes(rel), "grant file list names " + rel);
+  await b40GrantCard.getByRole("button", { name: "Approve reversible edits for this turn" }).click();
+  const b40GrantDone = await b40Gate(b40Grant);
+  assert.equal(b40GrantDone.gate.verdict, "VERIFIED");
+  const b40GrantReqs = b40GrantDone.events.filter((e) => e.type === "permission.request");
+  const b40GrantRes = b40GrantDone.events.filter((e) => e.type === "permission.resolved");
+  const b40Grants = b40GrantDone.events.filter((e) => e.type === "permission.grant");
+  assert.equal(b40GrantReqs.length, 1, "one grant prompt and zero further prompts");
+  assert.equal(b40Grants.length, 1, "one per-turn grant");
+  assert.equal(b40GrantRes.length, 4, "three edits and one check auto-allowed");
+  assert.ok(b40GrantRes.every((e) => e.data.approval === "batch_approval" && e.data.doorClass === "reversible"));
+  assert.equal(b40GrantDone.gate.receiptText.split("\n").filter((l) => /^approval edit \d+ batch_approval reversible /.test(l)).length, 3);
+  assert.equal(b40GrantDone.gate.receiptText.split("\n").filter((l) => /^approval check \d+ batch_approval reversible /.test(l)).length, 1);
+  for (const rel of ["a.txt", "b.txt", "c.txt"]) assert.ok(fs.existsSync(path.join(projectDir, rel)), rel + " written after grant");
+  assert.equal(await b40Card(b40First.data.requestId).count(), 0, "grant card is gone; no other card was shown");
+  ok("B40: one batch grant auto-allows the remaining edits and check with receipts naming batch_approval");
+
+  const b40OneWay = await b40NewRun();
+  await setPrompt("Edit one file, then delete an outside file, then run an unknown shell command.");
+  await prompt.press("Enter");
+  await page.locator(".bubble-user", { hasText: "Edit one file, then delete an outside file, then run an unknown shell command." }).last().waitFor();
+  const b40OwEdit = await b40Pending(b40OneWay, 1);
+  const b40OwEditCard = b40Card(b40OwEdit.data.requestId);
+  await b40OwEditCard.waitFor({ timeout: 8000 });
+  assert.ok((await b40OwEditCard.getByRole("button", { name: "Approve reversible edits for this turn" }).count()) === 1);
+  await b40OwEditCard.getByRole("button", { name: "Approve reversible edits for this turn" }).click();
+
+  const b40OwDel = await b40Pending(b40OneWay, 2);
+  const b40OwDelCard = b40Card(b40OwDel.data.requestId);
+  await b40OwDelCard.waitFor({ timeout: 8000 });
+  const b40DelReason = await b40OwDelCard.getByTestId("one-way-reason").innerText();
+  assert.ok(b40DelReason.includes("One-way door: Deletes outside the workspace"), "plain one-way reason for delete: " + b40DelReason);
+  assert.equal(await b40OwDelCard.getByRole("button", { name: "Approve reversible edits for this turn" }).count(), 0, "no batch button on a one-way delete");
+  await b40OwDelCard.getByRole("button", { name: "Allow once" }).click();
+
+  const b40OwShell = await b40Pending(b40OneWay, 3);
+  const b40OwShellCard = b40Card(b40OwShell.data.requestId);
+  await b40OwShellCard.waitFor({ timeout: 8000 });
+  const b40ShellReason = await b40OwShellCard.getByTestId("one-way-reason").innerText();
+  assert.equal(b40ShellReason, "One-way door: Shell command cannot be classified as safe and reversible.");
+  assert.equal(await b40OwShellCard.getByRole("button", { name: "Approve reversible edits for this turn" }).count(), 0, "no batch button on an unclassifiable shell command");
+  await b40OwShellCard.getByRole("button", { name: "Allow once" }).click();
+
+  const b40OwDone = await b40Gate(b40OneWay);
+  const b40OwRes = b40OwDone.events.filter((e) => e.type === "permission.resolved");
+  assert.deepEqual(b40OwRes.map((e) => e.data.approval), ["batch_approval", "user_approval", "user_approval"]);
+  assert.deepEqual(b40OwRes.slice(1).map((e) => e.data.doorClass), ["one-way", "one-way"]);
+  assert.equal(b40OwDone.events.filter((e) => e.type === "permission.grant").length, 1);
+  assert.ok(fs.existsSync(path.join(projectDir, "grant-one.txt")), "the granted edit wrote its file");
+  ok("B40: after the grant, the outside delete and unknown shell command still ask with a plain one-way reason");
 
   await page.getByRole("button", { name: "Add or switch workspace" }).click();
   const wsDialog = page.getByRole("dialog");

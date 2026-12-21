@@ -85,6 +85,38 @@ test("permission.resolved records a policy label when present and keeps old reco
   assert.equal("policyHash" in (withMirror.lastPolicy || {}), false);
 });
 
+test("permission.request keeps optional door fields and old stored events without them", () => {
+  const withDoor = reduceEvents([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "permission.request", {
+      requestId: "r-new",
+      options: [],
+      doorClass: "reversible",
+      doorReason: "Edits a workspace file; a snapshot is saved before the write.",
+      reversibleFiles: ["a.txt", "b.txt", 7],
+    }),
+  ]);
+  assert.equal(withDoor.permissions[0].doorClass, "reversible");
+  assert.equal(withDoor.permissions[0].doorReason, "Edits a workspace file; a snapshot is saved before the write.");
+  assert.deepEqual(withDoor.permissions[0].reversibleFiles, ["a.txt", "b.txt"]);
+
+  const oneWay = reduceEvents([
+    ev(1, "permission.request", {
+      requestId: "r-one",
+      options: [],
+      doorClass: "one-way",
+      doorReason: "Deletes outside the workspace; it cannot be undone from Stolos.",
+    }),
+  ]);
+  assert.equal(oneWay.permissions[0].doorClass, "one-way");
+  assert.equal(oneWay.permissions[0].reversibleFiles, undefined);
+
+  const legacy = reduceEvents([ev(1, "permission.request", { requestId: "r-old", options: [] })]);
+  assert.equal(legacy.permissions[0].doorClass, undefined);
+  assert.equal(legacy.permissions[0].doorReason, undefined);
+  assert.equal(legacy.permissions[0].reversibleFiles, undefined);
+});
+
 test("turn.ended clears pending permissions and ends the turn", () => {
   const running = reduceEvents([
     ev(1, "turn.started", { turnId: "T1" }),

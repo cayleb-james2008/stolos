@@ -26,29 +26,16 @@ export type {
 } from "./transcript";
 export function emptyTranscript(): Transcript {
   return {
-    items: [],
-    tools: {},
-    toolOrder: [],
-    toolEventSeq: {},
-    permissions: [],
-    lastPolicy: null,
-    gate: null, done_contract: null,
-    usage: { used: null, size: null }, lastTurnUsage: null,
-    running: false,
-    turnId: null,
-    stopReason: null, error: null,
-    configOptions: [],
-    commands: [],
-    title: null,
-    ignoredMessageIds: [],
-    seq: 0,
+    items: [], tools: {}, toolOrder: [], toolEventSeq: {}, permissions: [], lastPolicy: null,
+    gate: null, done_contract: null, usage: { used: null, size: null }, lastTurnUsage: null,
+    running: false, turnId: null, stopReason: null, error: null, configOptions: [], commands: [],
+    title: null, ignoredMessageIds: [], seq: 0,
   };
 }
 
 function withItem(t: Transcript, item: TranscriptItem): Transcript {
   return { ...t, items: [...t.items, item] };
 }
-
 function updateMessage(t: Transcript, id: string, text: string): Transcript | null {
   let found = false;
   const items = t.items.map((it) => {
@@ -207,12 +194,20 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
       return { ...next, items, toolOrder, tools: { ...next.tools, [id]: tool }, toolEventSeq: { ...next.toolEventSeq, [id]: ev.seq } };
     }
     case "permission.request": {
+      const doorClass = d.doorClass === "reversible" || d.doorClass === "one-way" ? d.doorClass : undefined;
+      const doorReason = typeof d.doorReason === "string" && d.doorReason ? d.doorReason : undefined;
+      const reversibleFiles = Array.isArray(d.reversibleFiles)
+        ? d.reversibleFiles.filter((f: unknown): f is string => typeof f === "string").slice(0, 20)
+        : undefined;
       const req: PermissionReq = {
         requestId: String(d.requestId),
         sessionId: String(ev.sessionId || ""),
         toolCallId: d.toolCallId || null,
         tool: (d.tool as ToolState) || null,
         options: Array.isArray(d.options) ? (d.options as PermissionOption[]) : [],
+        ...(doorClass ? { doorClass } : {}),
+        ...(doorReason ? { doorReason } : {}),
+        ...(reversibleFiles && reversibleFiles.length ? { reversibleFiles } : {}),
         at: ev.at,
       };
       const exists = next.permissions.some((p) => p.requestId === req.requestId);

@@ -64,7 +64,7 @@ export type AppScreenProps = {
   handleOpenProject: (p: ProjectRec) => Promise<void>;
   handleStop: () => Promise<void>;
   sendText: (text: string, images?: PromptImage[]) => Promise<boolean>;
-  handlePermission: (optionId: string | null) => Promise<void>;
+  handlePermission: (optionId: string | null, grantReversible?: boolean) => Promise<void>;
   handleSend: () => Promise<void>;
   handleComposerCommand: (name: string) => void;
   handleCompact: () => Promise<boolean>;
@@ -197,7 +197,7 @@ return (
                   ) : null}
                   {perm ? (
                     <div className="mb-3">
-                      <PermissionCard req={perm} busy={busyPerm} home={resolveHome(state)} onDecide={(oid) => void handlePermission(oid)} />
+                      <PermissionCard req={perm} busy={busyPerm} home={resolveHome(state)} onDecide={(oid, grant) => void handlePermission(oid, grant)} />
                     </div>
                   ) : null}
                   <Composer

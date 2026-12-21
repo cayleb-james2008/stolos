@@ -1,83 +1,78 @@
-// Fleet policy core (fleet-policy v1), written in Rattle (Rust dialect).
-// Reads a policy request file from argv[1] and prints the decision on stdout:
-// line 1 `allow` or `deny`, line 2 `always` or `once`; exit 0 on a decision.
+// Fleet policy core (fleet-policy v1/v2), written in Rattle (Rust dialect).
+// Reads a policy request file from argv[1] and prints on stdout:
+// line 1 `allow` or `deny`, line 2 `always` or `once`, line 3 `reversible` or `one-way`,
+// line 4 one plain reason line. Exit 0 on a decision; 2 on a malformed request.
 // Protocol (`\t` separates fields, `\n` separates lines):
-//   fleet-policy v1
+//   fleet-policy v2
+//   action<TAB>kind<TAB>name<TAB>inside|outside|none
+//   target<TAB>path or shell command
 //   option<TAB>optionId<TAB>kind<TAB>name
-//   choice<TAB>optionId
-// or `none` instead of a choice line when no option was chosen.
+//   choice<TAB>optionId   (or `none`)
+// Legacy `fleet-policy v1` has no action lines and is always classified `one-way`.
 #![dialect(Rust)]
 
 use std::env;
 use std::fs;
 
 fn starts(value: &[u8], prefix: &[u8]) -> bool {
-    if prefix.len() > value.len() {
-        return false;
-    }
+    if prefix.len() > value.len() { return false; }
     let mut i = 0;
     while i < prefix.len() {
-        if value[i] != prefix[i] {
-            return false;
-        }
+        if value[i] != prefix[i] { return false; }
         i += 1;
     }
     true
 }
 
 fn lower(b: u8) -> u8 {
-    if b >= b'A' && b <= b'Z' {
-        b + 32
-    } else {
-        b
-    }
+    if b >= b'A' && b <= b'Z' { b + 32 } else { b }
 }
 
 fn ci_starts(value: &[u8], prefix: &[u8]) -> bool {
-    if prefix.len() > value.len() {
-        return false;
-    }
+    if prefix.len() > value.len() { return false; }
     let mut i = 0;
     while i < prefix.len() {
-        if lower(value[i]) != lower(prefix[i]) {
-            return false;
-        }
+        if lower(value[i]) != lower(prefix[i]) { return false; }
         i += 1;
     }
     true
 }
 
 fn ci_contains(value: &[u8], needle: &[u8]) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    if needle.len() > value.len() {
-        return false;
-    }
+    if needle.is_empty() { return true; }
+    if needle.len() > value.len() { return false; }
     let mut start = 0;
     while start + needle.len() <= value.len() {
         let mut i = 0;
         let mut same = true;
         while i < needle.len() {
-            if lower(value[start + i]) != lower(needle[i]) {
-                same = false;
-                break;
-            }
+            if lower(value[start + i]) != lower(needle[i]) { same = false; break; }
             i += 1;
         }
-        if same {
-            return true;
-        }
+        if same { return true; }
         start += 1;
+    }
+    false
+}
+
+fn starts_word(value: &[u8], prefix: &[u8]) -> bool {
+    if !ci_starts(value, prefix) { return false; }
+    if value.len() == prefix.len() { return true; }
+    value[prefix.len()] == b' ' || value[prefix.len()] == b'\t'
+}
+
+fn any(value: &[u8], tokens: &[&[u8]]) -> bool {
+    let mut i = 0;
+    while i < tokens.len() {
+        if ci_contains(value, tokens[i]) { return true; }
+        i += 1;
     }
     false
 }
 
 fn trim_leading_space(value: &[u8]) -> &[u8] {
     let mut i = 0;
-    while i < value.len() && (value[i] == b' ' || value[i] == b'\t') {
-        i += 1;
-    }
+    while i < value.len() && (value[i] == b' ' || value[i] == b'\t') { i += 1; }
     &value[i..]
 }
 
@@ -95,6 +90,80 @@ fn split_tabs(data: &[u8], begin: usize, end: usize) -> Vec<&[u8]> {
     fields
 }
 
+fn credential_target(value: &[u8]) -> bool {
+    any(value, &[b".ssh", b".aws", b".gnupg", b".kube", b".docker/config.json", b".npmrc", b".netrc",
+        b".git-credentials", b".env", b"credentials", b"secret", b"id_rsa", b"id_ed25519", b".pem",
+        b"password", b"token", b"keychain"])
+}
+
+fn shell_code(target: &[u8]) -> u64 {
+    if credential_target(target) || any(target, &[b"printenv", b"gh auth", b"aws_secret", b"aws_access",
+        b"github_token", b"gh_token", b"api_key", b"/etc/shadow", b"find-generic-password"]) { return 11; }
+    if ci_contains(target, b"git push") {
+        if ci_contains(target, b"--force") || ci_contains(target, b" -f") || ci_contains(target, b"--mirror")
+            || ci_contains(target, b"--delete") || ci_contains(target, b" +") { return 16; }
+        return 17;
+    }
+    if any(target, &[b"npm publish", b"yarn publish", b"pnpm publish", b"bun publish", b"cargo publish",
+        b"twine upload", b"docker push", b"helm push", b"gh release create", b"vercel deploy", b"netlify deploy",
+        b"fly deploy", b"flyctl deploy", b"kubectl apply", b"kubectl delete", b"terraform apply", b"terraform destroy",
+        b"cdk deploy", b"sam deploy", b"serverless deploy", b"firebase deploy", b"gcloud deploy", b"wrangler deploy",
+        b"wrangler publish", b"npm run deploy", b"pnpm deploy", b"yarn deploy", b"docker compose up", b"docker-compose up"]) { return 18; }
+    if any(target, &[b"curl", b"wget", b"netcat", b"sendmail", b"mailx", b"mutt", b"smtp", b"gh api",
+        b"gh issue create", b"gh issue comment", b"gh pr create", b"gh pr comment", b"gh pr merge", b"ssh ", b"scp ",
+        b"sftp ", b"rsync "]) { return 19; }
+    if ci_contains(target, b"git reset --hard") || ci_contains(target, b"git clean -f") { return 20; }
+    if any(target, &[b"migrate reset", b"migrate:fresh", b"migrate:reset", b"migrate rollback", b"migrate:rollback",
+        b"db:drop", b"db:reset", b"dropdb", b"drop table", b"drop database", b"drop schema", b"truncate", b"flushall",
+        b"flushdb", b"alembic downgrade", b"flyway clean", b"liquibase dropall"]) { return 21; }
+    if any(target, &[b"rm ", b"rmdir", b"unlink", b"shred", b"-delete"]) || starts_word(target, b"rm") { return 22; }
+    if any(target, &[b";", b"|", b">", b"<", b"`", b"$(", b"&"]) { return 23; }
+    let mut i = 0;
+    let checks: &[&[u8]] = &[b"node --test", b"npm test", b"npm run test", b"npm run build", b"npm run typecheck",
+        b"npm run lint", b"npm run roles", b"npm run e2e", b"pnpm test", b"pnpm build", b"pnpm lint", b"pnpm typecheck",
+        b"yarn test", b"yarn build", b"yarn lint", b"yarn typecheck", b"bun test", b"pytest", b"cargo test",
+        b"cargo build", b"cargo check", b"go test", b"go build", b"make test", b"make check", b"test", b"["];
+    while i < checks.len() {
+        if starts_word(target, checks[i]) { return 4; }
+        i += 1;
+    }
+    let reads: &[&[u8]] = &[b"ls", b"pwd", b"cat", b"head", b"tail", b"wc", b"rg", b"grep", b"echo",
+        b"git status", b"git diff", b"git log", b"git show", b"test", b"["];
+    i = 0;
+    while i < reads.len() {
+        if starts_word(target, reads[i]) { return 5; }
+        i += 1;
+    }
+    23
+}
+
+fn door_code(described: bool, kind: &[u8], name: &[u8], scope: &[u8], target: &[u8]) -> u64 {
+    if !described { return 10; }
+    if kind == b"delete" || name == b"delete" || name == b"delete_file" || name == b"remove" {
+        if credential_target(target) { return 11; }
+        if scope == b"outside" { return 12; }
+        if scope == b"inside" { return 2; }
+        return 13;
+    }
+    let is_move = kind == b"move" || name == b"move" || name == b"rename" || name == b"move_file";
+    let is_edit = kind == b"edit" || name == b"write_file" || name == b"write" || name == b"edit"
+        || name == b"edit_file" || name == b"patch" || name == b"apply_patch";
+    if is_move || is_edit {
+        if credential_target(target) { return 11; }
+        if scope == b"outside" { return 14; }
+        if scope == b"inside" {
+            if is_move { return 3; }
+            return 1;
+        }
+        return 15;
+    }
+    if kind == b"execute" || name == b"shell" || name == b"bash" || name == b"exec"
+        || name == b"run_command" || name == b"terminal" { return shell_code(target); }
+    if kind == b"fetch" || name == b"fetch" || name == b"web_fetch" || name == b"http" { return 24; }
+    if kind == b"read" || kind == b"search" || kind == b"think" || name == b"read_file" || name == b"search" { return 6; }
+    25
+}
+
 fn main() -> u8 {
     let path = match env::args().nth(1) {
         Some(it) => it,
@@ -108,129 +177,119 @@ fn main() -> u8 {
         Ok(it) => it,
         Err(_) => return 1,
     };
-
-    let mut version_seen = false;
+    let mut version: u8 = 0;
     let mut options: Vec<(&[u8], &[u8], &[u8])> = Vec::new();
     let mut chosen: Option<&[u8]> = None;
     let mut none_seen = false;
+    let mut action_seen = false;
+    let mut action_kind: &[u8] = b"";
+    let mut action_name: &[u8] = b"";
+    let mut action_scope: &[u8] = b"";
+    let mut action_target: &[u8] = b"";
 
     let mut line_start = 0;
     while line_start <= data.len() {
         let mut line_end = line_start;
-        while line_end < data.len() && data[line_end] != b'\n' {
-            line_end += 1;
-        }
+        while line_end < data.len() && data[line_end] != b'\n' { line_end += 1; }
         let mut end = line_end;
-        if end > line_start && data[end - 1] == b'\r' {
-            end -= 1;
-        }
+        if end > line_start && data[end - 1] == b'\r' { end -= 1; }
         if end > line_start {
             let line = &data[line_start..end];
-            if line == b"fleet-policy v1" {
-                version_seen = true;
-            } else if line == b"none" {
+            if line == b"fleet-policy v1" { version = 1; }
+            else if line == b"fleet-policy v2" { version = 2; }
+            else if line == b"none" {
                 none_seen = true;
                 chosen = None;
+            } else if starts(line, b"action\t") {
+                let fields = split_tabs(&data, line_start, end);
+                if fields.len() != 4 { return 2; }
+                action_seen = true;
+                action_kind = fields[1];
+                action_name = fields[2];
+                action_scope = fields[3];
+            } else if starts(line, b"target\t") {
+                let fields = split_tabs(&data, line_start, end);
+                if fields.len() != 2 { return 2; }
+                action_seen = true;
+                action_target = fields[1];
             } else if starts(line, b"option\t") {
                 let fields = split_tabs(&data, line_start, end);
-                if fields.len() != 4 {
-                    return 2;
-                }
+                if fields.len() != 4 { return 2; }
                 options.push((fields[1], fields[2], fields[3]));
             } else if starts(line, b"choice\t") {
                 let fields = split_tabs(&data, line_start, end);
-                if fields.len() != 2 {
-                    return 2;
-                }
+                if fields.len() != 2 { return 2; }
                 none_seen = false;
                 chosen = Some(fields[1]);
             } else {
                 return 2;
             }
         }
-        if line_end >= data.len() {
-            break;
-        }
+        if line_end >= data.len() { break; }
         line_start = line_end + 1;
     }
+    if version == 0 { return 2; }
+    if chosen.is_none() && !none_seen { return 2; }
 
-    if !version_seen {
-        return 2;
-    }
-    let choice = match chosen {
-        Some(id) => id,
-        None => {
-            if !none_seen {
-                return 2;
+    let mut allowed = false;
+    let mut always = false;
+    let choice = match chosen { Some(id) => id, None => b"" };
+    if !choice.is_empty() {
+        let mut found: Option<(&[u8], &[u8], &[u8])> = None;
+        let mut i = 0;
+        while i < options.len() {
+            if options[i].0 == choice {
+                found = Some((options[i].0, options[i].1, options[i].2));
+                break;
             }
-            b""
+            i += 1;
         }
-    };
-
-    if choice.is_empty() {
-        println!("deny");
-        println!("once");
-        return 0;
-    }
-
-    let mut found: Option<(&[u8], &[u8], &[u8])> = None;
-    let mut i = 0;
-    while i < options.len() {
-        let option = options[i];
-        if option.0 == choice {
-            found = Some(option);
-            break;
+        if let Some((id, kind, name)) = found {
+            if !kind.is_empty() {
+                allowed = starts(kind, b"allow");
+                always = kind == b"allow_always";
+            } else {
+                let mut label: Vec<u8> = Vec::new();
+                let mut j = 0;
+                while j < id.len() { label.push(id[j]); j += 1; }
+                label.push(b' ');
+                let mut k = 0;
+                while k < name.len() { label.push(name[k]); k += 1; }
+                let leading = trim_leading_space(&label);
+                allowed = ci_starts(id, b"allow") || ci_starts(leading, b"allow");
+                always = allowed && ci_contains(&label, b"always");
+            }
         }
-        i += 1;
     }
-
-    let (id, kind, name) = match found {
-        Some(it) => it,
-        None => {
-            println!("deny");
-            println!("once");
-            return 0;
-        }
-    };
-
-    if !kind.is_empty() {
-        if starts(kind, b"allow") {
-            println!("allow");
-        } else {
-            println!("deny");
-        }
-        if kind == b"allow_always" {
-            println!("always");
-        } else {
-            println!("once");
-        }
-        return 0;
-    }
-
-    // Fallback mirrors permissionDecision: use optionId + " " + name and case-insensitive prefixes.
-    let mut label: Vec<u8> = Vec::new();
-    let mut j = 0;
-    while j < id.len() {
-        label.push(id[j]);
-        j += 1;
-    }
-    label.push(b' ');
-    let mut k = 0;
-    while k < name.len() {
-        label.push(name[k]);
-        k += 1;
-    }
-    let leading = trim_leading_space(&label);
-    let allowed = ci_starts(id, b"allow") || ci_starts(leading, b"allow");
-    if allowed {
-        println!("allow");
+    if allowed { println!("allow"); } else { println!("deny"); }
+    if always { println!("always"); } else { println!("once"); }
+    let code = door_code(version == 2 && action_seen, action_kind, action_name, action_scope, action_target);
+    if code == 1 || code == 2 || code == 3 || code == 4 || code == 5 || code == 6 {
+        println!("reversible");
     } else {
-        println!("deny");
+        println!("one-way");
     }
-    if allowed && ci_contains(&label, b"always") {
-        println!("always");
-    } else {
-        println!("once");
-    }
+    if code == 1 { println!("Edits a workspace file; a snapshot is saved before the write."); }
+    else if code == 2 { println!("Deletes a workspace file; a snapshot is saved first."); }
+    else if code == 3 { println!("Moves a workspace file; a snapshot is saved first."); }
+    else if code == 4 { println!("Runs a check command; no external effect."); }
+    else if code == 5 { println!("Read-only inspection; changes nothing."); }
+    else if code == 6 { println!("Read-only action; changes nothing."); }
+    else if code == 11 { println!("Touches credentials; this is a one-way door."); }
+    else if code == 12 { println!("Deletes outside the workspace; it cannot be undone from Stolos."); }
+    else if code == 13 { println!("Delete target is unknown; cannot confirm it is inside the workspace."); }
+    else if code == 14 { println!("Changes files outside the workspace; it cannot be undone from Stolos."); }
+    else if code == 15 { println!("The file target is unknown; cannot confirm the edit is inside the workspace."); }
+    else if code == 16 { println!("Force-pushes or deletes remote refs; the remote state cannot be undone."); }
+    else if code == 17 { println!("Pushes commits to a remote; the remote state cannot be undone."); }
+    else if code == 18 { println!("Publishes or deploys; this changes an external system."); }
+    else if code == 19 { println!("Sends data to an external service or message; external state cannot be undone."); }
+    else if code == 20 { println!("Destroys uncommitted local changes; they cannot be restored."); }
+    else if code == 21 { println!("Destructive database migration; deleted data cannot be restored."); }
+    else if code == 22 { println!("Shell delete cannot be undone automatically and may target files outside the workspace."); }
+    else if code == 23 { println!("Shell command cannot be classified as safe and reversible."); }
+    else if code == 24 { println!("Uses the network; cannot confirm it is read-only."); }
+    else if code == 10 { println!("The action was not described, so Stolos cannot classify it as reversible."); }
+    else { println!("Action type cannot be classified safely."); }
     0
 }

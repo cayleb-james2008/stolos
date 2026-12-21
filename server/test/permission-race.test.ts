@@ -57,7 +57,7 @@ function setup() {
   const fakePolicy = path.join(kernelDir, "fleet-policy");
   fs.writeFileSync(
     fakePolicy,
-    "#!/bin/sh\nprintf started > " + JSON.stringify(marker) + "\nsleep 0.4\necho allow\necho once\n",
+    "#!/bin/sh\nprintf started > " + JSON.stringify(marker) + "\nsleep 0.4\necho allow\necho once\necho reversible\necho 'Edits a workspace file; a snapshot is saved before the write.'\n",
   );
   fs.chmodSync(fakePolicy, 0o755);
   const previousPolicy = process.env.FLEET_IDE_RATTLE_POLICY;

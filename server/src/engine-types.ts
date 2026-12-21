@@ -21,6 +21,9 @@ export type TurnRuntime = {
   evidenceEvents?: Map<number, EvidenceEventMeta>;
   toolEventSeq?: Map<string, number>;
   approvalEventSeq?: Map<string, number>;
+  approvalInfo?: Map<string, { seq: number; approval: string; doorClass: string; doorReason: string }>;
+  /** Per-turn batch grant for reversible edits. Cleared when the turn object ends. */
+  reversibleGrant?: { grantedAt: number; requestId: string; eventSeq: number } | null;
 };
 
 export type Runtime = {

@@ -20,11 +20,17 @@
   self-hosted compiler, AnTT checker and explicitly unproved stdlib modules stay trusted.
 - **Rattle backend** — the target architecture in `docs/rattle-backend-plan.md` and ADR 0009:
   Rattle owns pure verified kernels, while the TypeScript loopback daemon stays the HTTP/SSE,
-  ACP, process and persistence adapter. Today the gate and the `fleet-policy` v1 permission
-  slice are written in Rattle. Rattle is a research preview, not production ready.
+  ACP, process and persistence adapter. Today the gate and the `fleet-policy` v1/v2 permission
+  and door-class kernel are written in Rattle. Rattle is a research preview, not production ready.
 - **Policy kernel** — `fleet-policy` (`core/rattle/policy/policy.rt`), the Rattle binary behind
-  permission option decisions. **Policy mirror** means `server/src/policy.ts`; results carry
-  `source: "rattle"` only when the binary ran, otherwise `source: "ts"`.
+  permission option decisions and door classification. **Policy mirror** means `server/src/policy.ts`
+  plus `server/src/door.ts`; results carry `source: "rattle"` only when the binary ran, otherwise
+  `source: "ts"`.
+- **Door class** — `reversible` actions (workspace edits, moves and deletes with a snapshot,
+  known checks, explicit read-only shell commands and read-only tools) can be batch-approved for
+  one turn; `one-way` actions (outside-workspace delete, force-push, publish/deploy, external
+  messages, credentials, destructive migrations, `rm`, unsafe shell operators and any unknown
+  shell command or tool) always ask one by one. A grant lasts only for the current turn.
 - **Solo run** — all runs are solo runs: Stolos runs one agent per run and does not create subagents.
 - **ACP support** — Stolos implements three inbound ACP methods: `session/request_permission`, `fs/read_text_file` and `fs/write_text_file`. Other inbound requests get a method-not-implemented error. Unknown `session/update` variants show one visible notice per variant in a run episode, naming the variant, instead of being dropped silently.
 - **Check** — an execute tool running a known verification command (test, build, lint,

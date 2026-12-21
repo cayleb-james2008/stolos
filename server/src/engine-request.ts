@@ -2,10 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { previewForTool, toolPaths } from "./diff.ts";
 import { markEditStarted } from "./done-contract.ts";
+import { allowOptionFor, buildFsWriteAction, buildToolAction, classifyDoorTS } from "./door.ts";
+import { autoAllowEnginePermission, autoAllowFsWrite, emitPermissionRequest } from "./engine-auto.ts";
 import { attachContractBaselineSeq, noteEvidenceEvent, noteToolEvent } from "./evidence.ts";
 import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT, sanitizeToolKind, sanitizeToolName, validatePermissionOptions } from "./tools.ts";
 import { isSecretWriteBlocked, openReadFileNoFollow, readBytesFromFd, resolveWithin, uid } from "./util.ts";
 import type { PermissionOption, ToolState } from "./types.ts";
+import type { PermissionWaiter } from "./tools.ts";
 import type { RequestCtx, Runtime } from "./engine-types.ts";
 
 export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, params: any, rpcId: number): void {
@@ -50,7 +53,11 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         const rel = toolPaths(merged.rawInput);
         if (rel) mutationPath = resolveWithin(project.path, rel) || undefined;
       }
-      rt.permissions.set(requestId, {
+      const action = merged
+        ? buildToolAction(project?.path || "", merged)
+        : undefined;
+      const door = classifyDoorTS(action ?? null);
+      const waiter: PermissionWaiter = {
         rpcId,
         sessionId: rt.sessionId,
         requestId,
@@ -58,18 +65,18 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         requestedAt: Date.now(),
         options,
         mutationPath,
-      });
-      if (rec && rt.turn) {
-        const updated = ctx.store.updateSession(rt.sessionId, { status: "attention", updatedAt: Date.now() })!;
-        ctx.emit(rt.sessionId, "session.updated", { session: updated });
+        ...(action ? { action } : {}),
+        doorClass: door.doorClass,
+        doorReason: door.doorReason,
+      };
+      rt.permissions.set(requestId, waiter);
+      const turn = rt.turn;
+      const grant = turn && !turn.done ? turn.reversibleGrant : null;
+      if (grant && turn && door.doorClass === "reversible" && allowOptionFor(options)) {
+        void autoAllowEnginePermission(ctx, rt, requestId, turn, merged);
+        return;
       }
-      ctx.emit(rt.sessionId, "permission.request", {
-        requestId,
-        toolCallId,
-        tool: merged,
-        toolCall: merged,
-        options,
-      });
+      emitPermissionRequest(ctx, rt, waiter, project?.path, merged);
       return;
     }
 
@@ -201,7 +208,9 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
         { optionId: "reject_once", name: "Reject", kind: "reject_once" },
       ];
-      rt.permissions.set(requestId, {
+      const action = buildFsWriteAction(rel);
+      const door = classifyDoorTS(action);
+      const waiter: PermissionWaiter = {
         rpcId,
         sessionId: rt.sessionId,
         requestId,
@@ -210,20 +219,22 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         options,
         fsWrite: { path: String(params?.path || ""), rel, content },
         fsToolId: tool.toolCallId,
-      });
+        action,
+        doorClass: door.doorClass,
+        doorReason: door.doorReason,
+      };
+      rt.permissions.set(requestId, waiter);
       if (!matchedTool) {
         rt.tools.set(tool.toolCallId, tool);
         noteToolEvent(rt.turn, ctx.emit(rt.sessionId, "tool.call", { tool }), tool.toolCallId);
       }
-      const updated = ctx.store.updateSession(rt.sessionId, { status: "attention", updatedAt: Date.now() });
-      if (updated) ctx.emit(rt.sessionId, "session.updated", { session: updated });
-      ctx.emit(rt.sessionId, "permission.request", {
-        requestId,
-        toolCallId: tool.toolCallId,
-        tool,
-        toolCall: tool,
-        options,
-      });
+      const turn = rt.turn;
+      const grant = turn && !turn.done ? turn.reversibleGrant : null;
+      if (grant && turn && door.doorClass === "reversible" && allowOptionFor(options)) {
+        void autoAllowFsWrite(ctx, rt, requestId, turn, waiter);
+        return;
+      }
+      emitPermissionRequest(ctx, rt, waiter, project.path, tool);
       return;
     }
 

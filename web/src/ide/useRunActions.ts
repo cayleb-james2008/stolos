@@ -134,13 +134,15 @@ export function useRunActions(deps: RunActionsDeps) {
     }
   }, []);
 
-  const handlePermission = useCallback(async (optionId: string | null) => {
+  const handlePermission = useCallback(async (optionId: string | null, grantReversible = false) => {
     const sid = activeSessionRef.current;
     const req = activePermission(transcriptRef.current);
     if (!sid || !req) return;
     setBusyPerm(true);
     try {
-      await api("/api/sessions/" + encodeURIComponent(sid) + "/permission", { body: { requestId: req.requestId, optionId } });
+      await api("/api/sessions/" + encodeURIComponent(sid) + "/permission", {
+        body: { requestId: req.requestId, optionId, ...(grantReversible ? { grantReversible: true } : {}) },
+      });
     } catch (e) {
       toast("Approval failed: " + errText(e));
     } finally {

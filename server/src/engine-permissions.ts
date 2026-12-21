@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { AcpConn } from "./acp.ts";
 import { toolPaths } from "./diff.ts";
+import { allowOptionFor } from "./door.ts";
 import { evaluatePermissionAsync } from "./policy.ts";
 import { snapshotBeforeToolWrite } from "./engine-writes.ts";
 import { finishFsWriteTool } from "./engine-tool-update.ts";
@@ -18,6 +19,7 @@ export type PermissionSettlement = {
   cancelled: boolean;
   optionId?: string | null;
   policy?: PermissionPolicyFields;
+  extra?: Record<string, unknown>;
   onLive?: (conn: AcpConn, w: PermissionWaiter) => void;
   fsFailedText?: string;
 };
@@ -55,9 +57,37 @@ export function settlePermission(
     optionId: opts.optionId || null,
     cancelled: opts.cancelled,
     ...(opts.policy || {}),
+    ...(opts.extra || {}),
   });
   noteApprovalEvent(rt.turn, ev, w.toolCallId);
   return w;
+}
+
+/** Snapshot a mutation target just before an approved tool (user or batch) runs. */
+export function snapshotApprovedMutation(
+  ctx: Pick<PermissionCtx, "store" | "tick"> & { isDisposed?: () => boolean },
+  rt: Runtime,
+  sessionId: string,
+  waiter: PermissionWaiter,
+): void {
+  if (!waiter.mutationPath) return;
+  const recForSnap = ctx.store.getSession(sessionId);
+  const projectForSnap = recForSnap ? ctx.store.getProject(recForSnap.projectId) : undefined;
+  if (!projectForSnap || !rt.turn || rt.turn.done) return;
+  const tool = waiter.toolCallId ? rt.tools.get(waiter.toolCallId) : undefined;
+  const rawRel = tool ? toolPaths(tool.rawInput) : null;
+  const lexical = rawRel ? path.resolve(projectForSnap.path, rawRel) : waiter.mutationPath;
+  if (isSecretWorkspacePath(projectForSnap.path, waiter.mutationPath) || isSecretWorkspacePath(projectForSnap.path, lexical)) {
+    return;
+  }
+  snapshotBeforeToolWrite(
+    { store: ctx.store, isDisposed: ctx.isDisposed || (() => false), tick: ctx.tick },
+    rt,
+    projectForSnap,
+    waiter.mutationPath,
+    waiter.toolCallId,
+    tool?.kind || tool?.name || "edit",
+  );
 }
 
 export async function resolvePermission(
@@ -65,6 +95,7 @@ export async function resolvePermission(
   sessionId: string,
   requestId: string,
   optionId: string | null,
+  opts: { grantReversible?: boolean } = {},
 ): Promise<{ ok: boolean }> {
   const rt = ctx.getRuntime(sessionId);
   if (!rt || !rt.conn) throw new Error("Session is not connected");
@@ -72,16 +103,49 @@ export async function resolvePermission(
   const turn = rt.turn;
   const w = rt.permissions.get(requestId);
   if (!w) throw new Error("No pending permission request: " + requestId);
-  const decision = await evaluatePermissionAsync(w.options, optionId);
+  const grant = opts.grantReversible === true;
+  const chosenAllow = grant ? allowOptionFor(w.options) : null;
+  if (grant && (!chosenAllow || w.doorClass !== "reversible")) {
+    throw Object.assign(new Error("One-way doors need individual approval."), { status: 400 });
+  }
+  const effectiveOptionId = grant ? chosenAllow!.optionId : optionId;
+  const decision = await evaluatePermissionAsync(w.options, effectiveOptionId, { action: w.action || null });
+  const doorClass = decision.doorClass;
+  const doorReason = decision.doorReason;
   const policy = { source: decision.source, ...(decision.policyHash ? { policyHash: decision.policyHash } : {}) };
-  if (!livePermission(rt, conn, turn)) {
+  if (!turn || !livePermission(rt, conn, turn)) {
     settlePermission(ctx, rt, requestId, {
       cancelled: true,
       optionId: null,
       policy,
+      extra: { approval: "user_approval", doorClass, doorReason },
       fsFailedText: w.fsWrite ? "Write cancelled" : undefined,
     });
     return { ok: true };
+  }
+  let batch = false;
+  let extra: Record<string, unknown> = { approval: "user_approval", doorClass, doorReason };
+  if (grant) {
+    if (doorClass !== "reversible") {
+      throw Object.assign(new Error("One-way doors need individual approval."), { status: 400 });
+    }
+    if (!decision.allowed) {
+      settlePermission(ctx, rt, requestId, {
+        conn,
+        turn,
+        requireLiveTurn: true,
+        cancelled: true,
+        optionId: null,
+        policy,
+        extra,
+        fsFailedText: w.fsWrite ? "Write denied by user" : undefined,
+      });
+      return { ok: true };
+    }
+    batch = true;
+    const grantEv = ctx.emit(rt.sessionId, "permission.grant", { turnId: turn.id, requestId });
+    turn.reversibleGrant = { grantedAt: Date.now(), requestId, eventSeq: grantEv.seq };
+    extra = { approval: "batch_approval", doorClass, doorReason, batchGrantEventSeq: grantEv.seq };
   }
   if (w.fsWrite) {
     const settled = settlePermission(ctx, rt, requestId, {
@@ -89,8 +153,9 @@ export async function resolvePermission(
       turn,
       requireLiveTurn: true,
       cancelled: !decision.allowed,
-      optionId: optionId || null,
+      optionId: effectiveOptionId || null,
       policy,
+      extra,
       onLive: (liveConn, waiter) => {
         const write = waiter.fsWrite!;
         if (decision.allowed) {
@@ -103,7 +168,7 @@ export async function resolvePermission(
             if (isSecretWriteBlocked(project.path, freshAbs, write.path)) throw new Error("secret file cannot be written by the agent");
             ctx.performFsWrite(rt, project, freshAbs, write.content, waiter.toolCallId, waiter.toolCallId || "fs_perm_" + waiter.rpcId);
             liveConn.respond(waiter.rpcId, {});
-            if (decision.always) rt.allowAllWrites = true;
+            if (decision.always && !batch) rt.allowAllWrites = true;
             finishFsWriteTool({ emit: ctx.emit }, rt, waiter, "completed", "Wrote " + write.rel);
           } catch (err) {
             try {
@@ -130,43 +195,25 @@ export async function resolvePermission(
     }
     return { ok: true };
   }
-  const chosen = optionId ? w.options.find((o) => o.optionId === optionId) : undefined;
-  const result = optionId && chosen
-    ? { outcome: { outcome: "selected", optionId } }
+  const chosen = effectiveOptionId ? w.options.find((o) => o.optionId === effectiveOptionId) : undefined;
+  const result = effectiveOptionId && chosen
+    ? { outcome: { outcome: "selected", optionId: effectiveOptionId } }
     : { outcome: { outcome: "cancelled" } };
   const settled = settlePermission(ctx, rt, requestId, {
     conn,
     turn,
     requireLiveTurn: true,
-    cancelled: !optionId || !chosen,
-    optionId: optionId || null,
+    cancelled: !effectiveOptionId || !chosen,
+    optionId: effectiveOptionId || null,
     policy,
+    extra,
     onLive: (liveConn, waiter) => {
       if (decision.allowed && waiter.mutationPath) {
-        const recForSnap = ctx.store.getSession(sessionId);
-        const projectForSnap = recForSnap ? ctx.store.getProject(recForSnap.projectId) : undefined;
-        if (projectForSnap && rt.turn && !rt.turn.done) {
-          const tool = waiter.toolCallId ? rt.tools.get(waiter.toolCallId) : undefined;
-          const rawRel = tool ? toolPaths(tool.rawInput) : null;
-          const lexical = rawRel ? path.resolve(projectForSnap.path, rawRel) : waiter.mutationPath;
-          if (
-            !isSecretWorkspacePath(projectForSnap.path, waiter.mutationPath) &&
-            !isSecretWorkspacePath(projectForSnap.path, lexical)
-          ) {
-            snapshotBeforeToolWrite(
-              { store: ctx.store, isDisposed: ctx.isDisposed, tick: ctx.tick },
-              rt,
-              projectForSnap,
-              waiter.mutationPath,
-              waiter.toolCallId,
-              tool?.kind || tool?.name || "edit",
-            );
-          }
-        }
+        snapshotApprovedMutation(ctx, rt, sessionId, waiter);
       }
       liveConn.respond(waiter.rpcId, result);
       if (decision.allowed && waiter.mutationPath) {
-        if (decision.always) rt.allowAllWrites = true;
+        if (decision.always && !batch) rt.allowAllWrites = true;
         rt.approvedWritePaths.set(waiter.mutationPath, waiter.toolCallId);
       }
     },
