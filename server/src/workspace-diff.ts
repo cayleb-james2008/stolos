@@ -1,12 +1,7 @@
 import fs from "node:fs";
-import path from "node:path";
-import { isSecretWorkspacePath, openReadFileNoFollow, readBytesFromFd, sha256 } from "./util.ts";
+import { openReadFileNoFollow, readBytesFromFd, sha256 } from "./util.ts";
 import { baseName, extractEmbeddedCommands, splitShell, tokenizeSegment } from "./shell-parse.ts";
-
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
-const MAX_FILES = 2000;
-const SKIP_DIRS = new Set([".git", "node_modules"]);
+import { scanWorkspacePath, workspaceLimit, WORKSPACE_MAX_FILE_BYTES } from "./workspace-scan.ts";
 
 export type WorkspaceFileState = {
   size: number;
@@ -46,65 +41,28 @@ function readHash(abs: string, maxBytes: number): string | null {
 
 /** Capture workspace file hashes before or after a shell step (same visibility rules as undo). */
 export function captureWorkspaceSnapshot(projectPath: string): WorkspaceSnapshot | null {
-  let root: string;
-  try {
-    if (!projectPath || !fs.statSync(projectPath).isDirectory()) return null;
-    root = fs.realpathSync(projectPath);
-  } catch {
-    return null;
-  }
+  const scanned = scanWorkspacePath(projectPath);
+  if (!scanned) return null;
   const files = new Map<string, WorkspaceFileState>();
-  const dirs = new Set<string>();
   let storedBytes = 0;
-  let truncated = false;
-  const walk = (dir: string): void => {
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (truncated) return;
-      const abs = path.join(dir, entry.name);
-      if (isSecretWorkspacePath(root, abs)) continue;
-      if (entry.isSymbolicLink()) continue;
-      if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(entry.name)) continue;
-        dirs.add(path.relative(root, abs));
-        walk(abs);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      if (files.size >= MAX_FILES) {
-        truncated = true;
-        return;
-      }
-      let stat: fs.Stats;
-      try {
-        stat = fs.lstatSync(abs);
-      } catch {
-        continue;
-      }
-      if (!stat.isFile()) continue;
-      const rel = path.relative(root, abs);
-      if (stat.size > MAX_FILE_BYTES) {
-        files.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, hash: null, reason: "Larger than the 2 MB snapshot limit" });
-      } else if (storedBytes + stat.size > MAX_TOTAL_BYTES) {
-        files.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, hash: null, reason: "Workspace is too large to snapshot" });
+  for (const entry of scanned.files) {
+    const { rel, abs, stat } = entry;
+    const limit = workspaceLimit(stat.size, storedBytes);
+    if (limit === "file") {
+      files.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, hash: null, reason: "Larger than the 2 MB snapshot limit" });
+    } else if (limit === "total") {
+      files.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, hash: null, reason: "Workspace is too large to snapshot" });
+    } else {
+      const hash = readHash(abs, WORKSPACE_MAX_FILE_BYTES);
+      if (hash === null) {
+        files.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, hash: null, reason: "The app could not read it" });
       } else {
-        const hash = readHash(abs, MAX_FILE_BYTES);
-        if (hash === null) {
-          files.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, hash: null, reason: "The app could not read it" });
-        } else {
-          storedBytes += stat.size;
-          files.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, hash });
-        }
+        storedBytes += stat.size;
+        files.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, hash });
       }
     }
-  };
-  walk(root);
-  return { root, files, dirs, truncated };
+  }
+  return { root: scanned.root, files, dirs: scanned.dirs, truncated: scanned.truncated };
 }
 
 function sameFile(a: WorkspaceFileState, b: WorkspaceFileState): boolean {

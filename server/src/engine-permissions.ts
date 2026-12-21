@@ -30,6 +30,14 @@ function livePermission(rt: Runtime, conn: AcpConn, turn: TurnRuntime | null | u
   return rt.conn === conn && !conn.exited && !!turn && rt.turn === turn && !turn.done;
 }
 
+/** Drop a pending step snapshot when its permission is rejected or cancelled. */
+export function clearApprovedStepSnapshot(rt: Runtime, turn: TurnRuntime | null | undefined, toolCallId: string | null | undefined): void {
+  const target = turn || rt.turn;
+  if (!target?.stepSnapshots || !toolCallId) return;
+  target.stepSnapshots.delete(toolCallId);
+  if (target.stepSnapshots.size === 0) target.stepSnapshots = undefined;
+}
+
 /** Claim a waiter once, answer only a live/current target, and emit one resolution event. */
 export function settlePermission(
   ctx: Pick<PermissionCtx, "emit">,
@@ -40,6 +48,12 @@ export function settlePermission(
   const w = rt.permissions.get(requestId);
   if (!w) return null;
   rt.permissions.delete(requestId);
+  const chosen = opts.optionId ? (w.options || []).find((o) => o.optionId === opts.optionId) : undefined;
+  const allowedOption =
+    !opts.cancelled &&
+    !!opts.optionId &&
+    (chosen ? String(chosen.kind || "").startsWith("allow") : /^allow/.test(opts.optionId));
+  if (!allowedOption) clearApprovedStepSnapshot(rt, opts.turn, w.toolCallId);
   const conn = opts.conn || null;
   const canRespond =
     !!conn &&
@@ -78,9 +92,13 @@ export function captureApprovedStepSnapshot(
   const rec = ctx.store.getSession(sessionId);
   const project = rec ? ctx.store.getProject(rec.projectId) : undefined;
   if (!project) return;
-  if (!rt.turn.stepSnapshots) rt.turn.stepSnapshots = new Map();
   const snap = captureWorkspaceSnapshot(project.path);
-  if (snap) rt.turn.stepSnapshots.set(waiter.toolCallId, snap);
+  if (!snap) {
+    clearApprovedStepSnapshot(rt, rt.turn, waiter.toolCallId);
+    return;
+  }
+  if (!rt.turn.stepSnapshots) rt.turn.stepSnapshots = new Map();
+  rt.turn.stepSnapshots.set(waiter.toolCallId, snap);
 }
 
 /** Snapshot a mutation target just before an approved tool (user or batch) runs. */

@@ -134,6 +134,45 @@ test("a reversible in-workspace append in Auto keeps no card and shows its chang
   }
 });
 
+test("a rejected or cancelled permission drops its pending shell snapshot", async () => {
+  type StepTurn = { stepSnapshots?: Map<string, unknown> };
+  const waitFor = async (pred: () => boolean, label: string) => {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      if (pred()) return;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error("timed out: " + label);
+  };
+  const h = setupContractEngine();
+  try {
+    const runtimes = (h.engine as unknown as { runtimes: Map<string, { turn: StepTurn | null }> }).runtimes;
+    const ask = await createAskSession(h.engine, h.project.id);
+    await h.engine.prompt(ask.session.id, "/b49-shell-write");
+    await waitFor(() => h.events.some((e) => e.type === "permission.request"), "reject permission request");
+    const rejectedTurn = runtimes.get(ask.session.id)!.turn!;
+    const rejectedReq = h.events.find((e) => e.type === "permission.request")!.data as { requestId: string; tool: { toolCallId?: string } };
+    const rejectedId = rejectedReq.tool.toolCallId || "";
+    assert.ok(rejectedTurn.stepSnapshots?.has(rejectedId), "pending snapshot exists before the reject");
+    await h.engine.resolvePermission(ask.session.id, rejectedReq.requestId, "reject_once");
+    assert.equal(rejectedTurn.stepSnapshots?.size ?? 0, 0, "rejected permission drops its snapshot");
+    assert.equal(rejectedTurn.stepSnapshots, undefined, "empty map is cleared");
+
+    const ask2 = await createAskSession(h.engine, h.project.id);
+    const mark = h.events.length;
+    await h.engine.prompt(ask2.session.id, "/b49-shell-write");
+    await waitFor(() => h.events.slice(mark).some((e) => e.type === "permission.request"), "cancel permission request");
+    const cancelledTurn = runtimes.get(ask2.session.id)!.turn!;
+    const cancelledReq = h.events.slice(mark).find((e) => e.type === "permission.request")!.data as { tool: { toolCallId?: string } };
+    const cancelledId = cancelledReq.tool.toolCallId || "";
+    assert.ok(cancelledTurn.stepSnapshots?.has(cancelledId), "pending snapshot exists before the cancel");
+    h.engine.cancel(ask2.session.id);
+    assert.equal(cancelledTurn.stepSnapshots?.size ?? 0, 0, "cancelled permission drops its snapshot");
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("write-shaped checks stay unproven after receipt encoding, in the mirror and the core", () => {
   assert.equal(checkCommandMayWrite("npm test%0Arm -rf x"), true, "encoded newline");
   const writeShaped = [
