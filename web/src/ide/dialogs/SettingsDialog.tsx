@@ -303,11 +303,11 @@ export function SettingsDialog({
             </ol>
             <div className="rounded-lg border border-hairline bg-track p-3">
               <p className="text-xs leading-5 text-ink-2">
-                These steps are written into every session prompt. When a correction repeats, record it so the next run starts smarter.
+                These steps are written into every session prompt. Lessons captured at run end wait in the lesson inbox until you accept or reject them.
               </p>
               <Button variant="outline" size="sm" onClick={onRetro} className="mt-2 bg-track/50 text-ink">
                 <Undo2 className="size-3.5" aria-hidden="true" />
-                Record a lesson
+                Open lesson inbox
               </Button>
             </div>
           </TabsPanel>

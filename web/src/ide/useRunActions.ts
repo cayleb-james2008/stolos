@@ -191,18 +191,6 @@ export function useRunActions(deps: RunActionsDeps) {
     }
   }, []);
 
-  const handleRetro = useCallback(async (note: string) => {
-    const sid = activeSessionRef.current;
-    try {
-      const url = sid ? "/api/sessions/" + encodeURIComponent(sid) + "/retro" : "/api/lessons";
-      const res = await api<{ ok: boolean; output: string }>(url, { body: { note } });
-      if (res.ok) toast("Lesson recorded in the Fleet vault");
-      return res;
-    } catch (e) {
-      return { ok: false, output: errText(e) };
-    }
-  }, []);
-
   const insertSkill = useCallback((name: string) => {
     setDraft((d) => (d.trim() ? "$" + name + " " + d : "$" + name + " "));
     setSettingsOpen(false);
@@ -219,7 +207,6 @@ export function useRunActions(deps: RunActionsDeps) {
     handleSetConfig,
     handleComposerCommand,
     handleCloseRuntime,
-    handleRetro,
     insertSkill,
   };
 }

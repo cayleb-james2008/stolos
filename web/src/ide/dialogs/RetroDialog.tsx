@@ -1,74 +1,176 @@
 import { useEffect, useState } from "react";
-import { Undo2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Inbox } from "lucide-react";
+import { toast } from "sonner";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { api } from "@/lib/api";
 import { SHELL } from "./shared";
+import { LessonRow, type Lesson } from "./LessonRow";
+
+const STATUSES = [
+  { value: "proposed", label: "Proposed" },
+  { value: "accepted", label: "Accepted" },
+  { value: "rejected", label: "Rejected" },
+] as const;
+
+type InboxStatus = (typeof STATUSES)[number]["value"];
 
 export function RetroDialog({
   open,
   onOpenChange,
-  onSubmit,
+  onOpenSession,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (note: string) => Promise<{ ok: boolean; output: string }>;
+  onOpenSession?: (sessionId: string) => void;
 }) {
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<InboxStatus>("proposed");
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [bodies, setBodies] = useState<Record<string, string>>({});
+  const [rejectId, setRejectId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
 
-  useEffect(() => {
-    if (open) {
-      setNote("");
-      setBusy(false);
-      setError(null);
-    }
-  }, [open]);
-
-  const submit = async () => {
-    const text = note.trim();
-    if (!text) return;
-    setBusy(true);
+  const load = async (nextStatus: InboxStatus) => {
+    setLoading(true);
     setError(null);
     try {
-      const res = await onSubmit(text);
-      if (res.ok) onOpenChange(false);
-      else setError(res.output || "The vault did not accept the lesson.");
+      const res = await api<{ lessons: Lesson[] }>("/api/lessons?status=" + encodeURIComponent(nextStatus));
+      setLessons(res.lessons);
+    } catch (e) {
+      setLessons([]);
+      setError(String((e as Error).message || e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setExpandedId(null);
+    setRejectId(null);
+    setRejectReason("");
+    void load(status);
+  }, [open, status]);
+
+  const accept = async (id: string) => {
+    setBusyId(id);
+    setError(null);
+    try {
+      await api("/api/lessons/" + encodeURIComponent(id) + "/accept", { body: {} });
+      toast("Lesson accepted and added to lessons.index.md");
+      await load(status);
     } catch (e) {
       setError(String((e as Error).message || e));
     } finally {
-      setBusy(false);
+      setBusyId(null);
+    }
+  };
+
+  const reject = async (id: string) => {
+    const reason = rejectReason.trim();
+    if (!reason) {
+      setError("Write a short reason to reject this lesson.");
+      return;
+    }
+    setBusyId(id);
+    setError(null);
+    try {
+      await api("/api/lessons/" + encodeURIComponent(id) + "/reject", { body: { reason } });
+      toast("Lesson rejected");
+      setRejectId(null);
+      setRejectReason("");
+      await load(status);
+    } catch (e) {
+      setError(String((e as Error).message || e));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const toggleBody = async (lesson: Lesson) => {
+    if (expandedId === lesson.id) {
+      setExpandedId(null);
+      return;
+    }
+    setExpandedId(lesson.id);
+    if (lesson.body || bodies[lesson.id]) return;
+    try {
+      const res = await api<{ lesson: Lesson }>("/api/lessons/" + encodeURIComponent(lesson.id));
+      setBodies((cur) => ({ ...cur, [lesson.id]: res.lesson.body || "" }));
+    } catch (e) {
+      setError(String((e as Error).message || e));
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={SHELL}>
+      <DialogContent className={SHELL + " max-h-[86vh] max-w-[680px] overflow-y-auto"}>
         <DialogHeader className="text-left">
-          <DialogTitle className="text-title font-medium">Record a lesson</DialogTitle>
+          <DialogTitle className="flex items-center gap-2 text-title font-medium">
+            <Inbox className="size-4" aria-hidden="true" />
+            Lesson inbox
+          </DialogTitle>
           <DialogDescription className="text-sm leading-5 text-ink-2">
-            One line for the next run, written as when this happens, do that. It lands in Fleet’s ranked lesson list so every future session reads it.
+            Lessons captured automatically when a run ends stay proposed until you accept or reject them. Accepted lessons go into lessons.index.md (max 50 lines, about 2,000 tokens).
           </DialogDescription>
         </DialogHeader>
-        <Textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          rows={3}
-          placeholder="When a plan needs a new library, check its license before installing."
-          aria-label="Lesson"
-          className="min-h-[84px] resize-none border-hairline bg-track/40 text-sm"
-        />
-        {error ? <p className="text-sm leading-5 text-destructive-foreground">{error}</p> : null}
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy} className="bg-track/50 text-ink">
-            Cancel
-          </Button>
-          <Button variant="default" onClick={() => void submit()} disabled={busy || !note.trim()} >
-            <Undo2 className="size-4" aria-hidden="true" />
-            Record lesson
-          </Button>
-        </div>
+
+        <SegmentedControl aria-label="Lesson status" className="w-fit">
+          {STATUSES.map((s) => (
+            <SegmentedControlItem
+              key={s.value}
+              size="sm"
+              aria-pressed={status === s.value}
+              data-checked={status === s.value ? "" : undefined}
+              onClick={() => setStatus(s.value)}
+            >
+              {s.label}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+
+        {error ? (
+          <p role="alert" className="text-sm leading-5 text-destructive-foreground">
+            {error}
+          </p>
+        ) : null}
+        {loading ? (
+          <p className="py-3 text-sm text-ink-2">Loading lessons…</p>
+        ) : lessons.length === 0 ? (
+          <p className="py-3 text-sm text-ink-2">
+            No {status} lessons {status === "proposed" ? "waiting" : "yet"}.
+          </p>
+        ) : (
+          <ul className="divide-y divide-hairline rounded-lg border border-hairline bg-surface">
+            {lessons.map((lesson) => (
+              <LessonRow
+                key={lesson.id}
+                lesson={lesson}
+                expanded={expandedId === lesson.id}
+                fullBody={bodies[lesson.id]}
+                busy={busyId === lesson.id}
+                rejectOpen={rejectId === lesson.id}
+                rejectReason={rejectId === lesson.id ? rejectReason : ""}
+                onToggleBody={() => void toggleBody(lesson)}
+                onAccept={() => void accept(lesson.id)}
+                onRejectOpen={() => {
+                  setRejectId(lesson.id);
+                  setRejectReason("");
+                }}
+                onRejectReason={setRejectReason}
+                onRejectConfirm={() => void reject(lesson.id)}
+                onOpenSession={(sessionId) => {
+                  onOpenChange(false);
+                  onOpenSession?.(sessionId);
+                }}
+              />
+            ))}
+          </ul>
+        )}
       </DialogContent>
     </Dialog>
   );
