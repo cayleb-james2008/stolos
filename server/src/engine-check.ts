@@ -101,6 +101,9 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
       at: ctx.tick() || startedAt,
       toolCallId,
       eventSeq: ev.seq,
+      approval: "user_approval",
+      doorClass: "reversible",
+      doorReason: "Runs a check command; no external effect.",
       ...(failure?.failedTests.length ? { failedTests: failure.failedTests, passedTests: failure.passedTests } : {}),
     });
   }
@@ -140,6 +143,7 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
   const gate = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
   gate.checks = checks;
   gate.edits = edits;
+  gate.readOnly = baseReadOnly;
   applyCheckSummary(gate);
   if (contract) gate.done_contract = contract;
   if (includeLedger) gate.evidenceEventIds = ids;

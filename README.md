@@ -40,13 +40,15 @@ Install Stolos (Fleet IDE) from https://github.com/cayleb-james2008/stolos
 1. **Open a folder.** Start `fleet-ide` or open `http://127.0.0.1:4780/`. Pick a folder as the
    workspace. Stolos keeps one project record per folder.
 2. **Ask for a change.** Start a run and give Fleet a goal. Stolos starts
-   `fx acp --permission-mode ask` for the run. The Fleet Method prompt and your vault notes
-   guide the agent.
-3. **Approve the edit.** Before a write or shell command, a permission card shows the path,
-   command, working folder and diff. Ask asks before file edits made through Stolos. Auto and
-   Full access skip those file edit approvals. Shell command approval follows the `fx`
-   permission requests and Stolos policy. Choose **Allow once** or approve the covered actions
-   for the rest of the turn.
+   `fx acp --permission-mode ask` for the run and applies the run's saved permission mode
+   itself, so every step is gated and recorded in one place. New runs start in Auto. The Fleet
+   Method prompt and your vault notes guide the agent.
+3. **Approve or run free.** A permission card shows the path, command, working folder and diff.
+   Ask asks before edits and one-way steps. Auto runs edits, checks and snapshot-backed shell
+   writes on its own, and asks only before one-way steps. Full access never stops to ask; it
+   records each step's tier in the receipt and keeps undo where it can snapshot. The composer
+   and card show the run's mode. Choose **Allow once** or approve the covered actions for the
+   rest of the turn.
 4. **Read the result.** Each turn ends with a plain-text **proof receipt** and a verdict from the
    **gate**: `VERIFIED`, `NEEDS_CHECK`, `FAILED`, `CHECK_PASSED`, `CHECK_FAILED` or `NO_CHANGES`.
    The inline proof card opens the full receipt. You can undo a whole turn. Each turn that

@@ -7,6 +7,7 @@ import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
 import { policyInfo } from "../src/policy.ts";
 import type { FleetEvent, PermissionResolvedData, ToolState } from "../src/types.ts";
+import { createAskSession } from "./ask.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
 
@@ -57,7 +58,7 @@ test("permission.resolved records the Rattle policy source and binary hash on bo
   const expectedHash = policyInfo().hash;
   try {
     assert.ok(expectedHash && /^[0-9a-f]{16}$/.test(expectedHash), "fake policy binary has a hash");
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
     const w = pWrite.data as PermissionData;
@@ -101,7 +102,7 @@ test("permission.resolved records the TS mirror source and omits policyHash on f
   const previous = process.env.FLEET_IDE_RATTLE_POLICY;
   process.env.FLEET_IDE_RATTLE_POLICY = missing;
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/shell-write");
     const pShell = await t.next((e) => e.type === "permission.request", "shell permission");
     const requestId = (pShell.data as PermissionData).requestId;

@@ -61,7 +61,7 @@ export async function closeOfflineSession(fxPath: string, store: Store, rec: Ses
   }
   const conn = new AcpConn({
     command: fxPath,
-    args: ["acp", "--permission-mode", rec.mode || "ask"],
+    args: ["acp", "--permission-mode", "ask"],
     cwd: project.path,
   });
   try {

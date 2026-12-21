@@ -40,7 +40,8 @@ async function connectRuntime(ctx: ConnectionCtx, rt: Runtime, resume: boolean):
   const logFile = path.join(logsDir, "fx-" + rec.id + ".log");
   // Create/tighten the engine log as 0600 before fx can open it with a default umask.
   writePrivateFileSync(logFile, "", "a");
-  const args = ["acp", "--permission-mode", rec.mode || "ask", "--log-file", logFile];
+  // fx always asks Stolos first; Stolos applies the run's permission mode and records every step.
+  const args = ["acp", "--permission-mode", "ask", "--log-file", logFile];
   const conn = new AcpConn({ command: ctx.fxPath, args, cwd: project.path });
   rt.conn = conn;
   rt.detaching = false;

@@ -15,6 +15,7 @@ const PermissionCard = lazy(() => import("@/ide/PermissionCard").then((m) => ({ 
 const RightRail = lazy(() => import("@/ide/RightRail").then((m) => ({ default: m.RightRail })));
 import { AppDialogs } from "@/ide/AppDialogs";
 import { resolveHome } from "@/lib/format";
+import { permissionModeLabel, resolvePermissionMode } from "@/lib/permission-mode";
 
 export type AppScreenProps = {
   state: AppState;
@@ -131,6 +132,7 @@ export function AppScreen(props: AppScreenProps) {
     insertSkill,
   } = props;
   const { themeMode, setThemeMode, theme } = appTheme;
+  const modeLabel = permissionModeLabel(resolvePermissionMode(transcript.configOptions, activeSession, activeSession ? "ask" : "auto"));
 
 const sidebarProps = {
   state,
@@ -197,7 +199,7 @@ return (
                   ) : null}
                   {perm ? (
                     <div className="mb-3">
-                      <PermissionCard req={perm} busy={busyPerm} home={resolveHome(state)} onDecide={(oid, grant) => void handlePermission(oid, grant)} />
+                      <PermissionCard req={perm} busy={busyPerm} home={resolveHome(state)} mode={modeLabel} onDecide={(oid, grant) => void handlePermission(oid, grant)} />
                     </div>
                   ) : null}
                   <Composer
@@ -212,6 +214,7 @@ return (
                     busy={busySend}
                     blocked={!activeSessionId || disconnected}
                     modelHint={modelLabel}
+                    modeHint={modeLabel}
                     images={draftImages}
                     onAddImages={(imgs) => setDraftImages((cur) => [...cur, ...imgs].slice(0, 4))}
                     onRemoveImage={(index) => setDraftImages((cur) => cur.filter((_, i) => i !== index))}

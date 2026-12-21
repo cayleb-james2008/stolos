@@ -7,6 +7,7 @@ import { parseReceipt } from "../src/gate.ts";
 import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
 import type { FleetEvent, GateResult, PermissionResolvedData } from "../src/types.ts";
+import { createAskSession } from "./ask.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -61,7 +62,7 @@ async function waitGate(t: T, turnId: string, timeout = 12000): Promise<GateResu
 test("git status, git diff and pwd run with no prompt and leave receipt lines naming the read-only rule", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/read-only");
     const gate = await waitGate(t, turn.turnId);
     assert.equal(t.events.filter((e) => e.type === "permission.request").length, 0, "no prompt for read-only commands");
@@ -89,7 +90,7 @@ test("git status, git diff and pwd run with no prompt and leave receipt lines na
 test("read-only chains, subshells and in-workspace cd run with no prompt and name their rules", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/read-only-chains");
     const gate = await waitGate(t, turn.turnId);
     assert.equal(t.events.filter((e) => e.type === "permission.request").length, 0, "no prompt for read-only shapes");
@@ -116,7 +117,7 @@ test("a read-only probe chain does not count as an edit and a one-way outside de
       path.join(t.projectDir, "package.json"),
       JSON.stringify({ scripts: { test: "node -e \"process.exit(0)\"" } }),
     );
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b53-task5-probe");
     const req = await nextPending(t, session.id);
     assert.equal(req.doorClass, "one-way");
@@ -142,7 +143,7 @@ test("a read-only probe chain does not count as an edit and a one-way outside de
 test("a composite read-only and check command is a covered check with no extra prompt and no edit", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b53-composite-check");
     const editReq = await nextPending(t, session.id);
     assert.equal(editReq.doorClass, "reversible");
@@ -168,7 +169,7 @@ test("a composite read-only and check command is a covered check with no extra p
 test("unclassified chains, wrapped checks, installs and make deploy still prompt one-way", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b53-oneway-shapes");
     const expected = 7;
     for (let i = 0; i < expected; i++) {
@@ -192,7 +193,7 @@ test("unclassified chains, wrapped checks, installs and make deploy still prompt
 test("rm, git push, outside redirection, find -delete, bash -c and unknown commands still prompt and refuse a batch grant", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/read-only-oneway");
     const expected = [
       "Shell delete cannot be undone automatically and may target files outside the workspace.",
@@ -233,7 +234,7 @@ test("rm, git push, outside redirection, find -delete, bash -c and unknown comma
 test("after a batch grant, read-only commands auto-allow with batch_approval receipt lines", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/read-only-grant");
     const first = await nextPending(t, session.id);
     assert.equal(first.doorClass, "reversible");

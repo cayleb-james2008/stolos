@@ -186,6 +186,7 @@ export type GateResult = {
   summary: string;
   checks: ReceiptCheck[];
   edits: ReceiptEdit[];
+  readOnly?: ReceiptReadOnly[];
   receiptText: string;
   at: number;
   done_contract?: DoneContract;
@@ -254,12 +255,18 @@ export type TurnUndoFileRec = {
   mode: number;
 };
 
+export type TurnUndoDirRec = {
+  path: string;
+  existedBefore: boolean;
+};
+
 export type TurnUndoRec = {
   id: string;
   sessionId: string;
   turnId: string;
   at: number;
   files: TurnUndoFileRec[];
+  dirs?: TurnUndoDirRec[];
   notRestorable: TurnUndoNotRestored[];
   result?: TurnUndoResult;
 };

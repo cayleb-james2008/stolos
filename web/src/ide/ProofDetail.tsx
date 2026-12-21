@@ -18,6 +18,27 @@ const INVALID_PLAN_HEADING = "Edit applied, check plan unusable";
 const INVALID_PLAN_COPY = "The model's own check plan was unusable, and the edit is applied. Run a check to verify it.";
 const NO_CHECK_FALLBACK = "No check command was found for this project.";
 
+function tierWord(doorClass?: string): string {
+  if (doorClass === "one-way") return "One-way";
+  if (doorClass === "read-only") return "Read-only";
+  if (doorClass === "reversible") return "Reversible";
+  return "";
+}
+
+function approvalWord(approval?: string): string {
+  if (approval === "auto_approval") return "auto-approved";
+  if (approval === "batch_approval") return "approved for turn";
+  if (approval === "user_approval") return "approved by you";
+  return "";
+}
+
+function tierLine(item: { doorClass?: string; doorReason?: string; approval?: string }): string {
+  const tier = tierWord(item.doorClass);
+  if (!tier) return "";
+  const how = approvalWord(item.approval);
+  return tier + (how ? " · " + how : "") + (item.doorReason ? ": " + item.doorReason : "");
+}
+
 function ChecksList({ checks, onReplayEvent }: { checks: ReceiptCheck[]; onReplayEvent?: (seq: number) => void }) {
   if (checks.length === 0) {
     return (
@@ -39,6 +60,11 @@ function ChecksList({ checks, onReplayEvent }: { checks: ReceiptCheck[]; onRepla
             <code className="block break-all rounded-md bg-track px-1.5 py-0.5 font-mono text-xs leading-5 text-ink">
               {c.command}
             </code>
+            {tierLine(c) ? (
+              <span data-testid="check-tier" className="block text-xs leading-4 text-ink-3">
+                {tierLine(c)}
+              </span>
+            ) : null}
             {onReplayEvent && (c.eventSeq !== undefined || c.approvalEventSeq !== undefined) ? (
               <div className="flex flex-wrap items-center gap-1">
                 <ReplayLink seq={c.eventSeq} label="Replay check" onClick={onReplayEvent} />
@@ -212,6 +238,19 @@ export function ProofDetail({
         )}
       </S.Desc>
 
+      {gate?.undo && !gate.undo.result && gate.undo.notRestorable.length ? (
+        <div data-testid="proof-not-undoable" className="mt-4 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm leading-5 text-ink">
+          <h2 className="text-sm font-medium leading-5 text-ink">Not undoable</h2>
+          <ul className="mt-2 space-y-1">
+            {gate.undo.notRestorable.map((item) => (
+              <li key={item.path} className="break-all text-xs leading-5">
+                <span className="font-mono">{item.path}</span> — {item.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {gate?.undo?.result ? (
         <div
           data-testid="proof-undo-result"
@@ -321,6 +360,24 @@ export function ProofDetail({
             </div>
           )}
 
+          {gate.readOnly?.length ? (
+            <div>
+              <h3 className="text-sm font-medium text-ink">Read-only steps</h3>
+              <ul className="mt-2 space-y-1.5">
+                {gate.readOnly.map((r, i) => (
+                  <li key={i} className="min-w-0 space-y-1">
+                    <code className="block break-all rounded-md bg-track px-1.5 py-0.5 font-mono text-xs leading-5 text-ink">
+                      {r.command}
+                    </code>
+                    <span data-testid="read-only-tier" className="block text-xs leading-4 text-ink-3">
+                      {tierLine(r) || "Read-only"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           <div>
             <h3 className="text-sm font-medium text-ink">Edits</h3>
             {gate.edits.length === 0 ? (
@@ -335,6 +392,11 @@ export function ProofDetail({
                         {e.path || e.kind || "edit"}
                         {e.path && gate.undo?.result?.restored.includes(e.path) ? " (restored)" : ""}
                       </span>
+                      {tierLine(e) ? (
+                        <span data-testid="edit-tier" className="block text-xs leading-4 text-ink-3">
+                          {tierLine(e)}
+                        </span>
+                      ) : null}
                       {replay && (e.eventSeq !== undefined || e.approvalEventSeq !== undefined) ? (
                         <div className="flex flex-wrap items-center gap-1">
                           <ReplayLink seq={e.eventSeq} label="Replay edit" onClick={replay} />

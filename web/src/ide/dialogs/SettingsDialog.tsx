@@ -231,7 +231,7 @@ export function SettingsDialog({
             <div>
               <h3 className="text-sm font-medium text-ink">Permission mode</h3>
               <p className="mt-0.5 text-xs leading-5 text-ink-3">
-                Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
+                Ask asks before edits and one-way steps. Auto runs edits, checks and snapshot-backed shell writes on its own, and asks only before one-way steps. Full access never stops to ask; it records each step's tier in the receipt and keeps undo where it can snapshot.
               </p>
               <SegmentedControl aria-label="Permission mode" className="mt-2">
                 {modeOptions.map((o) => (

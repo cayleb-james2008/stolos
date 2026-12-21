@@ -6,6 +6,7 @@ import { Confirmation, ConfirmationActions, ConfirmationTitle } from "@/componen
 import { DiffView } from "@/components/fleet/DiffView";
 import { toolCommandOf, toolCwdOf, toolPathOf } from "@/lib/tools";
 import { grantCardCopy } from "@/lib/grant-copy";
+import { permissionModeLabel } from "@/lib/permission-mode";
 import { maskHome } from "@/lib/format";
 import type { PermissionOption } from "@/lib/types";
 import type { PermissionReq } from "@/lib/reduce";
@@ -14,6 +15,7 @@ type Props = {
   req: PermissionReq;
   busy: boolean;
   home?: string;
+  mode?: string;
   onDecide: (optionId: string | null, grantReversible?: boolean) => void;
 };
 
@@ -46,7 +48,7 @@ function hasOpenDialog(): boolean {
   return false;
 }
 
-export function PermissionCard({ req, busy, home, onDecide }: Props) {
+export function PermissionCard({ req, busy, home, mode, onDecide }: Props) {
   const tool = req.tool;
   const options = req.options;
   const allows = options.filter((o) => !isReject(o));
@@ -101,7 +103,10 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
         <ConfirmationTitle className="text-sm text-ink-2">
           Approval for <span className="font-mono text-ink">{tool?.name || "an action"}</span>
         </ConfirmationTitle>
-        <span className="ml-auto font-mono text-xs text-ink-3">{kind}</span>
+        <span data-testid="permission-mode" className="ml-auto text-xs font-medium text-ink-3">
+          {permissionModeLabel(req.mode || mode)} mode
+        </span>
+        <span className="font-mono text-xs text-ink-3">{kind}</span>
       </div>
 
       <h2 className="text-ui font-medium text-ink">

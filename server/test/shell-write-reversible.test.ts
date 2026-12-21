@@ -9,6 +9,7 @@ import { Engine } from "../src/engine.ts";
 import { createHttpServer } from "../src/server.ts";
 import { parseShellWrite, SHELL_WRITE_REASON, SHELL_WRITE_UNSNAPSHOTTABLE_REASON } from "../src/shell-write.ts";
 import type { FleetEvent, GateResult, PermissionResolvedData } from "../src/types.ts";
+import { createAskSession } from "./ask.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -111,7 +112,7 @@ test("B49 printf hello > notes.txt is reversible, covered by the turn grant, and
   const t = await setup();
   try {
     fs.writeFileSync(path.join(t.projectDir, "notes.txt"), "old\n");
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b49-shell-write");
     const pendingEv = await nextPending(t, session.id);
     const data = pendingEv.data as PermData;
@@ -142,7 +143,7 @@ test("B49 printf hello > notes.txt is reversible, covered by the turn grant, and
 test("B50 a reversible edit grant covers several edits and a following inside-workspace shell write with one prompt", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b50-edit-and-shell");
     const data = (await nextPending(t, session.id)).data as PermData;
     assert.equal(data.doorClass, "reversible");
@@ -178,7 +179,7 @@ test("B50 several reversible edits followed by one one-way shell command ask twi
   const t = await setup();
   try {
     fs.writeFileSync(path.join(t.projectDir, "notes.txt"), "keep\n");
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b50-edits-and-oneway");
     const first = (await nextPending(t, session.id)).data as PermData;
     assert.equal(first.doorClass, "reversible");
@@ -211,7 +212,7 @@ test("B49 rm notes.txt stays one-way and is never covered by a grant", async () 
   const t = await setup();
   try {
     fs.writeFileSync(path.join(t.projectDir, "notes.txt"), "keep\n");
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b49-rm");
     const data = (await nextPending(t, session.id)).data as PermData;
     assert.equal(data.doorClass, "one-way");
@@ -231,7 +232,7 @@ test("B49 write to ../outside.txt stays one-way and is never covered by a grant"
   const t = await setup();
   try {
     fs.writeFileSync(path.join(t.dir, "outside.txt"), "outside\n");
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b49-outside-write");
     const data = (await nextPending(t, session.id)).data as PermData;
     assert.equal(data.doorClass, "one-way");
@@ -248,7 +249,7 @@ test("B49 write to ../outside.txt stays one-way and is never covered by a grant"
 test("B49 make deploy stays one-way and is never covered by a grant", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b49-make-deploy");
     const data = (await nextPending(t, session.id)).data as PermData;
     assert.equal(data.doorClass, "one-way");
@@ -266,7 +267,7 @@ test("B50 an unsnapshottable pending shell write is not listed in the turn grant
   const t = await setup();
   try {
     fs.writeFileSync(path.join(t.projectDir, "big.txt"), Buffer.alloc(2 * 1024 * 1024 + 1, "x"));
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b50-unsnap-pair");
     const first = (await nextPending(t, session.id)).data as PermData;
     assert.equal(first.doorClass, "reversible");
@@ -287,7 +288,7 @@ test("B49 a write the app cannot snapshot is downgraded to one-way", async () =>
   const t = await setup();
   try {
     fs.writeFileSync(path.join(t.projectDir, "big.txt"), Buffer.alloc(2 * 1024 * 1024 + 1, "x"));
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b49-unsnap");
     const data = (await nextPending(t, session.id)).data as PermData;
     assert.equal(data.doorClass, "one-way");

@@ -14,6 +14,7 @@ export type ComposerProps = {
   busy: boolean;
   blocked: boolean;
   modelHint?: string;
+  modeHint?: string;
   images?: PromptImage[];
   onAddImages?: (images: PromptImage[]) => void;
   onRemoveImage?: (index: number) => void;

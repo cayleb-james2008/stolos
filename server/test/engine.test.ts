@@ -7,6 +7,7 @@ import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
 import { coreInfo } from "../src/gate.ts";
 import type { FleetEvent, GateResult, ToolState } from "../src/types.ts";
+import { createAskSession } from "./ask.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
 const BAD_FX = path.join(import.meta.dirname, "fixtures", "fake-fx-bad-init.mjs");
@@ -51,7 +52,7 @@ function setup(opts: { idleMs?: number; cancelGraceMs?: number; steerTimeoutMs?:
 test("a run with two approvals ends verified with a receipt", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     assert.ok(session.fxSessionId);
     const turn = await t.engine.prompt(session.id, "write hello and check it");
     assert.ok(turn.turnId);
@@ -102,7 +103,7 @@ test("a run with two approvals ends verified with a receipt", async () => {
 test("rejecting the first approval cancels the turn and leaves nothing verified", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "write hello");
     const p1 = await t.next((e) => e.type === "permission.request", "permission");
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "reject_once");
@@ -120,7 +121,7 @@ test("rejecting the first approval cancels the turn and leaves nothing verified"
 test("a client fs write asks for approval, records an edit, and gates on the later check", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
     const w = pWrite.data as PermissionData;
@@ -152,7 +153,7 @@ test("a client fs write asks for approval, records an edit, and gates on the lat
 test("rejecting a client fs write leaves the file absent", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
     await t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "reject_once");
@@ -168,17 +169,17 @@ test("auto and full-access modes let client fs writes through without a syntheti
   for (const mode of ["auto", "full-access"]) {
     const t = setup();
     try {
-      const { session } = await t.engine.createSession(t.project.id);
+      const { session } = await createAskSession(t.engine, t.project.id);
       await t.engine.setConfig(session.id, "mode", mode);
       assert.equal(t.store.getSession(session.id)?.mode, mode);
       await t.engine.prompt(session.id, "/fs-write");
-      const p = await t.next((e) => e.type === "permission.request", mode + " shell permission");
-      const d = p.data as PermissionData;
-      assert.equal(d.tool?.kind, "execute");
-      assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "from fs\n");
-      await t.engine.resolvePermission(session.id, d.requestId, "allow_once");
       const gate = await t.next((e) => e.type === "gate", mode + " gate");
       assert.equal((gate.data as GateData).result.verdict, "VERIFIED");
+      assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "from fs\n");
+      assert.equal(t.events.filter((e) => e.type === "permission.request").length, 0, mode + " shows no cards for reversible steps");
+      const resolved = t.events.filter((e) => e.type === "permission.resolved");
+      assert.equal(resolved.length, 2, mode + " records the auto-approved edit and check");
+      assert.ok(resolved.every((e) => e.data.approval === "auto_approval" && e.data.doorClass === "reversible"));
     } finally {
       t.engine.dispose();
     }
@@ -190,7 +191,7 @@ test("a path swapped to an outside symlink while its write card is pending is re
   const outside = path.join(t.dir, "outside");
   fs.mkdirSync(outside);
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const p = await t.next((e) => e.type === "permission.request", "fs write permission");
     fs.symlinkSync(path.join(outside, "escaped.txt"), path.join(t.projectDir, "via-fs.txt"));
@@ -206,7 +207,7 @@ test("a path swapped to an outside symlink while its write card is pending is re
 test("an unknown permission option cannot approve a client fs write", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const p = await t.next((e) => e.type === "permission.request", "fs write permission");
     await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "totally-bogus-option");
@@ -223,7 +224,7 @@ test("an unknown permission option cannot approve a client fs write", async () =
 test("allow-for-session on a tool write still records one edit", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-approved");
     const p = await t.next((e) => e.type === "permission.request", "write permission");
     await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_always");
@@ -240,7 +241,7 @@ test("allow-for-session on a tool write still records one edit", async () => {
 test("a write approved through the tool permission lets the client fs write through without a second card", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-approved");
     const pWrite = await t.next((e) => e.type === "permission.request", "write permission");
     await t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "allow_once");
@@ -393,7 +394,7 @@ test("restart recovery closes a turn older than 4000 streamed events and survive
 test("closing a runtime during a turn ends the turn cleanly and allows a new prompt", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "write hello");
     await t.next((e) => e.type === "permission.request", "permission");
     await t.engine.closeRuntime(session.id);
@@ -425,7 +426,7 @@ test("broadcast reaches subscribers without writing to a session log", () => {
 test("renaming a run while a turn is running is not overwritten by the engine title update", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "write hello");
     const p1 = await t.next((e) => e.type === "permission.request", "first permission");
     const firstId = (p1.data as PermissionData).requestId;
@@ -444,7 +445,7 @@ test("renaming a run while a turn is running is not overwritten by the engine ti
 test("renaming a session updates the title without starting a turn", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const res = await t.engine.rename(session.id, "A clearer name");
     assert.equal(res.title, "A clearer name");
     assert.equal(t.store.getSession(session.id)?.title, "A clearer name");
@@ -493,6 +494,7 @@ test("an idle runtime is evicted and the next prompt resumes it without losing t
   try {
     const project = store.addProject(projectDir);
     const { session } = await engine.createSession(project.id);
+    await engine.setConfig(session.id, "mode", "ask");
     const firstPids = await waitForPids(1);
     for (let i = 0; i < 60; i++) {
       try {
@@ -606,7 +608,7 @@ test("a lost fx session falls back to a fresh fx session with a notice", async (
 test("a pending permission keeps the runtime alive past the idle window", async () => {
   const t = setup({ idleMs: 60 });
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await new Promise((r) => setTimeout(r, 140));
     await t.engine.prompt(session.id, "write hello");
     const p1 = await t.next((e) => e.type === "permission.request", "first permission");
@@ -628,7 +630,7 @@ test("compact in flight is not evicted by an idle timer", async () => {
   process.env.FAKE_FX_COMPACT_DELAY = "250";
   const t = setup({ idleMs: 80 });
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const compacting = t.engine.compact(session.id);
     await new Promise((r) => setTimeout(r, 140));
     const res = await compacting;
@@ -645,7 +647,7 @@ test("closing a runtime does not leave an idle timer that evicts the next attach
   const t = setup({ idleMs: 70 });
   const prevDelay = process.env.FAKE_FX_INIT_DELAY;
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "write hello");
     await t.next((e) => e.type === "permission.request", "permission");
     await t.engine.closeRuntime(session.id, { destroy: true });
@@ -665,7 +667,7 @@ test("closing a runtime does not leave an idle timer that evicts the next attach
 test("a changed tool input clears a stale diff preview", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/diff-flip");
     await t.next((e) => e.type === "gate", "gate");
     const updates = t.events.filter((e) => e.type === "tool.update" || e.type === "tool.call");
@@ -690,7 +692,7 @@ test("an in-flight setConfig cannot mutate or persist state after dispose", asyn
   process.env.FAKE_FX_EXIT_AFTER_CONFIG = "1";
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const before = t.store.getSession(session.id)?.model;
     const pending = t.engine.setConfig(session.id, "model", "other-model");
     await new Promise((r) => setTimeout(r, 40));
@@ -714,7 +716,7 @@ test("an in-flight setConfig cannot mutate or persist state after dispose", asyn
 test("renaming after dispose does not mutate state", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     t.engine.dispose();
     await assert.rejects(t.engine.rename(session.id, "After shutdown"), /shutting down/);
     assert.equal(t.store.getSession(session.id)?.title, "Untitled run");
@@ -787,7 +789,7 @@ test("disposing during a session handshake writes no events after shutdown", asy
 test("disposing the engine during a running turn writes no events after shutdown", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "write hello");
     await t.next((e) => e.type === "permission.request", "permission");
     const before = t.store.readEvents(session.id).length;
@@ -803,7 +805,7 @@ test("disposing the engine during a running turn writes no events after shutdown
 test("inspection-only shell commands are not counted as checks", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/inspect-only");
     const p1 = await t.next((e) => e.type === "permission.request", "write permission");
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
@@ -827,7 +829,7 @@ test("a write that leaves an existing file byte-identical is not an edit", async
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "same.txt"), "same\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/noop-write");
     const p1 = await t.next((e) => e.type === "permission.request", "write permission");
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
@@ -845,7 +847,7 @@ test("a client fs write with identical content records no edit", async () => {
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "via-fs.txt"), "from fs\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const pWrite = await t.next((e) => e.type === "permission.request", "fs write permission");
     await t.engine.resolvePermission(session.id, (pWrite.data as PermissionData).requestId, "allow_once");
@@ -870,7 +872,7 @@ test("check-only pass and fail turns show check results and keep no undo state",
   ] as const) {
     const t = setup();
     try {
-      const { session } = await t.engine.createSession(t.project.id);
+      const { session } = await createAskSession(t.engine, t.project.id);
       const { turnId } = await t.engine.prompt(session.id, prompt);
       const p = await t.next((e) => e.type === "permission.request", prompt + " permission");
       await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
@@ -891,7 +893,7 @@ test("check-only pass and fail turns show check results and keep no undo state",
 test("a failing verification command after an edit ends FAILED and names the failing test", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fail-check");
     const p1 = await t.next((e) => e.type === "permission.request", "write permission");
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
@@ -912,7 +914,7 @@ test("a failing verification command after an edit ends FAILED and names the fai
 test("a shell command that writes a file is recorded as an edit and needs a check", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/shell-write");
     const p1 = await t.next((e) => e.type === "permission.request", "shell permission");
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
@@ -937,7 +939,7 @@ test("the agent fs read API refuses secret workspace files", async () => {
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, ".env"), "TOKEN=secret\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/read-secret");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const text = t.events
@@ -959,7 +961,7 @@ test("GitHub CLI secret store is refused by ACP reads, ACP writes and snapshots"
   const original = "github.com:\n  oauth_token: gho_example\n";
   fs.writeFileSync(hosts, original);
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const readTurn = await t.engine.prompt(session.id, "/read-gh");
     await t.next((e) => e.type === "gate" && e.data.turnId === readTurn.turnId, "read-gh gate");
     const readText = t.events
@@ -1011,7 +1013,7 @@ test("GitHub CLI secret store is refused by ACP reads, ACP writes and snapshots"
 test("malformed permission options are rejected before a waiter or card exists", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/permission-malformed");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
@@ -1031,7 +1033,7 @@ test("malformed permission options are rejected before a waiter or card exists",
 test("a steer that never gets an answer times out with a notice and is cleaned up", async () => {
   const t = setup({ steerTimeoutMs: 80, cancelGraceMs: 5000 });
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/stuck");
     await t.next((e) => e.type === "turn.started", "turn started");
     await t.engine.steer(session.id, "hang");
@@ -1047,7 +1049,7 @@ test("a steer that never gets an answer times out with a notice and is cleaned u
 test("cancelling a turn cleans up a pending steer waiter without a stale timeout notice", async () => {
   const t = setup({ steerTimeoutMs: 80, cancelGraceMs: 5000 });
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/stuck");
     await t.next((e) => e.type === "turn.started", "turn started");
     await t.engine.steer(session.id, "hang");
@@ -1063,7 +1065,7 @@ test("cancelling a turn cleans up a pending steer waiter without a stale timeout
 test("closing a runtime cleans up a pending steer waiter without a stale timeout notice", async () => {
   const t = setup({ steerTimeoutMs: 80, cancelGraceMs: 5000 });
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/stuck");
     await t.next((e) => e.type === "turn.started", "turn started");
     await t.engine.steer(session.id, "hang");
@@ -1095,7 +1097,7 @@ test("agent fs read refuses a file swapped to a symlink before open", async () =
     return mode === undefined ? realOpen.call(fs, p, flags) : realOpen.call(fs, p, flags, mode);
   };
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-read");
     await t.next((e) => e.type === "gate", "gate");
     const text = t.events
@@ -1114,7 +1116,7 @@ test("agent fs read refuses a file swapped to a symlink before open", async () =
 test("a permission still pending when the turn ends is cancelled so cards do not wedge the run", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/permission-then-end");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const evs = t.store.readEvents(session.id);
@@ -1131,7 +1133,7 @@ test("a permission still pending when the turn ends is cancelled so cards do not
 test("closeRuntime onlyIfIdle leaves an active or waiting run alone", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "write hello");
     const p1 = await t.next((e) => e.type === "permission.request", "first permission");
     await t.engine.closeRuntime(session.id, { onlyIfIdle: true });
@@ -1152,7 +1154,7 @@ test("closeRuntime onlyIfIdle leaves an active or waiting run alone", async () =
 test("a cancelled turn detaches when the engine ignores cancel and the next prompt can start", async () => {
   const t = setup({ cancelGraceMs: 140 });
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const first = await t.engine.prompt(session.id, "/stuck");
     await t.next((e) => e.type === "turn.started" && e.data.turnId === first.turnId, "turn started");
     t.engine.cancel(session.id);
@@ -1174,7 +1176,7 @@ test("a write preview computed after completion still records the edit", async (
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "late.txt"), "new\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/late-write");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
@@ -1189,7 +1191,7 @@ test("a write preview computed after completion still records the edit", async (
 test("a failed shell command that wrote a file is recorded as a shell edit", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/shell-write-fail");
     const p = await t.next((e) => e.type === "permission.request", "shell permission");
     await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
@@ -1214,7 +1216,7 @@ test("a secret-named symlink to a visible file is still refused", async () => {
   fs.writeFileSync(path.join(t.projectDir, "ci", "config"), "//registry/:_authToken=SECRET\n");
   fs.symlinkSync(path.join(t.projectDir, "ci", "config"), path.join(t.projectDir, ".npmrc"));
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/read-secret-link");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const text = t.events
@@ -1231,7 +1233,7 @@ test("a secret-named symlink to a visible file is still refused", async () => {
 test("a bare client fs write gets one synthetic tool card and one receipt edit", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-bare");
     const p = await t.next((e) => e.type === "permission.request", "fs write permission");
     const w = p.data as PermissionData;
@@ -1260,7 +1262,7 @@ test("raw input arriving on an in_progress update still records the edit", async
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "late2.txt"), "new2\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/late-in-progress");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
@@ -1275,7 +1277,7 @@ test("raw input arriving on an in_progress update still records the edit", async
 test("a path-only fx edit card picks up the fs write content and diff", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-path-only");
     const p = await t.next((e) => e.type === "permission.request", "fs write permission");
     const d = p.data as PermissionData;
@@ -1310,7 +1312,7 @@ test("a prompt image is sent as an ACP image block, replays on user.message and 
   const t = setup();
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/image-check", [{ mimeType: "image/png", data: png, name: "dot.png" }]);
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
@@ -1337,7 +1339,7 @@ test("edit snapshots are saved before writes and can be restored", async () => {
   fs.writeFileSync(path.join(t.projectDir, "snap.txt"), "old\n");
   fs.writeFileSync(path.join(t.projectDir, "via-fs.txt"), "original\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/snapshot-write");
     const p = await t.next((e) => e.type === "permission.request", "write permission");
     await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
@@ -1381,7 +1383,7 @@ test("snapshots preserve binary bytes, restore created files, and refuse symlink
   const original = Buffer.from([0xff, 0x00, 0xfe, 0x41, 0x80, 0x42]);
   fs.writeFileSync(path.join(t.projectDir, "bin.dat"), original);
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/snapshot-binary");
     const p = await t.next((e) => e.type === "permission.request", "write permission");
     await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
@@ -1441,7 +1443,7 @@ test("snapshots preserve binary bytes, restore created files, and refuse symlink
 test("repeated auto-mode writes to one file keep a snapshot for each write", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.setConfig(session.id, "mode", "auto");
     await t.engine.prompt(session.id, "/fs-auto-twice");
     const gate = await t.next((e) => e.type === "gate", "gate");
@@ -1466,7 +1468,7 @@ test("files over 2 MB are not snapshotted", async () => {
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "via-fs.txt"), Buffer.alloc(2 * 1024 * 1024 + 1, 0x61));
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const w = await t.next((e) => e.type === "permission.request", "fs write permission");
     await t.engine.resolvePermission(session.id, (w.data as PermissionData).requestId, "allow_once");
@@ -1484,7 +1486,7 @@ test("a no-op tool write keeps no snapshot", async () => {
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "same.txt"), "same\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/noop-write");
     const p = await t.next((e) => e.type === "permission.request", "write permission");
     assert.equal(t.store.listSnapshots(session.id).length, 0, "preview must not save a snapshot");
@@ -1500,7 +1502,7 @@ test("a no-op tool write keeps no snapshot", async () => {
 test("a rejected tool write leaves no snapshot or restore point", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "write hello");
     const p = await t.next((e) => e.type === "permission.request", "write permission");
     assert.equal(t.store.listSnapshots(session.id).length, 0, "pending preview must not save a snapshot");
@@ -1524,7 +1526,7 @@ test("a pending write snapshots the bytes changed while it waited, read at execu
   const target = path.join(t.projectDir, "snap.txt");
   fs.writeFileSync(target, "v1\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/snapshot-write");
     const p = await t.next((e) => e.type === "permission.request", "write permission");
     assert.equal(t.store.listSnapshots(session.id).length, 0, "preview must not save v1 before approval");
@@ -1549,7 +1551,7 @@ test("a pending write snapshots the bytes changed while it waited, read at execu
 test("events emitted after a session is removed are dropped without recreating its log", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     assert.equal(t.store.removeSession(session.id), true);
     const before = t.events.length;
     t.engine.emit(session.id, "notice", { text: "late async notice" });
@@ -1564,7 +1566,7 @@ test("a session reattaches through session/resume after the engine restarts", as
   const t = setup();
   let second: Engine | null = null;
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     t.engine.dispose();
     second = new Engine({ store: t.store, fxPath: FAKE_FX });
     const res = await second.attachSession(session.id);
@@ -1584,7 +1586,7 @@ test("a session prompt uses the saved vault path and an invalid configured vault
   try {
     fs.writeFileSync(path.join(vault, "decisions.md"), "## Now\n- D-7 custom vault path works\n");
     t.store.setVaultPath(vault);
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     assert.ok(session.id);
     const lines = fs
       .readFileSync(prompts, "utf8")

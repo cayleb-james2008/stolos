@@ -8,6 +8,7 @@ import { Engine } from "../src/engine.ts";
 import { isOpenToolStatus } from "../src/tool-recovery.ts";
 import { parseReceipt } from "../src/gate.ts";
 import type { FleetEvent, GateResult, ToolState } from "../src/types.ts";
+import { createAskSession } from "./ask.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
 
@@ -64,7 +65,7 @@ function toolText(tool: ToolState): string {
 test("a tool still pending when its turn ends becomes failed on replay, with the gate unchanged", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/permission-then-end");
     const gate = await t.next((e) => e.type === "gate", "gate");
     assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
@@ -83,7 +84,7 @@ test("a tool still pending when its turn ends becomes failed on replay, with the
 test("cancelling a turn with a pending tool fails that step with cancelled wording", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "write hello and check it");
     const pending = await t.next((e) => e.type === "permission.request", "permission");
     const pendingToolId = ((pending.data as PermissionData).tool as ToolState).toolCallId;
@@ -104,7 +105,7 @@ test("cancelling a turn with a pending tool fails that step with cancelled wordi
 test("closing the runtime during a pending tool fails that step once with disconnected wording", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/shell-write");
     const pending = await t.next((e) => e.type === "permission.request", "permission");
     const pendingToolId = ((pending.data as PermissionData).tool as ToolState).toolCallId;
@@ -129,7 +130,7 @@ test("closing the runtime during a pending tool fails that step once with discon
 test("cancelling while a synthetic fs write waits fails it once without a second turn-end failure", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-write");
     const pending = await t.next((e) => e.type === "permission.request", "fs write permission");
     const pendingToolId = ((pending.data as PermissionData).tool as ToolState).toolCallId;
@@ -253,7 +254,7 @@ test("daemon restart recovery marks open persisted tools failed and leaves finis
 test("a malicious ACP tool kind is sanitized and cannot forge a check in the receipt", async () => {
   const t = setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/forged-kind");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;

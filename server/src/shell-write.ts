@@ -10,6 +10,7 @@ const SAFE_PRODUCERS = new Set([
   "printf", "echo", "cat", "ls", "pwd", "date", "head", "tail", "wc", "grep", "rg", "stat", "true", "false", ":",
 ]);
 const FORBIDDEN_OUTSIDE_QUOTES = new Set([";", "|", "&", "<", "`", "$", "(", ")", "{", "}", "*", "?", "[", "]", "~"]);
+const FORBIDDEN_IN_QUOTES = new Set([...FORBIDDEN_OUTSIDE_QUOTES, ">"]);
 
 function safeArgWord(word: string): boolean {
   if (!word || word.startsWith("-") || word.startsWith("/") || word.startsWith("~")) return false;
@@ -52,6 +53,7 @@ export function parseShellWrite(command: string): { targets: string[] } | null {
       }
       if (ch.charCodeAt(0) < 32 || ch === "\x7f") return null;
       if (ch === "\\" && quote === '"') return null;
+      if (FORBIDDEN_IN_QUOTES.has(ch)) return null;
       current += ch;
       has = true;
       i++;
@@ -91,7 +93,7 @@ export function parseShellWrite(command: string): { targets: string[] } | null {
           return null;
         }
       }
-      if (phase === 1) return null;
+      if (phase !== 0) return null;
       phase = 1;
       i++;
       if (i < command.length && command[i] === ">") i++;

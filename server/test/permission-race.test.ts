@@ -8,6 +8,7 @@ import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
 import { createHttpServer } from "../src/server.ts";
 import type { FleetEvent, PermissionResolvedData } from "../src/types.ts";
+import { createAskSession } from "./ask.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
 
@@ -124,7 +125,7 @@ async function startApproval(t: TestContext) {
   await new Promise<void>((resolve) => t.server.listen(0, "127.0.0.1", resolve));
   const port = (t.server.address() as { port: number }).port;
   const host = "127.0.0.1:" + port;
-  const { session } = await t.engine.createSession(t.project.id);
+  const { session } = await createAskSession(t.engine, t.project.id);
   await t.engine.prompt(session.id, "/fs-write");
   const perm = await t.next(
     (e) => e.sessionId === session.id && e.type === "permission.request",

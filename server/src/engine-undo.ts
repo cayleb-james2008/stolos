@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { FleetEvent, GateResult, TurnUndoFileRec, TurnUndoInfo, TurnUndoNotRestored, TurnUndoRec, TurnUndoResult } from "./types.ts";
+import type { FleetEvent, GateResult, TurnUndoDirRec, TurnUndoFileRec, TurnUndoInfo, TurnUndoNotRestored, TurnUndoRec, TurnUndoResult } from "./types.ts";
 import type { Store } from "./store.ts";
 import type { TurnRuntime, TurnUndoBaseline, TurnUndoBaselineFile } from "./engine-types.ts";
 import { baseName, splitShell, tokenizeSegment } from "./shell-parse.ts";
@@ -49,8 +49,9 @@ function readRegular(abs: string, maxBytes: number): Buffer | null {
   }
 }
 
-function scanWorkspace(root: string): { files: Map<string, TurnUndoBaselineFile>; truncated: boolean } {
+function scanWorkspace(root: string): { files: Map<string, TurnUndoBaselineFile>; dirs: Set<string>; truncated: boolean } {
   const out = new Map<string, TurnUndoBaselineFile>();
+  const dirs = new Set<string>();
   let storedBytes = 0;
   let truncated = false;
   const walk = (dir: string): void => {
@@ -67,6 +68,7 @@ function scanWorkspace(root: string): { files: Map<string, TurnUndoBaselineFile>
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
+        dirs.add(path.relative(root, abs));
         walk(abs);
         continue;
       }
@@ -100,7 +102,7 @@ function scanWorkspace(root: string): { files: Map<string, TurnUndoBaselineFile>
     }
   };
   walk(root);
-  return { files: out, truncated };
+  return { files: out, dirs, truncated };
 }
 
 /** Capture the workspace state before the turn can edit or run shell commands. */
@@ -109,7 +111,7 @@ export function beginTurnUndo(turn: TurnRuntime, projectPath: string): void {
   if (!root) return;
   try {
     const scanned = scanWorkspace(root);
-    const baseline: TurnUndoBaseline = { root, files: scanned.files, truncated: scanned.truncated };
+    const baseline: TurnUndoBaseline = { root, files: scanned.files, dirs: scanned.dirs, truncated: scanned.truncated };
     turn.undoBaseline = baseline;
   } catch {
     // undo capture must never stop a turn from starting
@@ -119,20 +121,136 @@ export function beginTurnUndo(turn: TurnRuntime, projectPath: string): void {
 function shellOutsideTargets(root: string, command: string): string[] {
   const out: string[] = [];
   const { segments } = splitShell(command);
+  const addOutside = (tok: string) => {
+    if (!tok || /[$`*?[\]{}<>|&~]/.test(tok)) return;
+    const abs = path.resolve(root, tok);
+    const rel = path.relative(root, abs);
+    if (abs !== root && (rel.startsWith("..") || path.isAbsolute(rel))) out.push(tok);
+  };
   for (const segment of segments) {
     const tokens = tokenizeSegment(segment);
     if (!tokens.length) continue;
-    const cmdIndex = tokens.findIndex((t) => ["rm", "rmdir", "unlink", "shred"].includes(baseName(t).toLowerCase()));
-    if (cmdIndex < 0) continue;
-    for (const tok of tokens.slice(cmdIndex + 1)) {
-      if (tok === "--" || tok.startsWith("-")) continue;
-      if (!tok || /[$`*?[\]{}<>|&~]/.test(tok)) continue;
-      const abs = path.resolve(root, tok);
-      const rel = path.relative(root, abs);
-      if (abs !== root && (rel.startsWith("..") || path.isAbsolute(rel))) out.push(tok);
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.startsWith(">")) {
+        const rest = tok.replace(/^>+/, "");
+        addOutside(rest || tokens[i + 1] || "");
+        continue;
+      }
+      if (tok === "<" || tok.startsWith("<") || tok.startsWith("-") || tok.includes("=")) continue;
+      if (tok.includes("/") || tok.startsWith("..")) addOutside(tok);
     }
   }
   return out;
+}
+
+const SNAPSHOT_SHELL_COMMANDS = new Set([
+  "printf",
+  "echo",
+  "cat",
+  "touch",
+  "tee",
+  "rm",
+  "rmdir",
+  "unlink",
+  "shred",
+  "dd",
+  "find",
+  "cp",
+  "mv",
+  "mkdir",
+]);
+const FIND_VALUE_FLAGS = new Set([
+  "-name",
+  "-iname",
+  "-path",
+  "-ipath",
+  "-type",
+  "-size",
+  "-mtime",
+  "-mmin",
+  "-maxdepth",
+  "-mindepth",
+  "-perm",
+  "-user",
+  "-group",
+  "-newer",
+  "-regex",
+  "-iregex",
+]);
+const FIND_OUTPUT_FLAGS = new Set(["-fprint", "-fprint0", "-fprintf", "-fls"]);
+
+/** True only when every path component is inside the workspace snapshot root and is not a symlink, skipped folder or secret. */
+function pathSnapshotSafe(root: string, raw: string, allowRoot = false): boolean {
+  if (!raw || /[$`*?[\]{}<>|&~\r\n]/.test(raw)) return false;
+  const abs = path.resolve(root, raw);
+  if (abs === root) return allowRoot;
+  const rel = path.relative(root, abs);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
+  if (isSecretWorkspacePath(root, abs)) return false;
+  const parts = rel.split(path.sep).filter(Boolean);
+  if (parts.length && SKIP_DIRS.has(parts[0])) return false;
+  let cur = root;
+  for (const part of parts) {
+    cur = path.join(cur, part);
+    try {
+      const st = fs.lstatSync(cur);
+      if (st.isSymbolicLink()) return false;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") break;
+      return false;
+    }
+  }
+  return true;
+}
+
+/** A one-way shell command is undoable only when it consists of snapshot-visible file/folder operations inside the workspace. */
+function oneWayShellCoveredBySnapshot(root: string, command: string): boolean {
+  const { segments } = splitShell(command);
+  let sawCommand = false;
+  for (const segment of segments) {
+    const tokens = tokenizeSegment(segment);
+    if (!tokens.length) continue;
+    const cmd = baseName(tokens[0]).toLowerCase();
+    if (!SNAPSHOT_SHELL_COMMANDS.has(cmd)) return false;
+    sawCommand = true;
+    for (let i = 1; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (!tok || tok === "--" || tok === "|" || tok === "&&" || tok === ";") continue;
+      if (tok.startsWith(">")) {
+        const rest = tok.replace(/^>+/, "");
+        const target = rest || tokens[i + 1] || "";
+        if (!rest) i += 1;
+        if (!pathSnapshotSafe(root, target)) return false;
+        continue;
+      }
+      if (tok.startsWith("<")) continue;
+      if (tok === "&" || tok === "||") continue;
+      if (tok.startsWith("-")) {
+        if (cmd === "find") {
+          if (FIND_OUTPUT_FLAGS.has(tok)) return false;
+          if (FIND_VALUE_FLAGS.has(tok)) {
+            const value = tokens[i + 1] || "";
+            i += 1;
+            if (tok === "-newer" && !pathSnapshotSafe(root, value)) return false;
+          }
+        }
+        continue;
+      }
+      const eq = tok.indexOf("=");
+      if (eq > 0) {
+        const key = tok.slice(0, eq);
+        const value = tok.slice(eq + 1);
+        if (cmd === "dd") {
+          if (key === "of" && !pathSnapshotSafe(root, value)) return false;
+          continue;
+        }
+        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+      }
+      if (!pathSnapshotSafe(root, tok, cmd === "find" || cmd === "cp" || cmd === "mv")) return false;
+    }
+  }
+  return sawCommand;
 }
 
 function addNotRestored(list: TurnUndoNotRestored[], item: TurnUndoNotRestored): void {
@@ -147,12 +265,16 @@ export function finalizeTurnUndo(store: Store, turn: TurnRuntime, projectPath: s
   const root = realRootFor(projectPath);
   if (!root || root !== baseline.root) return undefined;
   let current: Map<string, TurnUndoBaselineFile>;
+  let currentDirs: Set<string>;
   try {
-    current = scanWorkspace(root).files;
+    const scanned = scanWorkspace(root);
+    current = scanned.files;
+    currentDirs = scanned.dirs;
   } catch {
     return undefined;
   }
   const files: TurnUndoFileRec[] = [];
+  const dirs: TurnUndoDirRec[] = [];
   const notRestorable: TurnUndoNotRestored[] = [];
   const names = new Set<string>([...baseline.files.keys(), ...current.keys()]);
   for (const rel of [...names].sort()) {
@@ -211,13 +333,27 @@ export function finalizeTurnUndo(store: Store, turn: TurnRuntime, projectPath: s
       });
     }
   }
-  // Shell deletes outside the workspace are not visible in the workspace diff, so name them.
+  for (const rel of [...new Set([...baseline.dirs, ...currentDirs])].sort()) {
+    const before = baseline.dirs.has(rel);
+    const after = currentDirs.has(rel);
+    if (before && !after) dirs.push({ path: rel, existedBefore: true });
+    else if (!before && after) dirs.push({ path: rel, existedBefore: false });
+  }
+  // Shell effects outside the workspace or outside the snapshot are not visible in the workspace
+  // diff; one-way steps with no snapshot coverage stay not undoable and are named in the receipt.
   for (const edit of turn.edits) {
     if (edit.kind === "shell" && edit.command) {
-      for (const target of shellOutsideTargets(root, edit.command)) {
+      const outside = shellOutsideTargets(root, edit.command);
+      for (const target of outside) {
         addNotRestored(notRestorable, {
           path: target,
-          reason: "Outside the workspace; the app cannot restore deleted files outside the workspace.",
+          reason: "Outside the workspace; the app cannot undo changes outside the workspace.",
+        });
+      }
+      if (edit.doorClass === "one-way" && outside.length === 0 && !oneWayShellCoveredBySnapshot(root, edit.command)) {
+        addNotRestored(notRestorable, {
+          path: edit.command.slice(0, 120),
+          reason: "This one-way shell step cannot be snapshotted; its effects are not undoable.",
         });
       }
     } else if (edit.path) {
@@ -231,13 +367,14 @@ export function finalizeTurnUndo(store: Store, turn: TurnRuntime, projectPath: s
       }
     }
   }
-  if (files.length === 0 && notRestorable.length === 0) return undefined;
+  if (files.length === 0 && dirs.length === 0 && notRestorable.length === 0) return undefined;
   const rec: TurnUndoRec = {
     id: turn.id,
     sessionId: turn.sessionId,
     turnId: turn.id,
     at: Date.now(),
     files,
+    ...(dirs.length ? { dirs } : {}),
     notRestorable,
   };
   try {
@@ -259,6 +396,26 @@ function pathConflict(realRoot: string, rel: string): string | null {
       const st = fs.lstatSync(cur);
       if (st.isSymbolicLink()) return "Path now contains a symlink.";
       if (st.isDirectory() && cur === abs) return "Path is now a folder.";
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") break;
+      return String((err as Error)?.message || err);
+    }
+  }
+  return null;
+}
+
+function dirPathConflict(realRoot: string, rel: string): string | null {
+  const abs = path.resolve(realRoot, rel);
+  if (abs === realRoot || !abs.startsWith(realRoot + path.sep)) return "Path is outside the workspace.";
+  if (isSecretWorkspacePath(realRoot, abs)) return "Secret folder cannot be restored.";
+  let cur = realRoot;
+  const parts = path.relative(realRoot, abs).split(path.sep).filter(Boolean);
+  for (let i = 0; i < parts.length; i++) {
+    cur = path.join(cur, parts[i]);
+    try {
+      const st = fs.lstatSync(cur);
+      if (st.isSymbolicLink()) return "Path now contains a symlink.";
+      if (i < parts.length - 1 && !st.isDirectory()) return "Path contains a file.";
     } catch (err) {
       if ((err as NodeJS.ErrnoException)?.code === "ENOENT") break;
       return String((err as Error)?.message || err);
@@ -394,6 +551,58 @@ export async function undoTurn(ctx: UndoTurnCtx, sessionId: string, turnId: stri
       restored.push(file.path);
     } catch (err) {
       addNotRestored(notRestored, { path: file.path, reason: String((err as Error)?.message || err) });
+    }
+  }
+  const dirRecs = [...(rec.dirs || [])];
+  const depthOf = (rel: string) => rel.split(path.sep).filter(Boolean).length;
+  for (const d of dirRecs.filter((x) => x.existedBefore).sort((a, b) => depthOf(a.path) - depthOf(b.path))) {
+    try {
+      const abs = path.resolve(realRoot, d.path);
+      const conflict = dirPathConflict(realRoot, d.path);
+      if (conflict) {
+        addNotRestored(notRestored, { path: d.path, reason: conflict });
+        continue;
+      }
+      try {
+        if (fs.lstatSync(abs).isDirectory()) continue;
+        addNotRestored(notRestored, { path: d.path, reason: "Path is now a file or symlink; left unchanged." });
+        continue;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
+      }
+      fs.mkdirSync(abs, { recursive: true });
+      restored.push(d.path);
+    } catch (err) {
+      addNotRestored(notRestored, { path: d.path, reason: String((err as Error)?.message || err) });
+    }
+  }
+  for (const d of dirRecs.filter((x) => !x.existedBefore).sort((a, b) => depthOf(b.path) - depthOf(a.path))) {
+    try {
+      const abs = path.resolve(realRoot, d.path);
+      const conflict = dirPathConflict(realRoot, d.path);
+      if (conflict) {
+        addNotRestored(notRestored, { path: d.path, reason: conflict });
+        continue;
+      }
+      let st: fs.Stats;
+      try {
+        st = fs.lstatSync(abs);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === "ENOENT") continue;
+        throw err;
+      }
+      if (!st.isDirectory() || st.isSymbolicLink()) {
+        addNotRestored(notRestored, { path: d.path, reason: "Path is now a file or symlink; left unchanged." });
+        continue;
+      }
+      if (fs.readdirSync(abs).length > 0) {
+        addNotRestored(notRestored, { path: d.path, reason: "Folder is not empty; left unchanged." });
+        continue;
+      }
+      fs.rmdirSync(abs);
+      restored.push(d.path);
+    } catch (err) {
+      addNotRestored(notRestored, { path: d.path, reason: String((err as Error)?.message || err) });
     }
   }
   for (const item of rec.notRestorable) addNotRestored(notRestored, item);

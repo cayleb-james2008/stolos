@@ -13,6 +13,7 @@ export type TurnUndoBaselineFile = {
 export type TurnUndoBaseline = {
   root: string;
   files: Map<string, TurnUndoBaselineFile>;
+  dirs: Set<string>;
   truncated?: boolean;
 };
 

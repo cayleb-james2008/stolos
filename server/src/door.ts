@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { toolCommand, toolPaths } from "./diff.ts";
 import { shellChainRule } from "./read-only.ts";
+import { splitShell, tokenizeSegment } from "./shell-parse.ts";
 import { isCheckCommand } from "./shell.ts";
 import { isCheckTool, isMutationTool, normalizedToolPath } from "./tools.ts";
 import type { PermissionWaiter } from "./tools.ts";
@@ -53,6 +56,7 @@ const READONLY_PREFIXES = [
   "test", "[",
 ];
 const READONLY_SHELL_REASON = "Read-only shell command; approve it one at a time because it is not an edit or check.";
+const CD_SYMLINK_REASON = "The command changes into a symlinked folder; cannot confirm it stays inside the workspace.";
 const READONLY_ACTION_REASON = "Read-only action; approve it one at a time because it is not an edit or check.";
 
 /** Normalize one policy field for the line protocol: no tabs/newlines, single spaces, bounded. */
@@ -142,16 +146,53 @@ function shellVerdict(raw: string, tl: string): DoorVerdict {
   return { doorClass: "one-way", doorReason: "Shell command cannot be classified as safe and reversible." };
 }
 
-/** Runtime guard: policy says a shell redirect is syntactically safe; only keep it reversible when undo can snapshot it. */
+function shellCdUnsafe(projectPath: string, command: string): boolean {
+  let root: string;
+  try {
+    if (!projectPath || !fs.statSync(projectPath).isDirectory()) return true;
+    root = fs.realpathSync(projectPath);
+  } catch {
+    return true;
+  }
+  for (const segment of splitShell(command).segments) {
+    const tokens = tokenizeSegment(segment);
+    if (!tokens.length || tokens[0] !== "cd" || !tokens[1]) continue;
+    const dir = tokens[1];
+    if (dir.startsWith("/") || /[\x00-\x1f\x7f`$\\*?\[\]{}~]/.test(dir)) return true;
+    const abs = path.resolve(root, dir);
+    const rel = path.relative(root, abs);
+    if (abs !== root && (rel.startsWith("..") || path.isAbsolute(rel))) return true;
+    let cur = root;
+    for (const seg of rel.split(path.sep).filter(Boolean)) {
+      cur = path.join(cur, seg);
+      try {
+        const st = fs.lstatSync(cur);
+        if (st.isSymbolicLink()) return true;
+        if (!st.isDirectory()) return false;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Runtime guard: policy says a shell command is safe; only keep reversible/read-only when symlinks and undo snapshots agree. */
 export function runtimeDoorVerdict(
   action: PolicyAction | null | undefined,
   verdict: DoorVerdict,
   projectPath: string | undefined,
   turn: TurnRuntime | null | undefined,
 ): DoorVerdict {
-  if (!action || verdict.doorClass !== "reversible") return verdict;
+  if (!action) return verdict;
+  if (verdict.doorClass !== "reversible" && verdict.doorClass !== "read-only") return verdict;
   const a = normalizeAction(action);
   if (!isShellAction(a.kind, a.name)) return verdict;
+  if (projectPath && shellCdUnsafe(projectPath, a.target)) {
+    return { doorClass: "one-way", doorReason: CD_SYMLINK_REASON };
+  }
+  if (verdict.doorClass !== "reversible") return verdict;
   const write = parseShellWrite(a.target);
   if (!write) return verdict;
   if (!projectPath || !shellWriteSnapshotReady(projectPath, turn, write.targets)) {

@@ -3,6 +3,7 @@ import { recordManualRetro } from "./lessons-retro.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
 import { settlePermission } from "./engine-permissions.ts";
 import { normalizePromptImages } from "./tools.ts";
+import { isPermissionMode } from "./permission-mode.ts";
 import { oneLine, uid } from "./util.ts";
 import type { ConfigOption, PromptImage, SessionRec } from "./types.ts";
 import type { OperationsCtx, Runtime, TurnRuntime } from "./engine-types.ts";
@@ -141,8 +142,20 @@ export async function setConfig(
   configId: string,
   value: string,
 ): Promise<ConfigOption[]> {
+  if (configId === "mode" && !isPermissionMode(value)) {
+    throw Object.assign(new Error("Unknown permission mode"), { status: 400 });
+  }
   const rt = await ctx.ensureRuntime(sessionId);
   if (!rt.conn) throw new Error("Session is not connected");
+  // The permission mode belongs to Stolos only. Never send it to fx: fx stays in
+  // ask mode so Stolos sees every step and applies the run mode itself.
+  if (configId === "mode") {
+    ctx.store.updateSession(sessionId, { mode: String(value) });
+    const opt = rt.configOptions.find((o) => o.id === "mode");
+    if (opt) opt.currentValue = String(value);
+    ctx.applyConfig(rt, { configOptions: rt.configOptions }, true);
+    return rt.configOptions;
+  }
   rt.busy += 1;
   ctx.clearIdle(rt);
   try {

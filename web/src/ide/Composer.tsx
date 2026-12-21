@@ -32,6 +32,7 @@ export function Composer({
   busy,
   blocked,
   modelHint,
+  modeHint,
   images = [],
   onAddImages,
   onRemoveImage,
@@ -269,6 +270,11 @@ export function Composer({
             >
               <Cpu className="size-4" aria-hidden="true" />
               <span className="truncate font-mono">{shownModelHint}</span>
+              {modeHint ? (
+                <span data-testid="composer-mode" className="shrink-0 text-ink-3">
+                  · {modeHint}
+                </span>
+              ) : null}
             </PromptInputButton>
             <span className="hidden items-center gap-1.5 text-xs text-ink-3 md:inline-flex">
               <Kbd>Enter</Kbd>
