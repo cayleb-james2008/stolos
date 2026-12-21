@@ -85,7 +85,7 @@ function parsePolicyOutput(stdout: string): PolicyOutput | null {
   if (lines.length < 4) return null;
   if (lines[0] !== "allow" && lines[0] !== "deny") return null;
   if (lines[1] !== "always" && lines[1] !== "once") return null;
-  if (lines[2] !== "reversible" && lines[2] !== "one-way") return null;
+  if (lines[2] !== "reversible" && lines[2] !== "read-only" && lines[2] !== "one-way") return null;
   const doorReason = lines.slice(3).join(" ").slice(0, 400);
   if (!doorReason) return null;
   return { allowed: lines[0] === "allow", always: lines[1] === "always", doorClass: lines[2], doorReason };

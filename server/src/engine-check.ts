@@ -2,6 +2,7 @@ import path from "node:path";
 import { checkCommandsForGate, NO_CHECK_MESSAGE, receiptHead, runCheckCommand, updatedContract, type CheckInfo } from "./check-run.ts";
 import { collectEvidenceEventIds } from "./evidence.ts";
 import { evaluateReceiptAsync, formatReceipt } from "./gate.ts";
+import { parseReceipt } from "./gate-receipt.ts";
 import type { FleetEvent, GateResult, ReceiptCheck, ToolState } from "./types.ts";
 import type { Store } from "./store.ts";
 
@@ -106,6 +107,7 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
   const checks = [...base.gate.checks, ...newChecks];
   const contract = updatedContract(base.gate.done_contract, newChecks);
   const head = receiptHead(base.gate.receiptText);
+  const baseReadOnly = parseReceipt(base.gate.receiptText).readOnly;
   const receiptTurn = base.turnId !== "turn" ? base.turnId : head.turnId;
   const ids = collectEvidenceEventIds(contract, edits, checks);
   const allEvents = ctx.eventsFor(sessionId);
@@ -124,7 +126,7 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
     edits,
     checks,
     contract,
-    includeLedger ? { sessionId, evidence } : undefined,
+    { ...(includeLedger ? { sessionId, evidence } : {}), ...(baseReadOnly.length ? { readOnly: baseReadOnly } : {}) },
   );
   const gate = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
   gate.checks = checks;

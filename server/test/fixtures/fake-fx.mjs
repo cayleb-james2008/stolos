@@ -617,6 +617,43 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/read-only" || text === "/read-only-grant") {
+    inTurn = true;
+    if (text === "/read-only-grant") {
+      if (!(await fakeWrite("grant-read-only.txt", "granted\n"))) {
+        inTurn = false;
+        promptResolve?.({ stopReason: "cancelled", usage: null });
+        return;
+      }
+    }
+    const commands = ["git status", "git diff", "pwd", "git diff --check && git diff -- a.txt", 'git -C "$PWD" status --short'];
+    for (const command of commands) {
+      if (!(await fakeShell(command, 0, "ok\n"))) {
+        inTurn = false;
+        promptResolve?.({ stopReason: "cancelled", usage: null });
+        return;
+      }
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_read_only", content: { type: "text", text: "read-only commands ran" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/read-only-oneway") {
+    inTurn = true;
+    const commands = ["rm x", "git push origin main", "echo hi > f", "find . -delete", "bash -c 'ls'", "python3 mystery.py"];
+    for (const command of commands) {
+      if (!(await fakeShell(command, 0, ""))) {
+        inTurn = false;
+        promptResolve?.({ stopReason: "cancelled", usage: null });
+        return;
+      }
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_oneway", content: { type: "text", text: "one-way commands asked" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/inspect-only") {
     inTurn = true;
     const writeId = "call_inspect_write_" + ++toolSeq;

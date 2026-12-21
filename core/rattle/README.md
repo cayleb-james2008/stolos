@@ -29,16 +29,20 @@ This folder holds the runtime code written in Rattle: the proof-gate classifier 
   has `option<TAB>optionId<TAB>kind<TAB>name` lines, then `choice<TAB>optionId` or `none`.
   `fleet-policy v2` adds `action<TAB>kind<TAB>name<TAB>inside|outside|none` and `target<TAB>path or shell command` before the options.
 - Output: four lines on stdout: `allow` or `deny`, `always` or `once`, door class
-  `reversible` or `one-way`, and one plain reason line. Exit 0 for a decision; exit 2 for a
-  malformed request; non-zero for a missing/unreadable file. A legacy v1 request has no action
-  and is classified `one-way`; an unclassified or unknown action is also `one-way`.
+  `reversible`, `read-only` or `one-way`, and one plain reason line (`read-only: <rule>` for the
+  allowlist). Exit 0 for a decision; exit 2 for a malformed request; non-zero for a
+  missing/unreadable file. A legacy v1 request has no action and is classified `one-way`; an
+  unclassified or unknown action is also `one-way`.
 - Door classes: workspace edits, moves, deletes with a snapshot and known check commands are
-  `reversible`. Deletes outside the workspace, force-push, push, publish/deploy, external messages
-  or network fetch, credential paths, destructive migrations, `rm`, unsafe shell operators or
-  write/exec flags (`--output`, `--pre`, `--exec`, `--eval`, `--require`, `--loader`, `--import`,
-  `--inspect`, `-o`), read-only shell commands or tools, and any unknown shell command or tool are
-  `one-way`. Only an explicit allowlist of known checks is reversible; everything else is
-  conservative `one-way`, and control characters in a shell target are treated as unsafe.
+  `reversible`. Allowlisted read-only shell probes are `read-only`; the exact list and grammar
+  live in `server/src/read-only.ts` (mirrored in `policy/policy.rt`). Deletes outside the
+  workspace, force-push, push, publish/deploy, external messages or network fetch, credential
+  paths, destructive migrations, `rm`, unsafe shell operators or write/exec flags (`--output`,
+  `--pre`, `--exec`, `--eval`, `--require`, `--loader`, `--import`, `--inspect`, `-o`),
+  read-only tools, and any unknown shell command or flag are `one-way`. Only an explicit
+  allowlist of known checks is reversible and only an explicit allowlist of exact shell shapes
+  is read-only; everything else is conservative `one-way`, and control characters in a shell
+  target are treated as unsafe.
 - Reference contract: `permissionDecision()` in `server/src/tools.ts` and `classifyDoorTS()` in
   `server/src/door.ts` are the executable references; `classifyPermissionTS()` in
   `server/src/policy.ts` is their mirror. `server/test/policy-core.test.ts` holds both kernels to

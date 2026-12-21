@@ -3,7 +3,7 @@ import path from "node:path";
 import { previewForTool, toolPaths } from "./diff.ts";
 import { markEditStarted } from "./done-contract.ts";
 import { allowOptionFor, buildFsWriteAction, buildToolAction, classifyDoorTS } from "./door.ts";
-import { autoAllowEnginePermission, autoAllowFsWrite, emitPermissionRequest } from "./engine-auto.ts";
+import { autoAllowEnginePermission, autoAllowFsWrite, autoAllowReadOnly, emitPermissionRequest } from "./engine-auto.ts";
 import { attachContractBaselineSeq, noteEvidenceEvent, noteToolEvent } from "./evidence.ts";
 import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT, sanitizeToolKind, sanitizeToolName, validatePermissionOptions } from "./tools.ts";
 import { isSecretWriteBlocked, openReadFileNoFollow, readBytesFromFd, resolveWithin, uid } from "./util.ts";
@@ -72,6 +72,10 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
       rt.permissions.set(requestId, waiter);
       const turn = rt.turn;
       const grant = turn && !turn.done ? turn.reversibleGrant : null;
+      if (turn && !turn.done && door.doorClass === "read-only" && allowOptionFor(options)) {
+        void autoAllowReadOnly(ctx, rt, requestId, turn, merged);
+        return;
+      }
       if (grant && turn && door.doorClass === "reversible" && allowOptionFor(options)) {
         void autoAllowEnginePermission(ctx, rt, requestId, turn, merged);
         return;

@@ -1,4 +1,5 @@
 import { toolCommand, toolPaths } from "./diff.ts";
+import { readOnlyRule } from "./read-only.ts";
 import { normalizedToolPath } from "./tools.ts";
 import { resolveWithin } from "./util.ts";
 import type { DoorClass, PermissionOption, PolicyAction, ToolState } from "./types.ts";
@@ -42,8 +43,9 @@ const CHECK_PREFIXES = [
   "cargo build", "cargo check", "go test", "go build", "make test", "make check", "test", "[",
 ];
 const READONLY_PREFIXES = [
-  "ls", "pwd", "cat", "head", "tail", "wc", "rg", "grep", "echo", "git status", "git diff", "git log",
-  "git show", "test", "[",
+  "ls", "pwd", "stat", "cat", "head", "tail", "wc", "rg", "grep", "printf", "echo", "find",
+  "git status", "git diff", "git log", "git show", "git branch --list", "node --version", "npm ls",
+  "test", "[",
 ];
 const READONLY_SHELL_REASON = "Read-only shell command; approve it one at a time because it is not an edit or check.";
 const READONLY_ACTION_REASON = "Read-only action; approve it one at a time because it is not an edit or check.";
@@ -82,7 +84,7 @@ function isShellAction(kind: string, name: string): boolean {
   return kind === "execute" || name === "shell" || name === "bash" || name === "exec" || name === "run_command" || name === "terminal";
 }
 
-function shellVerdict(tl: string): DoorVerdict {
+function shellVerdict(raw: string, tl: string): DoorVerdict {
   if (hasAny(tl, CREDENTIAL_TOKENS) || hasAny(tl, SHELL_CREDENTIAL_TOKENS)) {
     return { doorClass: "one-way", doorReason: CREDENTIAL };
   }
@@ -107,6 +109,8 @@ function shellVerdict(tl: string): DoorVerdict {
   if (hasAny(tl, DELETE_SHELL_TOKENS) || hasWordPrefix(tl, "rm")) {
     return { doorClass: "one-way", doorReason: "Shell delete cannot be undone automatically and may target files outside the workspace." };
   }
+  const readOnly = readOnlyRule(raw);
+  if (readOnly) return { doorClass: "read-only", doorReason: "read-only: " + readOnly };
   if (hasAny(tl, UNSAFE_SHELL_OPS)) {
     return { doorClass: "one-way", doorReason: "Shell command cannot be classified as safe and reversible." };
   }
@@ -146,7 +150,7 @@ export function classifyDoorTS(action: PolicyAction | null | undefined): DoorVer
     }
     return { doorClass: "one-way", doorReason: "The file target is unknown; cannot confirm the edit is inside the workspace." };
   }
-  if (isShellAction(kind, name)) return shellVerdict(tl);
+  if (isShellAction(kind, name)) return shellVerdict(a.target, tl);
   if (kind === "fetch" || name === "fetch" || name === "web_fetch" || name === "http") {
     return { doorClass: "one-way", doorReason: "Uses the network; cannot confirm it is read-only." };
   }
