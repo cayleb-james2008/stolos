@@ -32,12 +32,13 @@ This folder holds the runtime code written in Rattle: the proof-gate classifier 
   `reversible` or `one-way`, and one plain reason line. Exit 0 for a decision; exit 2 for a
   malformed request; non-zero for a missing/unreadable file. A legacy v1 request has no action
   and is classified `one-way`; an unclassified or unknown action is also `one-way`.
-- Door classes: workspace edits, moves, deletes with a snapshot, known check commands, explicit
-  read-only shell commands and read-only tools are `reversible`. Deletes outside the workspace,
-  force-push, push, publish/deploy, external messages or network fetch, credential paths,
-  destructive migrations, `rm`, unsafe shell operators and any unknown shell command or tool
-  are `one-way`. Only an explicit allowlist of check/read-only commands is reversible; everything
-  else is conservative `one-way`.
+- Door classes: workspace edits, moves, deletes with a snapshot and known check commands are
+  `reversible`. Deletes outside the workspace, force-push, push, publish/deploy, external messages
+  or network fetch, credential paths, destructive migrations, `rm`, unsafe shell operators or
+  write/exec flags (`--output`, `--pre`, `--exec`, `--eval`, `--require`, `--loader`, `--import`,
+  `--inspect`, `-o`), read-only shell commands or tools, and any unknown shell command or tool are
+  `one-way`. Only an explicit allowlist of known checks is reversible; everything else is
+  conservative `one-way`, and control characters in a shell target are treated as unsafe.
 - Reference contract: `permissionDecision()` in `server/src/tools.ts` and `classifyDoorTS()` in
   `server/src/door.ts` are the executable references; `classifyPermissionTS()` in
   `server/src/policy.ts` is their mirror. `server/test/policy-core.test.ts` holds both kernels to

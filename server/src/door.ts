@@ -34,7 +34,7 @@ const MIGRATION_TOKENS = [
   "flushall", "flushdb", "alembic downgrade", "flyway clean", "liquibase dropall",
 ];
 const DELETE_SHELL_TOKENS = ["rm ", "rmdir", "unlink", "shred", "-delete"];
-const UNSAFE_SHELL_OPS = [";", "|", ">", "<", "`", "$(", "&"];
+const UNSAFE_SHELL_OPS = [";", "|", ">", "<", "`", "$(", "&", "--output", "--pre", "--exec", "--eval", "--require", "--loader", "--import", "--inspect", " -o "];
 const CHECK_PREFIXES = [
   "node --test", "npm test", "npm run test", "npm run build", "npm run typecheck", "npm run lint",
   "npm run roles", "npm run e2e", "pnpm test", "pnpm build", "pnpm lint", "pnpm typecheck",
@@ -45,6 +45,8 @@ const READONLY_PREFIXES = [
   "ls", "pwd", "cat", "head", "tail", "wc", "rg", "grep", "echo", "git status", "git diff", "git log",
   "git show", "test", "[",
 ];
+const READONLY_SHELL_REASON = "Read-only shell command; approve it one at a time because it is not an edit or check.";
+const READONLY_ACTION_REASON = "Read-only action; approve it one at a time because it is not an edit or check.";
 
 /** Normalize one policy field for the line protocol: no tabs/newlines, single spaces, bounded. */
 export function normalizePolicyField(value: unknown): string {
@@ -53,11 +55,17 @@ export function normalizePolicyField(value: unknown): string {
 
 export function normalizeAction(action: PolicyAction): PolicyAction {
   const scope = action.pathScope === "inside" || action.pathScope === "outside" ? action.pathScope : "none";
+  const kind = normalizePolicyField(action.kind).toLowerCase();
+  const name = normalizePolicyField(action.name).toLowerCase();
+  const rawTarget = String(action.target ?? "");
+  const isShell = kind === "execute" || name === "shell" || name === "bash" || name === "exec" || name === "run_command" || name === "terminal";
+  // A control character can hide a second command after the first safe one; keep it visible to the unsafe-operator rule.
+  const unsafeControl = isShell && /[\r\n\t\0]/.test(rawTarget);
   return {
-    kind: normalizePolicyField(action.kind).toLowerCase(),
-    name: normalizePolicyField(action.name).toLowerCase(),
+    kind,
+    name,
     pathScope: scope,
-    target: normalizePolicyField(action.target),
+    target: normalizePolicyField(unsafeControl ? "; " + rawTarget : rawTarget),
   };
 }
 
@@ -106,7 +114,7 @@ function shellVerdict(tl: string): DoorVerdict {
     return { doorClass: "reversible", doorReason: "Runs a check command; no external effect." };
   }
   if (READONLY_PREFIXES.some((p) => hasWordPrefix(tl, p))) {
-    return { doorClass: "reversible", doorReason: "Read-only inspection; changes nothing." };
+    return { doorClass: "one-way", doorReason: READONLY_SHELL_REASON };
   }
   return { doorClass: "one-way", doorReason: "Shell command cannot be classified as safe and reversible." };
 }
@@ -143,7 +151,7 @@ export function classifyDoorTS(action: PolicyAction | null | undefined): DoorVer
     return { doorClass: "one-way", doorReason: "Uses the network; cannot confirm it is read-only." };
   }
   if (kind === "read" || kind === "search" || kind === "think" || name === "read_file" || name === "search") {
-    return { doorClass: "reversible", doorReason: "Read-only action; changes nothing." };
+    return { doorClass: "one-way", doorReason: READONLY_ACTION_REASON };
   }
   return { doorClass: "one-way", doorReason: "Action type cannot be classified safely." };
 }

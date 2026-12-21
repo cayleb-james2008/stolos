@@ -113,7 +113,8 @@ test("three reversible edits: four prompts before, one grant and zero further pr
       const res = await t.engine.resolvePermission(plain.session.id, data.requestId, "allow_once");
       assert.deepEqual(res, { ok: true });
     }
-    await waitTurn(t, plainTurn.turnId);
+    const plainGate = await waitTurn(t, plainTurn.turnId);
+    assert.equal(/^approval /m.test(plainGate.receiptText), false, "turns without a grant keep the old receipt shape");
     assert.equal(plainPrompts.length, 4, "four individual prompts without a grant");
     assert.equal(t.events.filter((e) => e.sessionId === plain.session.id && e.type === "permission.request").length, 4);
     assert.equal(t.events.filter((e) => e.sessionId === plain.session.id && e.type === "permission.grant").length, 0);
@@ -236,12 +237,39 @@ test("every auto-allowed edit has a receipt line naming the batch approval", asy
   }
 });
 
+test("a granted fs/write_text_file auto-allows the edit and its check with batch receipts", async () => {
+  const t = await setup();
+  try {
+    const { session } = await t.engine.createSession(t.project.id);
+    const turn = await t.engine.prompt(session.id, "/fs-write");
+    const first = (await nextPending(t, session.id)).data as { requestId: string; toolCallId?: string };
+    assert.equal(String(first.toolCallId).startsWith("call_fs_write_"), true);
+    assert.equal((await postPerm(t, session.id, { requestId: first.requestId, optionId: "allow_once", grantReversible: true })).status, 200);
+    const gate = await waitTurn(t, turn.turnId);
+    assert.equal(gate.verdict, "VERIFIED");
+    assert.equal(fs.readFileSync(path.join(t.projectDir, "via-fs.txt"), "utf8"), "from fs\n");
+    const resolved = t.events.filter((e) => e.sessionId === session.id && e.type === "permission.resolved");
+    assert.equal(resolved.length, 2);
+    assert.ok(resolved.every((e) => e.data.approval === "batch_approval"));
+    assert.equal(t.events.filter((e) => e.sessionId === session.id && e.type === "permission.request").length, 1);
+    assert.match(gate.receiptText, /^approval edit 0 batch_approval reversible /m);
+    assert.match(gate.receiptText, /^approval check 0 batch_approval reversible /m);
+  } finally {
+    await t.close();
+  }
+});
+
 test("an unclassifiable shell command is treated as one-way", () => {
   const act = (target: string): PolicyAction => ({ kind: "execute", name: "shell", pathScope: "none", target });
-  for (const command of ["python3 mystery.py", "./run.sh", "npm test | cat"]) {
+  const generic = "Shell command cannot be classified as safe and reversible.";
+  const readOnly = "Read-only shell command; approve it one at a time because it is not an edit or check.";
+  for (const [command, reason] of [
+    ["python3 mystery.py", generic], ["./run.sh", generic], ["npm test | cat", generic],
+    ["git diff --output=/tmp/x", generic], ["rg --pre ./evil.sh foo", generic], ["cat /etc/passwd", readOnly],
+  ] as const) {
     const verdict = classifyDoorTS(act(command));
     assert.equal(verdict.doorClass, "one-way", command + " door");
-    assert.equal(verdict.doorReason, "Shell command cannot be classified as safe and reversible.", command + " reason");
+    assert.equal(verdict.doorReason, reason, command + " reason");
     const res = evaluatePermission(
       [
         { optionId: "allow_once", name: "Allow once", kind: "allow_once" },

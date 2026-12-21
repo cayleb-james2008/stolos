@@ -128,12 +128,12 @@ export function formatReceipt(
   if (opts?.sessionId) lines.push(...evidenceLines(turnId, edits, checks, done_contract, opts));
   if (done_contract) lines.push(...contractLines(done_contract));
   edits.forEach((e, i) => {
-    if (e.approval) {
+    if (e.approval === "batch_approval") {
       lines.push("approval edit " + i + " " + receiptToken(e.approval) + " " + receiptToken(e.doorClass || "-") + " " + receiptToken(e.doorReason || "-", 240));
     }
   });
   checks.forEach((c, i) => {
-    if (c.approval) {
+    if (c.approval === "batch_approval") {
       lines.push("approval check " + i + " " + receiptToken(c.approval) + " " + receiptToken(c.doorClass || "-") + " " + receiptToken(c.doorReason || "-", 240));
     }
   });

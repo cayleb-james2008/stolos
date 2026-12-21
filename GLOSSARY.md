@@ -26,10 +26,10 @@
   permission option decisions and door classification. **Policy mirror** means `server/src/policy.ts`
   plus `server/src/door.ts`; results carry `source: "rattle"` only when the binary ran, otherwise
   `source: "ts"`.
-- **Door class** — `reversible` actions (workspace edits, moves and deletes with a snapshot,
-  known checks, explicit read-only shell commands and read-only tools) can be batch-approved for
-  one turn; `one-way` actions (outside-workspace delete, force-push, publish/deploy, external
-  messages, credentials, destructive migrations, `rm`, unsafe shell operators and any unknown
+- **Door class** — `reversible` actions (workspace edits, moves and deletes with a snapshot and
+  known checks) can be batch-approved for one turn; `one-way` actions (outside-workspace delete,
+  force-push, publish/deploy, external messages, credentials, destructive migrations, `rm`,
+  unsafe shell operators or write/exec flags, read-only shell commands or tools, and any unknown
   shell command or tool) always ask one by one. A grant lasts only for the current turn.
 - **Solo run** — all runs are solo runs: Stolos runs one agent per run and does not create subagents.
 - **ACP support** — Stolos implements three inbound ACP methods: `session/request_permission`, `fs/read_text_file` and `fs/write_text_file`. Other inbound requests get a method-not-implemented error. Unknown `session/update` variants show one visible notice per variant in a run episode, naming the variant, instead of being dropped silently.

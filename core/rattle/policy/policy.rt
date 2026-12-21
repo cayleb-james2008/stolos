@@ -117,7 +117,8 @@ fn shell_code(target: &[u8]) -> u64 {
         b"db:drop", b"db:reset", b"dropdb", b"drop table", b"drop database", b"drop schema", b"truncate", b"flushall",
         b"flushdb", b"alembic downgrade", b"flyway clean", b"liquibase dropall"]) { return 21; }
     if any(target, &[b"rm ", b"rmdir", b"unlink", b"shred", b"-delete"]) || starts_word(target, b"rm") { return 22; }
-    if any(target, &[b";", b"|", b">", b"<", b"`", b"$(", b"&"]) { return 23; }
+    if any(target, &[b";", b"|", b">", b"<", b"`", b"$(", b"&", b"--output", b"--pre", b"--exec", b"--eval",
+        b"--require", b"--loader", b"--import", b"--inspect", b" -o "]) { return 23; }
     let mut i = 0;
     let checks: &[&[u8]] = &[b"node --test", b"npm test", b"npm run test", b"npm run build", b"npm run typecheck",
         b"npm run lint", b"npm run roles", b"npm run e2e", b"pnpm test", b"pnpm build", b"pnpm lint", b"pnpm typecheck",
@@ -264,7 +265,7 @@ fn main() -> u8 {
     if allowed { println!("allow"); } else { println!("deny"); }
     if always { println!("always"); } else { println!("once"); }
     let code = door_code(version == 2 && action_seen, action_kind, action_name, action_scope, action_target);
-    if code == 1 || code == 2 || code == 3 || code == 4 || code == 5 || code == 6 {
+    if code == 1 || code == 2 || code == 3 || code == 4 {
         println!("reversible");
     } else {
         println!("one-way");
@@ -273,8 +274,8 @@ fn main() -> u8 {
     else if code == 2 { println!("Deletes a workspace file; a snapshot is saved first."); }
     else if code == 3 { println!("Moves a workspace file; a snapshot is saved first."); }
     else if code == 4 { println!("Runs a check command; no external effect."); }
-    else if code == 5 { println!("Read-only inspection; changes nothing."); }
-    else if code == 6 { println!("Read-only action; changes nothing."); }
+    else if code == 5 { println!("Read-only shell command; approve it one at a time because it is not an edit or check."); }
+    else if code == 6 { println!("Read-only action; approve it one at a time because it is not an edit or check."); }
     else if code == 11 { println!("Touches credentials; this is a one-way door."); }
     else if code == 12 { println!("Deletes outside the workspace; it cannot be undone from Stolos."); }
     else if code == 13 { println!("Delete target is unknown; cannot confirm it is inside the workspace."); }
