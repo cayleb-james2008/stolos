@@ -4,9 +4,39 @@ import { Expandable, ExpandableContent, ExpandableTrigger } from "@/components/u
 import type { Slots } from "@/chrome/FocusSheet";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { GateResult } from "@/lib/types";
+import type { GateResult, ReceiptCheck } from "@/lib/types";
 import { fmtClockSec } from "@/lib/format";
 import { VerdictStamp } from "@/components/Marks";
+import { DoneContractBlock } from "@/ide/DoneContractBlock";
+
+function ChecksList({ checks }: { checks: ReceiptCheck[] }) {
+  if (checks.length === 0) {
+    return (
+      <p className="mt-1.5 text-sm leading-5 text-ink-2">
+        No check has been recorded yet. A test, build, lint, typecheck or script counts; reading files (cat, ls, git status) does not.
+      </p>
+    );
+  }
+  return (
+    <ul className="mt-2 space-y-1.5">
+      {checks.map((c, i) => (
+        <li key={i} className="flex items-start gap-2">
+          {c.passed ? (
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-foreground" aria-hidden="true" />
+          ) : (
+            <XCircle className="mt-0.5 size-4 shrink-0 text-destructive-foreground" aria-hidden="true" />
+          )}
+          <code className="min-w-0 flex-1 break-all rounded-md bg-track px-1.5 py-0.5 font-mono text-xs leading-5 text-ink">
+            {c.command}
+          </code>
+          <span className="shrink-0 pt-0.5 font-mono text-xs text-ink-2">
+            {c.exitCode === null ? (c.passed ? "ok" : "fail") : "exit " + c.exitCode}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function ProofDetail({
   slots,
@@ -28,10 +58,16 @@ export function ProofDetail({
   const askVerify = () => {
     if (!gate) return;
     const failed = [...gate.checks].reverse().find((c) => !c.passed);
-    const text =
-      gate.verdict === "FAILED"
-        ? "The check '" + (failed?.command || "last check") + "' failed. Fix the cause, re-run it, then run the broader checks."
-        : "Verify the last change: run the project's checks (tests, build, lint as appropriate) now and report the result.";
+    const failedCriterion = gate.done_contract?.criteria.find((c) => c.result?.state === "fail");
+    const failedTarget = failedCriterion
+      ? failedCriterion.evidence.kind === "check"
+        ? failedCriterion.evidence.command
+        : failedCriterion.evidence.path
+      : failed?.command;
+    const fixVerdict = gate.verdict === "FAILED" || gate.verdict === "NOT VERIFIED";
+    const text = fixVerdict
+      ? "The check '" + (failedTarget || "last check") + "' failed. Fix the cause, re-run the done contract's exact checks, then run the broader checks."
+      : "Verify the last change: run the project's checks and the done contract's exact checks after the final edit, then report the result.";
     window.dispatchEvent(new CustomEvent("fleet:ask-verify", { detail: text }));
   };
 
@@ -75,16 +111,21 @@ export function ProofDetail({
         )}
       </S.Desc>
 
-      {gate && (gate.verdict === "NEEDS_CHECK" || gate.verdict === "FAILED") ? (
+      {gate &&
+      (gate.verdict === "NEEDS_CHECK" ||
+        gate.verdict === "FAILED" ||
+        gate.verdict === "NOT VERIFIED" ||
+        gate.verdict === "INCONCLUSIVE") ? (
         <div className="mt-4">
           <Button variant="default" size="sm" onClick={askVerify}>
-            {gate.verdict === "FAILED" ? "Ask Fleet to fix and re-check" : "Ask Fleet to verify"}
+            {gate.verdict === "FAILED" || gate.verdict === "NOT VERIFIED" ? "Ask Fleet to fix and re-check" : "Ask Fleet to verify"}
           </Button>
         </div>
       ) : null}
 
       {gate ? (
         <div className="mt-5 space-y-5">
+          {gate.done_contract ? <DoneContractBlock contract={gate.done_contract} /> : null}
           <div className="flex items-center gap-4 text-xs tabular-nums text-ink-3">
             <span>
               <span className="font-mono text-sm text-ink">{editCount}</span> {editCount === 1 ? "edit" : "edits"}
@@ -95,32 +136,28 @@ export function ProofDetail({
             <span className="ml-auto font-mono">{fmtClockSec(gate.at)}</span>
           </div>
 
-          <div>
-            <h3 className="text-sm font-medium text-ink">Checks</h3>
-            {gate.checks.length === 0 ? (
-              <p className="mt-1.5 text-sm leading-5 text-ink-2">
-                No check has been recorded yet. A test, build, lint, typecheck or script counts; reading files (cat, ls, git status) does not.
-              </p>
-            ) : (
-              <ul className="mt-2 space-y-1.5">
-                {gate.checks.map((c, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    {c.passed ? (
-                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-foreground" aria-hidden="true" />
-                    ) : (
-                      <XCircle className="mt-0.5 size-4 shrink-0 text-destructive-foreground" aria-hidden="true" />
-                    )}
-                    <code className="min-w-0 flex-1 break-all rounded-md bg-track px-1.5 py-0.5 font-mono text-xs leading-5 text-ink">
-                      {c.command}
-                    </code>
-                    <span className="shrink-0 pt-0.5 font-mono text-xs text-ink-2">
-                      {c.exitCode === null ? (c.passed ? "ok" : "fail") : "exit " + c.exitCode}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          {gate.done_contract ? (
+            <div className="rounded-lg border border-hairline bg-track p-3">
+              <Expandable expandDirection="vertical" expandBehavior="push" className="w-full">
+                {({ isExpanded }) => (
+                  <>
+                    <ExpandableTrigger className="flex w-full items-center justify-between gap-2 rounded-md px-1 py-1 text-left text-sm font-medium text-ink-2 outline-none transition-colors duration-(--dur-reveal) hover:bg-surface hover:text-ink active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue">
+                      <span>Raw checks ({checkCount})</span>
+                      <ChevronDown className={cn("size-4 shrink-0 text-icon transition-transform", isExpanded && "rotate-180")} aria-hidden="true" />
+                    </ExpandableTrigger>
+                    <ExpandableContent preset="fade">
+                      <div className="pt-2"><ChecksList checks={gate.checks} /></div>
+                    </ExpandableContent>
+                  </>
+                )}
+              </Expandable>
+            </div>
+          ) : (
+            <div>
+              <h3 className="text-sm font-medium text-ink">Checks</h3>
+              <ChecksList checks={gate.checks} />
+            </div>
+          )}
 
           <div>
             <h3 className="text-sm font-medium text-ink">Edits</h3>

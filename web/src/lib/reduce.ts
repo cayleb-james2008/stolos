@@ -32,6 +32,7 @@ export function emptyTranscript(): Transcript {
     permissions: [],
     lastPolicy: null,
     gate: null,
+    done_contract: null,
     usage: { used: null, size: null },
     lastTurnUsage: null,
     running: false,
@@ -101,7 +102,7 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
       return withItem(next, { kind: "message", id: "u:" + ev.seq, role: "steer", text: d.text, at: ev.at, messageId: "" });
     }
     case "turn.started":
-      return { ...next, running: true, turnId: d.turnId || null, gate: null, error: null, stopReason: null, permissions: [] };
+      return { ...next, running: true, turnId: d.turnId || null, gate: null, done_contract: null, error: null, stopReason: null, permissions: [] };
     case "turn.ended": {
       next = {
         ...next,
@@ -122,6 +123,11 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
       }
       return next;
     }
+    case "done_contract": {
+      const contract = d.done_contract as Transcript["done_contract"];
+      if (!contract || typeof contract !== "object") return next;
+      return { ...next, done_contract: contract };
+    }
     case "gate": {
       const g = d.result as GateResult;
       if (!g) return next;
@@ -132,7 +138,7 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         turnId: typeof d.turnId === "string" ? d.turnId : null,
         at: ev.at || g.at || 0,
       };
-      return { ...withItem(next, proof), gate: g };
+      return { ...withItem(next, proof), gate: g, done_contract: g.done_contract || next.done_contract || null };
     }
     case "message.delta": {
       const role = String(d.role || "");

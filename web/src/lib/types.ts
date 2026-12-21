@@ -50,7 +50,25 @@ export type ToolState = {
 export type ReceiptCheck = { command: string; exitCode: number | null; passed: boolean; at: number; toolCallId?: string };
 export type ReceiptEdit = { path: string | null; at: number; toolCallId?: string; kind?: string };
 
-export type GateVerdict = "VERIFIED" | "NEEDS_CHECK" | "FAILED" | "NO_CHANGES" | "RUNNING";
+export type DoneContractEvidence = { kind: "check"; command: string } | { kind: "artifact"; path: string };
+export type DoneContractState = "pass" | "fail" | "error" | "exists" | "absent" | "missing";
+export type DoneContractResult = { state: DoneContractState; exitCode: number | null; at: number | null; detail?: string };
+export type DoneContractCriterion = {
+  criterion: string;
+  evidence: DoneContractEvidence;
+  baseline?: DoneContractResult;
+  result?: DoneContractResult;
+};
+export type DoneContract = { request: string; criteria: DoneContractCriterion[]; recordedAt: number; invalid?: string };
+
+export type GateVerdict =
+  | "VERIFIED"
+  | "NEEDS_CHECK"
+  | "FAILED"
+  | "NO_CHANGES"
+  | "NOT VERIFIED"
+  | "INCONCLUSIVE"
+  | "RUNNING";
 
 export type GateResult = {
   verdict: GateVerdict;
@@ -61,6 +79,7 @@ export type GateResult = {
   edits: ReceiptEdit[];
   receiptText: string;
   at: number;
+  done_contract?: DoneContract;
 };
 
 export type PolicyDecision = {

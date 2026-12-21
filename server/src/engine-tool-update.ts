@@ -1,4 +1,5 @@
 import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
+import { markEditStarted } from "./done-contract.ts";
 import { discardSnapshot } from "./engine-writes.ts";
 import { resolveWithin } from "./util.ts";
 import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
@@ -30,6 +31,11 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
   const rawInputChanged = u.rawInput !== undefined && JSON.stringify(u.rawInput) !== JSON.stringify(existing?.rawInput);
   const kindChanged = u.kind !== undefined && existing?.kind !== u.kind;
   const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
+  const willMutate = isMutationTool(merged) || (isExecuteTool(merged) && isMutatingCommand(toolCommand(merged.rawInput)));
+  if (rt.turn && project && willMutate) {
+    const contract = markEditStarted(project.path, rt.turn, ctx.tick());
+    if (contract) ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
+  }
   if (project && merged.rawInput !== undefined && (first || !hadRawInput || rawInputChanged || kindChanged)) {
     // Only trust a "same bytes" preview when it is computed before the tool finishes; a preview
     // computed on the completion update may read the post-edit file as the before state.

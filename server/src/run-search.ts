@@ -151,6 +151,16 @@ function proofDisplayText(result: Record<string, unknown>): string {
     const exit = typeof r.exitCode === "number" ? " (exit " + r.exitCode + ")" : "";
     parts.push("Checked " + command + (r.passed === true ? " passed" : " failed") + exit);
   }
+  const contract = result.done_contract && typeof result.done_contract === "object" ? (result.done_contract as Record<string, unknown>) : null;
+  if (contract) {
+    if (typeof contract.request === "string" && contract.request) parts.push("Done contract for: " + contract.request);
+    const criteria = Array.isArray(contract.criteria) ? contract.criteria : [];
+    for (const entry of criteria) {
+      if (!entry || typeof entry !== "object") continue;
+      const c = entry as Record<string, unknown>;
+      if (typeof c.criterion === "string" && c.criterion) parts.push("Criterion: " + c.criterion);
+    }
+  }
   return parts.join(" ");
 }
 

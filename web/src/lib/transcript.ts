@@ -1,5 +1,6 @@
 import type {
   ConfigOption,
+  DoneContract,
   GateResult,
   PermissionOption,
   PolicyDecision,
@@ -43,6 +44,7 @@ export type Transcript = {
   /** Latest evaluated permission decision; null for old records without source/hash. */
   lastPolicy: PolicyDecision | null;
   gate: GateResult | null;
+  done_contract: DoneContract | null;
   usage: { used: number | null; size: number | null };
   lastTurnUsage: TurnUsage;
   running: boolean;

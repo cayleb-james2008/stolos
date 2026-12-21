@@ -16,7 +16,7 @@ Stolos is for a developer working on one local folder who wants an AI agent to d
 Coding agents are fast, but two things are hard to trust: what they touched, and whether "done" means anything.
 
 - **Approvals are explicit.** When the engine asks for permission — before a file write or shell command — a permission card shows the path, command, working folder and diff, and waits for your choice. Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
-- **You get proof, not a promise.** Stolos records the edits and checks it observed during a turn in a plain-text **proof receipt**. A small classifier called the **gate** turns the receipt into one verdict: `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. `VERIFIED` needs a passing check after the last edit. Read-only commands such as `ls`, `cat` or `git status` do not count as checks.
+- **You get proof, not a promise.** Stolos records the edits and checks it observed during a turn in a plain-text **proof receipt**. A small classifier called the **gate** turns the receipt into one verdict: `VERIFIED`, `NEEDS_CHECK`, `FAILED` or `NO_CHANGES`. For a non-trivial edit task the agent can agree an optional `done_contract` before its first edit: one to three observable criteria with an exact check command or artifact. The contract records the user's own request, the real pre-edit baseline, and post-edit evidence; contract turns return `VERIFIED`, `NOT VERIFIED` or `INCONCLUSIVE`, and `INCONCLUSIVE` wins when a baseline is missing or evidence is not mapped. Read-only commands such as `ls`, `cat` or `git status` do not count as checks.
 - **You can undo file edits.** Before an edit made through the edit tools or the file API, the previous bytes are saved (files up to 2 MB), and the **Changes** sheet can restore them. Shell commands that write files are recorded as `shell` edits with no diff and cannot be restored.
 - **Your code stays local.** The daemon binds to loopback only, serves no remote assets, keeps state under `~/.local/share/fleet-ide/`, confines file access to the workspace and refuses secret files such as `.env` and key stores.
 
@@ -94,6 +94,8 @@ flowchart LR
 
 `VERIFIED` means there was at least one recorded edit and a passing check after the last edit. `NEEDS_CHECK` means edits with no passing check after the last one. `FAILED` means the last check after the final edit failed. `NO_CHANGES` means no edits were recorded. A write that leaves a file byte-identical is not an edit, and a shell command that writes files is recorded as a `shell` edit.
 
+When a turn has a `done_contract`, the gate uses three verdicts instead: `VERIFIED` only when every criterion has a valid pre-edit baseline and passing evidence after the last edit; `NOT VERIFIED` when a mapped criterion fails or no edit happened; `INCONCLUSIVE` when a baseline is missing, a command could not run, or a criterion does not map to post-edit evidence. Turns without a contract keep the legacy verdicts exactly as before.
+
 ### Architecture
 
 ```mermaid
@@ -117,7 +119,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (275 pass, 2 skipped of 277). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (297 pass, 2 skipped of 299). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -130,9 +132,14 @@ turn <id>
 started_at <epoch ms>
 ended_at <epoch ms>
 stop <reason>
+[contract_request <encoded request>]
+[contract_invalid <encoded reason>]
+[criterion <index> <check|artifact> <encoded target> <encoded criterion> <baseline state> <baseline exit or -> <baseline at or -> <result state> <result exit or -> <result at or ->]
 edit <epoch ms> <path or -> <kind>
 check <epoch ms> <pass|fail> <exit code or -> <command>
 ```
+
+Contract lines are optional and appear only when the turn has a `done_contract`; old receipts without them keep the legacy classifier behavior.
 
 Each receipt field is percent-escaped into one safe token (whitespace, control characters and `%` are encoded), so no field can add a line or split into another token. ACP tool `kind` and `name` are validated and sanitized before storage. Only known verifier commands count as checks; arbitrary scripts and inline interpreter bodies do not. The shell classifier scans pipeline and `||` segments for writes, but those forms never count as checks.
 
@@ -145,13 +152,14 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 - **ACP support.** Stolos implements three inbound ACP methods: `session/request_permission`, `fs/read_text_file` and `fs/write_text_file`. Other inbound requests get a method-not-implemented error. Unknown `session/update` variants show one visible notice per variant in a run episode, naming the variant, instead of being dropped silently.
 - **Vault memory is optional.** Fleet Method reads `decisions.md`, legacy `lessons.md` and accepted `lessons.index.md` from the vault path (default `~/Work/vault`). `lessons.index.md` has one line per accepted lesson, a hard cap of 50 lines, 160 characters per line and a 2,000-token budget. Full lesson bodies stay in `lessons.json` and load on demand in the Lesson inbox. A configured path that is missing, unreadable or unsafe fails the run with an error shown in the app; a corrupt store fails visibly without a partial write.
 - **Single user, single machine.** Loopback only, by design. There are no accounts, cloud sync or collaboration.
-- **What the verdict does not say.** `VERIFIED` means a recorded check command exited successfully after the last edit. It does not measure whether the agent solved the right problem.
+- **What the verdict does not say.** `VERIFIED` means a recorded check command exited successfully after the last edit, or every done-contract criterion matched its baseline and passed after the last edit. It still does not prove the criteria cover every part of the user's request.
 
 ## Reference
 
 ### What else it does
 
 - **Review and undo.** The **Changes** sheet lists every changed file. File edits made through the edit tools or the file API carry the approved diff, and the previous bytes are snapshotted from the file as it is read at execution time before the edit (files up to 2 MB), never from a preview before approval; a rejected or no-op edit keeps no snapshot. A file snapshot can be restored from the same sheet. Shell commands that write files appear as `shell` changes with no diff preview and cannot be restored from here.
+- **Done contract.** On a non-trivial edit task the method prompt tells the agent to send one `<done_contract>` JSON block before its first edit: one to three observable criteria, each with an exact check command or workspace-relative artifact. Pure questions and tiny edits skip it. Stolos fills the user request from the exact turn message, captures check/artifact baselines before the first edit, and reads the same criterion after the last edit. The run header and proof sheet show the contract, baseline, evidence and verdict first; raw checks open on demand. Turns without a contract behave as before.
 - **Files and search.** The workspace path opens a read-only file browser with text preview (512 KB cap, binary-safe) and content search. **Search** in the run header finds text in the current run, or switch to **All runs** to search every run's title, messages, tool output and proofs; results group by run and open the selected one.
 - **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and drop, sent to the engine as ACP image blocks and replayed after reload.
 - **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. A slow approval check settles once even if the run is closed, cancelled, disconnected or reconnected meanwhile, and it never writes after the approval is no longer valid. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back. If a session log write fails, live events stay on screen with a warning notice and `/api/health` plus `/api/state` report `logs.incomplete`; the next successful write clears the flag and records a recovery notice that earlier events are missing after reload. Lesson recording has a 15 s timeout with SIGKILL escalation and a 1 MB output cap.
@@ -166,7 +174,8 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 | `server/src/server.ts`, `server/src/routes/` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin and JSON content-type guards; project file/search read routes live in `routes/projects.ts` (270 lines in `server.ts` after B21 slice 1; 282 lines after B37 routes). |
 | `server/src/engine.ts`, `engine-*.ts` | Session runtime split into 18 modules: starts and resumes the engine, streams ACP events, handles prompts, cancel, permissions, config, receipts, recovery and idle eviction. |
 | `server/src/acp.ts` | JSON-RPC 2.0 ACP client for the `fx acp` child process (newline-delimited JSON over stdio). |
-| `server/src/gate.ts` | Receipt formatter and parser, TypeScript mirror classifier, async bridge (`evaluateReceiptAsync()`, 8 s timeout) to `core/build/fleet-gate`, and a synchronous helper for parity tests. |
+| `server/src/gate.ts`, `gate-receipt.ts` | Receipt formatter/parser (legacy and done-contract lines), TypeScript mirror classifier, async bridge (`evaluateReceiptAsync()`, 8 s timeout) to `core/build/fleet-gate`, and a synchronous helper for parity tests. |
+| `server/src/done-contract.ts` | Parses the optional `<done_contract>` agent block, captures real pre-edit baselines from checks or artifact hashes, and finalizes post-edit evidence. |
 | `server/src/policy.ts` | Permission policy mirror, bounded request serialiser, async bridge (`evaluatePermissionAsync()`, 5 s timeout) to `core/build/fleet-policy`, synchronous helper for parity tests and `/api/health` policy info. |
 | `server/src/kernel-spawn.ts` | Shared async spawn runner for Rattle bridges: 1 MB stdout cap, timeout bounds and SIGTERM/SIGKILL cleanup, so evaluation never blocks the daemon loop. |
 | `server/src/run-search.ts` | Bounded synchronous search across every run's title and stored events. |
@@ -201,7 +210,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (277 tests)
+npm test                    # server unit tests, node --test (299 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage

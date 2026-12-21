@@ -1,15 +1,21 @@
 import type { AcpConn } from "./acp.ts";
 import type { Store } from "./store.ts";
 import type { PermissionWaiter } from "./tools.ts";
-import type { ConfigOption, FleetEvent, ReceiptCheck, ReceiptEdit, SessionRec, ToolState } from "./types.ts";
+import type { ConfigOption, DoneContract, FleetEvent, ReceiptCheck, ReceiptEdit, SessionRec, ToolState } from "./types.ts";
 
 export type TurnRuntime = {
   id: string;
   startedAt: number;
+  userRequest: string;
   edits: ReceiptEdit[];
   checks: ReceiptCheck[];
   done: boolean;
   sessionId: string;
+  done_contract?: DoneContract;
+  contractBuffers?: Map<string, string>;
+  contractSeen?: boolean;
+  editStarted?: boolean;
+  baselineCaptured?: boolean;
 };
 
 export type Runtime = {
@@ -165,7 +171,7 @@ export type OperationsCtx = Pick<
 
 export type PermissionCtx = Pick<EngineContext, "store" | "emit" | "getRuntime" | "performFsWrite" | "finishFsWriteTool" | "isDisposed" | "tick">;
 
-export type RequestCtx = Pick<EngineContext, "store" | "emit" | "performFsWrite">;
+export type RequestCtx = Pick<EngineContext, "store" | "emit" | "performFsWrite" | "tick">;
 
 export type RuntimeCtx = Pick<
   EngineContext,
@@ -200,7 +206,7 @@ export type TurnCtx = Pick<
   | "scheduleIdle"
 >;
 
-export type WriteCtx = Pick<EngineContext, "store" | "isDisposed" | "tick">;
+export type WriteCtx = Pick<EngineContext, "store" | "isDisposed" | "tick"> & Partial<Pick<EngineContext, "emit">>;
 
 export type SnapshotCtx = Pick<EngineContext, "store" | "emit" | "isRuntimeBusy">;
 

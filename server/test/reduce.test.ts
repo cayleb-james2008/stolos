@@ -143,6 +143,29 @@ test("gate events with distinct turnIds produce separate proof items in order", 
   assert.equal(reduceEvents(events).gate?.verdict, "FAILED");
 });
 
+test("done_contract events replay and old gate records without a contract still load", () => {
+  const contract = {
+    request: "Write hello",
+    criteria: [{ criterion: "hello exists", evidence: { kind: "check" as const, command: "test -f hello.txt" } }],
+    recordedAt: 5,
+  };
+  const newGate = { ...gateResult("NOT VERIFIED"), done_contract: contract };
+  const t = reduceEvents([
+    ev(1, "turn.started", { turnId: "T1" }),
+    ev(2, "done_contract", { turnId: "T1", done_contract: contract }),
+    ev(3, "gate", { turnId: "T1", result: newGate }),
+  ]);
+  assert.equal(t.done_contract?.request, "Write hello");
+  assert.equal(t.gate?.verdict, "NOT VERIFIED");
+  assert.equal(proofs([ev(3, "gate", { turnId: "T1", result: newGate })])[0].gate.done_contract?.request, "Write hello");
+
+  const old = reduceEvents([ev(1, "turn.started", { turnId: "T0" }), ev(2, "gate", { result: gateResult("VERIFIED") })]);
+  assert.equal(old.done_contract, null, "old logs have no contract");
+  assert.equal(old.gate?.verdict, "VERIFIED");
+  const reset = reduceEvents([ev(1, "done_contract", { done_contract: contract }), ev(2, "turn.started", { turnId: "T2" })]);
+  assert.equal(reset.done_contract, null, "a new turn clears the previous contract");
+});
+
 test("consecutive message.delta events merge into one message with concatenated text", () => {
   const items = messages([
     ev(1, "turn.started", { turnId: "T1" }),

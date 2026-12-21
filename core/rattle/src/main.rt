@@ -69,9 +69,15 @@ fn main() -> u8 {
 
     let mut edit_count: u64 = 0;
     let mut has_edit = false;
+    let mut first_edit: u64 = 0;
     let mut last_edit: u64 = 0;
     let mut check_count: u64 = 0;
     let mut checks: Vec<(u64, bool, Option<i64>)> = Vec::new();
+    let mut has_contract = false;
+    let mut contract_invalid = false;
+    let mut malformed_criterion = false;
+    // (baseline_state_ok, baseline_has_at, baseline_at, result_code, result_has_at, result_at)
+    let mut criteria: Vec<(bool, bool, u64, u64, bool, u64)> = Vec::new();
 
     let mut line_start = 0;
     while line_start < data.len() {
@@ -104,10 +110,13 @@ fn main() -> u8 {
         if tokens.len() >= 4 && tokens[0] == b"edit" {
             if let Some(at) = parse_u64(tokens[1]) {
                 edit_count += 1;
+                if !has_edit || at < first_edit {
+                    first_edit = at;
+                }
                 if !has_edit || at > last_edit {
-                    has_edit = true;
                     last_edit = at;
                 }
+                has_edit = true;
             }
         } else if tokens.len() >= 5 && tokens[0] == b"check" {
             if let Some(at) = parse_u64(tokens[1]) {
@@ -120,8 +129,132 @@ fn main() -> u8 {
                 };
                 checks.push((at, passed, exit_code));
             }
+        } else if tokens.len() >= 2 && tokens[0] == b"contract_request" {
+            has_contract = true;
+        } else if tokens.len() >= 2 && tokens[0] == b"contract_invalid" {
+            has_contract = true;
+            contract_invalid = true;
+        } else if tokens.len() >= 1 && tokens[0] == b"criterion" {
+            if tokens.len() != 11 || parse_u64(tokens[1]).is_none() || !has_contract {
+                malformed_criterion = true;
+            } else {
+                let is_artifact = tokens[2] == b"artifact";
+                let baseline_ok = if is_artifact {
+                    tokens[5] == b"exists" || tokens[5] == b"absent"
+                } else {
+                    (tokens[5] == b"pass" || tokens[5] == b"fail")
+                        && tokens[6] != b"-"
+                        && parse_i64(tokens[6]).is_some()
+                };
+                let mut base_has_at = false;
+                let mut base_at: u64 = 0;
+                if let Some(at) = parse_u64(tokens[7]) {
+                    base_has_at = true;
+                    base_at = at;
+                }
+                let result_state_ok = tokens[8] == b"pass"
+                    || tokens[8] == b"fail"
+                    || tokens[8] == b"missing"
+                    || tokens[8] == b"error";
+                let result_exit_ok = is_artifact
+                    || tokens[8] == b"missing"
+                    || tokens[8] == b"error"
+                    || (tokens[9] != b"-" && parse_i64(tokens[9]).is_some());
+                let result_code: u64 = if tokens[8] == b"pass" {
+                    1
+                } else if tokens[8] == b"fail" {
+                    2
+                } else {
+                    0
+                };
+                let mut result_has_at = false;
+                let mut result_at: u64 = 0;
+                if let Some(at) = parse_u64(tokens[10]) {
+                    result_has_at = true;
+                    result_at = at;
+                }
+                if !result_state_ok || !result_exit_ok {
+                    criteria.push((baseline_ok, base_has_at, base_at, 0, result_has_at, result_at));
+                } else {
+                    criteria.push((baseline_ok, base_has_at, base_at, result_code, result_has_at, result_at));
+                }
+            }
         }
         line_start = line_end + 1;
+    }
+
+    if malformed_criterion {
+        has_contract = true;
+        contract_invalid = true;
+    }
+
+    if has_contract {
+        if contract_invalid {
+            println!("INCONCLUSIVE");
+            println!("Done contract is invalid.");
+            return 0;
+        }
+        if criteria.len() < 1 || criteria.len() > 3 {
+            println!("INCONCLUSIVE");
+            println!("Done contract must have one to three criteria.");
+            return 0;
+        }
+        let mut inconclusive = false;
+        let mut baseline_after_edit = false;
+        let mut result_missing = false;
+        let mut result_stale = false;
+        let mut any_fail = false;
+        let mut i = 0;
+        while i < criteria.len() {
+            let c = criteria[i];
+            if !c.0 || !c.1 {
+                inconclusive = true;
+            } else if edit_count > 0 && c.2 >= first_edit {
+                baseline_after_edit = true;
+            } else if edit_count > 0 {
+                if c.3 == 0 || !c.4 {
+                    result_missing = true;
+                } else if c.5 <= last_edit {
+                    result_stale = true;
+                } else if c.3 == 2 {
+                    any_fail = true;
+                }
+            }
+            i += 1;
+        }
+        if inconclusive {
+            println!("INCONCLUSIVE");
+            println!("Missing baseline before the first edit for a done contract criterion.");
+            return 0;
+        }
+        if baseline_after_edit {
+            println!("INCONCLUSIVE");
+            println!("Missing baseline before the first edit for a done contract criterion.");
+            return 0;
+        }
+        if edit_count == 0 {
+            println!("NOT VERIFIED");
+            println!("No file changes to verify against the done contract.");
+            return 0;
+        }
+        if result_missing {
+            println!("INCONCLUSIVE");
+            println!("No post-edit evidence mapped to a done contract criterion.");
+            return 0;
+        }
+        if result_stale {
+            println!("INCONCLUSIVE");
+            println!("Evidence was not recorded after the final edit for a done contract criterion.");
+            return 0;
+        }
+        if any_fail {
+            println!("NOT VERIFIED");
+            println!("Done contract not verified: a criterion failed after the final edit.");
+            return 0;
+        }
+        println!("VERIFIED");
+        println!("Done contract verified: all criteria passed after the final edit.");
+        return 0;
     }
 
     if edit_count == 0 {
