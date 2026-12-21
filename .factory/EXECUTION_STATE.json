@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-20",
+  "updated_at": "2026-12-21",
   "control": "running",
   "control_owner": "owner-assistant",
   "current_item": null,
-  "last_completed_item": "B37 evidence-linked Retro lessons (feature PR #106 merged as fc91016eefe8aaac03c562e961ef199627e8bcee; commits 818114e feature and 8fd794e absent-default-vault inbox fix; B37-B40 backlog records and D-15 owner rule added; PR #106 CI green and main CI green on fc91016; records-only closeout PR follows)",
-  "last_merge_commit": "fc91016eefe8aaac03c562e961ef199627e8bcee",
+  "last_completed_item": "B38 proof contract before edit (feature PR #108 merged as 8d7b154fb460fd1d6ad2b1990fa13707416d46c0; commit d77859c feature; proved Rattle gate core rebuilt with binary 46c46d82… and theorem 532dbf13…; B38 overhead measured on 6-task seeded set; PR #108 CI run 50708505529 green; main CI follows; records-only closeout PR follows)",
+  "last_merge_commit": "8d7b154fb460fd1d6ad2b1990fa13707416d46c0",
   "version": "0.4.0",
   "release": {
     "tag": "v0.4.0",
@@ -16,17 +16,16 @@
     "ci_on_tag_commit": "success"
   },
   "test_counts": {
-    "unit_total": 277,
-    "unit_files": 40,
-    "unit_pass_local_with_rattle_binaries": 277,
-    "unit_pass_without_gate_and_policy_binaries": 275,
-    "unit_skipped_without_gate_and_policy_binaries": 2,
-    "unit_pass_with_policy_only": 276,
-    "e2e": 64,
+    "unit_total": 300,
+    "unit_files": 43,
+    "unit_pass_local_with_rattle_binaries": 300,
+    "unit_pass_without_gate_and_policy_binaries": 297,
+    "unit_skipped_without_gate_and_policy_binaries": 3,
+    "unit_pass_with_policy_only": 298,
+    "e2e": 68,
     "e2e_consecutive_local_runs": 1,
     "render_check": "passed",
-    "render_check_free_port": 38619,
-    "render_check_absent_default_vault_port": 48327,
+    "render_check_free_port": 32833,
     "design_check_findings_baseline": 2,
     "design_label_checks": 2
   },
@@ -34,7 +33,8 @@
   "resolved_decisions": [
     "D-05 to D-14 resolved 2026-12-20 via Cayleb \"use your defaults\" (see DECISIONS.md; Cayleb can overrule)",
     "B21 ProofDetail layering: Option 2 chosen; wider shared layer stays; below-the-cap dead exports stay",
-    "D-15 owner decision rule (owner message 2026-12-20, from B37 forward): every decision picks the option that makes it easiest and best for the user to complete any task; closeouts state the chosen option and why"
+    "D-15 owner decision rule (owner message 2026-12-20, from B37 forward): every decision picks the option that makes it easiest and best for the user to complete any task; closeouts state the chosen option and why",
+    "B38 done-contract choice: structured agent block only for non-trivial edit tasks, engine-derived exact user request and real pre-edit baseline/post-edit evidence, three-state verdict inside the existing receipt so legacy turns stay unchanged and the user sees ask/baseline/evidence/verdict first without a new form"
   ],
   "implemented_observations": [
     "O-12 permission-mode wording (D-12) implemented in B04b",
@@ -44,7 +44,8 @@
     "D-05 solo-run copy and D-06 ACP honesty implemented in B22 (right-rail delegate count removed, 3 inbound ACP methods stated, unknown session/update variants get one visible warning notice per variant per runtime episode)",
     "B21 ProofDetail Option 2 implemented (ProofDetail stays in ide; required renderProof prop; fleet -> ide imports 1 -> 0; roles keeps ProofDetail screen credit)",
     "B37 evidence-linked Retro lessons implemented (structured lessons.json records, generated 50-line lessons.index.md loaded at session start, automatic capture on session end, evidence-or-drop extraction, 2+ session check/policy promotion proposed only, Lesson inbox Accept/Reject with reason, legacy lessons.md untouched; D-15 applied)",
-    "B38 proof contract before edit, B39 replay-linked proof ledger and B40 risk-tiered autonomy recorded in BACKLOG only; not started"
+    "B38 proof contract before edit implemented (optional done_contract on turn records with exact user request, 1-3 criteria, real pre-first-edit baseline and post-last-edit evidence; VERIFIED/NOT VERIFIED/INCONCLUSIVE contract verdicts in proved Rattle core and TS mirror; proof sheet contract/baseline/evidence/verdict first with raw checks on demand; legacy turns unchanged; seeded eval set includes no-op regression; overhead measured)",
+    "B39 replay-linked proof ledger and B40 risk-tiered autonomy remain queued and not started"
   ],
   "hygiene": {
     "branches": "main after closeout cleanup",
@@ -66,5 +67,5 @@
     "social_preview_owner_upload_pending": true
   },
   "next_item": null,
-  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b, B06, B07, B22, B21 (including ProofDetail Option 2), v0.4.0 release/hygiene and B37 evidence-linked Retro lessons are complete; B38-B40 are queued and not started; no next item selected"
+  "audit_wave_status": "Audit wave B25-B36 is complete (12 items); B04b, B06, B07, B22, B21 (including ProofDetail Option 2), v0.4.0 release/hygiene, B37 evidence-linked Retro lessons and B38 proof contract before edit are complete; B39 replay-linked proof ledger and B40 risk-tiered autonomy are queued and not started; no next item selected"
 }
