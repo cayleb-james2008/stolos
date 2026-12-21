@@ -16,6 +16,7 @@ function turn(overrides: Partial<TurnRuntime> = {}): TurnRuntime {
     userRequest: request,
     edits: [],
     checks: [],
+    readOnly: [],
     done: false,
     sessionId: "ses_test",
     contractBuffers: new Map(),

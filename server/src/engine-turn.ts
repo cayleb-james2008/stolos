@@ -50,6 +50,7 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
   const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks, contract, {
     sessionId: rt.sessionId,
     evidence: evidenceMetaFor(turn, evidenceIds),
+    readOnly: turn.readOnly,
   });
   await queueGate(ctx, rt.sessionId, async () => {
     if (ctx.isDisposed()) return;
@@ -104,6 +105,7 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
   const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks, contract, {
     sessionId: rt.sessionId,
     evidence: evidenceMetaFor(turn, evidenceIds),
+    readOnly: turn.readOnly,
   });
   await queueGate(ctx, rt.sessionId, async () => {
     if (ctx.isDisposed()) return;

@@ -807,13 +807,17 @@ test("inspection-only shell commands are not counted as checks", async () => {
     await t.engine.prompt(session.id, "/inspect-only");
     const p1 = await t.next((e) => e.type === "permission.request", "write permission");
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
-    const p2 = await t.next((e) => e.type === "permission.request" && e.data.requestId !== (p1.data as PermissionData).requestId, "shell permission");
-    await t.engine.resolvePermission(session.id, (p2.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "NEEDS_CHECK");
     assert.equal(g.edits.length, 1);
     assert.equal(g.checks.length, 0);
+    assert.equal(
+      t.events.filter((e) => e.type === "permission.request").length,
+      1,
+      "the allowlisted cat probe asks no prompt",
+    );
+    assert.match(g.receiptText, /^approval read_only 0 auto_approval read-only read-only:%20cat$/m);
   } finally {
     t.engine.dispose();
   }

@@ -27,16 +27,21 @@
   plus `server/src/door.ts`; results carry `source: "rattle"` only when the binary ran, otherwise
   `source: "ts"`.
 - **Door class** — `reversible` actions (workspace edits, moves and deletes with a snapshot and
-  known checks) can be batch-approved for one turn; `one-way` actions (outside-workspace delete,
-  force-push, publish/deploy, external messages, credentials, destructive migrations, `rm`,
-  unsafe shell operators or write/exec flags, read-only shell commands or tools, and any unknown
-  shell command or tool) always ask one by one. A grant lasts only for the current turn.
+  known checks) and `read-only` allowlisted probe runs (exact shell shapes in
+  `server/src/read-only.ts`, mirrored in `core/rattle/policy/policy.rt`) can be auto-allowed and
+  are covered by a turn's reversible-edits grant as `batch_approval`; `one-way` actions
+  (outside-workspace delete, force-push, publish/deploy, external messages, credentials,
+  destructive migrations, `rm`, unsafe shell operators or write/exec flags, redirection,
+  `$(...)`, `xargs`, `sudo`, `env` prefixes, `bash -c`, `git` write subcommands, `find
+  -delete`/`-exec`, read-only tools, and any unknown shell command or tool or flag) always ask
+  one by one. A grant lasts only for the current turn.
 - **Solo run** — all runs are solo runs: Stolos runs one agent per run and does not create subagents.
 - **ACP support** — Stolos implements three inbound ACP methods: `session/request_permission`, `fs/read_text_file` and `fs/write_text_file`. Other inbound requests get a method-not-implemented error. Unknown `session/update` variants show one visible notice per variant in a run episode, naming the variant, instead of being dropped silently.
 - **Check** — an execute tool running a known verification command (test, build, lint,
   typecheck or assertion tool). Read-only inspection (`cat`, `ls`, `grep`, `git status`,
   `git diff`), navigation, arbitrary scripts, inline interpreter bodies and file-mutating
-  commands are not checks; a shell command that writes files is recorded as a `shell` edit, and
+  commands are not checks; allowlisted read-only probes still appear as `read_only` lines in
+  the receipt, a shell command that writes files is recorded as a `shell` edit, and
   pipeline/`||` writes are scanned but never count as checks.
 - **Done contract** — optional record on a turn with one to three observable criteria, each with
   an exact check command or workspace-relative artifact, the user's request in their own words,

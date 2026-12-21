@@ -51,7 +51,7 @@ export type PermissionOption = {
 };
 
 export type PolicySource = "rattle" | "ts";
-export type DoorClass = "reversible" | "one-way";
+export type DoorClass = "reversible" | "one-way" | "read-only";
 export type PolicyAction = { kind: string; name: string; pathScope: "inside" | "outside" | "none"; target: string };
 
 /** `permission.resolved` payload. Source/hash are optional so older stored records still parse. */
@@ -66,6 +66,18 @@ export type PermissionResolvedData = {
   approval?: string;
   batchGrantEventSeq?: number;
   recovered?: boolean;
+};
+
+export type ReceiptReadOnly = {
+  command: string;
+  rule: string;
+  at: number;
+  toolCallId?: string;
+  approval?: string;
+  doorClass?: string;
+  doorReason?: string;
+  eventSeq?: number;
+  approvalEventSeq?: number;
 };
 
 export type ToolState = {
@@ -115,6 +127,7 @@ export type Receipt = {
   stopReason?: string;
   edits: ReceiptEdit[];
   checks: ReceiptCheck[];
+  readOnly?: ReceiptReadOnly[];
   evidenceEventIds?: number[];
 };
 

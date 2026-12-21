@@ -54,6 +54,11 @@ function EventBody({ event }: { event: FleetEvent }) {
     return (
       <div className="space-y-1 text-sm leading-5 text-ink-2">
         <p>Approval decision: <span className="font-mono text-xs text-ink">{decision}</span></p>
+        {typeof d.doorClass === "string" && d.doorClass ? (
+          <p className="text-xs text-ink-3">
+            Door: {String(d.doorClass)}{typeof d.doorReason === "string" && d.doorReason ? " · " + d.doorReason : ""}
+          </p>
+        ) : null}
         {d.source ? (
           <p className="text-xs text-ink-3">
             Policy: {String(d.source)}{typeof d.policyHash === "string" && d.policyHash ? " · " + d.policyHash.slice(0, 8) : ""}

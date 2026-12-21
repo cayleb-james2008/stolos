@@ -1,4 +1,4 @@
-import type { DoneContract, DoneContractResult, ReceiptCheck, ReceiptEdit } from "./types.ts";
+import type { DoneContract, DoneContractResult, ReceiptCheck, ReceiptEdit, ReceiptReadOnly } from "./types.ts";
 import { emptyEvidenceParse, parseEvidenceLine, type EvidenceParse, type ReceiptEvidenceMeta } from "./evidence.ts";
 
 /** Escape one receipt field into a single safe token: no whitespace, controls or line breaks. */
@@ -73,7 +73,7 @@ function contractLines(done_contract: DoneContract): string[] {
   return lines;
 }
 
-export type ReceiptFormatOptions = { sessionId: string; turnId?: string; evidence?: ReceiptEvidenceMeta[] };
+export type ReceiptFormatOptions = { sessionId?: string; turnId?: string; evidence?: ReceiptEvidenceMeta[]; readOnly?: ReceiptReadOnly[] };
 
 function evidenceLines(
   turnId: string,
@@ -137,6 +137,13 @@ export function formatReceipt(
       lines.push("approval check " + i + " " + receiptToken(c.approval) + " " + receiptToken(c.doorClass || "-") + " " + receiptToken(c.doorReason || "-", 240));
     }
   });
+  const readOnly = opts?.readOnly || [];
+  readOnly.forEach((r, i) => {
+    lines.push("approval read_only " + i + " " + receiptToken(r.approval || "auto_approval") + " " + receiptToken(r.doorClass || "read-only") + " " + receiptToken(r.doorReason || r.rule || "-", 240));
+  });
+  readOnly.forEach((r, i) => {
+    lines.push("read_only " + i + " " + receiptToken(r.at) + " " + receiptToken(r.command, 400) + " " + receiptToken(r.rule || r.doorReason || "-", 240));
+  });
   for (const e of edits) {
     lines.push("edit " + receiptToken(e.at) + " " + receiptToken(e.path || "-") + " " + receiptToken(e.kind || "-"));
   }
@@ -164,6 +171,7 @@ export type Parsed = {
   ended: boolean;
   contract: ParsedContract | null;
   evidence: EvidenceParse;
+  readOnly: ReceiptReadOnly[];
 };
 
 function parseResultFields(state: string, exitToken: string, atToken: string): ParsedResult {
@@ -185,7 +193,7 @@ export function decodeReceiptToken(token: string): string {
 }
 
 export function parseReceipt(text: string): Parsed {
-  const out: Parsed = { edits: [], checks: [], ended: false, contract: null, evidence: emptyEvidenceParse() };
+  const out: Parsed = { edits: [], checks: [], ended: false, contract: null, evidence: emptyEvidenceParse(), readOnly: [] };
   let malformedCriterion = false;
   for (const raw of text.split("\n")) {
     const line = raw.trim();
@@ -225,6 +233,22 @@ export function parseReceipt(text: string): Parsed {
           result: parseResultFields(parts[8], parts[9], parts[10]),
         });
       }
+    } else if (parts[0] === "read_only" && parts.length === 5 && /^\d+$/.test(parts[1])) {
+      const idx = Number(parts[1]);
+      const at = Number(parts[2]);
+      const command = decodeReceiptToken(parts[3]);
+      const rule = decodeReceiptToken(parts[4]);
+      while (out.readOnly.length <= idx) out.readOnly.push({ command: "", rule: "", at: 0 });
+      out.readOnly[idx] = { ...out.readOnly[idx], at: Number.isFinite(at) ? at : 0, command, rule };
+    } else if (parts[0] === "approval" && parts[1] === "read_only" && parts.length >= 6 && /^\d+$/.test(parts[2])) {
+      const idx = Number(parts[2]);
+      while (out.readOnly.length <= idx) out.readOnly.push({ command: "", rule: "", at: 0 });
+      out.readOnly[idx] = {
+        ...out.readOnly[idx],
+        approval: decodeReceiptToken(parts[3]),
+        doorClass: decodeReceiptToken(parts[4]),
+        doorReason: decodeReceiptToken(parts[5]),
+      };
     } else if (parts[0] === "ended_at") {
       out.ended = true;
     } else if (parts[0] === "stop") {

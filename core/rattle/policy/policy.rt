@@ -1,7 +1,9 @@
 // Fleet policy core (fleet-policy v1/v2), written in Rattle (Rust dialect).
 // Reads a policy request file from argv[1] and prints on stdout:
-// line 1 `allow` or `deny`, line 2 `always` or `once`, line 3 `reversible` or `one-way`,
-// line 4 one plain reason line. Exit 0 on a decision; 2 on a malformed request.
+// line 1 `allow` or `deny`, line 2 `always` or `once`, line 3 `reversible`, `read-only` or
+// `one-way`, line 4 one plain reason line (`read-only: <rule>` for allowlisted probes).
+// Exit 0 on a decision; 2 on a malformed request; non-zero for a missing file.
+// Read-only allowlist mirror: keep in sync with server/src/read-only.ts.
 // Protocol (`\t` separates fields, `\n` separates lines):
 //   fleet-policy v2
 //   action<TAB>kind<TAB>name<TAB>inside|outside|none
@@ -96,6 +98,475 @@ fn credential_target(value: &[u8]) -> bool {
         b"password", b"token", b"keychain"])
 }
 
+fn bytes_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] { return false; }
+        i += 1;
+    }
+    true
+}
+
+fn in_list(t: &[u8], list: &[&[u8]]) -> bool {
+    let mut i = 0;
+    while i < list.len() {
+        if bytes_eq(t, list[i]) { return true; }
+        i += 1;
+    }
+    false
+}
+
+fn starts_eq(t: &[u8], prefix: &[u8]) -> bool {
+    if !starts(t, prefix) { return false; }
+    t.len() == prefix.len() || t[prefix.len()] == b'='
+}
+
+fn token_safe(t: &[u8]) -> bool {
+    let mut i = 0;
+    while i < t.len() {
+        let c = t[i];
+        if c < 32 || c == 127 || c == b'`' { return false; }
+        if c == b'$' && i + 1 < t.len() && t[i + 1] == b'(' { return false; }
+        i += 1;
+    }
+    if ci_contains(t, b"$") && !bytes_eq(t, b"$PWD") { return false; }
+    true
+}
+
+fn safe_path(t: &[u8]) -> bool {
+    if t.len() == 0 || !token_safe(t) { return false; }
+    if t[0] == b'/' || t[0] == b'~' { return false; }
+    let mut i = 0;
+    while i < t.len() {
+        if t[i] == b'$' || t[i] == b'\\' { return false; }
+        if t[i] == b'.' && i + 1 < t.len() && t[i + 1] == b'.' {
+            let before = i == 0 || t[i - 1] == b'/';
+            let after = i + 2 == t.len() || t[i + 2] == b'/';
+            if before && after { return false; }
+        }
+        i += 1;
+    }
+    true
+}
+
+fn flag_ok(t: &[u8]) -> bool {
+    if !token_safe(t) { return false; }
+    if in_list(t, &[b"-o", b"--output", b"--pre", b"--exec", b"--eval", b"--require", b"--loader",
+        b"--import", b"--inspect", b"--in-place", b"--search-zip", b"--hostname-bin", b"--ext-diff"]) { return false; }
+    if starts_eq(t, b"--output") || starts_eq(t, b"--pre") || starts_eq(t, b"--exec") || starts_eq(t, b"--eval")
+        || starts_eq(t, b"--require") || starts_eq(t, b"--loader") || starts_eq(t, b"--import")
+        || starts_eq(t, b"--inspect") || starts_eq(t, b"--in-place") || starts_eq(t, b"--search-zip")
+        || starts_eq(t, b"--hostname-bin") || starts_eq(t, b"--ext-diff") { return false; }
+    true
+}
+
+fn digits_after(t: &[u8], start: usize) -> bool {
+    if t.len() <= start { return false; }
+    let mut i = start;
+    while i < t.len() {
+        if t[i] < b'0' || t[i] > b'9' { return false; }
+        i += 1;
+    }
+    true
+}
+
+fn value_flag(t: &[u8], names: &[&[u8]]) -> bool {
+    let mut i = 0;
+    while i < names.len() {
+        let n = names[i];
+        if starts(t, n) && t.len() > n.len() && t[n.len()] == b'=' { return true; }
+        i += 1;
+    }
+    false
+}
+
+fn bytes_contains(t: &[u8], c: u8) -> bool {
+    let mut i = 0;
+    while i < t.len() {
+        if t[i] == c { return true; }
+        i += 1;
+    }
+    false
+}
+
+fn short_flag(t: &[u8], chars: &[u8]) -> bool {
+    if t.len() < 2 || t[0] != b'-' || t[1] == b'-' { return false; }
+    let mut i = 1;
+    while i < t.len() {
+        if !bytes_contains(chars, t[i]) { return false; }
+        i += 1;
+    }
+    true
+}
+
+fn prefixed_any(t: &[u8], prefs: &[&[u8]]) -> bool {
+    let mut i = 0;
+    while i < prefs.len() {
+        let p = prefs[i];
+        if p.len() < t.len() && starts(t, p) { return true; }
+        i += 1;
+    }
+    false
+}
+
+fn token_value(t: &[u8]) -> bool {
+    t.len() > 0 && token_safe(t) && t[0] != b'-'
+}
+
+fn args_ok(seg: &Vec<Vec<u8>>, start: usize, short: &[u8], longs: &[&[u8]], value_longs: &[&[u8]], value_shorts: &[&[u8]], prefs: &[&[u8]], special: u64, min_paths: usize, need_pattern: bool) -> bool {
+    let mut pos = 0;
+    let mut pat = false;
+    let mut j = start;
+    while j < seg.len() {
+        let t = &seg[j];
+        if t.len() == 1 && t[0] == b'-' { return false; }
+        if t.len() > 0 && t[0] == b'-' {
+            if !token_safe(t) { return false; }
+            if t.len() > 1 && t[1] == b'-' {
+                if in_list(t, longs) { j += 1; continue; }
+                if in_list(t, value_longs) {
+                    if j + 1 >= seg.len() || !token_value(&seg[j + 1]) { return false; }
+                    if bytes_eq(t, b"--regexp") { pat = true; }
+                    j += 2;
+                    continue;
+                }
+                if prefixed_any(t, prefs) {
+                    if starts(t, b"--regexp=") { pat = true; }
+                    j += 1;
+                    continue;
+                }
+                return false;
+            }
+            if in_list(t, value_shorts) {
+                if j + 1 >= seg.len() || !token_value(&seg[j + 1]) { return false; }
+                if bytes_eq(t, b"-e") { pat = true; }
+                j += 2;
+                continue;
+            }
+            if special == 1 && ((starts(t, b"-n") && digits_after(t, 2)) || (starts(t, b"-c") && digits_after(t, 2)) || digits_after(t, 1)) {
+                j += 1;
+                continue;
+            }
+            if special == 2 && t.len() >= 2 && (t[1] == b'A' || t[1] == b'B' || t[1] == b'C' || t[1] == b'm') && digits_after(t, 2) {
+                j += 1;
+                continue;
+            }
+            if !short_flag(t, short) { return false; }
+            if bytes_contains(short, b'e') && bytes_contains(t, b'e') { pat = true; }
+            j += 1;
+            continue;
+        }
+        if !safe_path(t) { return false; }
+        pos += 1;
+        j += 1;
+    }
+    if pos < min_paths { return false; }
+    if need_pattern && !pat && pos < 2 { return false; }
+    true
+}
+
+fn git_rule(seg: &Vec<Vec<u8>>) -> u64 {
+    let mut i = 1;
+    while i < seg.len() && bytes_eq(&seg[i], b"-C") {
+        if i + 1 >= seg.len() { return 0; }
+        let dir = &seg[i + 1];
+        if !bytes_eq(dir, b"$PWD") && !safe_path(dir) { return 0; }
+        i += 2;
+    }
+    if i >= seg.len() { return 0; }
+    let sub = &seg[i];
+    let args_start = i + 1;
+    if bytes_eq(sub, b"status") {
+        let flags: &[&[u8]] = &[b"--short", b"-s", b"--branch", b"-b", b"-sb", b"--porcelain",
+            b"--porcelain=v1", b"--porcelain=v2", b"--long", b"--ignored", b"--no-renames", b"--untracked-files",
+            b"--untracked-files=no", b"--untracked-files=normal", b"--untracked-files=all", b"-uno", b"-unormal",
+            b"-uall", b"--ignore-submodules", b"--no-ahead-behind"];
+        let mut j = args_start;
+        while j < seg.len() {
+            if !in_list(&seg[j], flags) || !flag_ok(&seg[j]) { return 0; }
+            j += 1;
+        }
+        return 20;
+    }
+    if bytes_eq(sub, b"diff") {
+        let flags: &[&[u8]] = &[b"--check", b"--stat", b"--shortstat", b"--numstat", b"--name-only",
+            b"--name-status", b"--cached", b"--staged", b"--summary", b"--no-renames", b"--no-ext-diff",
+            b"--no-color", b"--color", b"--word-diff", b"--patch", b"-p", b"--ignore-space-change",
+            b"--ignore-all-space", b"--ignore-blank-lines", b"--full-index", b"--binary", b"-w", b"--no-index",
+            b"--quiet", b"--exit-code", b"--minimal", b"--patience", b"--histogram", b"--text", b"-a", b"--raw",
+            b"--no-patch", b"--"];
+        let values: &[&[u8]] = &[b"--stat", b"--unified", b"--diff-algorithm", b"--color", b"--word-diff",
+            b"--submodule", b"--ignore-submodules", b"--abbrev", b"--find-renames", b"--find-copies"];
+        let mut j = args_start;
+        while j < seg.len() {
+            let t = &seg[j];
+            if t.len() > 0 && t[0] == b'-' {
+                if !flag_ok(t) || (!in_list(t, flags) && !value_flag(t, values) && !(starts(t, b"-U") && digits_after(t, 2))) { return 0; }
+            } else if !safe_path(t) { return 0; }
+            j += 1;
+        }
+        return 21;
+    }
+    if bytes_eq(sub, b"log") || bytes_eq(sub, b"show") {
+        let flags: &[&[u8]] = &[b"--stat", b"--oneline", b"--decorate", b"--no-decorate", b"--no-renames",
+            b"--name-only", b"--name-status", b"--summary", b"--no-ext-diff", b"--no-color", b"--binary", b"--patch",
+            b"-p", b"-s", b"-m", b"--raw", b"--text", b"-a", b"--first-parent", b"--cc", b"--abbrev-commit",
+            b"--no-abbrev-commit", b"--full-index", b"--no-patch", b"--all", b"--graph", b"--follow", b"--no-merges",
+            b"--merges", b"--reverse", b"--topo-order", b"--date-order", b"--full-history", b"--left-right",
+            b"--cherry-pick", b"--ancestry-path", b"--"];
+        let values: &[&[u8]] = &[b"--date", b"--format", b"--pretty", b"--stat", b"--color", b"--decorate",
+            b"--abbrev", b"--max-count", b"--diff-algorithm", b"--unified", b"--skip", b"--author", b"--grep",
+            b"--since", b"--until", b"--after", b"--before"];
+        let mut j = args_start;
+        while j < seg.len() {
+            let t = &seg[j];
+            if t.len() > 0 && t[0] == b'-' {
+                let count = starts(t, b"-") && digits_after(t, 1);
+                if !flag_ok(t) || (!in_list(t, flags) && !value_flag(t, values) && !count) { return 0; }
+            } else if !safe_path(t) { return 0; }
+            j += 1;
+        }
+        if bytes_eq(sub, b"log") { return 22; }
+        return 23;
+    }
+    if bytes_eq(sub, b"branch") {
+        if args_start >= seg.len() || !bytes_eq(&seg[args_start], b"--list") { return 0; }
+        let mut j = args_start + 1;
+        while j < seg.len() {
+            let t = &seg[j];
+            if t.len() > 0 && t[0] == b'-' {
+                if !flag_ok(t) || !in_list(t, &[b"--all", b"--remotes", b"--no-color"]) { return 0; }
+            } else if !safe_path(t) { return 0; }
+            j += 1;
+        }
+        return 24;
+    }
+    0
+}
+
+fn find_rule(seg: &Vec<Vec<u8>>) -> bool {
+    if seg.len() < 2 || (seg[1].len() > 0 && seg[1][0] == b'-') || !safe_path(&seg[1]) { return false; }
+    let flags: &[&[u8]] = &[b"-name", b"-iname", b"-path", b"-ipath", b"-type", b"-maxdepth",
+        b"-mindepth", b"-not", b"-o", b"-a", b"-and", b"-or", b"-print", b"-print0", b"-printf", b"-regex",
+        b"-iregex", b"-empty", b"-size", b"-mtime", b"-mmin", b"-newer", b"-perm", b"-user", b"-group",
+        b"-links", b"-readable", b"-writable", b"-executable", b"-prune", b"-quit", b"-true", b"-false",
+        b"-depth", b"-noleaf", b"-samefile", b"-inum", b"-xtype", b"-wholename", b"-iwholename", b"-lname",
+        b"-ilname", b"-fstype", b"-uid", b"-gid", b"-context", b"-regextype"];
+    let values: &[&[u8]] = &[b"-name", b"-iname", b"-path", b"-ipath", b"-type", b"-maxdepth",
+        b"-mindepth", b"-printf", b"-regex", b"-iregex", b"-size", b"-mtime", b"-mmin", b"-newer", b"-perm",
+        b"-user", b"-group", b"-links", b"-samefile", b"-inum", b"-xtype", b"-wholename", b"-iwholename",
+        b"-lname", b"-ilname", b"-fstype", b"-uid", b"-gid", b"-context", b"-regextype"];
+    let bad: &[&[u8]] = &[b"-delete", b"-exec", b"-execdir", b"-ok", b"-okdir", b"-fprint", b"-fprint0",
+        b"-fprintf", b"-fls", b"-L", b"-follow"];
+    let mut expect = false;
+    let mut i = 1;
+    while i < seg.len() {
+        let t = &seg[i];
+        if expect {
+            if !token_safe(t) || !safe_path(t) { return false; }
+            expect = false;
+            i += 1;
+            continue;
+        }
+        if in_list(t, bad) { return false; }
+        if t.len() > 0 && t[0] == b'-' {
+            if !in_list(t, flags) { return false; }
+            if in_list(t, values) { expect = true; }
+        } else if !safe_path(t) { return false; }
+        i += 1;
+    }
+    !expect
+}
+
+fn segment_rule(seg: &Vec<Vec<u8>>) -> u64 {
+    if seg.len() == 0 { return 0; }
+    let mut i = 0;
+    while i < seg.len() {
+        if !token_safe(&seg[i]) { return 0; }
+        i += 1;
+    }
+    let cmd = &seg[0];
+    if bytes_eq(cmd, b"pwd") {
+        let mut j = 1;
+        while j < seg.len() {
+            if !bytes_eq(&seg[j], b"-L") && !bytes_eq(&seg[j], b"-P") { return 0; }
+            j += 1;
+        }
+        return 1;
+    }
+    if bytes_eq(cmd, b"ls") {
+        let longs: &[&[u8]] = &[b"--all", b"--almost-all", b"--human-readable", b"--directory", b"--recursive", b"--reverse", b"--classify"];
+        let prefs: &[&[u8]] = &[b"--color="];
+        if !args_ok(seg, 1, b"laAh1FdRtrSc", longs, &[], &[], prefs, 0, 0, false) { return 0; }
+        return 2;
+    }
+    if bytes_eq(cmd, b"stat") {
+        let longs: &[&[u8]] = &[b"--terse", b"--dereference"];
+        let vlongs: &[&[u8]] = &[b"--format", b"--printf"];
+        let vshorts: &[&[u8]] = &[b"-c"];
+        let prefs: &[&[u8]] = &[b"--format=", b"--printf="];
+        if !args_ok(seg, 1, b"ftL", longs, vlongs, vshorts, prefs, 0, 1, false) { return 0; }
+        return 3;
+    }
+    if bytes_eq(cmd, b"cat") {
+        let longs: &[&[u8]] = &[b"--number", b"--number-nonblank", b"--show-ends", b"--show-tabs", b"--squeeze-blank", b"--show-all", b"--show-nonprinting"];
+        if !args_ok(seg, 1, b"nbvETsAe", longs, &[], &[], &[], 0, 1, false) { return 0; }
+        return 4;
+    }
+    if bytes_eq(cmd, b"head") || bytes_eq(cmd, b"tail") {
+        let longs: &[&[u8]] = &[b"--quiet", b"--silent", b"--verbose"];
+        let vlongs: &[&[u8]] = &[b"--lines", b"--bytes"];
+        let vshorts: &[&[u8]] = &[b"-n", b"-c"];
+        let prefs: &[&[u8]] = &[b"--lines=", b"--bytes="];
+        if !args_ok(seg, 1, b"qv", longs, vlongs, vshorts, prefs, 1, 1, false) { return 0; }
+        if bytes_eq(cmd, b"head") { return 5; }
+        return 6;
+    }
+    if bytes_eq(cmd, b"wc") {
+        let longs: &[&[u8]] = &[b"--lines", b"--words", b"--bytes", b"--chars", b"--max-line-length"];
+        if !args_ok(seg, 1, b"lwcmL", longs, &[], &[], &[], 0, 1, false) { return 0; }
+        return 7;
+    }
+    if bytes_eq(cmd, b"grep") {
+        let longs: &[&[u8]] = &[b"--ignore-case", b"--line-number", b"--recursive", b"--dereference-recursive",
+            b"--files-with-matches", b"--files-without-match", b"--invert-match", b"--word-regexp",
+            b"--line-regexp", b"--count", b"--quiet", b"--silent", b"--no-messages", b"--with-filename",
+            b"--no-filename", b"--fixed-strings", b"--extended-regexp", b"--basic-regexp", b"--perl-regexp",
+            b"--only-matching", b"--line-buffered"];
+        let vlongs: &[&[u8]] = &[b"--regexp", b"--max-count", b"--after-context", b"--before-context", b"--context"];
+        let vshorts: &[&[u8]] = &[b"-e", b"-m", b"-A", b"-B", b"-C"];
+        let prefs: &[&[u8]] = &[b"--color=", b"--include=", b"--exclude=", b"--exclude-dir=", b"--regexp="];
+        if !args_ok(seg, 1, b"inrRlLvwxqsHhFEGPoABCme", longs, vlongs, vshorts, prefs, 2, 1, true) { return 0; }
+        return 8;
+    }
+    if bytes_eq(cmd, b"rg") {
+        let longs: &[&[u8]] = &[b"--hidden", b"--no-ignore", b"--files", b"--no-heading", b"--heading",
+            b"--with-filename", b"--no-filename", b"--line-number", b"--ignore-case", b"--fixed-strings",
+            b"--smart-case", b"--count", b"--files-with-matches", b"--invert-match", b"--word-regexp",
+            b"--only-matching"];
+        let vlongs: &[&[u8]] = &[b"--regexp", b"--max-count", b"--after-context", b"--before-context", b"--context", b"--glob", b"--type", b"--type-not"];
+        let vshorts: &[&[u8]] = &[b"-e", b"-g", b"-m", b"-A", b"-B", b"-C"];
+        let prefs: &[&[u8]] = &[b"--color=", b"--glob=", b"--type=", b"--type-not=", b"--regexp=", b"--max-count=", b"--after-context=", b"--before-context=", b"--context="];
+        if !args_ok(seg, 1, b"nilcvwFSHosN", longs, vlongs, vshorts, prefs, 2, 1, true) { return 0; }
+        return 9;
+    }
+    if bytes_eq(cmd, b"printf") { return 10; }
+    if bytes_eq(cmd, b"echo") { return 11; }
+    if bytes_eq(cmd, b"find") { if find_rule(seg) { return 12; } return 0; }
+    if bytes_eq(cmd, b"git") { return git_rule(seg); }
+    if bytes_eq(cmd, b"node") {
+        if seg.len() == 2 && bytes_eq(&seg[1], b"--version") { return 25; }
+        return 0;
+    }
+    if bytes_eq(cmd, b"npm") {
+        if seg.len() < 2 || !bytes_eq(&seg[1], b"ls") { return 0; }
+        let flags: &[&[u8]] = &[b"--all", b"--json", b"--parseable", b"--long", b"--production", b"--silent", b"--dev"];
+        let values: &[&[u8]] = &[b"--depth", b"--omit", b"--only"];
+        let mut j = 2;
+        while j < seg.len() {
+            let t = &seg[j];
+            if t.len() == 0 || t[0] != b'-' || !flag_ok(t) || (!in_list(t, flags) && !value_flag(t, values)) { return 0; }
+            j += 1;
+        }
+        return 26;
+    }
+    0
+}
+
+fn label_for(code: u64, out: &mut Vec<u8>) {
+    let text: &[u8] = if code == 1 { b"pwd" } else if code == 2 { b"ls" } else if code == 3 { b"stat" }
+        else if code == 4 { b"cat" } else if code == 5 { b"head" } else if code == 6 { b"tail" } else if code == 7 { b"wc" }
+        else if code == 8 { b"grep" } else if code == 9 { b"rg" } else if code == 10 { b"printf" } else if code == 11 { b"echo" }
+        else if code == 12 { b"find" } else if code == 20 { b"git status" } else if code == 21 { b"git diff" }
+        else if code == 22 { b"git log" } else if code == 23 { b"git show" } else if code == 24 { b"git branch --list" }
+        else if code == 25 { b"node --version" } else { b"npm ls" };
+    let mut i = 0;
+    while i < text.len() { out.push(text[i]); i += 1; }
+}
+
+fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
+    let mut segments: Vec<Vec<Vec<u8>>> = Vec::new();
+    let mut tokens: Vec<Vec<u8>> = Vec::new();
+    let mut cur: Vec<u8> = Vec::new();
+    let mut has = false;
+    let mut quote: u8 = 0;
+    let mut i = 0;
+    while i < text.len() {
+        let ch = text[i];
+        if ch < 32 || ch == 127 { return Vec::new(); }
+        if quote != 0 {
+            if quote == b'\'' {
+                if ch == b'\'' { quote = 0; } else { cur.push(ch); has = true; }
+            } else if ch == b'"' {
+                quote = 0;
+            } else if ch == b'\\' && i + 1 < text.len() {
+                i += 1; cur.push(text[i]); has = true;
+            } else {
+                cur.push(ch); has = true;
+            }
+            i += 1;
+            continue;
+        }
+        if ch == b'\'' || ch == b'"' { quote = ch; has = true; i += 1; continue; }
+        if ch == b'\\' {
+            if i + 1 >= text.len() { return Vec::new(); }
+            i += 1; cur.push(text[i]); has = true; i += 1; continue;
+        }
+        if ch == b' ' {
+            if has { tokens.push(cur); cur = Vec::new(); has = false; }
+            i += 1; continue;
+        }
+        if ch == b'>' || ch == b'<' || ch == b'`' || ch == b'(' || ch == b')' || ch == b'{' || ch == b'}' { return Vec::new(); }
+        if ch == b';' || ch == b'|' || ch == b'&' {
+            if ch == b'|' && i + 1 < text.len() && text[i + 1] == b'|' { return Vec::new(); }
+            if ch == b'&' {
+                if i + 1 >= text.len() || text[i + 1] != b'&' { return Vec::new(); }
+                i += 1;
+            }
+            if has { tokens.push(cur); cur = Vec::new(); has = false; }
+            if tokens.len() == 0 { return Vec::new(); }
+            segments.push(tokens);
+            tokens = Vec::new();
+            i += 1; continue;
+        }
+        cur.push(ch); has = true; i += 1;
+    }
+    if quote != 0 { return Vec::new(); }
+    if has { tokens.push(cur); }
+    if tokens.len() == 0 { return Vec::new(); }
+    segments.push(tokens);
+    segments
+}
+
+fn read_only_rules(command: &[u8]) -> Vec<u8> {
+    let segments = lex_read_only(command);
+    let mut out: Vec<u8> = Vec::new();
+    if segments.len() == 0 { return out; }
+    let mut labels: Vec<Vec<u8>> = Vec::new();
+    let mut i = 0;
+    while i < segments.len() {
+        let code = segment_rule(&segments[i]);
+        if code == 0 { return Vec::new(); }
+        let mut label: Vec<u8> = Vec::new();
+        label_for(code, &mut label);
+        let mut seen = false;
+        let mut k = 0;
+        while k < labels.len() {
+            if bytes_eq(&labels[k], &label) { seen = true; }
+            k += 1;
+        }
+        if !seen {
+            if out.len() > 0 { out.push(b' '); out.push(b'+'); out.push(b' '); }
+            let mut m = 0;
+            while m < label.len() { out.push(label[m]); m += 1; }
+            labels.push(label);
+        }
+        i += 1;
+    }
+    out
+}
+
 fn shell_code(target: &[u8]) -> u64 {
     if credential_target(target) || any(target, &[b"printenv", b"gh auth", b"aws_secret", b"aws_access",
         b"github_token", b"gh_token", b"api_key", b"/etc/shadow", b"find-generic-password"]) { return 11; }
@@ -117,6 +588,8 @@ fn shell_code(target: &[u8]) -> u64 {
         b"db:drop", b"db:reset", b"dropdb", b"drop table", b"drop database", b"drop schema", b"truncate", b"flushall",
         b"flushdb", b"alembic downgrade", b"flyway clean", b"liquibase dropall"]) { return 21; }
     if any(target, &[b"rm ", b"rmdir", b"unlink", b"shred", b"-delete"]) || starts_word(target, b"rm") { return 22; }
+    let ro = read_only_rules(target);
+    if ro.len() > 0 { return 26; }
     if any(target, &[b";", b"|", b">", b"<", b"`", b"$(", b"&", b"--output", b"--pre", b"--exec", b"--eval",
         b"--require", b"--loader", b"--import", b"--inspect", b" -o "]) { return 23; }
     let mut i = 0;
@@ -128,8 +601,8 @@ fn shell_code(target: &[u8]) -> u64 {
         if starts_word(target, checks[i]) { return 4; }
         i += 1;
     }
-    let reads: &[&[u8]] = &[b"ls", b"pwd", b"cat", b"head", b"tail", b"wc", b"rg", b"grep", b"echo",
-        b"git status", b"git diff", b"git log", b"git show", b"test", b"["];
+    let reads: &[&[u8]] = &[b"ls", b"pwd", b"stat", b"cat", b"head", b"tail", b"wc", b"rg", b"grep", b"printf", b"echo", b"find",
+        b"git status", b"git diff", b"git log", b"git show", b"git branch --list", b"node --version", b"npm ls", b"test", b"["];
     i = 0;
     while i < reads.len() {
         if starts_word(target, reads[i]) { return 5; }
@@ -267,10 +740,19 @@ fn main() -> u8 {
     let code = door_code(version == 2 && action_seen, action_kind, action_name, action_scope, action_target);
     if code == 1 || code == 2 || code == 3 || code == 4 {
         println!("reversible");
+    } else if code == 26 {
+        println!("read-only");
     } else {
         println!("one-way");
     }
-    if code == 1 { println!("Edits a workspace file; a snapshot is saved before the write."); }
+    if code == 26 {
+        print!("read-only: ");
+        let rr = read_only_rules(action_target);
+        let mut ri = 0;
+        while ri < rr.len() { print!("{}", rr[ri] as char); ri += 1; }
+        println!("");
+    }
+    else if code == 1 { println!("Edits a workspace file; a snapshot is saved before the write."); }
     else if code == 2 { println!("Deletes a workspace file; a snapshot is saved first."); }
     else if code == 3 { println!("Moves a workspace file; a snapshot is saved first."); }
     else if code == 4 { println!("Runs a check command; no external effect."); }

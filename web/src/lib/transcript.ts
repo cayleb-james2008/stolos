@@ -32,7 +32,7 @@ export type PermissionReq = {
   tool: ToolState | null;
   options: PermissionOption[];
   /** Absent on old stored events; the card then renders exactly as before. */
-  doorClass?: "reversible" | "one-way";
+  doorClass?: "reversible" | "one-way" | "read-only";
   doorReason?: string;
   reversibleFiles?: string[];
   at: number;

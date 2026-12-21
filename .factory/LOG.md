@@ -55,3 +55,5 @@ One or two lines per item. Older detail is archived outside the repo.
   of the last three runs (prompt, proof, edits, checks) from saved history.
 - B42 — Run history summary tells the agent to answer past-work questions from it without
   probing, inside the same bounded block.
+- B43 — Read-only shell allowlist: exact allowlisted probes (`git status`, `git diff`, `pwd`, …)
+  run without a prompt, name their rule in the receipt, and stay visible in replay.

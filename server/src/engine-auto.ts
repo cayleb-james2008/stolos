@@ -87,6 +87,75 @@ export async function autoAllowEnginePermission(
   });
 }
 
+/** Auto-allow an allowlisted read-only shell command; a grant records batch_approval, otherwise auto_approval. */
+export async function autoAllowReadOnly(
+  ctx: RequestCtx,
+  rt: Runtime,
+  requestId: string,
+  turn: TurnRuntime,
+  tool: ToolState | null,
+): Promise<void> {
+  const w = rt.permissions.get(requestId);
+  const conn = rt.conn;
+  if (!w || !conn) return;
+  const chosen = allowOptionFor(w.options);
+  if (!chosen) {
+    w.doorClass = "one-way";
+    w.doorReason = "The engine offered no allow option; cannot approve automatically.";
+    emitPermissionRequest(ctx, rt, w, ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "")?.path, tool);
+    return;
+  }
+  const decision = await evaluatePermissionAsync(w.options, chosen.optionId, { action: w.action || null });
+  if (rt.conn !== conn || conn.exited || rt.turn !== turn || turn.done || !rt.permissions.has(requestId)) {
+    settlePermission({ emit: ctx.emit }, rt, requestId, {
+      cancelled: true,
+      optionId: null,
+      requireLiveTurn: true,
+      extra: { approval: "user_approval", doorClass: decision.doorClass, doorReason: decision.doorReason },
+    });
+    return;
+  }
+  if (!decision.allowed || decision.doorClass !== "read-only") {
+    w.doorClass = decision.doorClass;
+    w.doorReason = decision.doorReason;
+    const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
+    emitPermissionRequest(ctx, rt, w, project?.path, tool);
+    return;
+  }
+  const grant = turn.reversibleGrant;
+  const approval = grant ? "batch_approval" : "auto_approval";
+  const policy = { source: decision.source, ...(decision.policyHash ? { policyHash: decision.policyHash } : {}) };
+  const command = w.action?.target || "";
+  const rule = decision.doorReason;
+  const result = { outcome: { outcome: "selected", optionId: chosen.optionId } };
+  settlePermission({ emit: ctx.emit }, rt, requestId, {
+    conn,
+    turn,
+    requireLiveTurn: true,
+    cancelled: false,
+    optionId: chosen.optionId,
+    policy,
+    extra: {
+      approval,
+      doorClass: decision.doorClass,
+      doorReason: decision.doorReason,
+      ...(grant ? { batchGrantEventSeq: grant.eventSeq } : {}),
+    },
+    onLive: (liveConn, waiter) => {
+      liveConn.respond(waiter.rpcId, result);
+      turn.readOnly.push({
+        command,
+        rule,
+        at: ctx.tick(),
+        ...(waiter.toolCallId ? { toolCallId: waiter.toolCallId } : {}),
+        approval,
+        doorClass: decision.doorClass,
+        doorReason: decision.doorReason,
+      });
+    },
+  });
+}
+
 /** Auto-allow a client fs write under the turn's reversible grant, or fail closed to a card. */
 export async function autoAllowFsWrite(
   ctx: RequestCtx,

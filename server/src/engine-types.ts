@@ -1,7 +1,7 @@
 import type { AcpConn } from "./acp.ts";
 import type { Store } from "./store.ts";
 import type { PermissionWaiter } from "./tools.ts";
-import type { ConfigOption, DoneContract, FleetEvent, ReceiptCheck, ReceiptEdit, SessionRec, ToolState } from "./types.ts";
+import type { ConfigOption, DoneContract, FleetEvent, ReceiptCheck, ReceiptEdit, ReceiptReadOnly, SessionRec, ToolState } from "./types.ts";
 
 export type EvidenceEventMeta = { seq: number; sessionId: string; turnId: string; type: string };
 
@@ -11,6 +11,7 @@ export type TurnRuntime = {
   userRequest: string;
   edits: ReceiptEdit[];
   checks: ReceiptCheck[];
+  readOnly: ReceiptReadOnly[];
   done: boolean;
   sessionId: string;
   done_contract?: DoneContract;

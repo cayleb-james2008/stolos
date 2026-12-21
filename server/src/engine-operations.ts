@@ -32,6 +32,7 @@ export async function prompt(
     userRequest: message,
     edits: [],
     checks: [],
+    readOnly: [],
     done: false,
     sessionId,
     contractBuffers: new Map(),

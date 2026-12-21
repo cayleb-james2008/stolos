@@ -1,4 +1,4 @@
-import type { FleetEvent, DoneContract, ReceiptCheck, ReceiptEdit, ToolState } from "./types.ts";
+import type { FleetEvent, DoneContract, ReceiptCheck, ReceiptEdit, ReceiptReadOnly, ToolState } from "./types.ts";
 import type { EngineEmit, EvidenceEventMeta, Runtime, TurnRuntime } from "./engine-types.ts";
 
 export type EvidenceEventLine = { seq: number; sessionId: string; turnId: string; type: string };
@@ -169,7 +169,7 @@ export function noteApprovalEvent(turn: TurnRuntime | null | undefined, ev: Flee
   });
 }
 
-function applyApprovalInfo(turn: TurnRuntime, item: ReceiptEdit | ReceiptCheck): void {
+function applyApprovalInfo(turn: TurnRuntime, item: ReceiptEdit | ReceiptCheck | ReceiptReadOnly): void {
   if (!item.toolCallId) return;
   const info = turn.approvalInfo?.get(item.toolCallId);
   if (!info) return;
@@ -205,6 +205,12 @@ export function attachTurnEvidence(turn: TurnRuntime): void {
     if (c.eventSeq === undefined) c.eventSeq = turn.toolEventSeq?.get(c.toolCallId);
     if (c.approvalEventSeq === undefined) c.approvalEventSeq = turn.approvalEventSeq?.get(c.toolCallId);
     applyApprovalInfo(turn, c);
+  }
+  for (const r of turn.readOnly) {
+    if (!r.toolCallId) continue;
+    if (r.eventSeq === undefined) r.eventSeq = turn.toolEventSeq?.get(r.toolCallId);
+    if (r.approvalEventSeq === undefined) r.approvalEventSeq = turn.approvalEventSeq?.get(r.toolCallId);
+    applyApprovalInfo(turn, r);
   }
   const contract = turn.done_contract;
   if (!contract) return;

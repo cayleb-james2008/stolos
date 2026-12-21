@@ -105,7 +105,7 @@ export async function resolvePermission(
   if (!w) throw new Error("No pending permission request: " + requestId);
   const grant = opts.grantReversible === true;
   const chosenAllow = grant ? allowOptionFor(w.options) : null;
-  if (grant && (!chosenAllow || w.doorClass !== "reversible")) {
+  if (grant && (!chosenAllow || (w.doorClass !== "reversible" && w.doorClass !== "read-only"))) {
     throw Object.assign(new Error("One-way doors need individual approval."), { status: 400 });
   }
   const effectiveOptionId = grant ? chosenAllow!.optionId : optionId;
@@ -126,7 +126,7 @@ export async function resolvePermission(
   let batch = false;
   let extra: Record<string, unknown> = { approval: "user_approval", doorClass, doorReason };
   if (grant) {
-    if (doorClass !== "reversible") {
+    if (doorClass !== "reversible" && doorClass !== "read-only") {
       throw Object.assign(new Error("One-way doors need individual approval."), { status: 400 });
     }
     if (!decision.allowed) {
@@ -215,6 +215,17 @@ export async function resolvePermission(
       if (decision.allowed && waiter.mutationPath) {
         if (decision.always && !batch) rt.allowAllWrites = true;
         rt.approvedWritePaths.set(waiter.mutationPath, waiter.toolCallId);
+      }
+      if (decision.allowed && doorClass === "read-only") {
+        turn.readOnly.push({
+          command: waiter.action?.target || "",
+          rule: doorReason,
+          at: ctx.tick(),
+          ...(waiter.toolCallId ? { toolCallId: waiter.toolCallId } : {}),
+          approval: batch ? "batch_approval" : "user_approval",
+          doorClass,
+          doorReason,
+        });
       }
     },
   });
