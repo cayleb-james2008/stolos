@@ -53,6 +53,7 @@ export function makeTurnCtx(host: EngineHost): TurnCtx {
     isDisposed: host.isDisposed,
     tick: host.tick,
     emit: host.emit,
+    eventsFor: host.eventsFor,
     gateQueues: host.gateQueues,
     clearCancel: (rt) => clearCancel(rt),
     resolvePendingPermissions: (rt) => resolvePendingPermissionsOp({ emit: host.emit }, rt),

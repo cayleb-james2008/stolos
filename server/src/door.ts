@@ -127,6 +127,12 @@ function shellVerdict(raw: string, tl: string): DoorVerdict {
     return { doorClass: "one-way", doorReason: "Shell delete cannot be undone automatically and may target files outside the workspace." };
   }
   const chain = shellChainRule(raw, checkSegment);
+  const simpleTestCheck =
+    /^(?:test\s+|\[\s)/.test(raw.trim()) &&
+    !/[;&|><`]/.test(raw) &&
+    !hasAny(tl, UNSAFE_SHELL_FLAGS) &&
+    isCheckCommand(raw);
+  if (simpleTestCheck) return { doorClass: "reversible", doorReason: "Runs a check command; no external effect." };
   if (chain && !chain.check) return { doorClass: "read-only", doorReason: "read-only: " + chain.rule };
   if (chain?.check && !hasAny(tl, UNSAFE_SHELL_FLAGS) && isCheckCommand(raw)) {
     return { doorClass: "reversible", doorReason: "Runs a check command; no external effect." };

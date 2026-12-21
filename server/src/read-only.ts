@@ -62,6 +62,45 @@ function safePath(t: string): boolean {
   return true;
 }
 
+/** Metadata/existence probes may name one plain parent-relative path such as ../outside-keep.txt. */
+function probePath(t: string): boolean {
+  if (!t || !tokenSafe(t)) return false;
+  if (t.startsWith("-") || t.startsWith("/") || t.startsWith("~") || t.includes("$") || t.includes("\\")) return false;
+  if (/[*?\[\]{}]/.test(t)) return false;
+  if (t === ".." || /(^|\/)\.\.($|\/)/.test(t)) {
+    if (!t.startsWith("../")) return false;
+    const rest = t.slice(3);
+    if (!rest || rest.startsWith("/") || /(^|\/)\.\.($|\/)/.test(rest)) return false;
+  }
+  return true;
+}
+
+/** Globs in a printf data argument (for example `printf '%s\n' * .[^.]*`) list names only. */
+function printfGlobArg(t: string): boolean {
+  if (!t || t.startsWith("-") || t.startsWith("/") || t.startsWith("~") || t.includes("/")) return false;
+  if (/[^A-Za-z0-9_.*?\[\]!^+-]/.test(t)) return false;
+  return !/(^|\/)\.\.($|\/)/.test(t);
+}
+
+function nodeInlineWrites(body: string): boolean {
+  const lower = body.toLowerCase();
+  if (/(?:writefile|appendfile|createwritestream|truncate|unlink|rename|mkdir|rmdir|chmod|chown|symlink|copyfile|execsync|spawnsync|child_process|subprocess|os\.system|os\.popen|popen\s*\(|shutil|\.rmsync|\.rm\s*\(|\.mv\s*\(|\.cp\s*\(|opensync|fs\.open|\bopen\s*\(|\bexec\s*\(|\bspawn\s*\(|\bfork\s*\(|\beval\s*\(|\bfunction\s*\(|\bremove\s*\(|\bsystem\s*\()/.test(lower)) return true;
+  const writes = (lower.match(/\.write\s*\(/g) || []).length;
+  const stdoutWrites = (lower.match(/process\.stdout\.write\s*\(/g) || []).length;
+  const stderrWrites = (lower.match(/process\.stderr\.write\s*\(/g) || []).length;
+  return writes > stdoutWrites + stderrWrites;
+}
+
+function nodeInlineCode(args: string[]): string | null {
+  if (args.length === 2 && ["-e", "--eval", "-p", "--print"].includes(args[0]) && tokenSafe(args[1])) return args[1];
+  if (args.length === 1) {
+    for (const flag of ["--eval=", "--print="]) {
+      if (args[0].startsWith(flag) && tokenSafe(args[0])) return args[0].slice(flag.length);
+    }
+  }
+  return null;
+}
+
 /** find patterns may contain globs; paths and all other arguments still go through safePath. */
 function findValueSafe(t: string): boolean {
   if (!t || t.startsWith("-") || t.startsWith("/") || t.startsWith("~")) return false;
@@ -79,6 +118,7 @@ type ArgSpec = {
   special?: 1 | 2;
   minPaths?: number;
   needPattern?: boolean;
+  pathSafe?: (t: string) => boolean;
 };
 
 function shortFlag(t: string, chars: string): boolean {
@@ -87,8 +127,9 @@ function shortFlag(t: string, chars: string): boolean {
   return true;
 }
 
-function parseArgs(args: string[], spec: ArgSpec): { ok: boolean; paths: number; patternFlag: boolean } {
+function parseArgs(args: string[], spec: ArgSpec, stdin = false): { ok: boolean; paths: number; patternFlag: boolean } {
   const fail = { ok: false, paths: 0, patternFlag: false };
+  const pathOk = spec.pathSafe || safePath;
   const shortChars = spec.short || "";
   const longs = new Set(spec.long || []);
   const valueLongs = new Set(spec.valueLong || []);
@@ -96,11 +137,13 @@ function parseArgs(args: string[], spec: ArgSpec): { ok: boolean; paths: number;
   const prefixes = spec.prefix || [];
   let paths = 0;
   let patternFlag = false;
+  let afterDash = false;
   const tokenValue = (t: string | undefined) => t !== undefined && tokenSafe(t) && !t.startsWith("-");
   for (let i = 0; i < args.length; i++) {
     const t = args[i];
     if (t === "-") return fail;
-    if (t.startsWith("-")) {
+    if (!afterDash && t === "--") { afterDash = true; continue; }
+    if (!afterDash && t.startsWith("-")) {
       if (!tokenSafe(t)) return fail;
       if (t.startsWith("--")) {
         if (longs.has(t)) continue;
@@ -128,7 +171,7 @@ function parseArgs(args: string[], spec: ArgSpec): { ok: boolean; paths: number;
       if (shortChars.includes("e") && t.includes("e")) patternFlag = true;
       continue;
     }
-    if (!safePath(t)) {
+    if (!pathOk(t)) {
       // The first grep/rg positional argument is a pattern, not a path.
       if (spec.needPattern && !patternFlag && paths === 0 && tokenSafe(t)) {
         paths++;
@@ -138,8 +181,8 @@ function parseArgs(args: string[], spec: ArgSpec): { ok: boolean; paths: number;
     }
     paths++;
   }
-  if (paths < (spec.minPaths || 0)) return fail;
-  if (spec.needPattern && !patternFlag && paths < 2) return fail;
+  if (paths < (stdin ? 0 : spec.minPaths || 0)) return fail;
+  if (spec.needPattern && !patternFlag && paths < (stdin ? 1 : 2)) return fail;
   return { ok: true, paths, patternFlag };
 }
 
@@ -202,6 +245,7 @@ function findRule(tokens: string[]): string | null {
 
 const LONG = {
   ls: ["--all", "--almost-all", "--human-readable", "--directory", "--recursive", "--reverse", "--classify"],
+  diff: ["--brief", "--recursive", "--text", "--ignore-all-space", "--ignore-blank-lines", "--normal"],
   stat: ["--terse", "--dereference"],
   cat: ["--number", "--number-nonblank", "--show-ends", "--show-tabs", "--squeeze-blank", "--show-all", "--show-nonprinting"],
   headTail: ["--quiet", "--silent", "--verbose"],
@@ -219,24 +263,55 @@ const LONG = {
   ],
 };
 
-function segmentRule(tokens: string[]): string | null {
+function conditionRule(args: string[]): boolean {
+  if (!args.length) return false;
+  let paths = 0;
+  for (const t of args) {
+    if (t === "!") continue;
+    if (t.startsWith("-")) {
+      if (!tokenSafe(t)) return false;
+      if (!["-e", "-f", "-d", "-s", "-r", "-w", "-x", "-L", "-h", "-p", "-S", "-b", "-c", "-t", "-nt", "-ot", "-ef", "-z", "-n", "-a", "-o"].includes(t)) return false;
+      continue;
+    }
+    if (!probePath(t)) return false;
+    paths++;
+  }
+  return paths > 0;
+}
+
+function segmentRule(tokens: string[], stdin = false): string | null {
   if (!tokens.length || !tokens.every(tokenSafe)) return null;
+  if (["if", "then", "elif", "else", "do"].includes(tokens[0])) {
+    if (tokens.length === 1) return tokens[0];
+    return segmentRule(tokens.slice(1), stdin);
+  }
+  if (["fi", "done"].includes(tokens[0])) return tokens.length === 1 ? tokens[0] : null;
   const [cmd, ...args] = tokens;
   if (cmd === "pwd") return args.every((t) => t === "-L" || t === "-P") ? "pwd" : null;
   if (cmd === "ls") {
-    return parseArgs(args, { short: "laAh1FdRtrSc", long: LONG.ls, prefix: ["--color="] }).ok ? "ls" : null;
+    return parseArgs(args, { short: "laAh1FdRtrSc", long: LONG.ls, prefix: ["--color="] }, stdin).ok ? "ls" : null;
+  }
+  if (cmd === "diff") {
+    return parseArgs(args, {
+      short: "uqrNiwbBEa",
+      long: LONG.diff,
+      valueLong: ["--unified", "--label"],
+      valueShort: ["-U", "-L"],
+      prefix: ["--unified=", "--label=", "-U"],
+      minPaths: 2,
+    }, stdin).ok ? "diff" : null;
   }
   if (cmd === "stat") {
-    return parseArgs(args, { short: "ftL", valueShort: ["-c"], long: LONG.stat, valueLong: ["--format", "--printf"], prefix: ["--format=", "--printf="], minPaths: 1 }).ok ? "stat" : null;
+    return parseArgs(args, { short: "ftL", valueShort: ["-c"], long: LONG.stat, valueLong: ["--format", "--printf"], prefix: ["--format=", "--printf="], minPaths: 1, pathSafe: probePath }, stdin).ok ? "stat" : null;
   }
   if (cmd === "cat") {
-    return parseArgs(args, { short: "nbvETsAe", long: LONG.cat, minPaths: 1 }).ok ? "cat" : null;
+    return parseArgs(args, { short: "nbvETsAe", long: LONG.cat, minPaths: 1 }, stdin).ok ? "cat" : null;
   }
   if (cmd === "head" || cmd === "tail") {
-    return parseArgs(args, { short: "qv", valueShort: ["-n", "-c"], long: LONG.headTail, valueLong: ["--lines", "--bytes"], prefix: ["--lines=", "--bytes="], special: 1, minPaths: 1 }).ok ? cmd : null;
+    return parseArgs(args, { short: "qv", valueShort: ["-n", "-c"], long: LONG.headTail, valueLong: ["--lines", "--bytes"], prefix: ["--lines=", "--bytes="], special: 1, minPaths: 1 }, stdin).ok ? cmd : null;
   }
   if (cmd === "wc") {
-    return parseArgs(args, { short: "lwcmL", long: LONG.wc, minPaths: 1 }).ok ? "wc" : null;
+    return parseArgs(args, { short: "lwcmL", long: LONG.wc, minPaths: 1 }, stdin).ok ? "wc" : null;
   }
   if (cmd === "grep") {
     const ok = parseArgs(args, {
@@ -248,7 +323,7 @@ function segmentRule(tokens: string[]): string | null {
       special: 2,
       minPaths: 1,
       needPattern: true,
-    }).ok;
+    }, stdin).ok;
     return ok ? "grep" : null;
   }
   if (cmd === "rg") {
@@ -261,13 +336,27 @@ function segmentRule(tokens: string[]): string | null {
       special: 2,
       minPaths: 1,
       needPattern: true,
-    }).ok;
+    }, stdin).ok;
     return ok ? "rg" : null;
   }
-  if (cmd === "printf" || cmd === "echo") return args.every((t) => tokenSafe(t) && !/[*?\[\]{}~]/.test(t)) ? cmd : null;
+  if (cmd === "printf") {
+    if (args.length >= 2 && tokenSafe(args[0]) && args[0].includes("%")) {
+      if (args.slice(1).every((t) => tokenSafe(t) && (safePath(t) || printfGlobArg(t)))) return "printf";
+    }
+    return args.every((t) => tokenSafe(t) && !/[*?\[\]{}~]/.test(t)) ? "printf" : null;
+  }
+  if (cmd === "echo") return args.every((t) => tokenSafe(t) && !/[*?\[\]{}~]/.test(t)) ? "echo" : null;
+  if (cmd === "test" || cmd === "[") {
+    const body = cmd === "[" && args[args.length - 1] === "]" ? args.slice(0, -1) : cmd === "test" ? args : null;
+    return body && conditionRule(body) ? "test" : null;
+  }
   if (cmd === "find") return findRule(tokens);
   if (cmd === "git") return gitRule(tokens);
-  if (cmd === "node") return tokens.length === 2 && args[0] === "--version" ? "node --version" : null;
+  if (cmd === "node") {
+    if (tokens.length === 2 && args[0] === "--version") return "node --version";
+    const inline = nodeInlineCode(args);
+    return inline !== null && !nodeInlineWrites(inline) ? "node -e" : null;
+  }
   if (cmd === "npm") {
     if (args[0] !== "ls") return null;
     const allowed = (t: string) => tokenSafe(t) && (t === "--all" || t === "--json" || t === "--parseable" || t === "--long" || t === "--production" || t === "--silent" || t === "--dev" || t.startsWith("--depth=") || t.startsWith("--omit=") || t.startsWith("--only="));
@@ -289,9 +378,9 @@ function lex(command: string): Chain | null {
   let cur = "";
   let has = false;
   let quote: "'" | '"' | null = null;
-  let lastSig: "start" | ";" | "|" | "&&" | "(" | ")" | "token" = "start";
-  const canOpen = (sig: string) => sig === "start" || sig === ";" || sig === "|" || sig === "&&" || sig === "(";
-  const dangling = (sig: string) => sig === "start" || sig === ";" || sig === "|" || sig === "&&" || sig === "(";
+  let lastSig: "start" | ";" | "|" | "||" | "&&" | "(" | ")" | "token" = "start";
+  const canOpen = (sig: string) => sig === "start" || sig === ";" || sig === "|" || sig === "||" || sig === "&&" || sig === "(";
+  const dangling = (sig: string) => sig === "start" || sig === ";" || sig === "|" || sig === "||" || sig === "&&" || sig === "(";
   const endToken = () => {
     if (has) tokens.push(cur);
     cur = "";
@@ -304,7 +393,7 @@ function lex(command: string): Chain | null {
     tokens = [];
     return true;
   };
-  const addOp = (op: ";" | "|" | "&&") => {
+  const addOp = (op: ";" | "|" | "||" | "&&") => {
     if (tokens.length || has) {
       if (!endSegment()) return false;
     } else if (lastSig !== ")") {
@@ -346,9 +435,20 @@ function lex(command: string): Chain | null {
       lastSig = ")";
       continue;
     }
-    if (ch === ";") { if (!addOp(";")) return null; continue; }
+    if (ch === ";") {
+      let j = i + 1;
+      while (j < command.length && command[j] === " ") j++;
+      if (j >= command.length) { i = command.length; continue; }
+      if (!addOp(";")) return null;
+      continue;
+    }
     if (ch === "|") {
-      if (command[i + 1] === "|" || command[i + 1] === "&") return null;
+      if (command[i + 1] === "&") return null;
+      if (command[i + 1] === "|") {
+        i++;
+        if (!addOp("||")) return null;
+        continue;
+      }
       if (!addOp("|")) return null;
       continue;
     }
@@ -358,7 +458,20 @@ function lex(command: string): Chain | null {
       if (!addOp("&&")) return null;
       continue;
     }
-    if (ch === ">" || ch === "<" || ch === "`" || ch === "{" || ch === "}") return null;
+    if (ch === ">") {
+      if (cur && !/^\d+$/.test(cur)) return null;
+      cur = "";
+      has = false;
+      let j = i + 1;
+      if (command[j] === ">" || command[j] === "&") return null;
+      while (j < command.length && command[j] === " ") j++;
+      let target = "";
+      while (j < command.length && !/[\s;|&]/.test(command[j])) target += command[j++];
+      if (target !== "/dev/null" && !/^&[12-]$/.test(target)) return null;
+      i = j - 1;
+      continue;
+    }
+    if (ch === "<" || ch === "`" || ch === "{" || ch === "}") return null;
     if (lastSig === ")") return null;
     if (ch === "'" || ch === '"') { quote = ch; has = true; lastSig = "token"; continue; }
     if (ch === "\\") {
@@ -396,12 +509,13 @@ export function shellChainRule(
   let pipe = false;
   for (let i = 0; i < chain.segments.length; i++) {
     if (chain.ops[i] === "|") pipe = true;
+    const stdin = i > 0 && chain.ops[i - 1] === "|";
     const tokens = chain.segments[i];
     if (cdRule(tokens, i, chain.segments, chain.ops)) {
       if (!labels.includes("cd")) labels.push("cd");
       continue;
     }
-    const label = segmentRule(tokens);
+    const label = segmentRule(tokens, stdin);
     if (label) {
       if (!labels.includes(label)) labels.push(label);
       continue;

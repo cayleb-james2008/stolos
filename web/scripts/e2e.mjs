@@ -487,13 +487,14 @@ try {
   await needsDialog.getByText("The change is in place. No check has run since the edit.").waitFor();
   const neutralDialogText = await needsDialog.innerText();
   assert.ok(!/NEEDS CHECK|No check ran after the last edit/.test(neutralDialogText), "unchecked proof has no failure wording");
-  await needsDialog.getByTestId("no-check-message").filter({ hasText: "No check command was found for this project." }).waitFor();
-  assert.equal(await needsDialog.getByRole("button", { name: "Run check" }).count(), 0, "no dead Run check button when no check exists");
+  assert.equal(await needsDialog.getByRole("button", { name: "Run check" }).count(), 1, "a session-known check offers one-click Run check");
+  assert.equal(await needsDialog.getByRole("button", { name: "Run check" }).isDisabled(), false, "Run check is ready without typing");
+  assert.equal(await needsDialog.getByTestId("check-command").count(), 0, "no command box when a session check is known");
   await needsDialog.getByRole("button", { name: "Ask Fleet to verify" }).click();
   await page.waitForFunction(() =>
     document.querySelector('textarea[aria-label="Prompt"]')?.value?.startsWith("Verify the last change"),
   );
-  ok("the proof sheet shows neutral copy, a one-line no-check message, and a verify prompt");
+  ok("the proof sheet shows neutral copy, a ready session Run check, and a verify prompt");
   await page.keyboard.press("Escape");
   await needsDialog.waitFor({ state: "detached", timeout: 5000 });
   await setPrompt("");

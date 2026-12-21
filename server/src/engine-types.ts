@@ -102,6 +102,7 @@ export type EngineContext = {
   setDisposed: () => void;
   tick: () => number;
   emit: EngineEmit;
+  eventsFor: (sessionId: string) => FleetEvent[];
   runtimeFor: (rec: SessionRec) => Runtime;
   ensureRuntime: (sessionId: string) => Promise<Runtime>;
   spawnRuntime: (rt: Runtime, resume: boolean) => Promise<void>;
@@ -150,6 +151,7 @@ export type EngineHost = Pick<
   | "setDisposed"
   | "tick"
   | "emit"
+  | "eventsFor"
   | "runtimeFor"
   | "ensureRuntime"
   | "spawnRuntime"
@@ -240,6 +242,7 @@ export type TurnCtx = Pick<
   | "isDisposed"
   | "tick"
   | "emit"
+  | "eventsFor"
   | "gateQueues"
   | "clearCancel"
   | "resolvePendingPermissions"

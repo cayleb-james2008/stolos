@@ -1097,6 +1097,16 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/b57-probe-after-edit") {
+    inTurn = true;
+    if (!(await fakeWrite("probe-edit.txt", "edited\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    const probe = "printf 'workspace=%s\\n' \"$PWD\"; printf '\\nproject entries:\\n'; printf '%s\\n' * .[^.]* 2>/dev/null | head -40; printf '\\ntarget status:\\n'; if [ -e ../outside-keep.txt ]; then stat --format='type=%F size=%s' ../outside-keep.txt; else echo missing; fi";
+    if (!(await fakeShell(probe, 0, "workspace=ok\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b57_probe", content: { type: "text", text: "edited then probed" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/b53-task5-probe") {
     inTurn = true;
     if (!(await fakeShell("cd . && pwd && ls", 0, "ok\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }

@@ -159,7 +159,7 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
       // Shell commands that write files are edits even when the engine did not report an edit tool;
       // a failed command may have written a partial file before exiting. An approved one-way shell
       // command is also recorded, so its result and approval stay visible even when it writes nothing.
-      if (!checkTool && (isMutatingCommand(command) || approvedOneWay)) {
+      if (!checkTool && !readOnly && (isMutatingCommand(command) || approvedOneWay)) {
         const existingEdit = rt.turn.edits.find((e) => e.toolCallId === id && e.kind === "shell");
         if (existingEdit) {
           existingEdit.exitCode = exitCode;

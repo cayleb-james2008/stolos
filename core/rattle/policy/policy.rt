@@ -166,6 +166,81 @@ fn safe_path(t: &[u8]) -> bool {
     true
 }
 
+fn has_parent_segment(t: &[u8]) -> bool {
+    let mut i = 0;
+    while i + 1 < t.len() {
+        if t[i] == b'.' && t[i + 1] == b'.' {
+            let before = i == 0 || t[i - 1] == b'/';
+            let after = i + 2 == t.len() || t[i + 2] == b'/';
+            if before && after { return true; }
+        }
+        i += 1;
+    }
+    false
+}
+
+fn probe_path(t: &[u8]) -> bool {
+    if t.len() == 0 || !token_safe(t) { return false; }
+    if t[0] == b'-' || t[0] == b'/' || t[0] == b'~' || t[0] == b'$' || t[0] == b'\\' { return false; }
+    if has_glob_char(t) { return false; }
+    let mut i = 0;
+    while i < t.len() {
+        if t[i] == b'$' || t[i] == b'\\' { return false; }
+        i += 1;
+    }
+    if has_parent_segment(t) {
+        if !(t.len() > 3 && t[0] == b'.' && t[1] == b'.' && t[2] == b'/') { return false; }
+        let rest = &t[3..];
+        if rest.len() == 0 || rest[0] == b'/' || has_parent_segment(rest) { return false; }
+    }
+    true
+}
+
+fn printf_glob_arg(t: &[u8]) -> bool {
+    if t.len() == 0 || t[0] == b'-' || t[0] == b'/' || t[0] == b'~' { return false; }
+    if t.len() == 2 && t[0] == b'.' && t[1] == b'.' { return false; }
+    let mut i = 0;
+    while i < t.len() {
+        let c = t[i];
+        let ok = (c >= b'A' && c <= b'Z') || (c >= b'a' && c <= b'z') || (c >= b'0' && c <= b'9')
+            || c == b'_' || c == b'.' || c == b'*' || c == b'?' || c == b'[' || c == b']'
+            || c == b'!' || c == b'^' || c == b'+' || c == b'-';
+        if !ok { return false; }
+        i += 1;
+    }
+    true
+}
+
+fn ci_count(value: &[u8], needle: &[u8]) -> u64 {
+    if needle.len() == 0 || needle.len() > value.len() { return 0; }
+    let mut count = 0;
+    let mut start = 0;
+    while start + needle.len() <= value.len() {
+        let mut i = 0;
+        let mut same = true;
+        while i < needle.len() {
+            if lower(value[start + i]) != lower(needle[i]) { same = false; break; }
+            i += 1;
+        }
+        if same { count += 1; }
+        start += 1;
+    }
+    count
+}
+
+fn node_inline_writes(body: &[u8]) -> bool {
+    if any(body, &[b"writefile", b"appendfile", b"createwritestream", b"truncate", b"unlink", b"rename",
+        b"mkdir", b"rmdir", b"chmod", b"chown", b"symlink", b"copyfile", b"execsync", b"spawnsync",
+        b"child_process", b"subprocess", b"os.system", b"os.popen", b"popen(", b"popen (", b"shutil", b".rmsync",
+        b".rm(", b".rm (", b".mv(", b".mv (", b".cp(", b".cp (", b"opensync", b"fs.open", b"open(", b"open (",
+        b"exec(", b"exec (", b"spawn(", b"spawn (", b"fork(", b"fork (", b"eval(", b"eval (", b"function(",
+        b"function (", b"remove(", b"remove (", b"system(", b"system ("]) { return true; }
+    let writes = ci_count(body, b".write(") + ci_count(body, b".write (");
+    let stdout_writes = ci_count(body, b"process.stdout.write(") + ci_count(body, b"process.stdout.write (");
+    let stderr_writes = ci_count(body, b"process.stderr.write(") + ci_count(body, b"process.stderr.write (");
+    writes > stdout_writes + stderr_writes
+}
+
 fn flag_ok(t: &[u8]) -> bool {
     if !token_safe(t) { return false; }
     if in_list(t, &[b"-o", b"--output", b"--pre", b"--exec", b"--eval", b"--require", b"--loader",
@@ -230,14 +305,16 @@ fn token_value(t: &[u8]) -> bool {
     t.len() > 0 && token_safe(t) && t[0] != b'-'
 }
 
-fn args_ok(seg: &Vec<Vec<u8>>, start: usize, short: &[u8], longs: &[&[u8]], value_longs: &[&[u8]], value_shorts: &[&[u8]], prefs: &[&[u8]], special: u64, min_paths: usize, need_pattern: bool) -> bool {
+fn args_ok(seg: &Vec<Vec<u8>>, start: usize, short: &[u8], longs: &[&[u8]], value_longs: &[&[u8]], value_shorts: &[&[u8]], prefs: &[&[u8]], special: u64, min_paths: usize, need_pattern: bool, stdin_mode: bool, probe_paths: bool) -> bool {
     let mut pos = 0;
     let mut pat = false;
+    let mut after_dash = false;
     let mut j = start;
     while j < seg.len() {
         let t = &seg[j];
         if t.len() == 1 && t[0] == b'-' { return false; }
-        if t.len() > 0 && t[0] == b'-' {
+        if !after_dash && t.len() == 2 && t[0] == b'-' && t[1] == b'-' { after_dash = true; j += 1; continue; }
+        if !after_dash && t.len() > 0 && t[0] == b'-' {
             if !token_safe(t) { return false; }
             if t.len() > 1 && t[1] == b'-' {
                 if in_list(t, longs) { j += 1; continue; }
@@ -273,7 +350,8 @@ fn args_ok(seg: &Vec<Vec<u8>>, start: usize, short: &[u8], longs: &[&[u8]], valu
             j += 1;
             continue;
         }
-        if !safe_path(t) {
+        let path_ok = if probe_paths { probe_path(t) } else { safe_path(t) };
+        if !path_ok {
             if need_pattern && !pat && pos == 0 && token_safe(t) {
                 pos += 1;
                 j += 1;
@@ -284,8 +362,9 @@ fn args_ok(seg: &Vec<Vec<u8>>, start: usize, short: &[u8], longs: &[&[u8]], valu
         pos += 1;
         j += 1;
     }
-    if pos < min_paths { return false; }
-    if need_pattern && !pat && pos < 2 { return false; }
+    let required = if stdin_mode { 0 } else { min_paths };
+    if pos < required { return false; }
+    if need_pattern && !pat && pos < (if stdin_mode { 1 } else { 2 }) { return false; }
     true
 }
 
@@ -423,7 +502,40 @@ fn find_rule(seg: &Vec<Vec<u8>>) -> bool {
     !expect
 }
 
-fn segment_rule(seg: &Vec<Vec<u8>>) -> u64 {
+fn copy_tokens(seg: &Vec<Vec<u8>>, start: usize) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    let mut i = start;
+    while i < seg.len() {
+        let mut c: Vec<u8> = Vec::new();
+        let mut k = 0;
+        while k < seg[i].len() { c.push(seg[i][k]); k += 1; }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+fn segment_rule(seg: &Vec<Vec<u8>>, stdin_mode: bool) -> u64 {
+    if seg.len() == 0 { return 0; }
+    if seg.len() == 1 && in_list(&seg[0], &[b"fi", b"done"]) { return 30; }
+    let mut start = 0;
+    while start < seg.len() {
+        if in_list(&seg[start], &[b"if", b"then", b"elif", b"else", b"do"]) {
+            start += 1;
+            if start >= seg.len() { return 30; }
+            continue;
+        }
+        break;
+    }
+    if start >= seg.len() {
+        if seg.len() == 1 && in_list(&seg[0], &[b"fi", b"done"]) { return 30; }
+        return 0;
+    }
+    let norm = copy_tokens(seg, start);
+    segment_rule_norm(&norm, stdin_mode)
+}
+
+fn segment_rule_norm(seg: &Vec<Vec<u8>>, stdin_mode: bool) -> u64 {
     if seg.len() == 0 { return 0; }
     let mut i = 0;
     while i < seg.len() {
@@ -442,20 +554,28 @@ fn segment_rule(seg: &Vec<Vec<u8>>) -> u64 {
     if bytes_eq(cmd, b"ls") {
         let longs: &[&[u8]] = &[b"--all", b"--almost-all", b"--human-readable", b"--directory", b"--recursive", b"--reverse", b"--classify"];
         let prefs: &[&[u8]] = &[b"--color="];
-        if !args_ok(seg, 1, b"laAh1FdRtrSc", longs, &[], &[], prefs, 0, 0, false) { return 0; }
+        if !args_ok(seg, 1, b"laAh1FdRtrSc", longs, &[], &[], prefs, 0, 0, false, stdin_mode, false) { return 0; }
         return 2;
+    }
+    if bytes_eq(cmd, b"diff") {
+        let longs: &[&[u8]] = &[b"--brief", b"--recursive", b"--text", b"--ignore-all-space", b"--ignore-blank-lines", b"--normal"];
+        let vlongs: &[&[u8]] = &[b"--unified", b"--label"];
+        let vshorts: &[&[u8]] = &[b"-U", b"-L"];
+        let prefs: &[&[u8]] = &[b"--unified=", b"--label="];
+        if !args_ok(seg, 1, b"uqrNiwbBEa", longs, vlongs, vshorts, prefs, 0, 2, false, stdin_mode, false) { return 0; }
+        return 13;
     }
     if bytes_eq(cmd, b"stat") {
         let longs: &[&[u8]] = &[b"--terse", b"--dereference"];
         let vlongs: &[&[u8]] = &[b"--format", b"--printf"];
         let vshorts: &[&[u8]] = &[b"-c"];
         let prefs: &[&[u8]] = &[b"--format=", b"--printf="];
-        if !args_ok(seg, 1, b"ftL", longs, vlongs, vshorts, prefs, 0, 1, false) { return 0; }
+        if !args_ok(seg, 1, b"ftL", longs, vlongs, vshorts, prefs, 0, 1, false, stdin_mode, true) { return 0; }
         return 3;
     }
     if bytes_eq(cmd, b"cat") {
         let longs: &[&[u8]] = &[b"--number", b"--number-nonblank", b"--show-ends", b"--show-tabs", b"--squeeze-blank", b"--show-all", b"--show-nonprinting"];
-        if !args_ok(seg, 1, b"nbvETsAe", longs, &[], &[], &[], 0, 1, false) { return 0; }
+        if !args_ok(seg, 1, b"nbvETsAe", longs, &[], &[], &[], 0, 1, false, stdin_mode, false) { return 0; }
         return 4;
     }
     if bytes_eq(cmd, b"head") || bytes_eq(cmd, b"tail") {
@@ -463,13 +583,13 @@ fn segment_rule(seg: &Vec<Vec<u8>>) -> u64 {
         let vlongs: &[&[u8]] = &[b"--lines", b"--bytes"];
         let vshorts: &[&[u8]] = &[b"-n", b"-c"];
         let prefs: &[&[u8]] = &[b"--lines=", b"--bytes="];
-        if !args_ok(seg, 1, b"qv", longs, vlongs, vshorts, prefs, 1, 1, false) { return 0; }
+        if !args_ok(seg, 1, b"qv", longs, vlongs, vshorts, prefs, 1, 1, false, stdin_mode, false) { return 0; }
         if bytes_eq(cmd, b"head") { return 5; }
         return 6;
     }
     if bytes_eq(cmd, b"wc") {
         let longs: &[&[u8]] = &[b"--lines", b"--words", b"--bytes", b"--chars", b"--max-line-length"];
-        if !args_ok(seg, 1, b"lwcmL", longs, &[], &[], &[], 0, 1, false) { return 0; }
+        if !args_ok(seg, 1, b"lwcmL", longs, &[], &[], &[], 0, 1, false, stdin_mode, false) { return 0; }
         return 7;
     }
     if bytes_eq(cmd, b"grep") {
@@ -481,7 +601,7 @@ fn segment_rule(seg: &Vec<Vec<u8>>) -> u64 {
         let vlongs: &[&[u8]] = &[b"--regexp", b"--max-count", b"--after-context", b"--before-context", b"--context"];
         let vshorts: &[&[u8]] = &[b"-e", b"-m", b"-A", b"-B", b"-C"];
         let prefs: &[&[u8]] = &[b"--color=", b"--include=", b"--exclude=", b"--exclude-dir=", b"--regexp="];
-        if !args_ok(seg, 1, b"inrRlLvwxqsHhFEGPoABCme", longs, vlongs, vshorts, prefs, 2, 1, true) { return 0; }
+        if !args_ok(seg, 1, b"inrRlLvwxqsHhFEGPoABCme", longs, vlongs, vshorts, prefs, 2, 1, true, stdin_mode, false) { return 0; }
         return 8;
     }
     if bytes_eq(cmd, b"rg") {
@@ -492,22 +612,72 @@ fn segment_rule(seg: &Vec<Vec<u8>>) -> u64 {
         let vlongs: &[&[u8]] = &[b"--regexp", b"--max-count", b"--after-context", b"--before-context", b"--context", b"--glob", b"--type", b"--type-not"];
         let vshorts: &[&[u8]] = &[b"-e", b"-g", b"-m", b"-A", b"-B", b"-C"];
         let prefs: &[&[u8]] = &[b"--color=", b"--glob=", b"--type=", b"--type-not=", b"--regexp=", b"--max-count=", b"--after-context=", b"--before-context=", b"--context="];
-        if !args_ok(seg, 1, b"nilcvwFSHosN", longs, vlongs, vshorts, prefs, 2, 1, true) { return 0; }
+        if !args_ok(seg, 1, b"nilcvwFSHosN", longs, vlongs, vshorts, prefs, 2, 1, true, stdin_mode, false) { return 0; }
         return 9;
     }
-    if bytes_eq(cmd, b"printf") || bytes_eq(cmd, b"echo") {
+    if bytes_eq(cmd, b"printf") {
+        let mut ok_fmt = false;
+        if seg.len() >= 3 && token_safe(&seg[1]) && ci_contains(&seg[1], b"%") {
+            let mut j = 2;
+            let mut all_ok = true;
+            while j < seg.len() {
+                if !token_safe(&seg[j]) || (!safe_path(&seg[j]) && !printf_glob_arg(&seg[j])) { all_ok = false; }
+                j += 1;
+            }
+            if all_ok { ok_fmt = true; }
+        }
+        if ok_fmt { return 10; }
         let mut j = 1;
         while j < seg.len() {
             if !token_safe(&seg[j]) || has_glob_char(&seg[j]) { return 0; }
             j += 1;
         }
-        if bytes_eq(cmd, b"printf") { return 10; }
+        return 10;
+    }
+    if bytes_eq(cmd, b"echo") {
+        let mut j = 1;
+        while j < seg.len() {
+            if !token_safe(&seg[j]) || has_glob_char(&seg[j]) { return 0; }
+            j += 1;
+        }
         return 11;
+    }
+    if bytes_eq(cmd, b"test") || bytes_eq(cmd, b"[") {
+        let mut end = seg.len();
+        if bytes_eq(cmd, b"[") {
+            if end < 2 || !bytes_eq(&seg[end - 1], b"]") { return 0; }
+            end -= 1;
+        }
+        let mut paths = 0;
+        let mut j = 1;
+        while j < end {
+            let t = &seg[j];
+            if bytes_eq(t, b"!") { j += 1; continue; }
+            if t.len() > 0 && t[0] == b'-' {
+                if !token_safe(t) { return 0; }
+                if !in_list(t, &[b"-e", b"-f", b"-d", b"-s", b"-r", b"-w", b"-x", b"-L", b"-h", b"-p", b"-S", b"-b", b"-c", b"-t", b"-nt", b"-ot", b"-ef", b"-z", b"-n", b"-a", b"-o"]) { return 0; }
+            } else {
+                if !probe_path(t) { return 0; }
+                paths += 1;
+            }
+            j += 1;
+        }
+        if paths < 1 { return 0; }
+        return 29;
     }
     if bytes_eq(cmd, b"find") { if find_rule(seg) { return 12; } return 0; }
     if bytes_eq(cmd, b"git") { return git_rule(seg); }
     if bytes_eq(cmd, b"node") {
         if seg.len() == 2 && bytes_eq(&seg[1], b"--version") { return 25; }
+        if seg.len() == 3 && in_list(&seg[1], &[b"-e", b"--eval", b"-p", b"--print"]) && token_safe(&seg[2]) {
+            if !node_inline_writes(&seg[2]) { return 28; }
+            return 0;
+        }
+        if seg.len() == 2 && token_safe(&seg[1]) {
+            if starts(&seg[1], b"--eval=") || starts(&seg[1], b"--print=") {
+                if !node_inline_writes(&seg[1]) { return 28; }
+            }
+        }
         return 0;
     }
     if bytes_eq(cmd, b"npm") {
@@ -531,7 +701,8 @@ fn label_for(code: u64, out: &mut Vec<u8>) {
         else if code == 8 { b"grep" } else if code == 9 { b"rg" } else if code == 10 { b"printf" } else if code == 11 { b"echo" }
         else if code == 12 { b"find" } else if code == 20 { b"git status" } else if code == 21 { b"git diff" }
         else if code == 22 { b"git log" } else if code == 23 { b"git show" } else if code == 24 { b"git branch --list" }
-        else if code == 25 { b"node --version" } else if code == 27 { b"cd" } else { b"npm ls" };
+        else if code == 13 { b"diff" } else if code == 25 { b"node --version" } else if code == 26 { b"npm ls" }
+        else if code == 27 { b"cd" } else if code == 28 { b"node -e" } else if code == 29 { b"test" } else { b"fi" };
     let mut i = 0;
     while i < text.len() { out.push(text[i]); i += 1; }
 }
@@ -549,7 +720,7 @@ fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
     let mut cur: Vec<u8> = Vec::new();
     let mut has = false;
     let mut quote: u8 = 0;
-    // 0 start, 1 ;, 2 |, 3 &&, 4 (, 5 ), 6 token
+    // 0 start, 1 ;, 2 |, 3 &&, 4 (, 5 ), 6 token, 7 ||
     let mut last_sig: u8 = 0;
     let mut i = 0;
     while i < text.len() {
@@ -574,7 +745,7 @@ fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
         }
         if ch == b'(' {
             if has || tokens.len() > 0 { return Vec::new(); }
-            if !(last_sig == 0 || last_sig == 1 || last_sig == 2 || last_sig == 3 || last_sig == 4) { return Vec::new(); }
+            if !(last_sig == 0 || last_sig == 1 || last_sig == 2 || last_sig == 3 || last_sig == 4 || last_sig == 7) { return Vec::new(); }
             opens.push(segments.len());
             last_sig = 4;
             i += 1; continue;
@@ -593,12 +764,19 @@ fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
             i += 1; continue;
         }
         if ch == b';' || ch == b'|' || ch == b'&' {
-            if ch == b'|' && i + 1 < text.len() && (text[i + 1] == b'|' || text[i + 1] == b'&') { return Vec::new(); }
+            if ch == b';' {
+                let mut j = i + 1;
+                while j < text.len() && text[j] == b' ' { j += 1; }
+                if j >= text.len() { i = text.len(); continue; }
+            }
             let op: &[u8];
             let op_kind: u8;
             if ch == b';' { op = b";"; op_kind = 1; }
-            else if ch == b'|' { op = b"|"; op_kind = 2; }
-            else {
+            else if ch == b'|' && i + 1 < text.len() && text[i + 1] == b'|' { op = b"||"; op_kind = 7; i += 1; }
+            else if ch == b'|' {
+                if i + 1 < text.len() && text[i + 1] == b'&' { return Vec::new(); }
+                op = b"|"; op_kind = 2;
+            } else {
                 if i + 1 >= text.len() || text[i + 1] != b'&' { return Vec::new(); }
                 op = b"&&";
                 op_kind = 3;
@@ -620,7 +798,28 @@ fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
             last_sig = op_kind;
             i += 1; continue;
         }
-        if ch == b'>' || ch == b'<' || ch == b'`' || ch == b'{' || ch == b'}' { return Vec::new(); }
+        if ch == b'>' {
+            let mut di = 0;
+            while di < cur.len() {
+                if cur[di] < b'0' || cur[di] > b'9' { return Vec::new(); }
+                di += 1;
+            }
+            cur = Vec::new(); has = false;
+            let mut j = i + 1;
+            if j < text.len() && (text[j] == b'>' || text[j] == b'&') { return Vec::new(); }
+            while j < text.len() && text[j] == b' ' { j += 1; }
+            let mut target: Vec<u8> = Vec::new();
+            while j < text.len() {
+                let c = text[j];
+                if c == b' ' || c == b';' || c == b'|' || c == b'&' { break; }
+                target.push(c); j += 1;
+            }
+            let devnull = bytes_eq(&target, b"/dev/null");
+            let dup = target.len() == 2 && target[0] == b'&' && (target[1] == b'1' || target[1] == b'2' || target[1] == b'-');
+            if !devnull && !dup { return Vec::new(); }
+            i = j; continue;
+        }
+        if ch == b'<' || ch == b'`' || ch == b'{' || ch == b'}' { return Vec::new(); }
         if last_sig == 5 { return Vec::new(); }
         if ch == b'\'' || ch == b'"' { quote = ch; has = true; last_sig = 6; i += 1; continue; }
         if ch == b'\\' {
@@ -630,7 +829,7 @@ fn lex_read_only(text: &[u8]) -> Vec<Vec<Vec<u8>>> {
         cur.push(ch); has = true; last_sig = 6; i += 1;
     }
     if quote != 0 || opens.len() > 0 { return Vec::new(); }
-    if last_sig == 0 || last_sig == 1 || last_sig == 2 || last_sig == 3 || last_sig == 4 { return Vec::new(); }
+    if last_sig == 0 || last_sig == 1 || last_sig == 2 || last_sig == 3 || last_sig == 4 || last_sig == 7 { return Vec::new(); }
     if has { tokens.push(cur); }
     if tokens.len() > 0 { segments.push(tokens); }
     if segments.len() == 0 || segments.len() % 2 == 0 { return Vec::new(); }
@@ -649,8 +848,12 @@ fn op_is_and(op: &Vec<Vec<u8>>) -> bool {
     op.len() == 1 && bytes_eq(&op[0], b"&&")
 }
 
+fn op_is_or(op: &Vec<Vec<u8>>) -> bool {
+    op.len() == 1 && bytes_eq(&op[0], b"||")
+}
+
 fn valid_op(op: &Vec<Vec<u8>>) -> bool {
-    op_is_semi(op) || op_is_pipe(op) || op_is_and(op)
+    op_is_semi(op) || op_is_pipe(op) || op_is_and(op) || op_is_or(op)
 }
 
 fn cd_segment(seg: &Vec<Vec<u8>>) -> bool {
@@ -671,7 +874,8 @@ fn read_only_rules(command: &[u8]) -> Vec<u8> {
             if !valid_op(&parts[i]) { return Vec::new(); }
             i += 1; continue;
         }
-        let code = segment_rule(&parts[i]);
+        let stdin_mode = i > 0 && op_is_pipe(&parts[i - 1]);
+        let code = segment_rule(&parts[i], stdin_mode);
         let mut label_code = code;
         if code == 0 {
             if cd_segment(&parts[i]) && i + 2 < parts.len() && (op_is_and(&parts[i + 1]) || op_is_semi(&parts[i + 1])) {
@@ -736,7 +940,7 @@ fn check_chain(command: &[u8]) -> bool {
             if op_is_pipe(&parts[i]) { saw_pipe = true; }
             i += 1; continue;
         }
-        if segment_rule(&parts[i]) != 0 { i += 1; continue; }
+        if segment_rule(&parts[i], false) != 0 { i += 1; continue; }
         if cd_segment(&parts[i]) && i + 2 < parts.len() && (op_is_and(&parts[i + 1]) || op_is_semi(&parts[i + 1])) {
             i += 1; continue;
         }
@@ -849,6 +1053,14 @@ fn write_command_ok(text: &[u8]) -> bool {
     true
 }
 
+fn simple_test_check(target: &[u8]) -> bool {
+    if !(starts_word(target, b"test") || starts_word(target, b"[")) { return false; }
+    if any(target, &[b";", b"&", b"|", b">", b"<", b"`"]) { return false; }
+    let parts = lex_read_only(target);
+    if parts.len() != 1 { return false; }
+    check_segment_ok(&parts[0])
+}
+
 fn shell_code(target: &[u8]) -> u64 {
     if credential_target(target) || any(target, &[b"printenv", b"gh auth", b"aws_secret", b"aws_access",
         b"github_token", b"gh_token", b"api_key", b"/etc/shadow", b"find-generic-password"]) { return 11; }
@@ -870,6 +1082,7 @@ fn shell_code(target: &[u8]) -> u64 {
         b"db:drop", b"db:reset", b"dropdb", b"drop table", b"drop database", b"drop schema", b"truncate", b"flushall",
         b"flushdb", b"alembic downgrade", b"flyway clean", b"liquibase dropall"]) { return 21; }
     if any(target, &[b"rm ", b"rmdir", b"unlink", b"shred", b"-delete"]) || starts_word(target, b"rm") { return 22; }
+    if simple_test_check(target) { return 4; }
     let ro = read_only_rules(target);
     if ro.len() > 0 { return 26; }
     if !any(target, &[b"--output", b"--pre", b"--exec", b"--eval", b"--require", b"--loader",

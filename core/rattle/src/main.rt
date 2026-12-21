@@ -840,6 +840,9 @@ fn main() -> u8 {
             } else if done_ok {
                 println!("DONE");
                 println!("Done and recorded, nothing to check.");
+            } else if check_count == 0 && !any_check_failed && !check_available {
+                println!("UNPROVEN");
+                println!("No check found, so this edit is unproven.");
             } else {
                 println!("NEEDS_CHECK");
                 if has_one_way_approval && !shell_unknown && !any_shell_failed && !any_check_failed {

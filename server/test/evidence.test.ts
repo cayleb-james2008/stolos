@@ -120,7 +120,7 @@ test("an auto-mode fs write without a tool card still gets a resolvable replay e
       else await new Promise((r) => setTimeout(r, 10));
     }
     assert.ok(gate, "gate emitted");
-    assert.equal(gate.verdict, "NEEDS_CHECK");
+    assert.equal(gate.verdict, "UNPROVEN");
     assert.equal(gate.edits.length, 2);
     const seqs = gate.edits.map((e) => e.eventSeq);
     assert.ok(seqs.every((seq) => typeof seq === "number"), "every auto-fs edit links to a real event");

@@ -167,8 +167,8 @@ test("B50 a reversible edit grant covers several edits and a following inside-wo
     }
     assert.match(lines[3], /^approval edit 3 batch_approval reversible /);
     assert.equal(reasonOf(lines[3]), SHELL_WRITE_REASON);
-    assert.equal(gate.verdict, "NEEDS_CHECK");
-    assert.equal(gate.summary, "No check ran after the last edit.");
+    assert.equal(gate.verdict, "UNPROVEN");
+    assert.equal(gate.summary, "No check found, so this edit is unproven.");
     assert.doesNotMatch(gate.receiptText, /^approval edit .* one-way /m);
   } finally {
     await t.close();
