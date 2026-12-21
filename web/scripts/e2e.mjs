@@ -1629,6 +1629,45 @@ try {
   await failTurn.dialog.waitFor({ state: "detached", timeout: 5000 });
   ok("a genuinely failing check after Run check still shows as FAILED");
 
+  // B44: invalid contract plan -> neutral note + Run check; one-way outside delete -> DONE with approval named.
+  writeTestScript('node -e "process.exit(0)"');
+  fs.rmSync(path.join(projectDir, "ready.txt"), { force: true });
+  await setPrompt("/contract-invalid");
+  await prompt.press("Enter");
+  await page.getByTestId("permission-card").getByRole("button", { name: "Allow once" }).click({ timeout: 8000 });
+  await page.getByTestId("verdict-stamp").filter({ hasText: "NOT CHECKED" }).first().waitFor({ timeout: 8000 });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="turn-proof"]').length > 0, null, { timeout: 8000 });
+  const invalidPlanProof = page.getByTestId("turn-proof").last();
+  await invalidPlanProof.filter({ hasText: "check plan was unusable" }).waitFor({ timeout: 8000 });
+  await invalidPlanProof.click();
+  const invalidPlanDialog = page.getByRole("dialog");
+  await invalidPlanDialog.getByTestId("unchecked-proof").getByText("Edit applied, check plan unusable").waitFor({ timeout: 8000 });
+  await invalidPlanDialog.getByText("The model's own check plan was unusable, and the edit is applied. Run a check to verify it.").waitFor();
+  await invalidPlanDialog.getByTestId("done-contract-note").filter({ hasText: "The model's own check plan was unusable, and the edit is applied." }).waitFor();
+  const invalidPlanText = await invalidPlanDialog.innerText();
+  assert.equal(/needs observable text|not valid JSON/.test(invalidPlanText), false, "the parse error is not shown in the user's proof");
+  await invalidPlanDialog.getByRole("button", { name: "Run check" }).click();
+  await invalidPlanDialog.getByTestId("verdict-stamp").filter({ hasText: "VERIFIED" }).waitFor({ timeout: 15000 });
+  await page.keyboard.press("Escape");
+  await invalidPlanDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("an invalid contract plan shows the neutral unusable-plan note and Run check verifies the edit");
+
+  await setPrompt("/outside-delete");
+  await prompt.press("Enter");
+  await page.getByTestId("permission-card").getByRole("button", { name: "Allow once" }).click({ timeout: 8000 });
+  await page.getByTestId("verdict-stamp").filter({ hasText: "DONE" }).first().waitFor({ timeout: 8000 });
+  const doneProof = page.getByTestId("turn-proof").last();
+  await doneProof.filter({ hasText: "Done and recorded, nothing to check." }).waitFor({ timeout: 8000 });
+  await doneProof.click();
+  const doneDialog = page.getByRole("dialog");
+  await doneDialog.getByTestId("verdict-stamp").filter({ hasText: "DONE" }).waitFor({ timeout: 8000 });
+  await doneDialog.getByText("Done and recorded, nothing to check.").waitFor();
+  await doneDialog.getByText("Raw receipt").click();
+  await doneDialog.locator("pre").filter({ hasText: /approval edit 0 user_approval one-way / }).waitFor({ timeout: 8000 });
+  await page.keyboard.press("Escape");
+  await doneDialog.waitFor({ state: "detached", timeout: 5000 });
+  ok("a successful outside-workspace delete shows DONE and the receipt names its one-way approval");
+
   // B40: risk-tiered autonomy. Prompts before a grant, one grant for three reversible edits and a check,
   // a one-way delete outside the workspace and an unknown shell command still ask one by one.
   const b40Events = async (sid) => (await api("GET", "/api/sessions/" + sid + "?eventsLimit=1000")).events;

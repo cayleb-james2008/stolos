@@ -53,6 +53,20 @@ fn parse_i64(token: &[u8]) -> Option<i64> {
     }
 }
 
+fn starts_with_token(token: &[u8], prefix: &[u8]) -> bool {
+    if token.len() < prefix.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < prefix.len() {
+        if token[i] != prefix[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
 fn main() -> u8 {
     let path = match env::args().nth(1) {
         Some(it) => it,
@@ -76,6 +90,7 @@ fn main() -> u8 {
     let mut has_contract = false;
     let mut contract_invalid = false;
     let mut malformed_criterion = false;
+    let mut one_way_delete_indices: Vec<u64> = Vec::new();
     let mut evidence_active = false;
     let mut evidence_malformed: u64 = 0;
     let mut evidence_bad_id: u64 = 0;
@@ -226,6 +241,22 @@ fn main() -> u8 {
                     parse_i64(tokens[3])
                 };
                 checks.push((at, passed, exit_code));
+            }
+        } else if tokens.len() >= 6 && tokens[0] == b"approval" && tokens[1] == b"edit" && tokens[4] == b"one-way" {
+            if starts_with_token(tokens[5], b"Shell%20delete") || starts_with_token(tokens[5], b"Deletes%20outside") {
+                if let Some(idx) = parse_u64(tokens[2]) {
+                    let mut seen = false;
+                    let mut j = 0;
+                    while j < one_way_delete_indices.len() {
+                        if one_way_delete_indices[j] == idx {
+                            seen = true;
+                        }
+                        j += 1;
+                    }
+                    if !seen {
+                        one_way_delete_indices.push(idx);
+                    }
+                }
             }
         } else if tokens.len() >= 2 && tokens[0] == b"contract_request" {
             has_contract = true;
@@ -507,12 +538,7 @@ fn main() -> u8 {
         contract_invalid = true;
     }
 
-    if has_contract {
-        if contract_invalid {
-            println!("INCONCLUSIVE");
-            println!("Done contract is invalid.");
-            return 0;
-        }
+    if has_contract && !contract_invalid {
         if criteria.len() < 1 || criteria.len() > 3 {
             println!("INCONCLUSIVE");
             println!("Done contract must have one to three criteria.");
@@ -601,13 +627,30 @@ fn main() -> u8 {
         i += 1;
     }
 
+    let mut one_way_delete_count: u64 = 0;
+    let mut i = 0;
+    while i < one_way_delete_indices.len() {
+        if one_way_delete_indices[i] < edit_count {
+            one_way_delete_count += 1;
+        }
+        i += 1;
+    }
+    let all_one_way_delete = edit_count > 0 && one_way_delete_count == edit_count;
+
     match latest {
         None => {
-            println!("NEEDS_CHECK");
-            if check_count > 0 {
-                println!("Code changed after the last check — run a check again.");
+            if all_one_way_delete {
+                println!("DONE");
+                println!("Done and recorded, nothing to check.");
             } else {
-                println!("No check ran after the last edit.");
+                println!("NEEDS_CHECK");
+                if has_contract && contract_invalid {
+                    println!("Edit applied. The model's check plan was unusable.");
+                } else if check_count > 0 {
+                    println!("Code changed after the last check — run a check again.");
+                } else {
+                    println!("No check ran after the last edit.");
+                }
             }
         }
         Some(c) => {

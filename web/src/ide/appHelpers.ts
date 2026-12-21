@@ -35,6 +35,8 @@ export function verdictLabel(verdict: string): string {
       return "NOT VERIFIED";
     case "INCONCLUSIVE":
       return "INCONCLUSIVE";
+    case "DONE":
+      return "DONE";
     case "NO_CHANGES":
       return "NO CHANGES";
     default:

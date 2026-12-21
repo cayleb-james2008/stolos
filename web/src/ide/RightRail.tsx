@@ -79,6 +79,7 @@ function ProofSection({ gate, running, interrupted }: { gate: GateResult | null;
   const edits = gate?.edits || [];
   const checks = gate?.checks || [];
   const unchecked = Boolean(gate && gate.verdict === "NEEDS_CHECK" && edits.length > 0);
+  const invalidPlan = Boolean(gate?.done_contract?.invalid);
   return (
     <section className="rounded-xl border border-hairline bg-surface p-4" aria-label="Proof details">
       <div className="flex items-center justify-between">
@@ -90,8 +91,10 @@ function ProofSection({ gate, running, interrupted }: { gate: GateResult | null;
         <div className="mt-3">
           {unchecked ? (
             <div data-testid="unchecked-proof-rail">
-              <p className="text-sm font-medium leading-5 text-ink">Edit applied, not checked yet</p>
-              <p className="mt-1 text-xs leading-5 text-ink-2">The change is in place. No check has run since the edit.</p>
+              <p className="text-sm font-medium leading-5 text-ink">{invalidPlan ? "Edit applied, check plan unusable" : "Edit applied, not checked yet"}</p>
+              <p className="mt-1 text-xs leading-5 text-ink-2">
+                {invalidPlan ? "The model's own check plan was unusable, and the edit is applied. Run a check to verify it." : "The change is in place. No check has run since the edit."}
+              </p>
             </div>
           ) : (
             <p className="text-sm leading-5 text-ink-2">{gate.summary}</p>

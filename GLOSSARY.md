@@ -49,10 +49,14 @@
   edits have no contract.
 - **Verdicts** — without a contract: `VERIFIED` (a check passed after the last edit),
   `NEEDS_CHECK` (edits after the last passing check or no check), `FAILED` (last check failed),
-  `NO_CHANGES` (no edits; a write that leaves a file byte-identical is not an edit). With a
-  contract: `VERIFIED` (every criterion has a valid pre-edit baseline and passed after the last
-  edit), `NOT VERIFIED` (a mapped criterion failed or no edit happened), `INCONCLUSIVE` (missing
-  baseline, command could not run, or criterion not mapped to post-edit evidence).
+  `DONE` (only one-way approved actions such as an outside-workspace delete, with no check to
+  run and no check claim), `NO_CHANGES` (no edits; a write that leaves a file byte-identical is
+  not an edit). With a contract: `VERIFIED` (every criterion has a valid pre-edit baseline and
+  passed after the last edit), `NOT VERIFIED` (a mapped criterion failed or no edit happened),
+  `INCONCLUSIVE` (missing baseline, command could not run, or criterion not mapped to post-edit
+  evidence). An invalid contract is logged in the receipt as `contract_invalid` for debugging
+  but falls back to the neutral unchecked note (with Run check), never showing the raw parse
+  error in the user's proof.
 - **Turn proof** — the inline proof card a finished turn leaves in the transcript; opens the full
   receipt sheet (checks, edits, raw receipt). The header and right rail track the latest verdict.
 - **Files sheet** — the read-only workspace browser opened from the run header: folders, file

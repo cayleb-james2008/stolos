@@ -128,13 +128,13 @@ export function formatReceipt(
   if (opts?.sessionId) lines.push(...evidenceLines(turnId, edits, checks, done_contract, opts));
   if (done_contract) lines.push(...contractLines(done_contract));
   edits.forEach((e, i) => {
-    if (e.approval === "batch_approval") {
-      lines.push("approval edit " + i + " " + receiptToken(e.approval) + " " + receiptToken(e.doorClass || "-") + " " + receiptToken(e.doorReason || "-", 240));
+    if (e.approval === "batch_approval" || e.doorClass === "one-way") {
+      lines.push("approval edit " + i + " " + receiptToken(e.approval || "user_approval") + " " + receiptToken(e.doorClass || "-") + " " + receiptToken(e.doorReason || "-", 240));
     }
   });
   checks.forEach((c, i) => {
-    if (c.approval === "batch_approval") {
-      lines.push("approval check " + i + " " + receiptToken(c.approval) + " " + receiptToken(c.doorClass || "-") + " " + receiptToken(c.doorReason || "-", 240));
+    if (c.approval === "batch_approval" || c.doorClass === "one-way") {
+      lines.push("approval check " + i + " " + receiptToken(c.approval || "user_approval") + " " + receiptToken(c.doorClass || "-") + " " + receiptToken(c.doorReason || "-", 240));
     }
   });
   const readOnly = opts?.readOnly || [];
@@ -165,9 +165,12 @@ export type ParsedCriterion = {
 
 export type ParsedContract = { request: string; invalid: string; criteria: ParsedCriterion[] };
 
+export type ParsedEdit = { at: number; path: string; kind: string; approval?: string; doorClass?: string; doorReason?: string };
+export type ParsedCheck = { at: number; passed: boolean; exitCode: number | null; command: string; approval?: string; doorClass?: string; doorReason?: string };
+
 export type Parsed = {
-  edits: Array<{ at: number; path: string; kind: string }>;
-  checks: Array<{ at: number; passed: boolean; exitCode: number | null; command: string }>;
+  edits: ParsedEdit[];
+  checks: ParsedCheck[];
   ended: boolean;
   contract: ParsedContract | null;
   evidence: EvidenceParse;
@@ -194,6 +197,8 @@ export function decodeReceiptToken(token: string): string {
 
 export function parseReceipt(text: string): Parsed {
   const out: Parsed = { edits: [], checks: [], ended: false, contract: null, evidence: emptyEvidenceParse(), readOnly: [] };
+  const editApprovals = new Map<number, { approval: string; doorClass: string; doorReason: string }>();
+  const checkApprovals = new Map<number, { approval: string; doorClass: string; doorReason: string }>();
   let malformedCriterion = false;
   for (const raw of text.split("\n")) {
     const line = raw.trim();
@@ -249,11 +254,27 @@ export function parseReceipt(text: string): Parsed {
         doorClass: decodeReceiptToken(parts[4]),
         doorReason: decodeReceiptToken(parts[5]),
       };
+    } else if (parts[0] === "approval" && (parts[1] === "edit" || parts[1] === "check") && parts.length >= 6 && /^\d+$/.test(parts[2])) {
+      const idx = Number(parts[2]);
+      const info = {
+        approval: decodeReceiptToken(parts[3]),
+        doorClass: decodeReceiptToken(parts[4]),
+        doorReason: decodeReceiptToken(parts[5]),
+      };
+      (parts[1] === "edit" ? editApprovals : checkApprovals).set(idx, info);
     } else if (parts[0] === "ended_at") {
       out.ended = true;
     } else if (parts[0] === "stop") {
       out.ended = true;
     }
+  }
+  for (const [idx, info] of editApprovals) {
+    const edit = out.edits[idx];
+    if (edit) Object.assign(edit, info);
+  }
+  for (const [idx, info] of checkApprovals) {
+    const check = out.checks[idx];
+    if (check) Object.assign(check, info);
   }
   return out;
 }

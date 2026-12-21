@@ -84,8 +84,8 @@ export function DoneContractBlock({ contract, onReplayEvent }: { contract: DoneC
         </p>
       </div>
       {contract.invalid ? (
-        <p className="rounded-lg border border-hairline bg-track p-3 text-sm leading-5 text-ink-2">
-          Invalid contract: {contract.invalid}
+        <p className="rounded-lg border border-hairline bg-track p-3 text-sm leading-5 text-ink-2" data-testid="done-contract-note">
+          The model's own check plan was unusable, and the edit is applied.
         </p>
       ) : (
         <ul className="space-y-2">

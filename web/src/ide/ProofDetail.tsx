@@ -14,6 +14,8 @@ import { ReplayLink } from "@/ide/ReplayLink";
 
 const UNCHECKED_HEADING = "Edit applied, not checked yet";
 const UNCHECKED_COPY = "The change is in place. No check has run since the edit.";
+const INVALID_PLAN_HEADING = "Edit applied, check plan unusable";
+const INVALID_PLAN_COPY = "The model's own check plan was unusable, and the edit is applied. Run a check to verify it.";
 const NO_CHECK_FALLBACK = "No check command was found for this project.";
 
 function ChecksList({ checks, onReplayEvent }: { checks: ReceiptCheck[]; onReplayEvent?: (seq: number) => void }) {
@@ -82,6 +84,7 @@ export function ProofDetail({
   const editCount = gate ? gate.edits.length : 0;
   const checkCount = gate ? gate.checks.length : 0;
   const unchecked = Boolean(gate && gate.verdict === "NEEDS_CHECK" && editCount > 0);
+  const invalidPlan = Boolean(gate?.done_contract?.invalid);
 
   const [checkInfo, setCheckInfo] = useState<{ loaded: boolean; available: boolean; commands: string[]; message?: string }>({
     loaded: false,
@@ -189,8 +192,8 @@ export function ProofDetail({
         {gate ? (
           unchecked ? (
             <div data-testid="unchecked-proof" className="rounded-lg border border-hairline bg-track p-3">
-              <h2 className="text-sm font-medium leading-5 text-ink">{UNCHECKED_HEADING}</h2>
-              <p className="mt-1 text-sm leading-5 text-ink-2">{UNCHECKED_COPY}</p>
+              <h2 className="text-sm font-medium leading-5 text-ink">{invalidPlan ? INVALID_PLAN_HEADING : UNCHECKED_HEADING}</h2>
+              <p className="mt-1 text-sm leading-5 text-ink-2">{invalidPlan ? INVALID_PLAN_COPY : UNCHECKED_COPY}</p>
             </div>
           ) : (
             <div className="flex items-start gap-3">

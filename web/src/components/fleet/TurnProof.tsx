@@ -21,6 +21,7 @@ export function TurnProof({ gate, id, turnId, sessionId, renderProof: RenderProo
   const edits = gate.edits.length;
   const checks = gate.checks.length;
   const unchecked = gate.verdict === "NEEDS_CHECK" && edits > 0;
+  const invalidPlan = Boolean(gate.done_contract?.invalid);
   return (
     <FocusSheet
       thing={"turn-proof-" + id}
@@ -29,7 +30,9 @@ export function TurnProof({ gate, id, turnId, sessionId, renderProof: RenderProo
       trigger={
         <div data-testid="turn-proof" className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <VerdictStamp verdict={gate.verdict} />
-          <span className="min-w-0 flex-1 truncate text-xs leading-5 text-ink-2">{unchecked ? "Edit applied, not checked yet" : gate.summary}</span>
+          <span className="min-w-0 flex-1 truncate text-xs leading-5 text-ink-2">
+            {unchecked ? (invalidPlan ? "Edit applied; the model's check plan was unusable" : "Edit applied, not checked yet") : gate.summary}
+          </span>
           <span className="shrink-0 font-mono text-xs tabular-nums text-ink-3">
             {edits} {edits === 1 ? "edit" : "edits"} / {checks} {checks === 1 ? "check" : "checks"}
           </span>
