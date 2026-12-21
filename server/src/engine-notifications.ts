@@ -1,4 +1,5 @@
 import type { NotificationCtx, Runtime } from "./engine-types.ts";
+import { scanAgentContract } from "./done-contract.ts";
 import { oneLine } from "./util.ts";
 
 export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: string, params: any): void {
@@ -12,11 +13,20 @@ export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: st
     case "agent_thought_chunk": {
       const text = u.content && u.content.type === "text" ? String(u.content.text ?? "") : "";
       if (!text) return;
+      const messageId = String(u.messageId || "");
       ctx.emit(rt.sessionId, "message.delta", {
-        messageId: String(u.messageId || ""),
+        messageId,
         role: su === "agent_message_chunk" ? "agent" : "thought",
         text,
       });
+      if (su === "agent_message_chunk" && rt.turn) {
+        const scan = scanAgentContract(rt.turn, messageId, text);
+        if (scan.found && scan.late) {
+          ctx.emit(rt.sessionId, "notice", { text: "Done contract ignored: it arrived after the first edit.", tone: "warn" });
+        } else if (scan.contract) {
+          ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: scan.contract });
+        }
+      }
       return;
     }
     case "user_message_chunk": {

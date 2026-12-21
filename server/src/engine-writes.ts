@@ -3,6 +3,7 @@ import path from "node:path";
 import { isSecretWorkspacePath, openNoFollowSync, openReadFileNoFollow, readBytesFromFd, uid } from "./util.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type { ToolState } from "./types.ts";
+import { markEditStarted } from "./done-contract.ts";
 import type { EngineContext, Runtime, SnapshotCtx, WriteCtx } from "./engine-types.ts";
 
 const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
@@ -123,6 +124,10 @@ export function performFsWrite(
   snapshotKey?: string | null,
 ): void {
   if (isSecretWorkspacePath(project.path, abs)) throw new Error("secret file cannot be written by the agent");
+  if (rt.turn && !rt.turn.done) {
+    const contract = markEditStarted(project.path, rt.turn, ctx.tick());
+    if (contract) ctx.emit?.(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
+  }
   const current = readExistingForWrite(abs);
   let beforeBytes = current.beforeBytes;
   const beforeStat = current.stat;

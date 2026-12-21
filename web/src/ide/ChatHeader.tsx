@@ -94,6 +94,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
 
   const title = transcript.title || session.title || "Untitled run";
   const changes = collectRunChanges(transcript);
+  const hasContract = Boolean(transcript.done_contract);
 
   return (
     <header className="shrink-0 border-b border-hairline bg-board px-4 py-4 sm:px-6 max-sm:px-3 max-sm:py-2" aria-label="Run proof">
@@ -133,6 +134,16 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
               </div>
             )}
             <h1 data-answers="1" className="mt-1 truncate text-[18px] font-medium leading-7 text-ink max-sm:col-span-2 max-sm:row-start-2 max-sm:mt-0 max-sm:min-w-0 max-sm:text-[15px] max-sm:leading-5">{title}</h1>
+            {transcript.done_contract ? (
+              <div
+                data-testid="done-contract"
+                className="mt-1 flex min-w-0 items-center gap-1.5 text-xs leading-5 text-ink-3 max-sm:col-span-2 max-sm:row-start-3 max-sm:mt-0"
+              >
+                <span className="shrink-0 font-medium text-ink-2">Done contract</span>
+                <span className="min-w-0 flex-1 truncate">{transcript.done_contract.request}</span>
+                <span className="shrink-0 font-mono">{transcript.done_contract.criteria.length} criteria</span>
+              </div>
+            ) : null}
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:contents">
@@ -140,10 +151,10 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
               <Pill data-answers="2" variant={statusVariant} className="min-h-6 py-1 text-xs max-sm:col-start-2 max-sm:row-start-1 max-sm:shrink-0 max-sm:justify-self-end">
                 {statusLabel}
               </Pill>
-              <span className="text-sm text-ink-2 max-sm:col-start-1 max-sm:row-start-3 max-sm:min-w-0 max-sm:truncate max-sm:text-xs max-sm:leading-4">{statusText}</span>
+              <span className={"text-sm text-ink-2 max-sm:col-start-1 max-sm:min-w-0 max-sm:truncate max-sm:text-xs max-sm:leading-4 " + (hasContract ? "max-sm:row-start-4" : "max-sm:row-start-3")}>{statusText}</span>
             </div>
             <span className="hidden h-4 w-px bg-hairline sm:inline-block" aria-hidden="true" />
-            <div data-answers="3" className="flex min-w-0 items-center gap-2 text-sm text-ink-2 max-sm:col-start-2 max-sm:row-start-3 max-sm:max-w-full max-sm:min-w-0 max-sm:justify-self-end max-sm:gap-1 max-sm:text-xs max-sm:leading-4">
+            <div data-answers="3" className={"flex min-w-0 items-center gap-2 text-sm text-ink-2 max-sm:col-start-2 max-sm:max-w-full max-sm:min-w-0 max-sm:justify-self-end max-sm:gap-1 max-sm:text-xs max-sm:leading-4 " + (hasContract ? "max-sm:row-start-4" : "max-sm:row-start-3")}>
               <Activity className="size-4 shrink-0 text-icon max-sm:size-3.5" aria-hidden="true" />
               {running ? (
                 <TextShimmer as="span" className="text-sm max-sm:min-w-0 max-sm:truncate max-sm:text-xs max-sm:leading-4">
@@ -155,7 +166,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
             </div>
           </div>
 
-          <div data-answers="5" className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-ink-3 max-sm:col-span-2 max-sm:row-start-4 max-sm:mt-0 max-sm:gap-x-1 max-sm:gap-y-0.5 max-sm:leading-4">
+          <div data-answers="5" className={"mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-ink-3 max-sm:col-span-2 max-sm:mt-0 max-sm:gap-x-1 max-sm:gap-y-0.5 max-sm:leading-4 " + (hasContract ? "max-sm:row-start-5" : "max-sm:row-start-4")}>
             <span className="font-mono text-ink-2">{model}</span>
             <span className={policy ? "max-sm:hidden" : undefined}>on {provider}</span>
             <span>{modeLabel} mode</span>
@@ -208,7 +219,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
         <FocusSheet
           thing={"proof-" + session.id}
           radius={14}
-          triggerClassName="block w-full rounded-xl border border-hairline bg-surface px-4 py-3 text-left outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 hover:bg-track/40 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:w-auto sm:max-w-[296px] max-sm:col-span-2 max-sm:row-start-5 max-sm:flex max-sm:w-full max-sm:items-center max-sm:rounded-md max-sm:px-2 max-sm:py-1"
+          triggerClassName={"block w-full rounded-xl border border-hairline bg-surface px-4 py-3 text-left outline-none transition-colors duration-(--dur-reveal) hover:border-ink-3 hover:bg-track/40 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:w-auto sm:max-w-[296px] max-sm:col-span-2 max-sm:flex max-sm:w-full max-sm:items-center max-sm:rounded-md max-sm:px-2 max-sm:py-1 " + (hasContract ? "max-sm:row-start-6" : "max-sm:row-start-5")}
           trigger={
             <div data-answers="4" className="flex flex-col gap-1 max-sm:w-full max-sm:min-w-0 max-sm:flex-row max-sm:items-center max-sm:gap-2">
               <div className="flex items-center justify-between gap-3 max-sm:contents">
