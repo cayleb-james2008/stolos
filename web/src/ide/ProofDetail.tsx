@@ -158,7 +158,7 @@ export function ProofDetail({
         ? failedCriterion.evidence.command
         : failedCriterion.evidence.path
       : failed?.command;
-    const fixVerdict = gate.verdict === "FAILED" || gate.verdict === "NOT VERIFIED";
+    const fixVerdict = gate.verdict === "FAILED" || gate.verdict === "CHECK_FAILED" || gate.verdict === "NOT VERIFIED";
     const text = fixVerdict
       ? "The check '" + (failedTarget || "last check") + "' failed. Fix the cause, re-run the done contract's exact checks, then run the broader checks."
       : "Verify the last change: run the project's checks and the done contract's exact checks after the final edit, then report the result.";
@@ -267,10 +267,10 @@ export function ProofDetail({
       ) : null}
 
       {gate &&
-      (gate.verdict === "FAILED" || gate.verdict === "NOT VERIFIED" || gate.verdict === "INCONCLUSIVE") ? (
+      (gate.verdict === "FAILED" || gate.verdict === "CHECK_FAILED" || gate.verdict === "NOT VERIFIED" || gate.verdict === "INCONCLUSIVE") ? (
         <div className="mt-4">
           <Button variant="default" size="sm" onClick={askVerify}>
-            {gate.verdict === "FAILED" || gate.verdict === "NOT VERIFIED" ? "Ask Fleet to fix and re-check" : "Ask Fleet to verify"}
+            {gate.verdict === "FAILED" || gate.verdict === "CHECK_FAILED" || gate.verdict === "NOT VERIFIED" ? "Ask Fleet to fix and re-check" : "Ask Fleet to verify"}
           </Button>
         </div>
       ) : null}

@@ -54,7 +54,8 @@
   check applies), `FAILED` (last check failed), `DONE` (successful one-way approved actions or
   successful mixed edits with a one-way approval when no check applies and no check failed;
   every one-way approval is named in the receipt), `NOT VERIFIED` (a shell command failed, or
-  the contract criteria failed), `NO_CHANGES` (no edits; a write that leaves a file
+  the contract criteria failed), `CHECK_PASSED` (no edits, last check passed), `CHECK_FAILED`
+  (no edits, last check failed), `NO_CHANGES` (no edits and no check; a write that leaves a file
   byte-identical is not an edit). With a contract: `VERIFIED` (every criterion has a valid
   pre-edit baseline unless the contract is late, and passed after the last edit), `NOT VERIFIED`
   (a mapped criterion failed or no edit happened), `INCONCLUSIVE` (missing baseline, command

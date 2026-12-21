@@ -90,10 +90,9 @@ test("undoing a turn that deleted an outside file is partial and names the file"
     assert.equal(result.ok, false);
     assert.equal(result.restored.length, 0);
     assert.ok(result.notRestored.some((item) => /outside-keep\.txt$/.test(item.path)));
-    assert.match(result.summary, /Partially undone/);
-    assert.match(result.summary, /Not restored:/);
-    assert.match(result.summary, /outside-keep\.txt/);
+    assert.equal(result.summary, "Partially undone: restored 0 files. Not restored: 1 file.");
     assert.doesNotMatch(result.summary, /^Undone:/);
+    assert.equal((JSON.stringify(result).match(/outside-keep\.txt/g) || []).length, 1, "the not-restored file is named once in the result");
     const updated = latestGate(h.events, turnId);
     assert.match(updated.receiptText, /^undo status partial$/m);
     assert.match(updated.receiptText, /^undo not_restored .*outside-keep\.txt/m);

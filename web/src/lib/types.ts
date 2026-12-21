@@ -65,6 +65,8 @@ export type GateVerdict =
   | "VERIFIED"
   | "NEEDS_CHECK"
   | "FAILED"
+  | "CHECK_PASSED"
+  | "CHECK_FAILED"
   | "NO_CHANGES"
   | "NOT VERIFIED"
   | "INCONCLUSIVE"

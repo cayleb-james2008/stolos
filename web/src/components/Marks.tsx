@@ -56,6 +56,8 @@ export function VerdictStamp({
     VERIFIED: { word: "VERIFIED", tone: "stamp-verified" },
     NEEDS_CHECK: { word: "NOT CHECKED", tone: "stamp-quiet" },
     FAILED: { word: "FAILED", tone: "stamp-fail" },
+    CHECK_PASSED: { word: "CHECK PASSED", tone: "stamp-verified" },
+    CHECK_FAILED: { word: "CHECK FAILED", tone: "stamp-fail" },
     "NOT VERIFIED": { word: "NOT VERIFIED", tone: "stamp-fail" },
     INCONCLUSIVE: { word: "INCONCLUSIVE", tone: "stamp-warn" },
     DONE: { word: "DONE", tone: "stamp-quiet" },

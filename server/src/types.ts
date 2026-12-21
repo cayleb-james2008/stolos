@@ -101,6 +101,9 @@ export type ReceiptCheck = {
   exitCode: number | null;
   passed: boolean;
   at: number;
+  /** Failing test names and pass count from the check output; not part of the receipt. */
+  failedTests?: string[];
+  passedTests?: number;
   toolCallId?: string;
   eventSeq?: number;
   approvalEventSeq?: number;
@@ -168,6 +171,8 @@ export type GateVerdict =
   | "VERIFIED"
   | "NEEDS_CHECK"
   | "FAILED"
+  | "CHECK_PASSED"
+  | "CHECK_FAILED"
   | "NO_CHANGES"
   | "NOT VERIFIED"
   | "INCONCLUSIVE"

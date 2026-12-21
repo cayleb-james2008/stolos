@@ -1622,7 +1622,7 @@ try {
   const failTurn = await startUncheckedTurn("fail");
   await failTurn.dialog.getByRole("button", { name: "Run check" }).click();
   await failTurn.dialog.getByTestId("verdict-stamp").filter({ hasText: "FAILED" }).waitFor({ timeout: 15000 });
-  await failTurn.dialog.getByText(/Last check failed \(exit 1\): npm test|Last check failed \(exit 1\)\./).waitFor();
+  await failTurn.dialog.getByText("The command `npm test` failed.").waitFor();
   assert.ok((await failTurn.dialog.locator(".stamp-fail").count()) > 0, "a failing check still uses failure styling");
   await failTurn.dialog.getByRole("button", { name: "Ask Fleet to fix and re-check" }).waitFor();
   await page.keyboard.press("Escape");
@@ -1885,6 +1885,8 @@ try {
   await outsideUndo.click();
   await page.getByTestId("turn-undo-result").last().filter({ hasText: /Turn partially undone/ }).waitFor({ timeout: 8000 });
   await page.getByTestId("turn-undo-result").last().filter({ hasText: /Not restored: \.\.\/outside-keep\.txt/ }).waitFor({ timeout: 8000 });
+  const partialUndoText = await page.getByTestId("turn-undo-result").last().innerText();
+  assert.equal(partialUndoText.split("../outside-keep.txt").length - 1, 1, "a partial undo names the not-restored file once");
   assert.equal(await page.getByTestId("turn-undo-result").last().filter({ hasText: /^Turn undone/ }).count(), 0, "a partial undo does not read as fully undone");
   ok("B46: an outside-workspace delete undoes to a partial result naming the file");
 
@@ -1894,6 +1896,24 @@ try {
   await page.getByTestId("verdict-stamp").filter({ hasText: "NO CHANGES" }).first().waitFor({ timeout: 8000 });
   assert.equal(await page.getByTestId("undo-turn").count(), 0, "a turn with no changes shows no undo control");
   ok("B46: a turn with no changes shows no undo control");
+
+  await b40NewRun();
+  await setPrompt("/check-only-pass");
+  await prompt.press("Enter");
+  await b46Allow(1);
+  await page.getByTestId("verdict-stamp").filter({ hasText: "CHECK PASSED" }).first().waitFor({ timeout: 8000 });
+  await page.getByTestId("turn-proof").last().filter({ hasText: "Check passed: `npm test`." }).waitFor({ timeout: 8000 });
+  assert.equal(await page.getByTestId("undo-turn").count(), 0, "a check-only pass has no undo control");
+  ok("B48: a passing check with no edits shows CHECK PASSED, not NO CHANGES");
+
+  await b40NewRun();
+  await setPrompt("/check-only-fail");
+  await prompt.press("Enter");
+  await b46Allow(1);
+  await page.getByTestId("verdict-stamp").filter({ hasText: "CHECK FAILED" }).first().waitFor({ timeout: 8000 });
+  await page.getByTestId("turn-proof").last().filter({ hasText: "Check failed: only `greeting` test did not pass; the other test passed." }).waitFor({ timeout: 8000 });
+  assert.equal(await page.getByTestId("undo-turn").count(), 0, "a check-only failure has no undo control");
+  ok("B48: a failing check with no edits shows CHECK FAILED and names the failing test");
 
   await b40NewRun();
   await setPrompt("/skill-warning");

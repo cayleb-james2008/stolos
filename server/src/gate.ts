@@ -5,7 +5,8 @@ import { runKernelAsync } from "./kernel-spawn.ts";
 import { decodeReceiptToken, formatReceipt, parseReceipt, type Parsed } from "./gate-receipt.ts";
 import { validateEvidence } from "./evidence.ts";
 import { sha256, writePrivateTempFile } from "./util.ts";
-import type { GateResult, GateVerdict } from "./types.ts";
+import { failedCheckSummary, shortCheckCommand } from "./check-summary.ts";
+import type { GateResult, GateVerdict, ReceiptCheck } from "./types.ts";
 
 export { formatReceipt, parseReceipt } from "./gate-receipt.ts";
 
@@ -72,7 +73,17 @@ function classifyContract(p: Parsed): Verdict {
 
 function classifyLegacy(p: Parsed, lastEditAt: number | null): Verdict {
   if (p.edits.length === 0) {
-    return { verdict: "NO_CHANGES", summary: "No file changes to verify.", lastEditAt: null };
+    if (p.checks.length === 0) return { verdict: "NO_CHANGES", summary: "No file changes to verify.", lastEditAt: null };
+    let latest: ReceiptCheck | null = null;
+    for (const c of p.checks) {
+      if (!latest || c.at >= latest.at) latest = c;
+    }
+    if (!latest) return { verdict: "NO_CHANGES", summary: "No file changes to verify.", lastEditAt: null };
+    if (latest.passed) {
+      const short = shortCheckCommand(latest.command);
+      return { verdict: "CHECK_PASSED", summary: short ? "Check passed: `" + short + "`." : "Check passed.", lastEditAt: null };
+    }
+    return { verdict: "CHECK_FAILED", summary: failedCheckSummary(latest.command, undefined, true), lastEditAt: null };
   }
   const after = p.checks.filter((c) => lastEditAt !== null && c.at > lastEditAt);
   if (after.length === 0) {
@@ -128,7 +139,7 @@ function classifyLegacy(p: Parsed, lastEditAt: number | null): Verdict {
   }
   return {
     verdict: "FAILED",
-    summary: "Last check failed" + (last.exitCode !== null ? " (exit " + last.exitCode + ")" : "") + ": " + last.command.slice(0, 140),
+    summary: failedCheckSummary(last.command, undefined, false),
     lastEditAt,
   };
 }
@@ -173,7 +184,7 @@ type GateOutput = { verdict: GateVerdict; summary: string };
 function parseGateOutput(stdout: string): GateOutput | null {
   const out = stdout.split("\n").map((l) => l.trim()).filter(Boolean);
   const verdict = out[0] as GateVerdict;
-  if (!["VERIFIED", "NEEDS_CHECK", "FAILED", "NO_CHANGES", "NOT VERIFIED", "INCONCLUSIVE", "DONE"].includes(verdict)) return null;
+  if (!["VERIFIED", "NEEDS_CHECK", "FAILED", "CHECK_PASSED", "CHECK_FAILED", "NO_CHANGES", "NOT VERIFIED", "INCONCLUSIVE", "DONE"].includes(verdict)) return null;
   return { verdict, summary: out.slice(1).join(" ") };
 }
 

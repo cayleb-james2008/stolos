@@ -21,7 +21,9 @@ const cases: Array<[string, string, string]> = [
   ["no check", receipt([edit(100)], []), "NEEDS_CHECK"],
   ["failed", receipt([edit(100)], [check(110, false, 2)]), "FAILED"],
   ["later pass wins", receipt([edit(100)], [check(110, false, 1), check(120, true)]), "VERIFIED"],
-  ["no edits", receipt([], [check(110, true)]), "NO_CHANGES"],
+  ["no edits no checks", receipt([], []), "NO_CHANGES"],
+  ["no edits passing check", receipt([], [check(110, true, 0, "npm test")]), "CHECK_PASSED"],
+  ["no edits failing check", receipt([], [check(110, false, 1, "npm test")]), "CHECK_FAILED"],
   ["multiple edits, max timestamp", receipt([edit(100), edit(130, "b.txt")], [check(120, true), check(140, true)]), "VERIFIED"],
 ];
 
@@ -251,6 +253,26 @@ test("the built Rattle core agrees with the TypeScript mirror on the verdict tab
       assert.equal(res.verdict, expected, name + " core");
       assert.match(res.summary, /\S/, name + " summary");
       assert.ok(res.coreHash && res.coreHash.length >= 8, name + " hash");
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("check-only and failed check summaries name the check in the TS mirror and Rattle core", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-check-summary-"));
+  try {
+    const samples: Array<[string, string, string]> = [
+      ["pass only", receipt([], [check(110, true, 0, "npm test")]), "Check passed: `npm test`."],
+      ["fail only", receipt([], [check(110, false, 1, "npm test")]), "Check failed: `npm test` did not pass."],
+      ["fail after edit", receipt([edit(100)], [check(110, false, 1, "npm test")]), "The command `npm test` failed."],
+    ];
+    for (const [name, text, expected] of samples) {
+      const mirror = classifyTS(text);
+      assert.equal(mirror.summary, expected, name + " mirror summary");
+      const res = evaluateReceipt(text, { dir, env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
+      if (coreInfo().exists) assert.equal(res.source, "rattle", name + " core source");
+      assert.equal(res.summary, expected, name + " summary");
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

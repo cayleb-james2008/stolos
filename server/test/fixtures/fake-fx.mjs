@@ -1066,6 +1066,30 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/check-only-pass") {
+    inTurn = true;
+    if (!(await fakeShell("npm test", 0, "✔ convert works (0.4ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_check_only_pass", content: { type: "text", text: "tests passed" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/check-only-fail") {
+    inTurn = true;
+    if (!(await fakeShell("npm test", 1, "✔ convert works (0.4ms)\n✖ greeting (0.7ms)\nℹ tests 2\nℹ pass 1\nℹ fail 1\n"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_check_only_fail", content: { type: "text", text: "tests failed" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/fail-check") {
     inTurn = true;
     const writeId = "call_fail_write_" + ++toolSeq;
@@ -1099,7 +1123,7 @@ async function runTurn(id, text, images = []) {
       promptResolve?.({ stopReason: "cancelled", usage: null });
       return;
     }
-    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 1, stdout: "check failed\n" } });
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 1, stdout: "✔ convert works (0.4ms)\n✖ greeting (0.7ms)\nℹ tests 2\nℹ pass 1\nℹ fail 1\n" } });
     notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_fail", content: { type: "text", text: "check failed" } });
     inTurn = false;
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
