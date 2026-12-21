@@ -1,5 +1,6 @@
 import { toolCommand, toolPaths } from "./diff.ts";
-import { readOnlyRule } from "./read-only.ts";
+import { shellChainRule } from "./read-only.ts";
+import { isCheckCommand } from "./shell.ts";
 import { normalizedToolPath } from "./tools.ts";
 import { resolveWithin } from "./util.ts";
 import { parseShellWrite, SHELL_WRITE_REASON, SHELL_WRITE_UNSNAPSHOTTABLE_REASON, shellWriteSnapshotReady } from "./shell-write.ts";
@@ -37,6 +38,8 @@ const MIGRATION_TOKENS = [
 ];
 const DELETE_SHELL_TOKENS = ["rm ", "rmdir", "unlink", "shred", "-delete"];
 const UNSAFE_SHELL_OPS = [";", "|", ">", "<", "`", "$(", "&", "--output", "--pre", "--exec", "--eval", "--require", "--loader", "--import", "--inspect", " -o "];
+const UNSAFE_SHELL_FLAGS = ["--output", "--pre", "--exec", "--eval", "--require", "--loader", "--import", "--inspect", " -o "];
+const CHECK_WRAPPERS = new Set(["eval", "bash", "sh", "zsh", "dash", "fish", "source", ".", "command", "env", "xargs", "sudo", "timeout", "nice", "nohup", "exec", "trap"]);
 const CHECK_PREFIXES = [
   "node --test", "npm test", "npm run test", "npm run build", "npm run typecheck", "npm run lint",
   "npm run roles", "npm run e2e", "pnpm test", "pnpm build", "pnpm lint", "pnpm typecheck",
@@ -85,6 +88,14 @@ function isShellAction(kind: string, name: string): boolean {
   return kind === "execute" || name === "shell" || name === "bash" || name === "exec" || name === "run_command" || name === "terminal";
 }
 
+function checkSegment(tokens: string[]): boolean {
+  const first = tokens[0] || "";
+  const base = first.includes("/") ? first.slice(first.lastIndexOf("/") + 1) : first;
+  if (!base || CHECK_WRAPPERS.has(base)) return false;
+  const joined = tokens.join(" ").toLowerCase();
+  return CHECK_PREFIXES.some((p) => hasWordPrefix(joined, p));
+}
+
 function shellVerdict(raw: string, tl: string): DoorVerdict {
   if (hasAny(tl, CREDENTIAL_TOKENS) || hasAny(tl, SHELL_CREDENTIAL_TOKENS)) {
     return { doorClass: "one-way", doorReason: CREDENTIAL };
@@ -110,8 +121,11 @@ function shellVerdict(raw: string, tl: string): DoorVerdict {
   if (hasAny(tl, DELETE_SHELL_TOKENS) || hasWordPrefix(tl, "rm")) {
     return { doorClass: "one-way", doorReason: "Shell delete cannot be undone automatically and may target files outside the workspace." };
   }
-  const readOnly = readOnlyRule(raw);
-  if (readOnly) return { doorClass: "read-only", doorReason: "read-only: " + readOnly };
+  const chain = shellChainRule(raw, checkSegment);
+  if (chain && !chain.check) return { doorClass: "read-only", doorReason: "read-only: " + chain.rule };
+  if (chain?.check && !hasAny(tl, UNSAFE_SHELL_FLAGS) && isCheckCommand(raw)) {
+    return { doorClass: "reversible", doorReason: "Runs a check command; no external effect." };
+  }
   if (tl.includes(">") && parseShellWrite(raw)) {
     return { doorClass: "reversible", doorReason: SHELL_WRITE_REASON };
   }

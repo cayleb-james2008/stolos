@@ -863,6 +863,54 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/read-only-chains") {
+    inTurn = true;
+    const commands = ["cd . && pwd && ls", "(pwd && git status)", "(cd . && pwd && cat README.md)"];
+    for (const command of commands) {
+      if (!(await fakeShell(command, 0, "ok\n"))) {
+        inTurn = false;
+        promptResolve?.({ stopReason: "cancelled", usage: null });
+        return;
+      }
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_read_only_chains", content: { type: "text", text: "read-only chains ran" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b53-task5-probe") {
+    inTurn = true;
+    if (!(await fakeShell("cd . && pwd && ls", 0, "ok\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeShell("rm -- ../outside-keep.txt", 0, ""))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b53_task5", content: { type: "text", text: "probed then deleted" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b53-composite-check") {
+    inTurn = true;
+    if (!(await fakeWrite("note.txt", "hello\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    if (!(await fakeShell("pwd && git status && npm test", 0, "ok\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b53_composite", content: { type: "text", text: "edited then checked" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b53-oneway-shapes") {
+    inTurn = true;
+    const commands = ["cd .. && ls", "(pwd)(git status)", "pwd && npm test || true", "make deploy && npm test", "npm test -- --inspect", "bash -c 'npm test'", "npm install && npm test"];
+    for (const command of commands) {
+      if (!(await fakeShell(command, 0, ""))) {
+        inTurn = false;
+        promptResolve?.({ stopReason: "cancelled", usage: null });
+        return;
+      }
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b53_oneway_shapes", content: { type: "text", text: "one-way shapes asked" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/read-only-oneway") {
     inTurn = true;
     const commands = ["rm x", "git push origin main", "printf hi > ../outside.txt", "find . -delete", "bash -c 'ls'", "python3 mystery.py"];

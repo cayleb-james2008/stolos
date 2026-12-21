@@ -170,10 +170,30 @@ test("a one-way approved edit is named in the receipt and ends DONE, never NEEDS
   assert.equal(classifyTS(mixed).verdict, "DONE", "mixed edits plus a one-way delete with nothing to check end DONE");
   const mixedWithCheck = formatReceipt("turn_mixed", 1, 200, "end_turn", [edit(100), oneWay], [], undefined, { checkAvailable: true });
   assert.equal(classifyTS(mixedWithCheck).verdict, "NEEDS_CHECK", "a reversible edit still offers Run check when one applies");
+  assert.equal(classifyTS(mixedWithCheck).summary, "One-way change approved; no check ran after the last edit.");
+  const unknownWithCheck = classifyTS(formatReceipt("turn_unknown", 1, 200, "end_turn", [{ ...oneWay, doorReason: "Shell command cannot be classified as safe and reversible.", command: "make deploy" }], [], undefined, { checkAvailable: true }));
+  assert.equal(unknownWithCheck.verdict, "NEEDS_CHECK");
+  assert.equal(unknownWithCheck.summary, "One-way change approved; no check ran after the last edit.");
   const failedDelete = { ...oneWay, exitCode: 1, outcome: "failed" };
   const failed = classifyTS(formatReceipt("turn_failed", 1, 200, "end_turn", [failedDelete], []));
   assert.equal(failed.verdict, "NOT VERIFIED");
   assert.equal(failed.summary, "The command `rm -- ../outside-keep.txt` failed. The edit is still applied.");
+});
+
+test("a failed one-way shell edit never gets the neutral one-way note", () => {
+  const failed = classifyTS(formatReceipt("turn_failed_note", 1, 200, "end_turn", [{
+    at: 100,
+    path: null,
+    kind: "shell",
+    approval: "user_approval",
+    doorClass: "one-way",
+    doorReason: "Shell command cannot be classified as safe and reversible.",
+    exitCode: 1,
+    outcome: "failed",
+    command: "make deploy",
+  }], [], undefined, { checkAvailable: true }));
+  assert.equal(failed.verdict, "NOT VERIFIED");
+  assert.match(failed.summary, /^The command `make deploy` failed\./);
 });
 
 test("read-only receipt lines round-trip, stay visible, and cannot inject checks or change the verdict", () => {
