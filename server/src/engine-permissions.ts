@@ -2,7 +2,9 @@ import path from "node:path";
 import type { AcpConn } from "./acp.ts";
 import { toolPaths } from "./diff.ts";
 import { evaluatePermissionAsync } from "./policy.ts";
-import { finishFsWriteTool, snapshotBeforeToolWrite } from "./engine-writes.ts";
+import { snapshotBeforeToolWrite } from "./engine-writes.ts";
+import { finishFsWriteTool } from "./engine-tool-update.ts";
+import { noteApprovalEvent } from "./evidence.ts";
 import { isSecretWorkspacePath, isSecretWriteBlocked, resolveWithin } from "./util.ts";
 import type { PermissionCtx, Runtime, TurnRuntime } from "./engine-types.ts";
 import type { PermissionWaiter } from "./tools.ts";
@@ -48,12 +50,13 @@ export function settlePermission(
     }
   }
   if (w.fsWrite && opts.fsFailedText) finishFsWriteTool(ctx, rt, w, "failed", opts.fsFailedText);
-  ctx.emit(rt.sessionId, "permission.resolved", {
+  const ev = ctx.emit(rt.sessionId, "permission.resolved", {
     requestId,
     optionId: opts.optionId || null,
     cancelled: opts.cancelled,
     ...(opts.policy || {}),
   });
+  noteApprovalEvent(rt.turn, ev, w.toolCallId);
   return w;
 }
 

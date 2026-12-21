@@ -21,9 +21,10 @@ type Props = {
   project: ProjectRec | null;
   transcript: TranscriptState;
   onOpenSession?: (id: string) => void;
+  onReplayEvent?: (seq: number) => void;
 };
 
-export function ChatHeader({ state, session, project, transcript, onOpenSession }: Props) {
+export function ChatHeader({ state, session, project, transcript, onOpenSession, onReplayEvent }: Props) {
   const home = resolveHome(state);
   const tools = transcript.toolOrder.map((id) => transcript.tools[id]).filter(Boolean);
   const lastTool = tools.length ? tools[tools.length - 1] : null;
@@ -244,6 +245,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession 
                 quiet={!running}
                 interrupted={interrupted}
                 title={title}
+                onReplayEvent={onReplayEvent}
               />
             </Suspense>
           )}

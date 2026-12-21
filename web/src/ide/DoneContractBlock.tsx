@@ -1,6 +1,7 @@
 import { CheckCircle2, CircleAlert, XCircle } from "lucide-react";
 import type { DoneContract, DoneContractCriterion, DoneContractResult } from "@/lib/types";
 import { fmtClockSec } from "@/lib/format";
+import { ReplayLink } from "@/ide/ReplayLink";
 
 function stateWord(state: string): string {
   switch (state) {
@@ -36,7 +37,7 @@ function criterionOutcome(c: DoneContractCriterion): "met" | "not met" | "inconc
   return c.result.state === "pass" ? "met" : "not met";
 }
 
-function CriterionRow({ criterion }: { criterion: DoneContractCriterion }) {
+function CriterionRow({ criterion, onReplayEvent }: { criterion: DoneContractCriterion; onReplayEvent?: (seq: number) => void }) {
   const outcome = criterionOutcome(criterion);
   const evidence = criterion.evidence;
   return (
@@ -59,14 +60,20 @@ function CriterionRow({ criterion }: { criterion: DoneContractCriterion }) {
             {evidence.kind === "artifact" ? evidence.path : evidence.command}
           </code>
         </div>
-        <div data-testid="done-contract-baseline">{resultLine("Baseline", criterion.baseline)}</div>
-        <div data-testid="done-contract-evidence">{resultLine("Evidence", criterion.result)}</div>
+        <div data-testid="done-contract-baseline" className="flex flex-wrap items-center gap-1">
+          <span>{resultLine("Baseline", criterion.baseline)}</span>
+          <ReplayLink seq={criterion.baseline?.eventSeq} label="Replay baseline" onClick={onReplayEvent} />
+        </div>
+        <div data-testid="done-contract-evidence" className="flex flex-wrap items-center gap-1">
+          <span>{resultLine("Evidence", criterion.result)}</span>
+          <ReplayLink seq={criterion.result?.eventSeq} label="Replay evidence" onClick={onReplayEvent} />
+        </div>
       </div>
     </li>
   );
 }
 
-export function DoneContractBlock({ contract }: { contract: DoneContract }) {
+export function DoneContractBlock({ contract, onReplayEvent }: { contract: DoneContract; onReplayEvent?: (seq: number) => void }) {
   return (
     <section className="space-y-3" aria-label="Done contract" data-testid="done-contract-block">
       <div>
@@ -83,7 +90,7 @@ export function DoneContractBlock({ contract }: { contract: DoneContract }) {
       ) : (
         <ul className="space-y-2">
           {contract.criteria.map((c, i) => (
-            <CriterionRow key={i} criterion={c} />
+            <CriterionRow key={i} criterion={c} onReplayEvent={onReplayEvent} />
           ))}
         </ul>
       )}

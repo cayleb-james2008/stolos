@@ -1,6 +1,7 @@
 import { lazy } from "react";
 import { FleetThread } from "@/components/fleet/FleetThread";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
+import type { FleetEvent } from "@/lib/types";
 
 const ProofDetail = lazy(() => import("./ProofDetail").then((m) => ({ default: m.ProofDetail })));
 
@@ -12,9 +13,12 @@ type Props = {
   hasEarlier?: boolean;
   loadingEarlier?: boolean;
   onLoadEarlier?: () => void;
+  onReplayEvent?: (seq: number) => void;
+  replayFocus?: FleetEvent | null;
+  onCloseReplayEvent?: () => void;
 };
 
-export function Transcript({ transcript, onSendText, onStop, onSuggestion, hasEarlier, loadingEarlier, onLoadEarlier }: Props) {
+export function Transcript({ transcript, onSendText, onStop, onSuggestion, hasEarlier, loadingEarlier, onLoadEarlier, onReplayEvent, replayFocus, onCloseReplayEvent }: Props) {
   return (
     <FleetThread
       transcript={transcript}
@@ -25,6 +29,9 @@ export function Transcript({ transcript, onSendText, onStop, onSuggestion, hasEa
       hasEarlier={hasEarlier}
       loadingEarlier={loadingEarlier}
       onLoadEarlier={onLoadEarlier}
+      onReplayEvent={onReplayEvent}
+      replayFocus={replayFocus}
+      onCloseReplayEvent={onCloseReplayEvent}
     />
   );
 }

@@ -29,7 +29,7 @@ import {
   resolvePendingPermissions as resolvePendingPermissionsOp,
   scheduleIdle as scheduleIdleOp,
 } from "./engine-runtime.ts";
-import { finishFsWriteTool as finishFsWriteToolOp } from "./engine-writes.ts";
+import { finishFsWriteTool as finishFsWriteToolOp } from "./engine-tool-update.ts";
 import { spawnRuntime as spawnRuntimeOp } from "./engine-connection.ts";
 import { finishBrokenTurn as finishBrokenTurnOp, finishTurn as finishTurnOp } from "./engine-turn.ts";
 

@@ -14,7 +14,13 @@ import { CrownMark } from "@/components/Marks";
 import { TurnProof, type ProofRenderer } from "./TurnProof";
 import { DiffView } from "./DiffView";
 
-type FleetCtxValue = { tools: Record<string, ToolState>; waiting: Set<string>; renderProof: ProofRenderer };
+type FleetCtxValue = {
+  tools: Record<string, ToolState>;
+  toolEventSeq: Record<string, number>;
+  waiting: Set<string>;
+  renderProof: ProofRenderer;
+  onReplayEvent?: (seq: number) => void;
+};
 const FleetCtx = createContext<FleetCtxValue | null>(null);
 
 function useFleetCtx(): FleetCtxValue {
@@ -60,7 +66,7 @@ function PartReasoning({ text, status }: { text?: string; status?: { type?: stri
 }
 
 function PartTool(props: { toolCallId?: string; toolName?: string }) {
-  const { tools, waiting } = useFleetCtx();
+  const { tools, toolEventSeq, waiting } = useFleetCtx();
   const id = props.toolCallId || "";
   const tool = tools[id];
   if (!tool) return null;
@@ -69,7 +75,7 @@ function PartTool(props: { toolCallId?: string; toolName?: string }) {
   const output = toolOutputText(tool);
   const failed = tool.status === "failed";
   return (
-    <div className="space-y-0">
+    <div className="space-y-0" data-event-seq={toolEventSeq[id]}>
       <Tool className="mb-1">
         <ToolHeader
           type={("tool-" + (tool.name || "tool")) as never}
@@ -175,9 +181,9 @@ function PartSteer() {
 }
 
 function PartProof({ data }: { data?: { gate?: GateResult; id?: string } }) {
-  const { renderProof } = useFleetCtx();
+  const { renderProof, onReplayEvent } = useFleetCtx();
   if (!data?.gate) return null;
-  return <TurnProof gate={data.gate} id={data.id || String(data.gate.at)} renderProof={renderProof} />;
+  return <TurnProof gate={data.gate} id={data.id || String(data.gate.at)} renderProof={renderProof} onReplayEvent={onReplayEvent} />;
 }
 
 function UserText({ text }: { text?: string }) {

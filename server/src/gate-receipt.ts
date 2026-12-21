@@ -1,4 +1,5 @@
 import type { DoneContract, DoneContractResult, ReceiptCheck, ReceiptEdit } from "./types.ts";
+import { emptyEvidenceParse, parseEvidenceLine, type EvidenceParse, type ReceiptEvidenceMeta } from "./evidence.ts";
 
 /** Escape one receipt field into a single safe token: no whitespace, controls or line breaks. */
 export function receiptToken(value: unknown, max = 512): string {
@@ -72,6 +73,42 @@ function contractLines(done_contract: DoneContract): string[] {
   return lines;
 }
 
+export type ReceiptFormatOptions = { sessionId: string; turnId?: string; evidence?: ReceiptEvidenceMeta[] };
+
+function evidenceLines(
+  turnId: string,
+  edits: ReceiptEdit[],
+  checks: ReceiptCheck[],
+  done_contract: DoneContract | undefined,
+  opts: ReceiptFormatOptions,
+): string[] {
+  const refs: Array<{ role: string; index: number; seq: number }> = [];
+  const add = (role: string, index: number, seq: number | undefined) => {
+    if (seq !== undefined) refs.push({ role, index, seq });
+  };
+  const lines = ["evidence_ledger v1", "session " + receiptToken(opts.sessionId)];
+  edits.forEach((e, i) => {
+    add("edit", i, e.eventSeq);
+    add("edit_approval", i, e.approvalEventSeq);
+  });
+  checks.forEach((c, i) => {
+    add("check", i, c.eventSeq);
+    add("check_approval", i, c.approvalEventSeq);
+  });
+  done_contract?.criteria.forEach((c, i) => {
+    add("baseline", i, c.baseline?.eventSeq);
+    add("result", i, c.result?.eventSeq);
+  });
+  const meta = new Map((opts.evidence || []).map((e) => [e.seq, e]));
+  const ids = [...new Set(refs.map((r) => r.seq))].sort((a, b) => a - b);
+  for (const seq of ids) {
+    const m = meta.get(seq) || { seq, sessionId: opts.sessionId, turnId: opts.turnId || turnId, type: "event" };
+    lines.push("evidence_event " + seq + " " + receiptToken(m.sessionId) + " " + receiptToken(m.turnId) + " " + receiptToken(m.type));
+  }
+  for (const r of refs) lines.push("evidence_ref " + r.role + " " + r.index + " " + r.seq);
+  return lines;
+}
+
 export function formatReceipt(
   turnId: string,
   startedAt: number,
@@ -80,6 +117,7 @@ export function formatReceipt(
   edits: ReceiptEdit[],
   checks: ReceiptCheck[],
   done_contract?: DoneContract,
+  opts?: ReceiptFormatOptions,
 ): string {
   const lines: string[] = [];
   lines.push("fleet-gate-receipt v1");
@@ -87,6 +125,7 @@ export function formatReceipt(
   lines.push("started_at " + receiptToken(startedAt));
   lines.push("ended_at " + receiptToken(endedAt));
   lines.push("stop " + receiptToken(stopReason || "-"));
+  if (opts?.sessionId) lines.push(...evidenceLines(turnId, edits, checks, done_contract, opts));
   if (done_contract) lines.push(...contractLines(done_contract));
   for (const e of edits) {
     lines.push("edit " + receiptToken(e.at) + " " + receiptToken(e.path || "-") + " " + receiptToken(e.kind || "-"));
@@ -114,6 +153,7 @@ export type Parsed = {
   checks: Array<{ at: number; passed: boolean; exitCode: number | null; command: string }>;
   ended: boolean;
   contract: ParsedContract | null;
+  evidence: EvidenceParse;
 };
 
 function parseResultFields(state: string, exitToken: string, atToken: string): ParsedResult {
@@ -135,12 +175,13 @@ export function decodeReceiptToken(token: string): string {
 }
 
 export function parseReceipt(text: string): Parsed {
-  const out: Parsed = { edits: [], checks: [], ended: false, contract: null };
+  const out: Parsed = { edits: [], checks: [], ended: false, contract: null, evidence: emptyEvidenceParse() };
   let malformedCriterion = false;
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (!line || line === "fleet-gate-receipt v1") continue;
     const parts = line.split(" ");
+    if (parseEvidenceLine(parts, out.evidence)) continue;
     if (parts[0] === "edit" && parts.length >= 4) {
       const at = Number(parts[1]);
       if (Number.isFinite(at)) out.edits.push({ at, path: parts[2] === "-" ? "" : parts[2], kind: parts[3] });
