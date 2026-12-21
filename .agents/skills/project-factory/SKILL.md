@@ -31,7 +31,7 @@ Standing duties: routine dependency bumps (patch/minor updates and lockfile refr
 factory's job under Cayleb's name, done in normal PRs. Dependabot stays enabled only for security
 alerts and security updates. The owner's assistant and the factory may rebuild and restart the
 live daemon on `:4780` when asked, and must bring it to current `main` after each release
-(`scripts/update-live.sh`). Do not touch the in-app git commit/status workflow, old demo run
+(`scripts/update-live.sh`, which rebuilds the proved gate and policy binaries before restart). Do not touch the in-app git commit/status workflow, old demo run
 data, or the Kairos look unless the owner asks.
 
 ## 3. Implement with one implementer

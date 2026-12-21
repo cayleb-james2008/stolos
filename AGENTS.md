@@ -37,6 +37,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 - seeded render-check — isolated daemon on a free port + `/compact`, then `node web/scripts/render-check.mjs` with `FLEET_IDE_BASE`; `npm run gate` uses seeded `:4780`
 - `npm run core:prove` — build + install the Bazel-proved Rattle gate and policy kernels (needs Rattle source, bootstrapped compiler/AnTT, Bazel 9)
 - `npm run core:build` — unproved CLI build of both kernels (labelled unproved)
+- `./scripts/update-live.sh` — bring the live daemon to `main`: fast-forward pull, web build, `npm run core:prove` rebuild of the proved gate and policy binaries before restart, health check and binary hashes
 - `npm run seed`, `./scripts/install-local.sh`, `npm --prefix web audit` — demo seed, launcher install, dependency audit
 
 ## Docs and records
