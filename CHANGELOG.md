@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-21
+
+Undo per turn, and quieter skill warnings with failed commands named in the proof summary.
+
+### Added
+
+- **Undo this turn.** Each turn that changes workspace files shows **Undo this turn** with the
+  file count. Stolos saves the workspace state at turn start (non-secret regular files up to
+  2 MB), finds every workspace file the turn changed (including files written or deleted by
+  approved shell commands), and restores them all in one action. A file deleted outside the
+  workspace, changed outside the app, now a symlink or folder, secret, or too large or
+  inconsistent is named as not restored. A partial undo says "Partially undone" and never reads
+  as fully undone. The result updates the turn receipt (`undo status` / `undo restored` /
+  `undo not_restored` lines), the proof card and the Changes list, and stays after a reload.
+  Turns with no file changes show no undo control. Per-file snapshot restore stays.
+
+### Fixed
+
+- **Broken skill links show one plain notice.** A broken skill link warning from `fx` becomes one
+  plain notice naming the paths. Each path shows once across turns, runs and reload. Real skill
+  loading errors stay visible.
+- **A failed command is named in the proof summary.** A turn with a failed shell command ends
+  `NOT VERIFIED` with the command in the one-line summary, for example "The command `false`
+  failed. The edit is still applied." The receipt is unchanged.
+
 ## [0.7.0] — 2026-12-21
 
 Honest proof outcomes, a safer update path and a neutral note for unusable check plans.
@@ -320,7 +345,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.8.0
 [0.7.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.7.0
 [0.6.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.6.0
 [0.5.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.5.0
