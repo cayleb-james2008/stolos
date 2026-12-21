@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { classifyTS, evaluateReceipt, formatReceipt, parseReceipt, resolveCorePath, coreInfo } from "../src/gate.ts";
 import { checkCommandMayWrite } from "../src/workspace-diff.ts";
@@ -87,7 +88,7 @@ test("a gate receipt with one edit and a pre-edit check never returns VERIFIED",
   ]);
   const verdict = classifyTS(text);
   assert.equal(verdict.verdict, "NEEDS_CHECK");
-  const res = evaluateReceipt(text, { dir: path.join(path.dirname(resolveCorePath()), "tmp"), env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
+  const res = evaluateReceipt(text, { dir: os.tmpdir(), env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
   if (coreInfo().exists) assert.equal(res.source, "rattle");
   assert.equal(res.verdict, "NEEDS_CHECK");
 });
@@ -97,7 +98,7 @@ test("a check-only receipt whose check command can write is not CHECK_PASSED in 
   const mirror = classifyTS(text);
   assert.equal(mirror.verdict, "NEEDS_CHECK");
   assert.equal(mirror.summary, "The check command can change files; run a check again.");
-  const res = evaluateReceipt(text, { dir: path.join(path.dirname(resolveCorePath()), "tmp"), env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
+  const res = evaluateReceipt(text, { dir: os.tmpdir(), env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
   if (coreInfo().exists) assert.equal(res.source, "rattle");
   assert.equal(res.verdict, "NEEDS_CHECK");
   assert.equal(res.summary, "The check command can change files; run a check again.");
@@ -108,7 +109,7 @@ test("check-only receipts keep CHECK_PASSED for write-free check commands", () =
   assert.equal(classifyTS(safeText).verdict, "CHECK_PASSED");
   const writeText = formatReceipt("turn_write", 1, 200, "end_turn", [], [check(110, true, "sed -i s/a/b/ f && npm test")]);
   assert.equal(classifyTS(writeText).verdict, "NEEDS_CHECK");
-  const res = evaluateReceipt(writeText, { dir: path.join(path.dirname(resolveCorePath()), "tmp"), env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
+  const res = evaluateReceipt(writeText, { dir: os.tmpdir(), env: { ...process.env, FLEET_IDE_RATTLE_CORE: resolveCorePath() } });
   if (coreInfo().exists) assert.equal(res.source, "rattle");
   assert.equal(res.verdict, "NEEDS_CHECK");
 });
@@ -184,7 +185,7 @@ test("write-shaped checks stay unproven after receipt encoding, in the mirror an
     "git checkout -- f && npm test",
   ];
   for (const command of writeShaped) assert.equal(checkCommandMayWrite(command), true, command);
-  const dir = fs.mkdtempSync(path.join(path.dirname(resolveCorePath()), "tmp-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-guard-"));
   try {
     for (const [i, command] of writeShaped.entries()) {
       const text = formatReceipt("turn_guard_" + i, 1, 200, "end_turn", [], [check(110, true, command)]);
