@@ -49,3 +49,5 @@ One or two lines per item. Older detail is archived outside the repo.
   Dependabot version-bump config while keeping security alerts and security updates on.
 - B40 — Risk-tiered autonomy: reversible per-turn batch approval, one-way doors always ask
   with a plain reason, and receipts name batch approval.
+- v0.5.0 — Release: proof replay links, risk-tiered autonomy, neutral unchecked-edit Run
+  check, and repository hygiene.
