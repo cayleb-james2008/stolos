@@ -59,3 +59,7 @@ One or two lines per item. Older detail is archived outside the repo.
   probes.
 - B43 — Read-only shell allowlist: exact allowlisted probes (`git status`, `git diff`, `pwd`, …)
   run without a prompt, name their rule in the receipt, and stay visible in replay.
+- B44 — Proof gaps: invalid/malformed contract blocks show a neutral unusable-check-plan note
+  with the same one-tap Run check (parse error stays in the receipt record); successful
+  one-way-approved outside-workspace deletes end `DONE` ("Done and recorded, nothing to check")
+  with the approval named in the receipt, never `NEEDS_CHECK`.

@@ -721,6 +721,40 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/contract-invalid" || text === "Create ready.txt with a malformed check plan.") {
+    inTurn = true;
+    const bad = { criteria: [{ check: "test -f ready.txt", description: "ready exists" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_invalid", content: { type: "text", text: "<done_contract>" + JSON.stringify(bad) + "</done_contract>" } });
+    if (!(await fakeWrite("ready.txt", "ready\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_contract_invalid_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/late-invalid-contract") {
+    inTurn = true;
+    if (!(await fakeWrite("late-ready.txt", "ready\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    const bad = { criteria: [{ check: "test -f late-ready.txt", description: "late-ready exists" }] };
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_late_contract_invalid", content: { type: "text", text: "<done_contract>" + JSON.stringify(bad) + "</done_contract>" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_late_contract_invalid_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/outside-delete") {
+    inTurn = true;
+    try { fs.writeFileSync("../outside-keep.txt", "keep\n"); } catch { /* parent may be unavailable */ }
+    if (!(await fakeShell("rm -- ../outside-keep.txt && test ! -e ../outside-keep.txt", 0, ""))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    try { fs.rmSync("../outside-keep.txt", { force: true }); } catch { /* already gone */ }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_outside_delete_done", content: { type: "text", text: "deleted outside file" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/question" || text === "What is this project?") {
     inTurn = true;
     notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_question", content: { type: "text", text: "This is a demo project." } });

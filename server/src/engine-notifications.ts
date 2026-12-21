@@ -22,7 +22,11 @@ export function handleNotification(ctx: NotificationCtx, rt: Runtime, method: st
       if (su === "agent_message_chunk" && rt.turn) {
         const scan = scanAgentContract(rt.turn, messageId, text);
         if (scan.found && scan.late) {
-          ctx.emit(rt.sessionId, "notice", { text: "Done contract ignored: it arrived after the first edit.", tone: "warn" });
+          if (scan.contract?.invalid) {
+            ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: scan.contract });
+          } else {
+            ctx.emit(rt.sessionId, "notice", { text: "Done contract ignored: it arrived after the first edit.", tone: "warn" });
+          }
         } else if (scan.contract) {
           ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: scan.contract });
         }

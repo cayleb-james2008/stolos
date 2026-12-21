@@ -68,6 +68,7 @@ export type GateVerdict =
   | "NO_CHANGES"
   | "NOT VERIFIED"
   | "INCONCLUSIVE"
+  | "DONE"
   | "RUNNING";
 
 export type GateResult = {

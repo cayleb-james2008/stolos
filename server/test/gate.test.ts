@@ -106,6 +106,50 @@ test("normal receipts keep the v1 format and verdicts", () => {
   assert.match(unsafe, /^edit 100 a%20b%25c edit$/m);
 });
 
+test("an invalid contract logs its parse error in the record and falls back to a neutral unchecked note", () => {
+  const text = formatReceipt("turn_bad_contract", 1, 200, "end_turn", [edit(100)], [], {
+    request: "Create ready.txt.",
+    criteria: [],
+    recordedAt: 1,
+    invalid: "done_contract block is not valid JSON",
+  });
+  assert.match(text, /^contract_invalid done_contract%20block%20is%20not%20valid%20JSON$/m);
+  const verdict = classifyTS(text);
+  assert.equal(verdict.verdict, "NEEDS_CHECK");
+  assert.equal(verdict.summary, "Edit applied. The model's check plan was unusable.");
+  assert.equal(/not valid JSON/.test(verdict.summary), false, "the parse error stays in the record, not the user note");
+  const fixed = formatReceipt("turn_bad_contract", 1, 200, "end_turn", [edit(100)], [check(110, true)], {
+    request: "Create ready.txt.",
+    criteria: [],
+    recordedAt: 1,
+    invalid: "done_contract block is not valid JSON",
+  });
+  assert.equal(classifyTS(fixed).verdict, "VERIFIED", "a passing check after the edit still verifies strictly");
+});
+
+test("a one-way approved edit is named in the receipt and ends DONE, never NEEDS_CHECK, without a check", () => {
+  const oneWay: ReceiptEdit = {
+    at: 100,
+    path: null,
+    kind: "shell",
+    approval: "user_approval",
+    doorClass: "one-way",
+    doorReason: "Shell delete cannot be undone automatically and may target files outside the workspace.",
+  };
+  const text = formatReceipt("turn_outside", 1, 200, "end_turn", [oneWay], []);
+  assert.match(text, /^approval edit 0 user_approval one-way /m);
+  const parsed = parseReceipt(text);
+  assert.equal(parsed.edits[0].approval, "user_approval");
+  assert.equal(parsed.edits[0].doorClass, "one-way");
+  const verdict = classifyTS(text);
+  assert.equal(verdict.verdict, "DONE");
+  assert.equal(verdict.summary, "Done and recorded, nothing to check.");
+  assert.equal(classifyTS(formatReceipt("turn_outside", 1, 200, "end_turn", [oneWay], [check(110, false, 1)])).verdict, "FAILED");
+  assert.equal(classifyTS(formatReceipt("turn_outside", 1, 200, "end_turn", [oneWay], [check(110, true)])).verdict, "VERIFIED");
+  const mixed = formatReceipt("turn_mixed", 1, 200, "end_turn", [edit(100), oneWay], []);
+  assert.equal(classifyTS(mixed).verdict, "NEEDS_CHECK", "a reversible edit still needs a check");
+});
+
 test("read-only receipt lines round-trip, stay visible, and cannot inject checks or change the verdict", () => {
   const text = formatReceipt("turn_ro", 1, 200, "end_turn", [edit(100)], [check(110, true)], undefined, {
     readOnly: [

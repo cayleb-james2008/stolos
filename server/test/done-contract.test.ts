@@ -235,6 +235,89 @@ test("a deliberate no-op with a contract is NOT VERIFIED while legacy no-op stay
   }
 });
 
+test("an invalid contract shows a neutral note, logs the parse error, and Run check verifies the edit", async () => {
+  const h = setupContractEngine();
+  try {
+    fs.writeFileSync(
+      path.join(h.projectDir, "package.json"),
+      JSON.stringify({ scripts: { test: "node -e \"process.exit(0)\"" } }),
+    );
+    const { session } = await h.engine.createSession(h.project.id);
+    const result = await runTurnWithApprovals(h, session.id, "/contract-invalid");
+    assert.equal(result.gate.verdict, "NEEDS_CHECK");
+    assert.equal(result.gate.summary, "Edit applied. The model's check plan was unusable.");
+    assert.equal(/criterion|JSON/.test(result.gate.summary), false, "the parse error stays out of the user summary");
+    assert.match(result.gate.done_contract?.invalid || "", /criterion 1 needs observable text/);
+    const contractEvent = result.turnEvents.find((e) => e.type === "done_contract");
+    assert.ok(contractEvent, "the invalid contract is kept in the record");
+    assert.match(result.gate.receiptText, /^contract_invalid .*criterion%201%20needs%20observable%20text/m);
+    assert.equal(result.gate.edits.length, 1);
+
+    const info = h.engine.checkInfo(session.id, result.turnId);
+    assert.equal(info.available, true);
+    assert.deepEqual(info.commands, ["npm test"]);
+    assert.deepEqual(info.sources, ["project"]);
+    const checked = await h.engine.runCheck(session.id, result.turnId);
+    assert.equal(checked.ok, true);
+    if (!checked.ok) return;
+    assert.equal(checked.gate.verdict, "VERIFIED");
+    assert.equal(checked.gate.checks.length, 1);
+    assert.match(checked.gate.receiptText, /^contract_invalid /m, "Run check keeps the debug record");
+    assert.ok(checked.gate.evidenceEventIds?.includes(checked.gate.checks[0].eventSeq!), "replay evidence stays linked");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a malformed contract block that arrives late also gets the neutral note and Run check", async () => {
+  const h = setupContractEngine();
+  try {
+    fs.writeFileSync(
+      path.join(h.projectDir, "package.json"),
+      JSON.stringify({ scripts: { test: "node -e \"process.exit(0)\"" } }),
+    );
+    const { session } = await h.engine.createSession(h.project.id);
+    const result = await runTurnWithApprovals(h, session.id, "/late-invalid-contract");
+    assert.equal(result.gate.verdict, "NEEDS_CHECK");
+    assert.equal(result.gate.summary, "Edit applied. The model's check plan was unusable.");
+    assert.match(result.gate.done_contract?.invalid || "", /criterion 1 needs observable text/);
+    assert.match(result.gate.receiptText, /^contract_invalid /m);
+    assert.equal(result.turnEvents.some((e) => e.type === "notice" && /Done contract ignored/.test(String(e.data.text))), false);
+    const checked = await h.engine.runCheck(session.id, result.turnId);
+    assert.equal(checked.ok, true);
+    if (!checked.ok) return;
+    assert.equal(checked.gate.verdict, "VERIFIED");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a successful outside-workspace delete is DONE and its receipt names the one-way approval", async () => {
+  const h = setupContractEngine();
+  try {
+    const { session } = await h.engine.createSession(h.project.id);
+    const result = await runTurnWithApprovals(h, session.id, "/outside-delete");
+    assert.equal(result.gate.verdict, "DONE");
+    assert.equal(result.gate.summary, "Done and recorded, nothing to check.");
+    assert.equal(result.gate.edits.length, 1);
+    assert.equal(result.gate.edits[0].kind, "shell");
+    assert.equal(result.gate.checks.length, 0);
+    assert.match(result.gate.receiptText, /^approval edit 0 user_approval one-way Shell%20delete%20cannot%20be%20undone/m);
+    assert.match(result.gate.receiptText, /^edit \d+ - shell$/m);
+    assert.match(result.gate.receiptText, /^evidence_ledger v1$/m, "the receipt and replay ledger stay intact");
+    assert.match(result.gate.receiptText, /^evidence_ref edit 0 /m);
+    assert.match(result.gate.receiptText, /^evidence_ref edit_approval 0 /m);
+    assert.equal((result.gate.evidenceEventIds || []).length, 2, "edit and approval events resolve for replay");
+    assert.equal(result.turnEvents.some((e) => e.type === "permission.resolved" && e.data.doorClass === "one-way"), true);
+    const contractEvent = result.turnEvents.find((e) => e.type === "gate" && e.data.turnId === result.turnId);
+    assert.ok(contractEvent, "the gate event is written");
+    const again = await h.engine.runCheck(session.id, result.turnId);
+    assert.equal(again.ok, false, "nothing to run for a one-way delete turn");
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("a turn without a contract keeps the legacy verified proof unchanged", async () => {
   const h = setupContractEngine();
   try {

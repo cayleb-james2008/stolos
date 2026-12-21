@@ -70,10 +70,38 @@ const contractCases: Array<[string, string, string]> = [
   [
     "malformed criterion line",
     contractReceipt([cc("report.txt says ready", checkEvidence, r("fail", 1, 90), r("pass", 0, 110))]).replace(/^criterion .*$/m, "criterion 0 check truncated"),
-    "INCONCLUSIVE",
+    "NEEDS_CHECK",
   ],
   ["zero edits with valid contract", contractReceipt([cc("report.txt says ready", checkEvidence, r("pass", 0, 90), r("pass", 0, 110))], []), "NOT VERIFIED"],
-  ["invalid contract", contractReceipt([], [edit(100)], [], "done_contract needs one to three criteria"), "INCONCLUSIVE"],
+  ["invalid contract", contractReceipt([], [edit(100)], [], "done_contract needs one to three criteria"), "NEEDS_CHECK"],
+  [
+    "outside delete approved one-way",
+    formatReceipt("turn_oneway", 1, 200, "end_turn", [
+      {
+        at: 100,
+        path: null,
+        kind: "shell",
+        approval: "user_approval",
+        doorClass: "one-way",
+        doorReason: "Shell delete cannot be undone automatically and may target files outside the workspace.",
+      },
+    ], []),
+    "DONE",
+  ],
+  [
+    "one-way delete followed by passing check stays strict",
+    formatReceipt("turn_oneway_check", 1, 200, "end_turn", [
+      {
+        at: 100,
+        path: null,
+        kind: "shell",
+        approval: "user_approval",
+        doorClass: "one-way",
+        doorReason: "Shell delete cannot be undone automatically and may target files outside the workspace.",
+      },
+    ], [check(110, true)]),
+    "VERIFIED",
+  ],
   [
     "artifact changed",
     contractReceipt([cc("screenshot exists", { kind: "artifact", path: "shot.png" }, r("absent", null, 90), r("pass", null, 110))]),
