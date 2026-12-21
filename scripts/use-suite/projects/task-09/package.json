@@ -1,0 +1,8 @@
+{
+  "name": "task-09-library",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

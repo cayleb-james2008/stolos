@@ -1,0 +1,8 @@
+{
+  "name": "task-01-greeting",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
