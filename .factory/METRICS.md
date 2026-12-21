@@ -148,9 +148,11 @@ B37 evidence-linked Retro lessons was measured 2026-12-20 after PR #106 (merge `
   48 + header 291); B03 compacted it to 135 px at 390 px (320 px: 153 px wrapped; 768 px: 245–269 px
   unchanged tablet; 1440 px: 141 px unchanged).
 
+B38 done contract was measured 2026-12-21 after PR #108 (merge `8d7b154fb460fd1d6ad2b1990fa13707416d46c0`, base main `5e66246`): new `server/src/done-contract.ts` 162 lines, `gate-receipt.ts` 184, `gate.ts` 196, `core/rattle/src/main.rt` 311, `web/src/ide/DoneContractBlock.tsx` 92, `scripts/measure-contract-overhead.mjs` 174; new tests `done-contract.test.ts` 249, `done-contract-evals.test.ts` 50, `done-contract-overhead.test.ts` 16; `fake-fx.mjs` 884 -> 989, `e2e.mjs` 1,375 -> 1,464 (+4 checks, e2e 64 -> 68), unit tests 277 -> 300 (40 -> 43 files; 297 pass + 3 skipped in CI without proved gate/policy binaries), `web/src/` and server line counts updated by the feature diff; overhead on the 6-task seeded set (5 contract turns): added engine work median ~0.009-0.012 ms/turn against a 16.5-23.1 ms typical seeded edit turn = ~0.05% (below the 20% guard), tokens ~118.3/turn estimate (exact method-prompt delta 366 chars = 91.5 tokens + average contract block 107 chars = 26.8 tokens at ~4 chars/token; fake fx usage is fixed, so this is an estimate). Proved Rattle gate binary `46c46d82…`, theorem `532dbf13…`; policy binary `cfdb2eed…`, theorem `da08432e…`.
+
 ## Rattle proofs (local, x86-64 Linux)
 
-- Gate: Bazel-proved binary `5d251fdc…`, theorem `87cc3773…`; policy: proved binary `cfdb2eed…`,
+- Gate: Bazel-proved binary `46c46d82…`, theorem `532dbf13…`; policy: proved binary `cfdb2eed…`,
   theorem `da08432e…`. Theorem covers MIR proof of the programs plus logic/stdlib/backend chain;
   compiler, AnTT checker and unproved stdlib are trusted; TS parity is tested, not proved.
   Re-run `npm run core:prove` to refresh hashes.
