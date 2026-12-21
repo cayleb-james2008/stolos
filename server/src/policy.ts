@@ -3,20 +3,29 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { runKernelAsync } from "./kernel-spawn.ts";
 import { permissionDecision } from "./tools.ts";
+import { classifyDoorTS, normalizeAction } from "./door.ts";
 import { sha256, writePrivateTempFile } from "./util.ts";
-import type { PermissionOption } from "./types.ts";
+import type { DoorClass, PermissionOption, PolicyAction } from "./types.ts";
 
 export type PolicySource = "rattle" | "ts";
-export type PermissionPolicyResult = { allowed: boolean; always: boolean; source: PolicySource; policyHash?: string };
+export type PermissionPolicyResult = {
+  allowed: boolean;
+  always: boolean;
+  doorClass: DoorClass;
+  doorReason: string;
+  source: PolicySource;
+  policyHash?: string;
+};
+export type PolicyEvalOpts = { dir?: string; env?: NodeJS.ProcessEnv; action?: PolicyAction | null };
 export type PolicyInfo = { path: string; exists: boolean; hash?: string };
 
 const MAX_OPTIONS = 64;
 const MAX_FIELD_CHARS = 512;
 const MAX_REQUEST_BYTES = 32_768;
 
-/** The TS mirror of the Rattle policy kernel for permission decisions. */
-export function classifyPermissionTS(options: PermissionOption[], optionId: string | null): { allowed: boolean; always: boolean } {
-  return permissionDecision(options, optionId);
+/** The TS mirror of the Rattle policy kernel for permission decisions and door classes. */
+export function classifyPermissionTS(options: PermissionOption[], optionId: string | null, action?: PolicyAction | null): { allowed: boolean; always: boolean; doorClass: DoorClass; doorReason: string } {
+  return { ...permissionDecision(options, optionId), ...classifyDoorTS(action ?? null) };
 }
 
 export function resolvePolicyPath(env: NodeJS.ProcessEnv = process.env): string {
@@ -39,10 +48,15 @@ function fieldOk(value: string): boolean {
   return value.length <= MAX_FIELD_CHARS && !/[\t\n\r\0]/.test(value);
 }
 
-/** Build the canonical `fleet-policy v1` line protocol, or null when input cannot be encoded losslessly. */
-export function serializePolicyRequest(options: PermissionOption[], optionId: string | null): string | null {
+/** Build the canonical `fleet-policy` line protocol, or null when input cannot be encoded losslessly. */
+export function serializePolicyRequest(options: PermissionOption[], optionId: string | null, action?: PolicyAction | null): string | null {
   if (!Array.isArray(options) || options.length > MAX_OPTIONS) return null;
-  const lines = ["fleet-policy v1"];
+  const normalized = action ? normalizeAction(action) : null;
+  const lines = [normalized ? "fleet-policy v2" : "fleet-policy v1"];
+  if (normalized) {
+    lines.push("action\t" + normalized.kind + "\t" + normalized.name + "\t" + normalized.pathScope);
+    lines.push("target\t" + normalized.target);
+  }
   for (const opt of options) {
     if (!opt || typeof opt !== "object") return null;
     const id = String(opt.optionId ?? "");
@@ -64,25 +78,30 @@ export function serializePolicyRequest(options: PermissionOption[], optionId: st
   return Buffer.byteLength(text, "utf8") <= MAX_REQUEST_BYTES ? text : null;
 }
 
-function parsePolicyOutput(stdout: string): { allowed: boolean; always: boolean } | null {
+type PolicyOutput = { allowed: boolean; always: boolean; doorClass: DoorClass; doorReason: string };
+
+function parsePolicyOutput(stdout: string): PolicyOutput | null {
   const lines = stdout.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (lines.length < 2) return null;
+  if (lines.length < 4) return null;
   if (lines[0] !== "allow" && lines[0] !== "deny") return null;
   if (lines[1] !== "always" && lines[1] !== "once") return null;
-  return { allowed: lines[0] === "allow", always: lines[1] === "always" };
+  if (lines[2] !== "reversible" && lines[2] !== "one-way") return null;
+  const doorReason = lines.slice(3).join(" ").slice(0, 400);
+  if (!doorReason) return null;
+  return { allowed: lines[0] === "allow", always: lines[1] === "always", doorClass: lines[2], doorReason };
 }
 
 /** Decide a permission option. Runtime paths await this async bridge so a hanging kernel cannot block the daemon loop. */
 export async function evaluatePermissionAsync(
   options: PermissionOption[],
   optionId: string | null,
-  opts: { dir?: string; env?: NodeJS.ProcessEnv } = {},
+  opts: PolicyEvalOpts = {},
 ): Promise<PermissionPolicyResult> {
   const env = opts.env || process.env;
-  const mirror = classifyPermissionTS(options, optionId);
+  const mirror = classifyPermissionTS(options, optionId, opts.action || null);
   const info = policyInfo(env);
   if (info.exists) {
-    const request = serializePolicyRequest(options, optionId);
+    const request = serializePolicyRequest(options, optionId, opts.action || null);
     if (request !== null) {
       const dir = opts.dir || path.join(path.dirname(info.path), "tmp");
       let file: string | null = null;
@@ -111,13 +130,13 @@ export async function evaluatePermissionAsync(
 export function evaluatePermission(
   options: PermissionOption[],
   optionId: string | null,
-  opts: { dir?: string; env?: NodeJS.ProcessEnv } = {},
+  opts: PolicyEvalOpts = {},
 ): PermissionPolicyResult {
   const env = opts.env || process.env;
-  const mirror = classifyPermissionTS(options, optionId);
+  const mirror = classifyPermissionTS(options, optionId, opts.action || null);
   const info = policyInfo(env);
   if (info.exists) {
-    const request = serializePolicyRequest(options, optionId);
+    const request = serializePolicyRequest(options, optionId, opts.action || null);
     if (request !== null) {
       const dir = opts.dir || path.join(path.dirname(info.path), "tmp");
       let file: string | null = null;

@@ -9,7 +9,7 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
 ## Stack contract
 
 - **Rattle (`.rt`) owns pure backend and domain logic where it is supported** — today
-  `fleet-gate` (`core/rattle/src/main.rt`) and the `fleet-policy` v1 permission kernel
+  `fleet-gate` (`core/rattle/src/main.rt`) and the `fleet-policy` v1/v2 permission and door-class kernel
   (`core/rattle/policy/policy.rt`). Rattle is a research preview, never production-ready, x86-64
   Linux only, not maintained or security audited. Keep the proved/unproved wording honest, keep
   a TypeScript mirror and parity table, label `source: "rattle"` only when the binary actually

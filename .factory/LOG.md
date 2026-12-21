@@ -47,3 +47,5 @@ One or two lines per item. Older detail is archived outside the repo.
 - Live daemon — Rebuilt and restarted on current main; one real `fx` turn verified proof and undo.
 - Records — Collapsed factory records, archived old detail outside the repo, and removed routine
   Dependabot version-bump config while keeping security alerts and security updates on.
+- B40 — Risk-tiered autonomy: reversible per-turn batch approval, one-way doors always ask
+  with a plain reason, and receipts name batch approval.

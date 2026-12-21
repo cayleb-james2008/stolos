@@ -251,8 +251,8 @@ export class Engine extends EngineEvents {
     return cancelOp(makeOperationsCtx(this.ctxHost), sessionId);
   }
 
-  async resolvePermission(sessionId: string, requestId: string, optionId: string | null): Promise<{ ok: boolean }> {
-    return resolvePermissionOp(makePermissionCtx(this.ctxHost), sessionId, requestId, optionId);
+  async resolvePermission(sessionId: string, requestId: string, optionId: string | null, opts: { grantReversible?: boolean } = {}): Promise<{ ok: boolean }> {
+    return resolvePermissionOp(makePermissionCtx(this.ctxHost), sessionId, requestId, optionId, opts);
   }
 
   async setConfig(sessionId: string, configId: string, value: string): Promise<ConfigOption[]> {

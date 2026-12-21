@@ -1,0 +1,205 @@
+import { toolCommand, toolPaths } from "./diff.ts";
+import { normalizedToolPath } from "./tools.ts";
+import { resolveWithin } from "./util.ts";
+import type { DoorClass, PermissionOption, PolicyAction, ToolState } from "./types.ts";
+import type { Runtime } from "./engine-types.ts";
+
+export type DoorVerdict = { doorClass: DoorClass; doorReason: string };
+
+const NO_ACTION = "The action was not described, so Stolos cannot classify it as reversible.";
+const CREDENTIAL = "Touches credentials; this is a one-way door.";
+const CREDENTIAL_TOKENS = [
+  ".ssh", ".aws", ".gnupg", ".kube", ".docker/config.json", ".npmrc", ".netrc", ".git-credentials",
+  ".env", "credentials", "secret", "id_rsa", "id_ed25519", ".pem", "password", "token", "keychain",
+];
+const SHELL_CREDENTIAL_TOKENS = [
+  "printenv", "gh auth", "aws_secret", "aws_access", "github_token", "gh_token", "api_key",
+  "/etc/shadow", "find-generic-password",
+];
+const PUBLISH_TOKENS = [
+  "npm publish", "yarn publish", "pnpm publish", "bun publish", "cargo publish", "twine upload",
+  "docker push", "helm push", "gh release create", "vercel deploy", "netlify deploy", "fly deploy",
+  "flyctl deploy", "kubectl apply", "kubectl delete", "terraform apply", "terraform destroy",
+  "cdk deploy", "sam deploy", "serverless deploy", "firebase deploy", "gcloud deploy",
+  "wrangler deploy", "wrangler publish", "npm run deploy", "pnpm deploy", "yarn deploy",
+  "docker compose up", "docker-compose up",
+];
+const EXTERNAL_TOKENS = [
+  "curl", "wget", "netcat", "sendmail", "mailx", "mutt", "smtp", "gh api", "gh issue create",
+  "gh issue comment", "gh pr create", "gh pr comment", "gh pr merge", "ssh ", "scp ", "sftp ", "rsync ",
+];
+const MIGRATION_TOKENS = [
+  "migrate reset", "migrate:fresh", "migrate:reset", "migrate rollback", "migrate:rollback",
+  "db:drop", "db:reset", "dropdb", "drop table", "drop database", "drop schema", "truncate",
+  "flushall", "flushdb", "alembic downgrade", "flyway clean", "liquibase dropall",
+];
+const DELETE_SHELL_TOKENS = ["rm ", "rmdir", "unlink", "shred", "-delete"];
+const UNSAFE_SHELL_OPS = [";", "|", ">", "<", "`", "$(", "&", "--output", "--pre", "--exec", "--eval", "--require", "--loader", "--import", "--inspect", " -o "];
+const CHECK_PREFIXES = [
+  "node --test", "npm test", "npm run test", "npm run build", "npm run typecheck", "npm run lint",
+  "npm run roles", "npm run e2e", "pnpm test", "pnpm build", "pnpm lint", "pnpm typecheck",
+  "yarn test", "yarn build", "yarn lint", "yarn typecheck", "bun test", "pytest", "cargo test",
+  "cargo build", "cargo check", "go test", "go build", "make test", "make check", "test", "[",
+];
+const READONLY_PREFIXES = [
+  "ls", "pwd", "cat", "head", "tail", "wc", "rg", "grep", "echo", "git status", "git diff", "git log",
+  "git show", "test", "[",
+];
+const READONLY_SHELL_REASON = "Read-only shell command; approve it one at a time because it is not an edit or check.";
+const READONLY_ACTION_REASON = "Read-only action; approve it one at a time because it is not an edit or check.";
+
+/** Normalize one policy field for the line protocol: no tabs/newlines, single spaces, bounded. */
+export function normalizePolicyField(value: unknown): string {
+  return String(value ?? "").replace(/[\t\r\n\0]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 2048);
+}
+
+export function normalizeAction(action: PolicyAction): PolicyAction {
+  const scope = action.pathScope === "inside" || action.pathScope === "outside" ? action.pathScope : "none";
+  const kind = normalizePolicyField(action.kind).toLowerCase();
+  const name = normalizePolicyField(action.name).toLowerCase();
+  const rawTarget = String(action.target ?? "");
+  const isShell = kind === "execute" || name === "shell" || name === "bash" || name === "exec" || name === "run_command" || name === "terminal";
+  // A control character can hide a second command after the first safe one; keep it visible to the unsafe-operator rule.
+  const unsafeControl = isShell && /[\r\n\t\0]/.test(rawTarget);
+  return {
+    kind,
+    name,
+    pathScope: scope,
+    target: normalizePolicyField(unsafeControl ? "; " + rawTarget : rawTarget),
+  };
+}
+
+function hasAny(text: string, tokens: readonly string[]): boolean {
+  return tokens.some((t) => text.includes(t));
+}
+
+function hasWordPrefix(text: string, prefix: string): boolean {
+  if (!text.startsWith(prefix)) return false;
+  return text.length === prefix.length || text[prefix.length] === " ";
+}
+
+function isShellAction(kind: string, name: string): boolean {
+  return kind === "execute" || name === "shell" || name === "bash" || name === "exec" || name === "run_command" || name === "terminal";
+}
+
+function shellVerdict(tl: string): DoorVerdict {
+  if (hasAny(tl, CREDENTIAL_TOKENS) || hasAny(tl, SHELL_CREDENTIAL_TOKENS)) {
+    return { doorClass: "one-way", doorReason: CREDENTIAL };
+  }
+  if (tl.includes("git push")) {
+    const force = hasAny(tl, ["--force", " -f", "--mirror", "--delete", " +"]);
+    return force
+      ? { doorClass: "one-way", doorReason: "Force-pushes or deletes remote refs; the remote state cannot be undone." }
+      : { doorClass: "one-way", doorReason: "Pushes commits to a remote; the remote state cannot be undone." };
+  }
+  if (hasAny(tl, PUBLISH_TOKENS)) {
+    return { doorClass: "one-way", doorReason: "Publishes or deploys; this changes an external system." };
+  }
+  if (hasAny(tl, EXTERNAL_TOKENS)) {
+    return { doorClass: "one-way", doorReason: "Sends data to an external service or message; external state cannot be undone." };
+  }
+  if (tl.includes("git reset --hard") || tl.includes("git clean -f")) {
+    return { doorClass: "one-way", doorReason: "Destroys uncommitted local changes; they cannot be restored." };
+  }
+  if (hasAny(tl, MIGRATION_TOKENS)) {
+    return { doorClass: "one-way", doorReason: "Destructive database migration; deleted data cannot be restored." };
+  }
+  if (hasAny(tl, DELETE_SHELL_TOKENS) || hasWordPrefix(tl, "rm")) {
+    return { doorClass: "one-way", doorReason: "Shell delete cannot be undone automatically and may target files outside the workspace." };
+  }
+  if (hasAny(tl, UNSAFE_SHELL_OPS)) {
+    return { doorClass: "one-way", doorReason: "Shell command cannot be classified as safe and reversible." };
+  }
+  if (CHECK_PREFIXES.some((p) => hasWordPrefix(tl, p))) {
+    return { doorClass: "reversible", doorReason: "Runs a check command; no external effect." };
+  }
+  if (READONLY_PREFIXES.some((p) => hasWordPrefix(tl, p))) {
+    return { doorClass: "one-way", doorReason: READONLY_SHELL_REASON };
+  }
+  return { doorClass: "one-way", doorReason: "Shell command cannot be classified as safe and reversible." };
+}
+
+/** Classify one action as reversible or one-way. Must match core/rattle/policy/policy.rt exactly. */
+export function classifyDoorTS(action: PolicyAction | null | undefined): DoorVerdict {
+  if (!action) return { doorClass: "one-way", doorReason: NO_ACTION };
+  const a = normalizeAction(action);
+  const kind = a.kind;
+  const name = a.name;
+  const scope = a.pathScope;
+  const tl = a.target.toLowerCase();
+  const isDelete = kind === "delete" || name === "delete" || name === "delete_file" || name === "remove";
+  if (isDelete) {
+    if (hasAny(tl, CREDENTIAL_TOKENS)) return { doorClass: "one-way", doorReason: CREDENTIAL };
+    if (scope === "outside") return { doorClass: "one-way", doorReason: "Deletes outside the workspace; it cannot be undone from Stolos." };
+    if (scope === "inside") return { doorClass: "reversible", doorReason: "Deletes a workspace file; a snapshot is saved first." };
+    return { doorClass: "one-way", doorReason: "Delete target is unknown; cannot confirm it is inside the workspace." };
+  }
+  const isMove = kind === "move" || name === "move" || name === "rename" || name === "move_file";
+  const isEdit = kind === "edit" || name === "write_file" || name === "write" || name === "edit" || name === "edit_file" || name === "patch" || name === "apply_patch";
+  if (isMove || isEdit) {
+    if (hasAny(tl, CREDENTIAL_TOKENS)) return { doorClass: "one-way", doorReason: CREDENTIAL };
+    if (scope === "outside") return { doorClass: "one-way", doorReason: "Changes files outside the workspace; it cannot be undone from Stolos." };
+    if (scope === "inside") {
+      return isMove
+        ? { doorClass: "reversible", doorReason: "Moves a workspace file; a snapshot is saved first." }
+        : { doorClass: "reversible", doorReason: "Edits a workspace file; a snapshot is saved before the write." };
+    }
+    return { doorClass: "one-way", doorReason: "The file target is unknown; cannot confirm the edit is inside the workspace." };
+  }
+  if (isShellAction(kind, name)) return shellVerdict(tl);
+  if (kind === "fetch" || name === "fetch" || name === "web_fetch" || name === "http") {
+    return { doorClass: "one-way", doorReason: "Uses the network; cannot confirm it is read-only." };
+  }
+  if (kind === "read" || kind === "search" || kind === "think" || name === "read_file" || name === "search") {
+    return { doorClass: "one-way", doorReason: READONLY_ACTION_REASON };
+  }
+  return { doorClass: "one-way", doorReason: "Action type cannot be classified safely." };
+}
+
+export function allowOptionFor(options: PermissionOption[]): PermissionOption | null {
+  return (
+    options.find((o) => o.kind === "allow_once") ||
+    options.find((o) => String(o.kind || "").startsWith("allow")) ||
+    options.find((o) => /^allow/i.test(o.optionId || "") || /^\s*allow/i.test((o.optionId || "") + " " + (o.name || ""))) ||
+    null
+  );
+}
+
+/** Build the policy action description for a tool permission request. */
+export function buildToolAction(projectPath: string, tool: Pick<ToolState, "kind" | "name" | "title" | "rawInput">): PolicyAction {
+  const kind = String(tool.kind || "");
+  const name = String(tool.name || "");
+  const rel = toolPaths(tool.rawInput);
+  const command = toolCommand(tool.rawInput);
+  if (isShellAction(kind.toLowerCase(), name.toLowerCase()) || (!rel && command)) {
+    return normalizeAction({ kind, name, pathScope: "none", target: command || String(tool.title || name) });
+  }
+  if (rel) {
+    const abs = projectPath ? resolveWithin(projectPath, rel) : null;
+    return normalizeAction({ kind, name, pathScope: abs ? "inside" : "outside", target: rel });
+  }
+  return normalizeAction({ kind, name, pathScope: "none", target: String(tool.title || name) });
+}
+
+export function buildFsWriteAction(rel: string): PolicyAction {
+  return normalizeAction({ kind: "edit", name: "write_file", pathScope: "inside", target: rel });
+}
+
+/** Files known for this turn that a batch reversible grant would cover (current tool + edits so far). */
+export function reversibleFilesForTurn(rt: Runtime, projectPath: string, extraPath?: string | null): string[] {
+  const out: string[] = [];
+  const add = (value: string | null | undefined) => {
+    const clean = normalizePolicyField(value).slice(0, 240);
+    if (clean && !out.includes(clean) && out.length < 20) out.push(clean);
+  };
+  for (const [, tool] of rt.tools) {
+    if (!tool || tool.status === "completed" || tool.status === "failed") continue;
+    const action = buildToolAction(projectPath, tool);
+    if (action.pathScope !== "inside" || classifyDoorTS(action).doorClass !== "reversible") continue;
+    const rel = toolPaths(tool.rawInput);
+    if (rel) add(normalizedToolPath(rel, projectPath));
+  }
+  for (const e of rt.turn?.edits || []) add(e.path);
+  if (extraPath) add(extraPath);
+  return out;
+}

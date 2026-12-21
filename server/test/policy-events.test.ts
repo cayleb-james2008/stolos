@@ -50,7 +50,7 @@ test("permission.resolved records the Rattle policy source and binary hash on bo
   const t = setup();
   const fakeDir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-policy-fake-"));
   const fake = path.join(fakeDir, "fleet-policy");
-  fs.writeFileSync(fake, "#!/bin/sh\necho allow\necho once\nexit 0\n");
+  fs.writeFileSync(fake, "#!/bin/sh\necho allow\necho once\necho reversible\necho 'Edits a workspace file; a snapshot is saved before the write.'\nexit 0\n");
   fs.chmodSync(fake, 0o755);
   const previous = process.env.FLEET_IDE_RATTLE_POLICY;
   process.env.FLEET_IDE_RATTLE_POLICY = fake;

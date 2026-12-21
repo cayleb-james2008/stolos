@@ -159,6 +159,23 @@ export function noteApprovalEvent(turn: TurnRuntime | null | undefined, ev: Flee
   if (!turn || !toolCallId) return;
   if (!turn.approvalEventSeq) turn.approvalEventSeq = new Map();
   turn.approvalEventSeq.set(toolCallId, ev.seq);
+  if (!turn.approvalInfo) turn.approvalInfo = new Map();
+  const data = ev.data || {};
+  turn.approvalInfo.set(toolCallId, {
+    seq: ev.seq,
+    approval: typeof data.approval === "string" ? data.approval : "",
+    doorClass: typeof data.doorClass === "string" ? data.doorClass : "",
+    doorReason: typeof data.doorReason === "string" ? data.doorReason : "",
+  });
+}
+
+function applyApprovalInfo(turn: TurnRuntime, item: ReceiptEdit | ReceiptCheck): void {
+  if (!item.toolCallId) return;
+  const info = turn.approvalInfo?.get(item.toolCallId);
+  if (!info) return;
+  if (!item.approval) item.approval = info.approval;
+  if (!item.doorClass) item.doorClass = info.doorClass;
+  if (!item.doorReason) item.doorReason = info.doorReason;
 }
 
 export function attachContractBaselineSeq(contract: DoneContract | undefined, seq: number): void {
@@ -181,11 +198,13 @@ export function attachTurnEvidence(turn: TurnRuntime): void {
     if (!e.toolCallId) continue;
     if (e.eventSeq === undefined) e.eventSeq = turn.toolEventSeq?.get(e.toolCallId);
     if (e.approvalEventSeq === undefined) e.approvalEventSeq = turn.approvalEventSeq?.get(e.toolCallId);
+    applyApprovalInfo(turn, e);
   }
   for (const c of turn.checks) {
     if (!c.toolCallId) continue;
     if (c.eventSeq === undefined) c.eventSeq = turn.toolEventSeq?.get(c.toolCallId);
     if (c.approvalEventSeq === undefined) c.approvalEventSeq = turn.approvalEventSeq?.get(c.toolCallId);
+    applyApprovalInfo(turn, c);
   }
   const contract = turn.done_contract;
   if (!contract) return;

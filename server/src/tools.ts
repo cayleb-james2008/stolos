@@ -1,6 +1,6 @@
 import path from "node:path";
 import { toolCommand } from "./diff.ts";
-import type { PermissionOption, PromptImage, ToolState } from "./types.ts";
+import type { DoorClass, PermissionOption, PolicyAction, PromptImage, ToolState } from "./types.ts";
 import { resolveWithin } from "./util.ts";
 
 export type PermissionDecision = { allowed: boolean; always: boolean };
@@ -15,6 +15,9 @@ export type PermissionWaiter = {
   mutationPath?: string;
   fsWrite?: { path: string; rel: string; content: string };
   fsToolId?: string;
+  action?: PolicyAction;
+  doorClass?: DoorClass;
+  doorReason?: string;
 };
 
 /** Canonical workspace-relative path for receipt edits and dedupe. */
