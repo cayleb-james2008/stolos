@@ -68,3 +68,5 @@ One or two lines per item. Older detail is archived outside the repo.
   Mixed edits with a one-way delete and successful generic one-way shell commands end `DONE`
   with every approval named when nothing can be checked (or stay neutral with Run check when a
   check applies); failed checks never become `DONE`.
+- v0.7.0 — Release: shell exit status and failed commands in proofs, late done contracts,
+  honest one-way outcomes, proved-binary rebuild in update-live.
