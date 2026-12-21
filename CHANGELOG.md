@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-21
+
+Answers from recent run history and quiet read-only shell probes.
+
+### Added
+
+- **Answers from recent workspace runs.** A new run gets a short record of the last changed
+  runs in the workspace, inside the existing bounded run-history block. The record tells the
+  agent to answer questions about past work from it without reading files or running commands,
+  unless the answer needs current content; for example, it answers "what did we change last
+  time" from the record.
+- **Read-only shell commands run without a prompt.** Exact allowlisted forms of `git status`,
+  `git diff`, `git log`, `ls`, `cat`, `grep` and the other commands in `server/src/read-only.ts`
+  run without a prompt and leave a receipt line naming the rule, for example `read-only: git diff`.
+  Anything that writes, redirects, chains or is unknown still asks one by one. A turn's B40 batch
+  grant also covers these runs and records `batch_approval`.
+
 ## [0.5.0] — 2026-12-21
 
 Proof you can trace, safer autonomy and a quieter unchecked-edit state.
@@ -268,7 +285,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.6.0
 [0.5.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.5.0
 [0.4.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.4.0
 [0.3.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.3.0
