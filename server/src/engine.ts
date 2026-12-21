@@ -27,6 +27,8 @@ import {
   steer as steerOp,
 } from "./engine-operations.ts";
 import { resolvePermission as resolvePermissionOp } from "./engine-permissions.ts";
+import { checkInfo as checkInfoOp, runCheck as runCheckOp, type CheckRunResult } from "./engine-check.ts";
+import type { CheckInfo } from "./check-run.ts";
 import { closeRuntime as closeRuntimeOp, dispose as disposeOp } from "./engine-lifecycle.ts";
 import {
   makeApplyConfig,
@@ -49,6 +51,7 @@ export class Engine extends EngineEvents {
   private runtimes = new Map<string, Runtime>();
   private closingSessions = new Set<string>();
   private gateQueues = new Map<string, Promise<void>>();
+  private checkRuns = new Set<string>();
   private lastTick = 0;
   readonly idleMs: number;
   readonly cancelGraceMs: number;
@@ -258,6 +261,33 @@ export class Engine extends EngineEvents {
 
   async compact(sessionId: string): Promise<{ ok: boolean; usage?: unknown }> {
     return compactOp(makeOperationsCtx(this.ctxHost), sessionId);
+  }
+
+  checkInfo(sessionId: string, turnId?: string): CheckInfo {
+    return checkInfoOp(
+      { store: this.store, emit: this.ctxHost.emit, tick: () => this.tick(), eventsFor: (id) => this.eventsFor(id), isDisposed: () => this.disposed },
+      sessionId,
+      turnId,
+    );
+  }
+
+  async runCheck(sessionId: string, turnId?: string): Promise<CheckRunResult> {
+    if (this.disposed) throw Object.assign(new Error("Engine is shutting down"), { status: 503 });
+    const rt = this.runtimes.get(sessionId);
+    if (rt && ((rt.turn && !rt.turn.done) || rt.busy > 0 || rt.promptInFlight)) {
+      throw Object.assign(new Error("Cannot run a check while the run is busy"), { status: 409 });
+    }
+    if (this.checkRuns.has(sessionId)) throw Object.assign(new Error("A check is already running for this run"), { status: 409 });
+    this.checkRuns.add(sessionId);
+    try {
+      return await runCheckOp(
+        { store: this.store, emit: this.ctxHost.emit, tick: () => this.tick(), eventsFor: (id) => this.eventsFor(id), isDisposed: () => this.disposed },
+        sessionId,
+        turnId,
+      );
+    } finally {
+      this.checkRuns.delete(sessionId);
+    }
   }
 
   async rename(sessionId: string, title: string): Promise<{ ok: boolean; title: string }> {

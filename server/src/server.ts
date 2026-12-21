@@ -200,6 +200,11 @@ export function createHttpServer(opts: HttpOptions): http.Server {
           return sendJson(res, 200, { session, events: page.events, metaEvents: page.metaEvents, paging: pagingMeta(page) });
         }
         const action = parts[3];
+        if (parts.length === 4 && method === "GET" && action === "check") {
+          if (!store.getSession(id)) return sendJson(res, 404, { error: "Unknown session" });
+          const turnId = url.searchParams.get("turnId") || undefined;
+          return sendJson(res, 200, engine.checkInfo(id, turnId));
+        }
         if (parts.length === 4 && method === "POST") {
           const body = await readJson(req, 24 * 1024 * 1024);
           switch (action) {
@@ -233,6 +238,10 @@ export function createHttpServer(opts: HttpOptions): http.Server {
             }
             case "compact":
               return sendJson(res, 200, await engine.compact(id));
+            case "check": {
+              const turnId = typeof body.turnId === "string" && body.turnId.trim() ? body.turnId.trim() : undefined;
+              return sendJson(res, 200, await engine.runCheck(id, turnId));
+            }
             case "rename": {
               if (typeof body.title !== "string") return sendJson(res, 400, { error: "Missing title" });
               return sendJson(res, 200, await engine.rename(id, body.title));

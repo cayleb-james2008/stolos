@@ -51,6 +51,7 @@ export type FleetThreadProps = {
   onStop?: () => Promise<void> | void;
   onSuggestion: (text: string) => void;
   renderProof: ProofRenderer;
+  sessionId?: string;
   hasEarlier?: boolean;
   loadingEarlier?: boolean;
   onLoadEarlier?: () => void;
@@ -59,7 +60,7 @@ export type FleetThreadProps = {
   onCloseReplayEvent?: () => void;
 };
 
-export function FleetThread({ transcript, onSendText, onStop, onSuggestion, renderProof, hasEarlier, loadingEarlier, onLoadEarlier, onReplayEvent, replayFocus, onCloseReplayEvent }: FleetThreadProps) {
+export function FleetThread({ transcript, onSendText, onStop, onSuggestion, renderProof, sessionId, hasEarlier, loadingEarlier, onLoadEarlier, onReplayEvent, replayFocus, onCloseReplayEvent }: FleetThreadProps) {
   const messages = useMemo(
     () => buildMessages(transcript),
     // rebuild whenever items or any tool payload/status changes
@@ -89,8 +90,8 @@ export function FleetThread({ transcript, onSendText, onStop, onSuggestion, rend
   });
 
   const ctxValue = useMemo(
-    () => ({ tools: transcript.tools, toolEventSeq: transcript.toolEventSeq, waiting, renderProof, onReplayEvent }),
-    [transcript.tools, transcript.toolEventSeq, waiting, renderProof, onReplayEvent],
+    () => ({ tools: transcript.tools, toolEventSeq: transcript.toolEventSeq, waiting, renderProof, sessionId, onReplayEvent }),
+    [transcript.tools, transcript.toolEventSeq, waiting, renderProof, sessionId, onReplayEvent],
   );
 
   return (

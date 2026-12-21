@@ -48,8 +48,11 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession,
 
   const verdict = gate ? gate.verdict : running ? "RUNNING" : null;
   const interrupted = !running && transcript.stopReason === "connection_lost";
+  const unchecked = Boolean(gate && gate.verdict === "NEEDS_CHECK" && editCount > 0);
   const summary = gate
-    ? gate.summary
+    ? unchecked
+      ? "Edit applied, not checked yet"
+      : gate.summary
     : running
       ? "The proof lands when the turn ends."
       : interrupted
@@ -245,6 +248,8 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession,
                 quiet={!running}
                 interrupted={interrupted}
                 title={title}
+                sessionId={session.id}
+                turnId={transcript.turnId || undefined}
                 onReplayEvent={onReplayEvent}
               />
             </Suspense>

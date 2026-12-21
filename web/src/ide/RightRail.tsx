@@ -78,6 +78,7 @@ function ContextSection({ transcript, onCompact }: { transcript: TranscriptState
 function ProofSection({ gate, running, interrupted }: { gate: GateResult | null; running: boolean; interrupted: boolean }) {
   const edits = gate?.edits || [];
   const checks = gate?.checks || [];
+  const unchecked = Boolean(gate && gate.verdict === "NEEDS_CHECK" && edits.length > 0);
   return (
     <section className="rounded-xl border border-hairline bg-surface p-4" aria-label="Proof details">
       <div className="flex items-center justify-between">
@@ -87,7 +88,14 @@ function ProofSection({ gate, running, interrupted }: { gate: GateResult | null;
 
       {gate ? (
         <div className="mt-3">
-          <p className="text-sm leading-5 text-ink-2">{gate.summary}</p>
+          {unchecked ? (
+            <div data-testid="unchecked-proof-rail">
+              <p className="text-sm font-medium leading-5 text-ink">Edit applied, not checked yet</p>
+              <p className="mt-1 text-xs leading-5 text-ink-2">The change is in place. No check has run since the edit.</p>
+            </div>
+          ) : (
+            <p className="text-sm leading-5 text-ink-2">{gate.summary}</p>
+          )}
           <div className="mt-3 grid grid-cols-2 gap-4">
             <div>
               <div className="text-xs text-ink-3">Edits</div>

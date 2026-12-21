@@ -9,15 +9,18 @@ export type ProofRendererProps = {
   quiet?: boolean;
   interrupted?: boolean;
   title: string;
+  sessionId?: string;
+  turnId?: string;
   onReplayEvent?: (seq: number) => void;
 };
 
 export type ProofRenderer = ComponentType<ProofRendererProps>;
 
 /** A compact proof stamp inside the transcript; opens the full receipt sheet. */
-export function TurnProof({ gate, id, renderProof: RenderProof, onReplayEvent }: { gate: GateResult; id: string; renderProof: ProofRenderer; onReplayEvent?: (seq: number) => void }) {
+export function TurnProof({ gate, id, turnId, sessionId, renderProof: RenderProof, onReplayEvent }: { gate: GateResult; id: string; turnId?: string; sessionId?: string; renderProof: ProofRenderer; onReplayEvent?: (seq: number) => void }) {
   const edits = gate.edits.length;
   const checks = gate.checks.length;
+  const unchecked = gate.verdict === "NEEDS_CHECK" && edits > 0;
   return (
     <FocusSheet
       thing={"turn-proof-" + id}
@@ -26,13 +29,13 @@ export function TurnProof({ gate, id, renderProof: RenderProof, onReplayEvent }:
       trigger={
         <div data-testid="turn-proof" className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <VerdictStamp verdict={gate.verdict} />
-          <span className="min-w-0 flex-1 truncate text-xs leading-5 text-ink-2">{gate.summary}</span>
+          <span className="min-w-0 flex-1 truncate text-xs leading-5 text-ink-2">{unchecked ? "Edit applied, not checked yet" : gate.summary}</span>
           <span className="shrink-0 font-mono text-xs tabular-nums text-ink-3">
             {edits} {edits === 1 ? "edit" : "edits"} / {checks} {checks === 1 ? "check" : "checks"}
           </span>
         </div>
       }
-      body={(slots) => (<Suspense fallback={null}><RenderProof slots={slots} gate={gate} quiet interrupted={false} title="Turn proof" onReplayEvent={onReplayEvent} /></Suspense>)}
+      body={(slots) => (<Suspense fallback={null}><RenderProof slots={slots} gate={gate} quiet interrupted={false} title="Turn proof" sessionId={sessionId} turnId={turnId} onReplayEvent={onReplayEvent} /></Suspense>)}
     />
   );
 }

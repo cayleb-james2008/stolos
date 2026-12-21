@@ -129,11 +129,31 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
     case "gate": {
       const g = d.result as GateResult;
       if (!g) return next;
+      const turnId = typeof d.turnId === "string" ? d.turnId : null;
+      const existingIndex = turnId
+        ? next.items.findIndex((it) => it.kind === "proof" && it.turnId === turnId)
+        : -1;
+      if (existingIndex >= 0) {
+        const previous = next.items[existingIndex] as ProofItem;
+        const proof: ProofItem = {
+          ...previous,
+          gate: g,
+          at: ev.at || g.at || previous.at,
+        };
+        const items = next.items.map((it, i) => (i === existingIndex ? proof : it));
+        const isLatestProof = existingIndex === next.items.length - 1;
+        return {
+          ...next,
+          items,
+          gate: isLatestProof ? g : next.gate,
+          done_contract: isLatestProof ? g.done_contract || previous.gate.done_contract || next.done_contract || null : next.done_contract,
+        };
+      }
       const proof: ProofItem = {
         kind: "proof",
         id: "g:" + ev.seq,
         gate: g,
-        turnId: typeof d.turnId === "string" ? d.turnId : null,
+        turnId,
         at: ev.at || g.at || 0,
       };
       return { ...withItem(next, proof), gate: g, done_contract: g.done_contract || next.done_contract || null };
