@@ -165,6 +165,7 @@ export function markEditStarted(projectPath: string, turn: TurnRuntime, now: num
   return captureContractBaseline(projectPath, turn, now);
 }
 
+
 /** Capture real baselines from checks/artifacts as they exist before the first edit. */
 export function captureContractBaseline(projectPath: string, turn: TurnRuntime, now: number): DoneContract | undefined {
   if (!turn.done_contract || turn.baselineCaptured) return turn.done_contract;
@@ -173,11 +174,21 @@ export function captureContractBaseline(projectPath: string, turn: TurnRuntime, 
   contract.criteria = contract.criteria.map((c) => ({
     ...c,
     baseline:
-      c.evidence.kind === "check"
+      c.baseline ??
+      (c.evidence.kind === "check"
         ? checkBaseline(turn, c.evidence.command, now)
-        : snapshotArtifact(projectPath, c.evidence.path, now),
+        : snapshotArtifact(projectPath, c.evidence.path, now)),
   }));
   return contract;
+}
+
+/** Snapshot artifact criteria before a shell command can write, without locking the check baselines. */
+export function captureArtifactBaselineBeforeCommand(projectPath: string, turn: TurnRuntime, now: number): void {
+  if (!turn.done_contract || turn.baselineCaptured) return;
+  for (const c of turn.done_contract.criteria) {
+    if (c.evidence.kind !== "artifact" || c.baseline) continue;
+    c.baseline = snapshotArtifact(projectPath, c.evidence.path, now);
+  }
 }
 
 /** Capture post-last-edit evidence and decide whether each criterion's evidence meets its baseline. */

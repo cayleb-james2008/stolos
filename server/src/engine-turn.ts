@@ -11,7 +11,7 @@ import { finalizeTurnUndo } from "./engine-undo.ts";
 import { decideAutonomy, isProductEdit, MAX_CONTINUATIONS, MAX_REPAIRS, repairViolation, stepForTurn, type AutonomyState } from "./autonomy.ts";
 import { modeRunsReversible, normalizePermissionMode } from "./permission-mode.ts";
 import { tailText, OUTPUT_TAIL_MAX } from "./autonomy.ts";
-import { isCheckCommand } from "./shell.ts";
+import { isCheckCommand, isMutatingCommand } from "./shell.ts";
 import { shortCheckCommand } from "./check-summary.ts";
 
 function autoCheckLine(command: string): string {
@@ -24,17 +24,25 @@ function autoCheckLine(command: string): string {
   return "Running " + short + " to check the edit";
 }
 
+function plainCheckCommand(command: string): boolean {
+  const c = String(command || "").trim();
+  if (!c || !isCheckCommand(c)) return false;
+  if (/[\n\r]/.test(c) || c.includes("<<") || c.includes("`") || c.includes("$(")) return false;
+  if (isMutatingCommand(c)) return false;
+  return true;
+}
+
 function knownAutoCheckCommand(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, projectPath: string): string | null {
   for (let i = turn.checks.length - 1; i >= 0; i--) {
     const command = String(turn.checks[i].command || "").trim();
-    if (command && isCheckCommand(command)) return command;
+    if (command && plainCheckCommand(command)) return command;
   }
   const contract = turn.done_contract;
   if (contract && !contract.invalid) {
     for (const criterion of contract.criteria) {
       if (criterion.evidence.kind !== "check") continue;
       const command = criterion.evidence.command.trim();
-      if (command && isCheckCommand(command)) return command;
+      if (command && plainCheckCommand(command)) return command;
     }
   }
   const detected = projectPath ? detectDefaultCheck(projectPath) : null;

@@ -1,5 +1,5 @@
 import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
-import { markEditStarted } from "./done-contract.ts";
+import { captureArtifactBaselineBeforeCommand, markEditStarted } from "./done-contract.ts";
 import { attachContractBaselineSeq, noteEvidenceEvent, noteToolEvent } from "./evidence.ts";
 import { discardSnapshot } from "./engine-writes.ts";
 import { beginTurnUndo } from "./engine-undo.ts";
@@ -8,6 +8,7 @@ import { modeRunsOneWay, modeRunsReversible, normalizePermissionMode, type Permi
 import { resolveWithin } from "./util.ts";
 import { parseTestFailure } from "./check-summary.ts";
 import { extractExitCode, extractPassed, isCheckCommand, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, outputText, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
+import { captureWorkspaceSnapshot, shellStepChanges, type WorkspaceStepChange } from "./workspace-diff.ts";
 import { chainVerifyCommands, isProductEdit, OUTPUT_TAIL_MAX, tailText } from "./autonomy.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type { ToolState } from "./types.ts";
@@ -61,6 +62,18 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
   if (rt.turn && project && !rt.turn.undoBaseline && (willMutate || isExecuteTool(merged))) {
     beginTurnUndo(rt.turn, project.path);
   }
+  // Snapshot the workspace before a shell command can run, so a write inside any command shape
+  // (heredoc interpreter, redirect, sed -i, mv, ...) is detected by a real before/after diff.
+  if (rt.turn && project && isExecuteTool(merged) && merged.status !== "completed" && merged.status !== "failed") {
+    if (!rt.turn.stepSnapshots) rt.turn.stepSnapshots = new Map();
+    if (!rt.turn.stepSnapshots.has(id)) {
+      const snap = captureWorkspaceSnapshot(project.path);
+      if (snap) rt.turn.stepSnapshots.set(id, snap);
+    }
+    if (rt.turn.done_contract && !rt.turn.baselineCaptured && !rt.turn.editStarted) {
+      captureArtifactBaselineBeforeCommand(project.path, rt.turn, ctx.tick());
+    }
+  }
   if (rt.turn && project && willMutate) {
     const contract = markEditStarted(project.path, rt.turn, ctx.tick());
     if (contract) {
@@ -83,6 +96,24 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
   if (finished && rt.turn) {
     const at = ctx.tick();
     const command = isExecuteTool(merged) ? toolCommand(merged.rawInput) : "";
+    let shellChange: WorkspaceStepChange | null = null;
+    if (isExecuteTool(merged)) {
+      const before = rt.turn.stepSnapshots?.get(id) || null;
+      rt.turn.stepSnapshots?.delete(id);
+      const after = before && project ? captureWorkspaceSnapshot(project.path) : null;
+      shellChange = shellStepChanges({ before, after, command });
+      const shellWrote = (shellChange.source === "snapshot" && shellChange.paths.length > 0) || shellChange.source === "command";
+      if (shellWrote && project && rt.turn.done_contract && !rt.turn.baselineCaptured && !rt.turn.editStarted) {
+        const contract = markEditStarted(project.path, rt.turn, at);
+        if (contract) {
+          const ev = ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
+          noteEvidenceEvent(rt.turn, ev);
+          attachContractBaselineSeq(contract, ev.seq);
+        }
+      } else if (shellWrote) {
+        rt.turn.editStarted = true;
+      }
+    }
     const mode: PermissionMode = normalizePermissionMode(ctx.store.getSession(rt.sessionId)?.mode);
     let fallback: { approval: string; doorClass: string; doorReason: string } | null = null;
     if (project && !rt.turn.approvalInfo?.has(id)) {
@@ -156,17 +187,37 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
       const approvedOneWay = approvalInfo?.doorClass === "one-way" && Boolean(approvalInfo?.approval);
       const readOnly = rt.turn.readOnly.some((ro) => ro.toolCallId === id);
       const checkTool = isCheckTool(merged) && !readOnly;
-      // Shell commands that write files are edits even when the engine did not report an edit tool;
-      // a failed command may have written a partial file before exiting. An approved one-way shell
-      // command is also recorded, so its result and approval stay visible even when it writes nothing.
-      if (!checkTool && !readOnly && (isMutatingCommand(command) || approvedOneWay)) {
-        const existingEdit = rt.turn.edits.find((e) => e.toolCallId === id && e.kind === "shell");
-        if (existingEdit) {
-          existingEdit.exitCode = exitCode;
-          existingEdit.outcome = outcome;
-          existingEdit.command = command;
+      // A shell step that changed files is an edit, whatever the command shape (heredoc interpreter,
+      // redirect, sed -i, mv, ...), even when the same step also ran a check. The before/after
+      // workspace snapshot names the files; the command parser is the fallback without a snapshot.
+      const changedPaths = shellChange?.paths || [];
+      const shellWriteDetected = shellChange
+        ? shellChange.source === "snapshot"
+          ? shellChange.paths.length > 0
+          : shellChange.source === "command"
+        : false;
+      // When no visible file changed, keep the existing record for a failed or approved mutating
+      // command so its outcome and approval stay visible (for example a delete that found no file).
+      const recordShell =
+        changedPaths.length > 0 ||
+        shellWriteDetected ||
+        (!checkTool && !readOnly && (isMutatingCommand(command) || approvedOneWay));
+      if (recordShell) {
+        if (changedPaths.length > 0) {
+          for (const rawPath of changedPaths) {
+            const pathValue = project ? normalizedToolPath(rawPath, project.path) : rawPath;
+            if (rt.turn.edits.some((e) => e.toolCallId === id && e.kind === "shell" && e.path === pathValue)) continue;
+            rt.turn.edits.push({ path: pathValue, at, toolCallId: id, kind: "shell", exitCode, outcome, command });
+          }
         } else {
-          rt.turn.edits.push({ path: null, at, toolCallId: id, kind: "shell", exitCode, outcome, command });
+          const existingEdit = rt.turn.edits.find((e) => e.toolCallId === id && e.kind === "shell");
+          if (existingEdit) {
+            existingEdit.exitCode = exitCode;
+            existingEdit.outcome = outcome;
+            existingEdit.command = command;
+          } else {
+            rt.turn.edits.push({ path: null, at, toolCallId: id, kind: "shell", exitCode, outcome, command });
+          }
         }
       }
       const checkOutput = outputText(merged.rawOutput, merged.content);

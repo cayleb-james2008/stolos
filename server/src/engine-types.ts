@@ -3,6 +3,7 @@ import type { Store } from "./store.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type { ConfigOption, DoneContract, FleetEvent, ReceiptCheck, ReceiptEdit, ReceiptReadOnly, ReceiptStep, ReceiptStepFailure, SessionRec, ToolState } from "./types.ts";
 import type { AutonomyState } from "./autonomy.ts";
+import type { WorkspaceSnapshot } from "./workspace-diff.ts";
 
 export type TurnUndoBaselineFile = {
   size: number;
@@ -42,6 +43,8 @@ export type TurnRuntime = {
   reversibleGrant?: { grantedAt: number; requestId: string; eventSeq: number } | null;
   /** Workspace state captured when the turn starts, used to undo all of the turn's file changes. */
   undoBaseline?: TurnUndoBaseline;
+  /** Per shell tool call workspace snapshot captured before the command can run. */
+  stepSnapshots?: Map<string, WorkspaceSnapshot>;
   /** True for a turn started by continuation or repair, with its step metadata. */
   autonomy?: (ReceiptStep & { kind: "continuation"; fromTurnId: string }) | (Extract<ReceiptStep, { kind: "repair" }> & { fromTurnId: string });
   /** Full agent message text streamed in this turn, parsed for the final Next step line. */

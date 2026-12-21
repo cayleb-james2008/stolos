@@ -581,6 +581,61 @@ async function runTurn(id, text, images = [], preload = false) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/b60-heredoc" || text === "/b60-check-then-write") {
+    inTurn = true;
+    const askShell = async (command) => {
+      const shellId = "call_b60_shell_" + ++toolSeq;
+      const shellInput = { command, cwd: process.cwd() };
+      notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+      const decision = await askPermission(
+        { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+        [
+          { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+          { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+        ],
+      );
+      const ok = decision?.outcome === "selected" && String(decision.optionId).startsWith("allow");
+      if (!ok) {
+        inTurn = false;
+        promptResolve?.({ stopReason: "cancelled", usage: null });
+      }
+      return { shellId, ok };
+    };
+    const completeShell = (shellId, exitCode, stdout) =>
+      notify({
+        sessionUpdate: "tool_call_update",
+        toolCallId: shellId,
+        status: exitCode === 0 ? "completed" : "failed",
+        rawOutput: { exit_code: exitCode, stdout },
+      });
+    const scriptBody = 'from pathlib import Path\nPath("shared/types.ts").write_text("x")\nPath("server/routes.ts").write_text("y")\nPath("web/client.ts").write_text("z")\nPath("docs/api.md").write_text("d")\n';
+    if (text === "/b60-check-then-write") {
+      const checkStep = await askShell("npm test");
+      if (!checkStep.ok) return;
+      completeShell(checkStep.shellId, 0, "pass\n");
+      const writeStep = await askShell("python3 - <<'PY'\n" + scriptBody + "PY");
+      if (!writeStep.ok) return;
+      fs.mkdirSync("shared", { recursive: true });
+      fs.writeFileSync("shared/types.ts", "x\n");
+      completeShell(writeStep.shellId, 0, "");
+    } else {
+      const step = await askShell("python3 - <<'PY'\n" + scriptBody + "PY\nnpm test && npm run typecheck");
+      if (!step.ok) return;
+      fs.mkdirSync("shared", { recursive: true });
+      fs.mkdirSync("server", { recursive: true });
+      fs.mkdirSync("web", { recursive: true });
+      fs.mkdirSync("docs", { recursive: true });
+      fs.writeFileSync("shared/types.ts", "x\n");
+      fs.writeFileSync("server/routes.ts", "y\n");
+      fs.writeFileSync("web/client.ts", "z\n");
+      fs.writeFileSync("docs/api.md", "d\n");
+      completeShell(step.shellId, 0, "pass\n");
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b60_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/b49-shell-write" || text === "/b49-rm" || text === "/b49-outside-write" || text === "/b49-make-deploy" || text === "/b49-unsnap") {
     inTurn = true;
     const commands = {

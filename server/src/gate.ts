@@ -6,6 +6,7 @@ import { decodeReceiptToken, formatReceipt, parseReceipt, type Parsed } from "./
 import { validateEvidence } from "./evidence.ts";
 import { sha256, writePrivateTempFile } from "./util.ts";
 import { failedCheckSummary, shortCheckCommand } from "./check-summary.ts";
+import { checkCommandMayWrite } from "./workspace-diff.ts";
 import type { GateResult, GateVerdict, ReceiptCheck } from "./types.ts";
 
 export { formatReceipt, parseReceipt } from "./gate-receipt.ts";
@@ -80,6 +81,11 @@ function classifyLegacy(p: Parsed, lastEditAt: number | null): Verdict {
     }
     if (!latest) return { verdict: "NO_CHANGES", summary: "No file changes to verify.", lastEditAt: null };
     if (latest.passed) {
+      // A command that can change files cannot verify a check-only turn; the changed files must
+      // be recorded as edits and checked after the last edit.
+      if (checkCommandMayWrite(latest.command)) {
+        return { verdict: "NEEDS_CHECK", summary: "The check command can change files; run a check again.", lastEditAt: null };
+      }
       const short = shortCheckCommand(latest.command);
       return { verdict: "CHECK_PASSED", summary: short ? "Check passed: `" + short + "`." : "Check passed.", lastEditAt: null };
     }
