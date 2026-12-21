@@ -274,6 +274,10 @@ test("missing or corrupt vault path gives a clear error and no partial write", (
   const store = new Store(path.join(root, "data"));
   store.load();
   try {
+    const fresh = new Store(path.join(root, "data-fresh"));
+    fresh.load();
+    assert.deepEqual(listLessons(fresh, { home: path.join(root, "nohome"), env: {} }), [], "a missing default vault shows an empty inbox");
+    fresh.saveNow();
     store.setVaultPath(path.join(root, "missing-vault"));
     assert.throws(
       () => listLessons(store),
