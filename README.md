@@ -22,7 +22,7 @@ Coding agents are fast, but two things are hard to trust: what they touched, and
 
 ## Quickstart
 
-**Requirements:** Linux, Node 26, `curl` (for `install-local.sh` and the launcher), [`fx`](https://github.com/vercel-labs/fx) 0.0.21 on `PATH` and logged in to run real agent turns. Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error. Python 3 with PyGObject and WebKit2GTK 4.1 is needed only for the native window. Without `fx`, the daemon, tests and browser suite still run. Fleet Method memory reads `decisions.md` and `lessons.md` from the vault folder. The default is `~/Work/vault`. Set it in Settings → Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting overrides the env var, which overrides the default. The vault folder is optional at the default path: missing files are omitted. A configured path that is missing, unreadable or unsafe fails the run with a visible error.
+**Requirements:** Linux, Node 26, `curl` (for `install-local.sh` and the launcher), [`fx`](https://github.com/vercel-labs/fx) 0.0.21 on `PATH` and logged in to run real agent turns. Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error. Python 3 with PyGObject and WebKit2GTK 4.1 is needed only for the native window. Without `fx`, the daemon, tests and browser suite still run. Fleet Method memory reads `decisions.md`, hand-editable prose `lessons.md` and the accepted lessons index `lessons.index.md` from the vault folder. The default is `~/Work/vault`. Set it in Settings → Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting overrides the env var, which overrides the default. The vault folder is optional at the default path: missing files are omitted. A configured path that is missing, unreadable or unsafe fails the run with a visible error.
 
 Copy-paste install:
 
@@ -88,7 +88,7 @@ flowchart LR
 
 1. Pick a workspace folder. Stolos keeps one project record per folder.
 2. Start a run and give Fleet a goal. Stolos launches `fx acp --permission-mode ask` as a child process over standard input/output.
-3. Every turn starts with the **Fleet Method**: a fixed 12-rule system prompt plus seven working steps shown in the right rail (Orient, Sharpen, Design, Build, Prove, Review, Compound). Stolos also adds any vault decisions and lessons it finds at the configured vault path.
+3. Every turn starts with the **Fleet Method**: a fixed 12-rule system prompt plus seven working steps shown in the right rail (Orient, Sharpen, Design, Build, Prove, Review, Compound). Stolos also adds any vault decisions, prose lessons and accepted lessons index it finds at the configured vault path.
 4. Tool calls stream into the transcript with diffs and raw payloads. When the agent asks for permission, the permission card waits for you. The **policy kernel** (the small decision function for permission options) chooses or validates the offered options; it is fail-closed when it cannot decide.
 5. When a turn ends, Stolos writes the proof receipt. The gate reads it and returns a verdict, and the run header and right rail show the latest result. Each turn keeps an inline proof card that opens the full receipt. Gate checks and proof events stay in turn finish order, so a slow check for an earlier turn cannot overtake a later turn's proof.
 
@@ -117,7 +117,7 @@ flowchart LR
 
 - **Verified by machine (local build):** the Rattle gate kernel and the permission policy kernel have proofs produced by `npm run core:prove`. The theorem covers the MIR proof of the two programs plus Rattle's logic, stdlib and backend chain. Parity against the TypeScript mirrors is tested, not proved.
 - **Trusted, not covered by the proof:** Rattle's self-hosted compiler, its AnTT checker and the stdlib modules Rattle marks unproved. The proof says the kernels classify inputs as specified; it does not prove that your check command is a good test or that the agent's edit is correct.
-- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (265 pass, 2 skipped of 267). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
+- **In CI:** the Rattle binaries are not present, so CI runs the TypeScript mirrors, labels results `ts`, and skips the two binary parity tests (275 pass, 2 skipped of 277). CI uses the fake `fx` engine; real `fx` turns are not tested in CI.
 - **Not shipped:** the proved binaries are local artifacts and are not committed or released. A fresh clone uses the mirrors.
 
 More detail on the trust boundary is in [`core/rattle/README.md`](core/rattle/README.md), [ADR 0005](docs/adr/0005-attachments-search-undo-and-proved-core.md) and [ADR 0009](docs/adr/0009-rattle-backend-and-fleet-engine.md).
@@ -143,7 +143,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 - **Real turns need `fx`.** Stolos does not vendor the engine. Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error. Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.
 - **Solo runs.** Stolos runs one agent per run and does not create subagents.
 - **ACP support.** Stolos implements three inbound ACP methods: `session/request_permission`, `fs/read_text_file` and `fs/write_text_file`. Other inbound requests get a method-not-implemented error. Unknown `session/update` variants show one visible notice per variant in a run episode, naming the variant, instead of being dropped silently.
-- **Vault memory is optional.** Fleet Method reads `decisions.md` and `lessons.md` from the vault path (default `~/Work/vault`). A configured path that is missing, unreadable or unsafe fails the run with an error shown in the app.
+- **Vault memory is optional.** Fleet Method reads `decisions.md`, legacy `lessons.md` and accepted `lessons.index.md` from the vault path (default `~/Work/vault`). `lessons.index.md` has one line per accepted lesson, a hard cap of 50 lines, 160 characters per line and a 2,000-token budget. Full lesson bodies stay in `lessons.json` and load on demand in the Lesson inbox. A configured path that is missing, unreadable or unsafe fails the run with an error shown in the app; a corrupt store fails visibly without a partial write.
 - **Single user, single machine.** Loopback only, by design. There are no accounts, cloud sync or collaboration.
 - **What the verdict does not say.** `VERIFIED` means a recorded check command exited successfully after the last edit. It does not measure whether the agent solved the right problem.
 
@@ -156,14 +156,14 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 - **Attachments.** Up to 4 PNG/JPEG/WebP/GIF images (4 MB each) by paperclip, paste or drag and drop, sent to the engine as ACP image blocks and replayed after reload.
 - **Restart and failure safety.** A daemon restart closes any turn or permission left open as `connection_lost`, event numbering continues, and unfinished tool steps become failed steps with a reason instead of a stuck "Running" card. A slow approval check settles once even if the run is closed, cancelled, disconnected or reconnected meanwhile, and it never writes after the approval is no longer valid. On stop, the daemon waits for its `fx` child to exit and kills it after a bounded grace. Losing the daemon connection shows a reconnecting banner and blocks the composer until it is back. If a session log write fails, live events stay on screen with a warning notice and `/api/health` plus `/api/state` report `logs.incomplete`; the next successful write clears the flag and records a recovery notice that earlier events are missing after reload. Lesson recording has a 15 s timeout with SIGKILL escalation and a 1 MB output cap.
 - **Long runs.** Large session logs are compacted atomically when a turn ends. Replay loads the newest 300 compacted events first and **Load earlier history** fetches older pages; early slash commands and latest usage, config and proof metadata travel with the page.
-- **Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus vault decisions and lessons from the configured vault path. A lesson can be recorded at any time from the sidebar or command palette. Typing `/` in the composer lists the engine's slash commands.
+- **Method and memory.** Every turn gets the Fleet Method kernel as its system prompt, plus vault decisions, prose lessons and the accepted lessons index from the configured vault path. When a run ends, Stolos captures evidence-linked lesson proposals automatically from real session events: each carries a session id, turn id and the real proof or receipt when one exists; candidates with no traceable moment are dropped. Review proposals in the **Lesson inbox** from the sidebar or command palette: Accept adds one line to `lessons.index.md`, and Reject requires a short reason. A lesson seen in two separate sessions becomes a proposed check or policy rule; nothing installs itself. Existing `lessons.md` stays hand-editable and is never rewritten. Typing `/` in the composer lists the engine's slash commands.
 
 ### Project map
 
 | Path | Role |
 | --- | --- |
 | `server/src/main.ts` | Daemon entrypoint. |
-| `server/src/server.ts`, `server/src/routes/` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin and JSON content-type guards; project file/search read routes live in `routes/projects.ts` (270 lines in `server.ts` after B21 slice 1). |
+| `server/src/server.ts`, `server/src/routes/` | Loopback HTTP server: static `web/dist`, JSON API, SSE stream, Host/Origin and JSON content-type guards; project file/search read routes live in `routes/projects.ts` (270 lines in `server.ts` after B21 slice 1; 282 lines after B37 routes). |
 | `server/src/engine.ts`, `engine-*.ts` | Session runtime split into 18 modules: starts and resumes the engine, streams ACP events, handles prompts, cancel, permissions, config, receipts, recovery and idle eviction. |
 | `server/src/acp.ts` | JSON-RPC 2.0 ACP client for the `fx acp` child process (newline-delimited JSON over stdio). |
 | `server/src/gate.ts` | Receipt formatter and parser, TypeScript mirror classifier, async bridge (`evaluateReceiptAsync()`, 8 s timeout) to `core/build/fleet-gate`, and a synchronous helper for parity tests. |
@@ -173,8 +173,9 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 | `server/src/session-paging-http.ts` | Validation and response helpers for paged session replay routes. |
 | `server/src/tools.ts` | Tool classification: mutation vs execute, exit codes, permission options. |
 | `server/src/tool-recovery.ts` | Turns unfinished tool steps into failed steps with a reason. |
-| `server/src/method.ts` | Fleet Method kernel (12 rules), seven step labels and vault memory. |
-| `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills` and appends lessons to the vault with a bounded 15 s helper (SIGTERM/SIGKILL, 1 MB output cap). |
+| `server/src/method.ts` | Fleet Method kernel (12 rules), seven step labels and vault memory (decisions, prose lessons and capped accepted index). |
+| `server/src/lessons.ts`, `server/src/lessons-retro.ts`, `server/src/routes/lessons.ts` | Structured `lessons.json` store, generated `lessons.index.md`, evidence-checked Retro capture, two-session promotion and inbox API. |
+| `server/src/fleet.ts` | Reads shared skills from `~/.agents/skills` and keeps the legacy bounded 15 s lesson helper (SIGTERM/SIGKILL, 1 MB output cap). |
 | `server/src/store.ts` | JSON store and event logs under `~/.local/share/fleet-ide/`. |
 | `server/src/search.ts`, `diff.ts`, `util.ts` | Bounded workspace search, edit previews, path confinement and secret-path guards. |
 | `shared/tool-input.ts` | Shared tool-input string key lookup and array join for server tool helpers and web tool labels; each side keeps its own policy wrapper. |
@@ -200,7 +201,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 
 ```sh
 npm --prefix web ci         # web dependencies (the server has none)
-npm test                    # server unit tests, node --test (267 tests)
+npm test                    # server unit tests, node --test (277 tests)
 npm run typecheck           # web + server TypeScript
 npm run build               # Vite build to web/dist
 npm run roles               # house library role coverage

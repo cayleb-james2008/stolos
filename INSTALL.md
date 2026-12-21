@@ -59,11 +59,13 @@ these steps without prompting for extra choices. Nothing here needs root or touc
 - **`fx` 0.0.21** on `PATH`, logged in, to run real agent turns. Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error. Everything else works without it.
 - **Python 3 with PyGObject and WebKit2GTK 4.1** for the native window only. Without them, use the
   browser page.
-- **Vault memory (optional).** Fleet Method reads `decisions.md` and `lessons.md` from
-  `~/Work/vault` by default. Set another folder in Settings → Method → Vault path (saved as the
-  `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment variable; the saved setting
-  overrides the env var, which overrides the default. A configured path that is missing,
-  unreadable or unsafe is refused.
+- **Vault memory (optional).** Fleet Method reads `decisions.md`, hand-editable prose `lessons.md`
+  and the accepted lessons index `lessons.index.md` from `~/Work/vault` by default. `lessons.index.md`
+  has one line per accepted lesson, a hard cap of 50 lines (160 characters per line, about 2,000
+  tokens); full bodies stay in `lessons.json` and load on demand. Set another folder in Settings →
+  Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment
+  variable; the saved setting overrides the env var, which overrides the default. A configured path
+  that is missing, unreadable or unsafe is refused.
 
 ## Optional real fx smoke
 

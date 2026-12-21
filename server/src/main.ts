@@ -2,6 +2,7 @@ import path from "node:path";
 import { Store } from "./store.ts";
 import { Engine } from "./engine.ts";
 import { createHttpServer } from "./server.ts";
+import { captureSessionLessonsSafe } from "./lessons-retro.ts";
 
 const port = Number(process.env.FLEET_IDE_PORT || 4780);
 const host = "127.0.0.1";
@@ -10,7 +11,7 @@ const staticDir = process.env.FLEET_IDE_WEB || path.resolve(here, "../../web/dis
 
 const store = new Store();
 store.load();
-const engine = new Engine({ store });
+const engine = new Engine({ store, onSessionEnd: (sessionId) => captureSessionLessonsSafe(store, sessionId) });
 const server = createHttpServer({ engine, store, staticDir, port });
 
 server.listen(port, host, () => {

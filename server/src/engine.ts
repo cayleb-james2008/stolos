@@ -55,9 +55,18 @@ export class Engine extends EngineEvents {
   readonly steerTimeoutMs: number;
   fxVersion: string | null;
   private ctxHost: EngineHost;
+  private onSessionEnd?: (sessionId: string) => void;
 
-  constructor(opts: { store: Store; fxPath?: string; idleMs?: number; cancelGraceMs?: number; steerTimeoutMs?: number }) {
+  constructor(opts: {
+    store: Store;
+    fxPath?: string;
+    idleMs?: number;
+    cancelGraceMs?: number;
+    steerTimeoutMs?: number;
+    onSessionEnd?: (sessionId: string) => void;
+  }) {
     super(opts.store);
+    this.onSessionEnd = opts.onSessionEnd;
     this.fxPath = opts.fxPath || resolveFxPath();
     this.fxVersion = process.env.FLEET_IDE_FX_VERSION || null;
     const envIdle = Number(process.env.FLEET_IDE_IDLE_MS);
@@ -263,10 +272,29 @@ export class Engine extends EngineEvents {
   }
 
   async closeRuntime(sessionId: string, opts: { destroy?: boolean; onlyIfIdle?: boolean } = {}): Promise<void> {
-    return closeRuntimeOp(makeLifecycleCtx(this.ctxHost), sessionId, opts);
+    const hadRuntime = this.runtimes.has(sessionId);
+    await closeRuntimeOp(makeLifecycleCtx(this.ctxHost), sessionId, opts);
+    const closed = hadRuntime && !this.runtimes.has(sessionId);
+    if (this.onSessionEnd && (closed || opts.destroy)) {
+      try {
+        this.onSessionEnd(sessionId);
+      } catch {
+        // automatic lesson capture must never break closing a session
+      }
+    }
   }
 
-  dispose(): Promise<void> {
-    return disposeOp(makeLifecycleCtx(this.ctxHost));
+  async dispose(): Promise<void> {
+    const ids = [...this.runtimes.keys()];
+    await disposeOp(makeLifecycleCtx(this.ctxHost));
+    if (this.onSessionEnd) {
+      for (const id of ids) {
+        try {
+          this.onSessionEnd(id);
+        } catch {
+          // automatic lesson capture must never break shutdown
+        }
+      }
+    }
   }
 }

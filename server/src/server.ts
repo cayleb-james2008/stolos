@@ -16,6 +16,7 @@ import { createRequestGuard, serveStatic } from "./static-serving.ts";
 import { openEventStream } from "./event-stream.ts";
 import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-search.ts";
 import { createProjectRoutes } from "./routes/projects.ts";
+import { createLessonRoutes } from "./routes/lessons.ts";
 
 export type HttpOptions = {
   engine: Engine;
@@ -28,6 +29,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
   const { engine, store, staticDir, port } = opts;
   const guard = createRequestGuard(port);
   const projectRoutes = createProjectRoutes({ store });
+  const lessonRoutes = createLessonRoutes({ store });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -142,6 +144,7 @@ export function createHttpServer(opts: HttpOptions): http.Server {
       }
 
       const parts = pathname.split("/").filter(Boolean); // ["api", ...]
+      if (await lessonRoutes(req, res, method, url, parts)) return;
       if (await projectRoutes(method, url, parts, res)) return;
 
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {

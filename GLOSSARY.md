@@ -74,6 +74,16 @@
   with a confirmation. A denied, failed-before-write or no-op edit keeps no snapshot; previews
   never save one. Restore refuses secret paths, folders and paths with symlink components;
   restoring a created file deletes it; shell writes are not snapshotted.
+- **Lesson inbox** — the review dialog for evidence-linked lesson proposals captured automatically
+  when a run ends. Proposed lessons stay proposed until one-click Accept or Reject with a short
+  reason. Accept writes one line to `lessons.index.md`; full bodies load on demand from the inbox.
+  A lesson seen in two separate sessions becomes a proposed check or policy rule, and nothing
+  installs itself. Existing `lessons.md` prose stays readable and editable by hand.
+- **Structured lessons** — `lessons.json` holds records with `id`, `evidence` (session id, turn
+  id, and real proof/receipt/file line when present), `kind` (`mechanical`, `judgement` or
+  `navigation`), `scope`, `status` (`proposed`, `accepted` or `rejected`) and `seen_in`. Bad or
+  missing evidence drops the candidate. `lessons.index.md` is the small injected index: one line
+  per accepted lesson, at most 50 lines, 160 characters per line and about 2,000 tokens.
 - **Log compaction** — merging consecutive streamed deltas and repeated tool updates in a
   session log over 256 KB when a turn ends, and compacting replay, while keeping seq and final
   transcript state.
@@ -83,4 +93,4 @@
   names the verdict and offers **Open run**. Active-run proofs do not toast.
 - **FocusSheet** — the house sheet shell (Morphing Dialog at ≥768px, Vaul drawer below 768px) used
   for the proof, turn-proof, files and mobile sessions sheets; the other dialogs (settings,
-  workspaces, new run, run manage, retro, command palette) use the COSS Dialog.
+  workspaces, new run, run manage, lesson inbox, command palette) use the COSS Dialog.

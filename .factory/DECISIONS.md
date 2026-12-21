@@ -57,6 +57,9 @@ without a new explicit owner message.
   `4f049dd207b34fa5b73a8bd45678d1f2ef3bee26`).
 - **D-14 Public visibility and metadata — resolved.** Repo stays public with issues on. No
   homepage, no discussions, no promotion push now. Keep the current description and topics.
+- **D-15 Owner decision rule — resolved 2026-12-20 (owner message, applies from B37 forward).**
+  Every decision picks the option that makes it easiest and best for the user to complete any
+  task. Each closeout states which option was chosen and why.
 - **B21 ProofDetail layering pair — resolved: Option 2; implemented in B21 slice 8 (PR #102,
   merge `75a7571702fc93198deb2d09c44ba396f6c1d985`).** Keep `web/src/ide/ProofDetail.tsx` in
   the screen layer and invert the dependency (pass the proof sheet renderer from `Transcript`

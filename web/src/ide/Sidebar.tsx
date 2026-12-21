@@ -190,7 +190,7 @@ export function Sidebar({
           <span className="inline-flex w-4 shrink-0 items-center justify-center">
             <Undo2 className="size-4 text-icon" aria-hidden="true" />
           </span>
-          Record a lesson
+          Lesson inbox
         </Button>
         <Button variant="ghost" onClick={onOpenSettings} className="h-9 w-full justify-start gap-2 rounded-md px-2 text-sm font-normal text-ink-2">
           <span className="inline-flex w-4 shrink-0 items-center justify-center">

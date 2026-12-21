@@ -2,6 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expandHome, isSecretWorkspacePath, isSecretWorkspaceRoot, openReadFileNoFollow } from "./util.ts";
+import {
+  LESSON_INDEX_MAX_CHARS,
+  LESSON_INDEX_MAX_LINE_CHARS,
+  LESSON_INDEX_MAX_LINES,
+  LESSON_INDEX_TOKEN_BUDGET,
+} from "./lessons-model.ts";
 
 export const METHOD_STEPS = [
   { id: "orient", label: "Orient", hint: "README, glossary, ADRs, code before questions" },
@@ -126,7 +132,7 @@ export function validateConfiguredVaultPath(
   return real;
 }
 
-export function readVaultMemory(opts: VaultMemoryOptions = {}): { decisions: string; lessons: string; bytes: number } {
+export function readVaultMemory(opts: VaultMemoryOptions = {}): { decisions: string; lessons: string; lessonsIndex: string; bytes: number } {
   const home = opts.home ?? os.homedir();
   const selection = resolveVaultPath(opts.vaultPath, opts.env ?? process.env, home);
   const origin = selection.source === "env" ? "FLEET_IDE_VAULT" : selection.source === "setting" ? "Vault setting" : "Vault path";
@@ -139,7 +145,7 @@ export function readVaultMemory(opts: VaultMemoryOptions = {}): { decisions: str
     vaultExists = false;
   }
   if (!vaultExists) {
-    if (path.resolve(vault) === defaultAbs) return { decisions: "", lessons: "", bytes: 0 };
+    if (path.resolve(vault) === defaultAbs) return { decisions: "", lessons: "", lessonsIndex: "", bytes: 0 };
     throw vaultError(origin + " does not exist or is not a folder: " + vault);
   }
   const readFile = (name: string): string => {
@@ -190,8 +196,25 @@ export function readVaultMemory(opts: VaultMemoryOptions = {}): { decisions: str
       .map((line) => line.trim().slice(0, 420))
       .join("\n");
   }
-  const total = decisions.length + lessons.length;
-  return { decisions, lessons, bytes: total };
+
+  let lessonsIndex = "";
+  const idx = readFile("lessons.index.md");
+  if (idx) {
+    const lines: string[] = [];
+    let chars = 0;
+    for (const rawLine of idx.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line.startsWith("- ")) continue;
+      if (lines.length >= LESSON_INDEX_MAX_LINES) break;
+      const cut = line.slice(0, LESSON_INDEX_MAX_LINE_CHARS);
+      if (chars + cut.length > LESSON_INDEX_MAX_CHARS) break;
+      lines.push(cut);
+      chars += cut.length;
+    }
+    lessonsIndex = lines.join("\n");
+  }
+  const total = decisions.length + lessons.length + lessonsIndex.length;
+  return { decisions, lessons, lessonsIndex, bytes: total };
 }
 
 export function buildSystemPrompt(projectName: string, projectPath: string, opts: VaultMemoryOptions = {}): string {
@@ -204,7 +227,14 @@ export function buildSystemPrompt(projectName: string, projectPath: string, opts
   ];
   if (mem.decisions) lines.push("## Standing decisions (top)", mem.decisions);
   if (mem.lessons) lines.push("## Ranked lessons (top)", mem.lessons);
-  if (mem.decisions || mem.lessons) {
+  if (mem.lessonsIndex) {
+    lines.push(
+      "## Accepted lessons index (max " + LESSON_INDEX_MAX_LINES + " lines, about " + LESSON_INDEX_TOKEN_BUDGET + " tokens)",
+      mem.lessonsIndex,
+      "Full lesson bodies load on demand from the lesson inbox.",
+    );
+  }
+  if (mem.decisions || mem.lessons || mem.lessonsIndex) {
     lines.push("", "Use this memory; it is settled. Do not re-litigate settled decisions.");
   }
   return lines.join("\n");
