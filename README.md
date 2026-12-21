@@ -200,7 +200,7 @@ Each receipt field is percent-escaped into one safe token (whitespace, control c
 | `shared/search-text.ts` | Shared search whitespace flatten and 48/150 snippet window for server run search and web run search; each caller keeps its own clipping, limits, ranking and query rules. |
 | `server/src/buildPage.ts`, `types.ts` | Instructions page served before `web/dist` is built; shared event and record types. |
 | `web/` | React 19 + Vite + Tailwind 4 screen on `@assistant-ui/react`, with adapted AI Elements parts and the house libraries listed in `web/STACK.lock.md`. |
-| `web/scripts/` | Browser end-to-end suite (`e2e.mjs`), render check, role coverage and product rules. |
+| `web/scripts/` | Browser end-to-end suite (`e2e.mjs`), repeated first-paint control stability (`load-stability.mjs`), render check, role coverage and product rules. |
 | `shell/fleet_ide_window.py` | GTK3 + WebKit2GTK 4.1 window for the local page. |
 | `bin/fleet-ide` | Launcher: makes sure the daemon is up, then opens the window. |
 | `core/rattle/` | Rattle source for the gate and policy kernels, and their trust notes. |

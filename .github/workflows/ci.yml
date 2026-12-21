@@ -75,6 +75,8 @@ jobs:
         run: web/node_modules/.bin/playwright-core install --with-deps chromium
       - name: Build and run the full-stack browser suite
         run: timeout 600 npm run e2e
+      - name: Repeated first-paint control stability (seeded session)
+        run: timeout 180 node web/scripts/load-stability.mjs
       - name: Render-check against an isolated daemon (seeded session)
         run: |
           set -euo pipefail
