@@ -288,6 +288,7 @@ function segmentRule(tokens: string[], stdin = false): string | null {
   if (["fi", "done"].includes(tokens[0])) return tokens.length === 1 ? tokens[0] : null;
   const [cmd, ...args] = tokens;
   if (cmd === "pwd") return args.every((t) => t === "-L" || t === "-P") ? "pwd" : null;
+  if (cmd === "true") return args.length === 0 ? "true" : null;
   if (cmd === "ls") {
     return parseArgs(args, { short: "laAh1FdRtrSc", long: LONG.ls, prefix: ["--color="] }, stdin).ok ? "ls" : null;
   }

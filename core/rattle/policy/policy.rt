@@ -551,6 +551,10 @@ fn segment_rule_norm(seg: &Vec<Vec<u8>>, stdin_mode: bool) -> u64 {
         }
         return 1;
     }
+    if bytes_eq(cmd, b"true") {
+        if seg.len() == 1 { return 31; }
+        return 0;
+    }
     if bytes_eq(cmd, b"ls") {
         let longs: &[&[u8]] = &[b"--all", b"--almost-all", b"--human-readable", b"--directory", b"--recursive", b"--reverse", b"--classify"];
         let prefs: &[&[u8]] = &[b"--color="];
@@ -702,7 +706,8 @@ fn label_for(code: u64, out: &mut Vec<u8>) {
         else if code == 12 { b"find" } else if code == 20 { b"git status" } else if code == 21 { b"git diff" }
         else if code == 22 { b"git log" } else if code == 23 { b"git show" } else if code == 24 { b"git branch --list" }
         else if code == 13 { b"diff" } else if code == 25 { b"node --version" } else if code == 26 { b"npm ls" }
-        else if code == 27 { b"cd" } else if code == 28 { b"node -e" } else if code == 29 { b"test" } else { b"fi" };
+        else if code == 27 { b"cd" } else if code == 28 { b"node -e" } else if code == 29 { b"test" }
+        else if code == 31 { b"true" } else { b"fi" };
     let mut i = 0;
     while i < text.len() { out.push(text[i]); i += 1; }
 }
@@ -938,6 +943,7 @@ fn check_chain(command: &[u8]) -> bool {
         if i % 2 == 1 {
             if !valid_op(&parts[i]) { return false; }
             if op_is_pipe(&parts[i]) { saw_pipe = true; }
+            if op_is_or(&parts[i]) { saw_pipe = true; }
             i += 1; continue;
         }
         if segment_rule(&parts[i], false) != 0 { i += 1; continue; }

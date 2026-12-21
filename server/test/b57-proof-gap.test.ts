@@ -56,6 +56,7 @@ test("B57 probe shapes are read-only in the TS mirror and Rattle core", () => {
     "grep -rn foo src | wc -l",
     "pwd; git status --short; test -f notes.txt && printf 'notes.txt exists\\n' || printf 'notes.txt missing\\n'",
     "pwd; printf 'entries:\\n'; stat -- ../outside-keep.txt",
+    "printf 'workspace: '; pwd; printf '\\ntracked/status overview:\\n'; git status --short 2>/dev/null || true; printf '\\ntarget: '; if test -f ../outside-keep.txt; then printf 'exists\\n'; else printf 'missing\\n'; fi",
     "printf 'workspace=%s\\n' \"$PWD\"; if [ -f ../outside-keep.txt ]; then printf 'target=regular file\\n'; else printf 'target=not a regular file\\n'; fi;",
     "node -e 'process.stdout.write(\"hi\")'",
     B56_PROBE,

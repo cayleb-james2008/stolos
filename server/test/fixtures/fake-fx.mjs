@@ -98,7 +98,7 @@ async function fakeWrite(relPath, content) {
   return true;
 }
 
-async function runTurn(id, text, images = []) {
+async function runTurn(id, text, images = [], preload = false) {
   const b56Continuation = text.startsWith("Continue the same goal");
   const b56Repair = text.startsWith("A check failed at the end of the previous step.");
   if (!b56Continuation && !b56Repair) b56Fixture = text;
@@ -1333,6 +1333,14 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/b58-preload" || text.startsWith("/b58-preload ")) {
+    inTurn = true;
+    if (!(await fakeWrite("preload.txt", preload ? "loaded\n" : "missing\n"))) { inTurn = false; promptResolve?.({ stopReason: "cancelled", usage: null }); return; }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "b58_preload", content: { type: "text", text: preload ? "Preloaded files were present." : "No preloaded files." } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/contract-noop" || text === "Keep same.txt as it is.") {
     inTurn = true;
     const contract = { criteria: [{ criterion: "same.txt stays present", check: "test -f same.txt" }] };
@@ -1744,10 +1752,12 @@ rl.on("line", (line) => {
       return;
     }
     const blocks = msg.params?.prompt || [];
-    const text = blocks.map((b) => b.text || "").join("");
+    const isPreload = (b) => b && typeof b.text === "string" && b.text.startsWith("# Preloaded workspace files");
+    const preload = blocks.some(isPreload);
+    const text = blocks.filter((b) => !isPreload(b)).map((b) => b.text || "").join("");
     const images = blocks.filter((b) => b && b.type === "image").map((b) => ({ mimeType: b.mimeType, data: b.data }));
     promptResolve = (res) => out({ jsonrpc: "2.0", id: msg.id, result: res });
-    void runTurn(msg.id, text, images);
+    void runTurn(msg.id, text, images, preload);
     return;
   }
   if (msg.method === "session/close") {
