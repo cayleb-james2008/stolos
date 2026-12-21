@@ -853,15 +853,42 @@ test("a client fs write with identical content records no edit", async () => {
     await t.engine.resolvePermission(session.id, (pShell.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "NO_CHANGES");
+    assert.equal(g.verdict, "CHECK_PASSED");
+    assert.equal(g.summary, "Check passed: `node --test`.");
     assert.equal(g.edits.length, 0);
     assert.equal(g.checks.length, 1);
+    assert.equal(g.undo, undefined);
   } finally {
     t.engine.dispose();
   }
 });
 
-test("a failing verification command after an edit ends FAILED", async () => {
+test("check-only pass and fail turns show check results and keep no undo state", async () => {
+  for (const [prompt, verdict, summary] of [
+    ["/check-only-pass", "CHECK_PASSED", "Check passed: `npm test`."],
+    ["/check-only-fail", "CHECK_FAILED", "Check failed: only `greeting` test did not pass; the other test passed."],
+  ] as const) {
+    const t = setup();
+    try {
+      const { session } = await t.engine.createSession(t.project.id);
+      const { turnId } = await t.engine.prompt(session.id, prompt);
+      const p = await t.next((e) => e.type === "permission.request", prompt + " permission");
+      await t.engine.resolvePermission(session.id, (p.data as PermissionData).requestId, "allow_once");
+      const gate = await t.next((e) => e.type === "gate" && e.data.turnId === turnId, prompt + " gate");
+      const g = (gate.data as GateData).result;
+      assert.equal(g.verdict, verdict, prompt + " verdict");
+      assert.equal(g.summary, summary, prompt + " summary");
+      assert.equal(g.edits.length, 0, prompt + " edits");
+      assert.equal(g.checks.length, 1, prompt + " checks");
+      assert.equal(g.undo, undefined, prompt + " no undo");
+      await assert.rejects(t.engine.undoTurn(session.id, turnId), /nothing to undo/);
+    } finally {
+      t.engine.dispose();
+    }
+  }
+});
+
+test("a failing verification command after an edit ends FAILED and names the failing test", async () => {
   const t = setup();
   try {
     const { session } = await t.engine.createSession(t.project.id);
@@ -873,6 +900,7 @@ test("a failing verification command after an edit ends FAILED", async () => {
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
     assert.equal(g.verdict, "FAILED");
+    assert.equal(g.summary, "The check failed: only `greeting` test did not pass; the other test passed.");
     assert.equal(g.checks.length, 1);
     assert.equal(g.checks[0].passed, false);
     assert.equal(g.checks[0].exitCode, 1);

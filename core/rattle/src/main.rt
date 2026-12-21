@@ -134,6 +134,7 @@ fn main() -> u8 {
     let mut last_edit: u64 = 0;
     let mut check_count: u64 = 0;
     let mut checks: Vec<(u64, bool, Option<i64>)> = Vec::new();
+    let mut check_commands: Vec<Vec<u8>> = Vec::new();
     let mut has_contract = false;
     let mut contract_invalid = false;
     let mut contract_late = false;
@@ -327,6 +328,21 @@ fn main() -> u8 {
                     parse_i64(tokens[3])
                 };
                 checks.push((at, passed, exit_code));
+                let mut cmd: Vec<u8> = Vec::new();
+                let mut ti = 4;
+                while ti < tokens.len() {
+                    if ti > 4 {
+                        cmd.push(b' ');
+                    }
+                    let tok = tokens[ti];
+                    let mut tj = 0;
+                    while tj < tok.len() {
+                        cmd.push(tok[tj]);
+                        tj += 1;
+                    }
+                    ti += 1;
+                }
+                check_commands.push(cmd);
             }
         } else if tokens.len() >= 6 && tokens[0] == b"approval" && tokens[1] == b"edit" && tokens[4] == b"one-way" {
             if let Some(idx) = parse_u64(tokens[2]) {
@@ -707,12 +723,54 @@ fn main() -> u8 {
     }
 
     if edit_count == 0 {
-        println!("NO_CHANGES");
-        println!("No file changes to verify.");
+        if checks.len() == 0 {
+            println!("NO_CHANGES");
+            println!("No file changes to verify.");
+            return 0;
+        }
+        let mut latest_check_i = 0;
+        let mut i = 0;
+        while i < checks.len() {
+            if i == 0 || checks[i].0 >= checks[latest_check_i].0 {
+                latest_check_i = i;
+            }
+            i += 1;
+        }
+        let c = checks[latest_check_i];
+        let mut cmd_out: Vec<u8> = Vec::new();
+        append_shell_command(&check_commands[latest_check_i], &mut cmd_out);
+        if c.1 {
+            println!("CHECK_PASSED");
+            if cmd_out.is_empty() {
+                println!("Check passed.");
+            } else {
+                print!("Check passed: `");
+                let mut ci = 0;
+                while ci < cmd_out.len() {
+                    print!("{}", cmd_out[ci] as char);
+                    ci += 1;
+                }
+                println!("`.");
+            }
+        } else {
+            println!("CHECK_FAILED");
+            if cmd_out.is_empty() {
+                println!("Check failed: the check did not pass.");
+            } else {
+                print!("Check failed: `");
+                let mut ci = 0;
+                while ci < cmd_out.len() {
+                    print!("{}", cmd_out[ci] as char);
+                    ci += 1;
+                }
+                println!("` did not pass.");
+            }
+        }
         return 0;
     }
 
     let mut latest: Option<(u64, bool, Option<i64>)> = None;
+    let mut latest_i = 0;
     let mut i = 0;
     while i < checks.len() {
         let c = checks[i];
@@ -720,10 +778,12 @@ fn main() -> u8 {
             match latest {
                 None => {
                     latest = Some(c);
+                    latest_i = i;
                 }
                 Some(prev) => {
                     if c.0 >= prev.0 {
                         latest = Some(c);
+                        latest_i = i;
                     }
                 }
             }
@@ -798,9 +858,21 @@ fn main() -> u8 {
                 }
             } else {
                 println!("FAILED");
-                match c.2 {
-                    None => println!("Last check failed."),
-                    Some(code) => println!("Last check failed (exit {}).", code),
+                let mut cmd_out: Vec<u8> = Vec::new();
+                append_shell_command(&check_commands[latest_i], &mut cmd_out);
+                if !cmd_out.is_empty() {
+                    print!("The command `");
+                    let mut ci = 0;
+                    while ci < cmd_out.len() {
+                        print!("{}", cmd_out[ci] as char);
+                        ci += 1;
+                    }
+                    println!("` failed.");
+                } else {
+                    match c.2 {
+                        None => println!("A command failed."),
+                        Some(code) => println!("A command failed (exit {}).", code),
+                    }
                 }
             }
         }

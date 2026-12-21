@@ -80,3 +80,7 @@ One or two lines per item. Older detail is archived outside the repo.
   shell commands name the command in the one-line `NOT VERIFIED` summary, with receipt unchanged.
 - v0.8.0 — Release: per-turn undo, one plain notice for broken skill links, failed command named
   in the `NOT VERIFIED` summary.
+- B48 — Proof wording: failed checks name the failing test or command in the one-line summary
+  (only the failing test is named when others pass), check-only turns show `CHECK_PASSED` or
+  `CHECK_FAILED` instead of `NO CHANGES`, and partial undo names each not-restored file once.
+  Receipts, `VERIFIED`, `NOT VERIFIED` and `FAILED` stay strict/unchanged.

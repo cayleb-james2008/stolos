@@ -38,8 +38,25 @@ test("a later passing check after the last edit wins over an earlier failure", (
   assert.equal(classifyTS(receipt([edit(100)], [check(110, false, 1), check(120, true)])).verdict, "VERIFIED");
 });
 
-test("no edits means no changes to verify even if a check ran", () => {
-  assert.equal(classifyTS(receipt([], [check(110, true)])).verdict, "NO_CHANGES");
+test("check-only turns show the check result instead of NO_CHANGES", () => {
+  const passed = classifyTS(receipt([], [check(110, true, 0, "npm test")]));
+  assert.equal(passed.verdict, "CHECK_PASSED");
+  assert.equal(passed.summary, "Check passed: `npm test`.");
+  const failed = classifyTS(receipt([], [check(110, false, 1, "npm test")]));
+  assert.equal(failed.verdict, "CHECK_FAILED");
+  assert.equal(failed.summary, "Check failed: `npm test` did not pass.");
+  const none = classifyTS(receipt([], []));
+  assert.equal(none.verdict, "NO_CHANGES");
+  assert.equal(none.summary, "No file changes to verify.");
+});
+
+test("a failed check after an edit names the command and keeps VERIFIED strict", () => {
+  const failed = classifyTS(receipt([edit(100)], [check(110, false, 1, "npm test")]));
+  assert.equal(failed.verdict, "FAILED");
+  assert.equal(failed.summary, "The command `npm test` failed.");
+  const verified = classifyTS(receipt([edit(100)], [check(110, true, 0, "npm test")]));
+  assert.equal(verified.verdict, "VERIFIED");
+  assert.equal(verified.summary, "Last check passed after the final edit: npm test (exit 0)");
 });
 
 test("the Rattle core binary is authoritative when present", () => {

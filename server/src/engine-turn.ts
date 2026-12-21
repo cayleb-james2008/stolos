@@ -3,6 +3,7 @@ import { finalizeContract } from "./done-contract.ts";
 import { attachContractResultSeq, attachTurnEvidence, collectEvidenceEventIds, evidenceMetaFor, noteEvidenceEvent } from "./evidence.ts";
 import { evaluateReceiptAsync, formatReceipt } from "./gate.ts";
 import { detectDefaultCheck, runCheckCommand } from "./check-run.ts";
+import { applyCheckSummary, parseTestFailure } from "./check-summary.ts";
 import type { GateResult, SessionRec, ToolState } from "./types.ts";
 import type { Runtime, TurnCtx, TurnRuntime } from "./engine-types.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
@@ -39,6 +40,7 @@ async function runLateContractChecks(ctx: TurnCtx, rt: Runtime, turn: TurnRuntim
     };
     const ev = ctx.emit(rt.sessionId, "tool.update", { tool });
     noteEvidenceEvent(turn, ev);
+    const failure = passed ? null : parseTestFailure(result.output);
     turn.checks.push({
       command,
       exitCode: result.exitCode,
@@ -46,6 +48,7 @@ async function runLateContractChecks(ctx: TurnCtx, rt: Runtime, turn: TurnRuntim
       at: ctx.tick() || startedAt,
       toolCallId,
       eventSeq: ev.seq,
+      ...(failure?.failedTests.length ? { failedTests: failure.failedTests, passedTests: failure.passedTests } : {}),
     });
   }
 }
@@ -110,6 +113,7 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
     if (ctx.isDisposed()) return;
     g.checks = turn.checks;
     g.edits = turn.edits;
+    applyCheckSummary(g);
     g.evidenceEventIds = evidenceIds;
     if (contract) g.done_contract = contract;
     if (undoInfo) g.undo = undoInfo;
@@ -169,6 +173,7 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     if (ctx.isDisposed()) return;
     g.checks = turn.checks;
     g.edits = turn.edits;
+    applyCheckSummary(g);
     g.evidenceEventIds = evidenceIds;
     if (contract) g.done_contract = contract;
     if (undoInfo) g.undo = undoInfo;

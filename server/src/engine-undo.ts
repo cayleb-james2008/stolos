@@ -318,14 +318,13 @@ function summarize(result: Omit<TurnUndoResult, "summary">): string {
   if (result.status === "undone") {
     return "Undone: restored " + result.restored.length + (result.restored.length === 1 ? " file." : " files.");
   }
-  const missing = result.notRestored.map((n) => n.path + " (" + n.reason.replace(/\.+$/, "") + ")").join("; ");
   return (
     "Partially undone: restored " +
     result.restored.length +
     (result.restored.length === 1 ? " file" : " files") +
     ". Not restored: " +
-    missing +
-    "."
+    result.notRestored.length +
+    (result.notRestored.length === 1 ? " file." : " files.")
   );
 }
 

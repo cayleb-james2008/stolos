@@ -1,5 +1,6 @@
 import path from "node:path";
 import { checkCommandsForGate, NO_CHECK_MESSAGE, receiptHead, runCheckCommand, updatedContract, type CheckInfo } from "./check-run.ts";
+import { applyCheckSummary, parseTestFailure } from "./check-summary.ts";
 import { collectEvidenceEventIds } from "./evidence.ts";
 import { evaluateReceiptAsync, formatReceipt } from "./gate.ts";
 import { parseReceipt } from "./gate-receipt.ts";
@@ -92,6 +93,7 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
       },
     };
     const ev = ctx.emit(sessionId, "tool.update", { tool });
+    const failure = passed ? null : parseTestFailure(result.output);
     newChecks.push({
       command,
       exitCode: result.exitCode,
@@ -99,6 +101,7 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
       at: ctx.tick() || startedAt,
       toolCallId,
       eventSeq: ev.seq,
+      ...(failure?.failedTests.length ? { failedTests: failure.failedTests, passedTests: failure.passedTests } : {}),
     });
   }
   const latestCheck = newChecks[newChecks.length - 1];
@@ -137,6 +140,7 @@ export async function runCheck(ctx: CheckCtx, sessionId: string, turnId?: string
   const gate = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
   gate.checks = checks;
   gate.edits = edits;
+  applyCheckSummary(gate);
   if (contract) gate.done_contract = contract;
   if (includeLedger) gate.evidenceEventIds = ids;
   if (base.gate.undo) gate.undo = base.gate.undo;

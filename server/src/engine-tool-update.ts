@@ -4,7 +4,8 @@ import { attachContractBaselineSeq, noteEvidenceEvent, noteToolEvent } from "./e
 import { discardSnapshot } from "./engine-writes.ts";
 import { beginTurnUndo } from "./engine-undo.ts";
 import { resolveWithin } from "./util.ts";
-import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
+import { parseTestFailure } from "./check-summary.ts";
+import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, outputText, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type { ToolState } from "./types.ts";
 import type { Runtime, ToolUpdateCtx } from "./engine-types.ts";
@@ -114,10 +115,12 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
       }
       const approvalInfo = rt.turn.approvalInfo?.get(id);
       const approvedOneWay = approvalInfo?.doorClass === "one-way" && Boolean(approvalInfo?.approval);
+      const readOnly = rt.turn.readOnly.some((ro) => ro.toolCallId === id);
+      const checkTool = isCheckTool(merged) && !readOnly;
       // Shell commands that write files are edits even when the engine did not report an edit tool;
       // a failed command may have written a partial file before exiting. An approved one-way shell
       // command is also recorded, so its result and approval stay visible even when it writes nothing.
-      if (!isCheckTool(merged) && (isMutatingCommand(command) || approvedOneWay)) {
+      if (!checkTool && (isMutatingCommand(command) || approvedOneWay)) {
         const existingEdit = rt.turn.edits.find((e) => e.toolCallId === id && e.kind === "shell");
         if (existingEdit) {
           existingEdit.exitCode = exitCode;
@@ -127,13 +130,15 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
           rt.turn.edits.push({ path: null, at, toolCallId: id, kind: "shell", exitCode, outcome, command });
         }
       }
-      if (isCheckTool(merged)) {
+      if (checkTool) {
+        const failure = passed ? null : parseTestFailure(outputText(merged.rawOutput, merged.content));
         rt.turn.checks.push({
           command: command || merged.title || merged.name || "command",
           exitCode,
           passed,
           at,
           toolCallId: id,
+          ...(failure?.failedTests.length ? { failedTests: failure.failedTests, passedTests: failure.passedTests } : {}),
         });
       }
     }

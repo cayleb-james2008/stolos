@@ -31,6 +31,10 @@ export function verdictLabel(verdict: string): string {
       return "NEEDS CHECK";
     case "FAILED":
       return "FAILED";
+    case "CHECK_PASSED":
+      return "CHECK PASSED";
+    case "CHECK_FAILED":
+      return "CHECK FAILED";
     case "NOT VERIFIED":
       return "NOT VERIFIED";
     case "INCONCLUSIVE":
