@@ -1,0 +1,8 @@
+{
+  "name": "task-03-slug",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
