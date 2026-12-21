@@ -122,7 +122,12 @@ export function PermissionCard({ req, busy, home, onDecide }: Props) {
       {tool?.diff ? <DiffView key={req.requestId} diff={tool.diff} maxLines={10} /> : null}
       {req.doorClass === "one-way" && req.doorReason ? (
         <p data-testid="one-way-reason" className="text-xs leading-5 text-ink">
-          One-way door: {req.doorReason}
+          One-way: {req.doorReason}
+        </p>
+      ) : null}
+      {req.doorClass === "reversible" && req.doorReason ? (
+        <p data-testid="reversible-reason" className="text-xs leading-5 text-ink-2">
+          Reversible: {req.doorReason}
         </p>
       ) : null}
       {req.doorClass === "reversible" && req.reversibleFiles?.length ? (

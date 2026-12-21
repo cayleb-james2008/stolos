@@ -1,4 +1,4 @@
-import { allowOptionFor, reversibleFilesForTurn } from "./door.ts";
+import { allowOptionFor, reversibleFilesForTurn, runtimeDoorVerdict } from "./door.ts";
 import { evaluatePermissionAsync } from "./policy.ts";
 import { settlePermission, snapshotApprovedMutation } from "./engine-permissions.ts";
 import { finishFsWriteTool } from "./engine-tool-update.ts";
@@ -52,20 +52,21 @@ export async function autoAllowEnginePermission(
     return;
   }
   const decision = await evaluatePermissionAsync(w.options, chosen.optionId, { action: w.action || null });
+  const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
+  const door = runtimeDoorVerdict(w.action, { doorClass: decision.doorClass, doorReason: decision.doorReason }, project?.path, turn);
   if (rt.conn !== conn || conn.exited || rt.turn !== turn || turn.done) {
     settlePermission({ emit: ctx.emit }, rt, requestId, {
       cancelled: true,
       optionId: null,
       requireLiveTurn: true,
-      extra: { approval: "user_approval", doorClass: decision.doorClass, doorReason: decision.doorReason },
+      extra: { approval: "user_approval", doorClass: door.doorClass, doorReason: door.doorReason },
     });
     return;
   }
-  if (!decision.allowed || decision.doorClass !== "reversible" || !rt.permissions.has(requestId)) {
+  if (!decision.allowed || door.doorClass !== "reversible" || !rt.permissions.has(requestId)) {
     if (!rt.permissions.has(requestId)) return;
-    w.doorClass = decision.doorClass;
-    w.doorReason = decision.doorReason;
-    const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
+    w.doorClass = door.doorClass;
+    w.doorReason = door.doorReason;
     emitPermissionRequest(ctx, rt, w, project?.path, tool);
     return;
   }
@@ -78,7 +79,7 @@ export async function autoAllowEnginePermission(
     cancelled: false,
     optionId: chosen.optionId,
     policy,
-    extra: { approval: "batch_approval", doorClass: decision.doorClass, doorReason: decision.doorReason },
+    extra: { approval: "batch_approval", doorClass: door.doorClass, doorReason: door.doorReason },
     onLive: (liveConn, waiter) => {
       snapshotApprovedMutation({ store: ctx.store, tick: ctx.tick }, rt, rt.sessionId, waiter);
       liveConn.respond(waiter.rpcId, result);

@@ -321,6 +321,39 @@ async function runTurn(id, text, images = []) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/b49-shell-write" || text === "/b49-rm" || text === "/b49-outside-write" || text === "/b49-make-deploy" || text === "/b49-unsnap") {
+    inTurn = true;
+    const commands = {
+      "/b49-shell-write": "printf hello > notes.txt",
+      "/b49-rm": "rm notes.txt",
+      "/b49-outside-write": "printf hi > ../outside.txt",
+      "/b49-make-deploy": "make deploy",
+      "/b49-unsnap": "printf hello > big.txt",
+    };
+    const shellId = "call_b49_shell_" + ++toolSeq;
+    const shellInput = { command: commands[text], cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    const decision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    if (text === "/b49-shell-write") fs.writeFileSync("notes.txt", "hello");
+    if (text === "/b49-unsnap") fs.writeFileSync("big.txt", "hello");
+    if (text === "/b49-rm" && fs.existsSync("notes.txt")) fs.unlinkSync("notes.txt");
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b49_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/read-secret") {
     inTurn = true;
     const rpcId = 700 + ++toolSeq;
@@ -721,7 +754,7 @@ async function runTurn(id, text, images = []) {
   }
   if (text === "/read-only-oneway") {
     inTurn = true;
-    const commands = ["rm x", "git push origin main", "echo hi > f", "find . -delete", "bash -c 'ls'", "python3 mystery.py"];
+    const commands = ["rm x", "git push origin main", "printf hi > ../outside.txt", "find . -delete", "bash -c 'ls'", "python3 mystery.py"];
     for (const command of commands) {
       if (!(await fakeShell(command, 0, ""))) {
         inTurn = false;

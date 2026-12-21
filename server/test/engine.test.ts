@@ -918,8 +918,8 @@ test("a shell command that writes a file is recorded as an edit and needs a chec
     await t.engine.resolvePermission(session.id, (p1.data as PermissionData).requestId, "allow_once");
     const gate = await t.next((e) => e.type === "gate", "gate");
     const g = (gate.data as GateData).result;
-    assert.equal(g.verdict, "DONE");
-    assert.equal(g.summary, "Done and recorded, nothing to check.");
+    assert.equal(g.verdict, "NEEDS_CHECK");
+    assert.equal(g.summary, "No check ran after the last edit.");
     assert.equal(g.checks.length, 0);
     assert.equal(g.edits.length, 1);
     assert.equal(g.edits[0].kind, "shell");
@@ -927,7 +927,7 @@ test("a shell command that writes a file is recorded as an edit and needs a chec
     assert.equal(g.edits[0].exitCode, 0);
     assert.equal(g.edits[0].outcome, "ok");
     assert.match(g.receiptText, /^edit \d+ - shell 0 ok /m);
-    assert.match(g.receiptText, /^approval edit 0 user_approval one-way /m);
+    assert.match(g.receiptText, /^approval edit 0 user_approval reversible Writes%20files%20inside%20the%20workspace/m);
   } finally {
     t.engine.dispose();
   }

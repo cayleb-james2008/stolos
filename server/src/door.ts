@@ -2,8 +2,9 @@ import { toolCommand, toolPaths } from "./diff.ts";
 import { readOnlyRule } from "./read-only.ts";
 import { normalizedToolPath } from "./tools.ts";
 import { resolveWithin } from "./util.ts";
+import { parseShellWrite, SHELL_WRITE_REASON, SHELL_WRITE_UNSNAPSHOTTABLE_REASON, shellWriteSnapshotReady } from "./shell-write.ts";
 import type { DoorClass, PermissionOption, PolicyAction, ToolState } from "./types.ts";
-import type { Runtime } from "./engine-types.ts";
+import type { Runtime, TurnRuntime } from "./engine-types.ts";
 
 export type DoorVerdict = { doorClass: DoorClass; doorReason: string };
 
@@ -111,6 +112,9 @@ function shellVerdict(raw: string, tl: string): DoorVerdict {
   }
   const readOnly = readOnlyRule(raw);
   if (readOnly) return { doorClass: "read-only", doorReason: "read-only: " + readOnly };
+  if (tl.includes(">") && parseShellWrite(raw)) {
+    return { doorClass: "reversible", doorReason: SHELL_WRITE_REASON };
+  }
   if (hasAny(tl, UNSAFE_SHELL_OPS)) {
     return { doorClass: "one-way", doorReason: "Shell command cannot be classified as safe and reversible." };
   }
@@ -121,6 +125,24 @@ function shellVerdict(raw: string, tl: string): DoorVerdict {
     return { doorClass: "one-way", doorReason: READONLY_SHELL_REASON };
   }
   return { doorClass: "one-way", doorReason: "Shell command cannot be classified as safe and reversible." };
+}
+
+/** Runtime guard: policy says a shell redirect is syntactically safe; only keep it reversible when undo can snapshot it. */
+export function runtimeDoorVerdict(
+  action: PolicyAction | null | undefined,
+  verdict: DoorVerdict,
+  projectPath: string | undefined,
+  turn: TurnRuntime | null | undefined,
+): DoorVerdict {
+  if (!action || verdict.doorClass !== "reversible") return verdict;
+  const a = normalizeAction(action);
+  if (!isShellAction(a.kind, a.name)) return verdict;
+  const write = parseShellWrite(a.target);
+  if (!write) return verdict;
+  if (!projectPath || !shellWriteSnapshotReady(projectPath, turn, write.targets)) {
+    return { doorClass: "one-way", doorReason: SHELL_WRITE_UNSNAPSHOTTABLE_REASON };
+  }
+  return { doorClass: "reversible", doorReason: SHELL_WRITE_REASON };
 }
 
 /** Classify one action as reversible or one-way. Must match core/rattle/policy/policy.rt exactly. */
@@ -199,9 +221,16 @@ export function reversibleFilesForTurn(rt: Runtime, projectPath: string, extraPa
   for (const [, tool] of rt.tools) {
     if (!tool || tool.status === "completed" || tool.status === "failed") continue;
     const action = buildToolAction(projectPath, tool);
-    if (action.pathScope !== "inside" || classifyDoorTS(action).doorClass !== "reversible") continue;
-    const rel = toolPaths(tool.rawInput);
-    if (rel) add(normalizedToolPath(rel, projectPath));
+    if (classifyDoorTS(action).doorClass !== "reversible") continue;
+    if (action.pathScope === "inside") {
+      const rel = toolPaths(tool.rawInput);
+      if (rel) add(normalizedToolPath(rel, projectPath));
+      continue;
+    }
+    const write = parseShellWrite(action.target);
+    if (write) {
+      for (const target of write.targets) add(normalizedToolPath(target, projectPath));
+    }
   }
   for (const e of rt.turn?.edits || []) add(e.path);
   if (extraPath) add(extraPath);
