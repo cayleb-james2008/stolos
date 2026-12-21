@@ -7,6 +7,13 @@ if (process.argv.includes("--version")) {
   process.stdout.write("0.0.21-fake\n");
   process.exit(0);
 }
+if (process.env.FAKE_FX_ARGV_FILE) {
+  try {
+    fs.appendFileSync(process.env.FAKE_FX_ARGV_FILE, JSON.stringify(process.argv.slice(2)) + "\n");
+  } catch {
+    // ignore
+  }
+}
 if (process.env.FAKE_FX_PIDFILE) {
   try {
     fs.appendFileSync(process.env.FAKE_FX_PIDFILE, process.pid + "\n");
@@ -332,6 +339,84 @@ async function runTurn(id, text, images = []) {
     }
     notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "" } });
     notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_shell_write", content: { type: "text", text: "wrote via shell" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/b55-modes") {
+    inTurn = true;
+    const writeId = "call_b55_write_" + ++toolSeq;
+    const writeInput = { path: "note.txt", content: "updated\n" };
+    notify({ sessionUpdate: "tool_call", toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput });
+    let decision = await askPermission(
+      { toolCallId: writeId, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: writeInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    fs.writeFileSync("note.txt", "updated\n");
+    notify({ sessionUpdate: "tool_call_update", toolCallId: writeId, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote note.txt" } }] });
+
+    const shellWriteId = "call_b55_shell_write_" + ++toolSeq;
+    const shellWriteInput = { command: "printf made > shell.txt", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: shellWriteId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellWriteInput });
+    decision = await askPermission(
+      { toolCallId: shellWriteId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellWriteInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    fs.writeFileSync("shell.txt", "made");
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellWriteId, status: "completed", rawOutput: { exit_code: 0, stdout: "" } });
+
+    const checkId = "call_b55_check_" + ++toolSeq;
+    const checkInput = { command: "npm test", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: checkId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: checkInput });
+    decision = await askPermission(
+      { toolCallId: checkId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: checkInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    notify({ sessionUpdate: "tool_call_update", toolCallId: checkId, status: "completed", rawOutput: { exit_code: 0, stdout: "check ok\n" } });
+
+    const rmId = "call_b55_rm_" + ++toolSeq;
+    const rmInput = { command: "rm delete-me.txt", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: rmId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: rmInput });
+    decision = await askPermission(
+      { toolCallId: rmId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: rmInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    if (fs.existsSync("delete-me.txt")) fs.unlinkSync("delete-me.txt");
+    notify({ sessionUpdate: "tool_call_update", toolCallId: rmId, status: "completed", rawOutput: { exit_code: 0, stdout: "" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b55_modes", content: { type: "text", text: "edited, checked, wrote and deleted" } });
     inTurn = false;
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;

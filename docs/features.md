@@ -47,8 +47,20 @@ approval and tier.
 
 When the engine asks for permission — before a file write or shell command — a permission card
 shows the path, command, working folder and diff, and waits for your choice. Ask asks before
-file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell
-command approval follows the `fx` permission requests and Stolos policy.
+edits and one-way steps. Auto runs edits, checks and snapshot-backed shell writes on its own, and
+asks only before one-way steps. Full access never stops to ask; it records each step's tier in
+the receipt and keeps undo where it can snapshot.
+
+Stolos launches `fx acp --permission-mode ask` and applies the run's saved permission mode
+itself: read-only steps always run; Ask asks for reversible steps and one-way steps; Auto allows
+reversible steps and asks only for one-way steps; Full access allows one-way steps too and shows
+no approval cards. New runs and new sessions default to Auto; stored runs keep their saved mode.
+The composer and the approval card show the mode when a card still asks. In Auto and Full
+access, every edit and check carries an approval line with its tier (`reversible`, `read-only` or
+`one-way`) and reason (`auto_approval`, `batch_approval` or `user_approval`), both in the receipt
+and in the proof sheet. Receipts and verdicts mean the same in every mode; only the asking
+changes. A failed check is still `NOT VERIFIED`. Undo covers snapshot-backed one-way steps inside
+the workspace; steps that cannot be snapshotted stay not undoable, and the receipt names them.
 
 A reversible approval card also shows the turn's file list, names the tier and reason
 (`Reversible:` or `One-way:`) with the same plain words used in the receipt, and derives its
@@ -76,15 +88,18 @@ those read-only steps and an allowlisted check (for example `pwd && git status &
 a check: it asks nothing extra under the turn grant, is recorded as a check and never as an
 edit, so it cannot trigger "No check ran after the last edit".
 
-There is no per-session or hidden setting that turns off one-way prompts, and the existing Auto
-and Full access modes are unchanged: deletes (including `rm notes.txt`), writes outside the
-workspace (including `> ../outside.txt`), force-push, publish or deploy, package installs, git
-history changes, external messages, credential access, destructive migrations, read-only tools,
-any write the app cannot snapshot, and any shell command not on the read-only allowlist and not
-a simple snapshotable inside-workspace write (including arbitrary redirection, pipes into a
-non-read-only command, `$(...)`, `xargs`, `sudo`, `env` prefixes, `bash -c`, `git` write
-subcommands, `find -delete`/`-exec` and unknown commands or flags) stay `one-way` and ask one by
-one, with a plain one-line reason on the card.
+Classification labels a step for the receipt and undo; it does not decide whether a mode asks.
+Anything the classifier cannot parse with certainty gets the stricter tier: deletes (including
+`rm notes.txt`), writes outside the workspace (including `> ../outside.txt`), force-push, publish
+or deploy, package installs, git history changes, external messages, credential access,
+destructive migrations, read-only tools, any write the app cannot snapshot, and any shell command
+not on the read-only allowlist and not a simple snapshotable inside-workspace write stay
+`one-way`. That includes single and double quoting around expansion, `$(...)`, backticks, globs,
+environment expansion or assignment, heredocs, a symlink created earlier in the same turn and then
+written through, `cd` into a symlink, chained redirects and pipes, `tee`, `dd`, `find -delete`,
+`xargs`, and `git` with external helpers. One-way steps ask in Ask and Auto with a plain one-line
+reason on the card; Full access runs them without a card and records their tier and approval in
+the receipt.
 
 ## Files and search
 

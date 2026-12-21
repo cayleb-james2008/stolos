@@ -57,6 +57,15 @@ function tokenSafe(t: string): boolean {
 function safePath(t: string): boolean {
   if (!t || !tokenSafe(t)) return false;
   if (t.startsWith("/") || t.startsWith("~") || t.includes("$") || t.includes("\\")) return false;
+  if (/[*?\[\]{}~]/.test(t)) return false;
+  if (/(^|\/)\.\.($|\/)/.test(t)) return false;
+  return true;
+}
+
+/** find patterns may contain globs; paths and all other arguments still go through safePath. */
+function findValueSafe(t: string): boolean {
+  if (!t || t.startsWith("-") || t.startsWith("/") || t.startsWith("~")) return false;
+  if (/[\x00-\x1f\x7f`\\$]/.test(t)) return false;
   if (/(^|\/)\.\.($|\/)/.test(t)) return false;
   return true;
 }
@@ -119,7 +128,14 @@ function parseArgs(args: string[], spec: ArgSpec): { ok: boolean; paths: number;
       if (shortChars.includes("e") && t.includes("e")) patternFlag = true;
       continue;
     }
-    if (!safePath(t)) return fail;
+    if (!safePath(t)) {
+      // The first grep/rg positional argument is a pattern, not a path.
+      if (spec.needPattern && !patternFlag && paths === 0 && tokenSafe(t)) {
+        paths++;
+        continue;
+      }
+      return fail;
+    }
     paths++;
   }
   if (paths < (spec.minPaths || 0)) return fail;
@@ -169,7 +185,7 @@ function findRule(tokens: string[]): string | null {
   let expectValue = false;
   for (const t of tokens.slice(1)) {
     if (expectValue) {
-      if (!safePath(t) || t.startsWith("-")) return null;
+      if (!findValueSafe(t)) return null;
       expectValue = false;
       continue;
     }
@@ -248,7 +264,7 @@ function segmentRule(tokens: string[]): string | null {
     }).ok;
     return ok ? "rg" : null;
   }
-  if (cmd === "printf" || cmd === "echo") return cmd;
+  if (cmd === "printf" || cmd === "echo") return args.every((t) => tokenSafe(t) && !/[*?\[\]{}~]/.test(t)) ? cmd : null;
   if (cmd === "find") return findRule(tokens);
   if (cmd === "git") return gitRule(tokens);
   if (cmd === "node") return tokens.length === 2 && args[0] === "--version" ? "node --version" : null;

@@ -8,6 +8,7 @@ import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
 import { createHttpServer } from "../src/server.ts";
 import type { FleetEvent, PermissionResolvedData } from "../src/types.ts";
+import { createAskSession } from "./ask.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
 
@@ -134,6 +135,7 @@ test("slow policy and gate kernels do not block HTTP or SSE and fall back after 
     const project = store.addProject(projectDir);
     const { session: gateSession } = await engine.createSession(project.id);
     const { session: policySession } = await engine.createSession(project.id);
+    await engine.setConfig(policySession.id, "mode", "ask");
 
     // Start a turn whose gate evaluation will use the slow gate kernel.
     const gateStartedAt = Date.now();

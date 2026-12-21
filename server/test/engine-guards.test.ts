@@ -6,6 +6,7 @@ import path from "node:path";
 import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
 import type { FleetEvent, GateResult, ToolState } from "../src/types.ts";
+import { createAskSession } from "./ask.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
 
@@ -49,7 +50,7 @@ test("fs/write_text_file refuses secret files in auto mode without a snapshot", 
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "credentials.json"), "ORIGINAL\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.setConfig(session.id, "mode", "auto");
     await t.engine.prompt(session.id, "/fs-secret-write");
     const gate = await t.next((e) => e.type === "gate", "gate");
@@ -66,7 +67,7 @@ test("fs/write_text_file refuses secret files in ask mode before any permission 
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "credentials.json"), "ORIGINAL\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     await t.engine.prompt(session.id, "/fs-secret-write");
     const gate = await t.next((e) => e.type === "gate", "gate", 4000);
     assert.equal((gate.data as GateData).result.verdict, "NO_CHANGES");
@@ -81,7 +82,7 @@ test("snapshot restore is refused while a turn is running and allowed after it e
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "restore-me.txt"), "current\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     t.store.saveSnapshot({
       id: "snap_turn_guard",
       sessionId: session.id,
@@ -113,7 +114,7 @@ test("snapshot restore refuses a corrupt payload instead of truncating the targe
   const t = setup();
   fs.writeFileSync(path.join(t.projectDir, "restore-me.txt"), "keep\n");
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     t.store.saveSnapshot({
       id: "snap_corrupt",
       sessionId: session.id,

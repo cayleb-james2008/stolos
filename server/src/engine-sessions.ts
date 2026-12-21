@@ -2,6 +2,7 @@ import { sanitizeCaps } from "./tools.ts";
 import { uid } from "./util.ts";
 import type { ConfigOption, SessionRec } from "./types.ts";
 import type { Runtime, SessionCtx } from "./engine-types.ts";
+import { DEFAULT_NEW_RUN_MODE } from "./permission-mode.ts";
 
 export async function createSession(
   ctx: SessionCtx,
@@ -18,7 +19,7 @@ export async function createSession(
     createdAt: now,
     updatedAt: now,
     status: "idle",
-    mode: "ask",
+    mode: DEFAULT_NEW_RUN_MODE,
     turns: 0,
   };
   ctx.store.addSession(rec);

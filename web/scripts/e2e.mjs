@@ -115,6 +115,10 @@ async function api(method, pathname, body) {
   return json;
 }
 
+async function setAskMode(sessionId) {
+  await api("POST", "/api/sessions/" + sessionId + "/config", { configId: "mode", value: "ask" });
+}
+
 async function runPromptWithApprovals(sessionId, text) {
   const { turnId } = await api("POST", "/api/sessions/" + sessionId + "/prompt", { text });
   const deadline = Date.now() + 15000;
@@ -269,7 +273,10 @@ try {
   const stateAfterNew = await api("GET", "/api/state");
   const sid = stateAfterNew.sessions[0]?.id;
   assert.ok(sid, "new run should create a session");
-  ok("new run opens an empty channel");
+  assert.equal(await page.getByTestId("composer-mode").innerText(), "· Auto", "new runs default to Auto in the composer");
+  await setAskMode(sid);
+  await page.getByTestId("composer-mode").filter({ hasText: "Ask" }).waitFor({ timeout: 5000 });
+  ok("new run opens an empty channel in Auto and can switch to Ask");
 
   const rightRail = page.locator('aside[aria-label="Run telemetry"]');
   await rightRail.waitFor({ timeout: 8000 });
@@ -523,7 +530,7 @@ try {
     .locator("xpath=following-sibling::p[1]")
     .innerText();
   const agreedModeCopy =
-    "Ask asks before file edits made through Stolos. Auto and Full access skip those file edit approvals. Shell command approval follows the `fx` permission requests and Stolos policy.";
+    "Ask asks before edits and one-way steps. Auto runs edits, checks and snapshot-backed shell writes on its own, and asks only before one-way steps. Full access never stops to ask; it records each step's tier in the receipt and keeps undo where it can snapshot.";
   assert.ok(modeCopy.includes(agreedModeCopy), "Settings uses the agreed permission-mode copy");
   assert.ok(!/Full access never asks|Auto only asks when the engine flags risk/.test(modeCopy), "Settings does not overclaim permission modes");
   ok("Settings permission-mode copy matches README");
@@ -567,6 +574,7 @@ try {
   const pendingState = await api("GET", "/api/state");
   const sid2 = pendingState.sessions[0]?.id;
   assert.ok(sid2, "a second run exists for the escape check");
+  await setAskMode(sid2);
   await setPrompt("write hello and check it");
   await prompt.press("Enter");
   const escCard = page.getByTestId("permission-card");
@@ -829,6 +837,7 @@ try {
   const stuckSession = (await api("POST", "/api/sessions", { projectId: project.id })).session;
   await api("POST", "/api/sessions/" + stuckSession.id + "/prompt", { text: "/stuck" });
   const pendingSession = (await api("POST", "/api/sessions", { projectId: project.id })).session;
+  await setAskMode(pendingSession.id);
   await api("POST", "/api/sessions/" + pendingSession.id + "/prompt", { text: "phone approval probe" });
   const shotsDir = path.join(webDir, ".shots");
   fs.mkdirSync(shotsDir, { recursive: true });
@@ -1396,6 +1405,7 @@ try {
   );
   await b38Dialog.getByRole("button", { name: "Start run" }).click();
   const b38Session = (await (await b38Created).json()).session;
+  await setAskMode(b38Session.id);
   await prompt.waitFor({ timeout: 8000 });
   const waitB38Turn = async (sessionId, text, expectedVerdict) => {
     const deadline = Date.now() + 15000;
@@ -1709,6 +1719,7 @@ try {
     const created = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/sessions");
     await dlg.getByRole("button", { name: "Start run" }).click();
     const session = (await (await created).json()).session;
+    await setAskMode(session.id);
     await prompt.waitFor({ timeout: 8000 });
     return session.id;
   };

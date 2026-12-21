@@ -113,6 +113,7 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
     if (ctx.isDisposed()) return;
     g.checks = turn.checks;
     g.edits = turn.edits;
+    g.readOnly = turn.readOnly;
     applyCheckSummary(g);
     g.evidenceEventIds = evidenceIds;
     if (contract) g.done_contract = contract;
@@ -173,6 +174,7 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     if (ctx.isDisposed()) return;
     g.checks = turn.checks;
     g.edits = turn.edits;
+    g.readOnly = turn.readOnly;
     applyCheckSummary(g);
     g.evidenceEventIds = evidenceIds;
     if (contract) g.done_contract = contract;

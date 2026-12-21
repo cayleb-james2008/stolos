@@ -267,7 +267,7 @@ try {
     await page.getByRole("button", { name: "Attach image" }).waitFor({ state: "visible", timeout: 4000 });
     const before = await markControls(page);
     const modelButton = page.getByRole("button", { name: "Change model or permission mode" });
-    const modelBefore = (await modelButton.count()) ? (await modelButton.innerText()).trim() : null;
+    const modelBefore = (await modelButton.count()) ? (await modelButton.innerText()).replace(/\s+/g, " ").trim() : null;
     releaseAttach();
     await page.getByRole("button", { name: "Change model or permission mode" }).waitFor({ state: "visible", timeout: 4000 }).catch(() => {});
     await page.waitForFunction(() => {
@@ -275,13 +275,13 @@ try {
       return Boolean(b && /gpt-6-luna/.test(b.textContent || ""));
     }, null, { timeout: 5000 }).catch(() => {});
     const after = await markControls(page);
-    const modelAfter = (await modelButton.count()) ? (await modelButton.innerText()).trim() : null;
+    const modelAfter = (await modelButton.count()) ? (await modelButton.innerText()).replace(/\s+/g, " ").trim() : null;
     if (controlList(before) !== controlList(after)) {
       const d = firstDiff(before, after);
       fail(`${cfg.name}: slow model state changes control ${d.i}: "${d.a}" then "${d.b}"`);
-    } else if (modelBefore !== "Model") {
-      fail(`${cfg.name}: first-paint model control label was "${modelBefore}" not the default "Model"`);
-    } else if (modelAfter !== "codex / gpt-6-luna") {
+    } else if (modelBefore !== "Model · Auto") {
+      fail(`${cfg.name}: first-paint model control label was "${modelBefore}" not the default "Model · Auto"`);
+    } else if (modelAfter !== "codex / gpt-6-luna · Auto") {
       fail(`${cfg.name}: model control did not update its label in place (got "${modelAfter}")`);
     } else {
       ok(`${cfg.name}: slow model state keeps ${before.length} controls; label "${modelBefore}" -> "${modelAfter}" in place`);

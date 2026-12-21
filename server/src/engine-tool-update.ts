@@ -3,6 +3,8 @@ import { markEditStarted } from "./done-contract.ts";
 import { attachContractBaselineSeq, noteEvidenceEvent, noteToolEvent } from "./evidence.ts";
 import { discardSnapshot } from "./engine-writes.ts";
 import { beginTurnUndo } from "./engine-undo.ts";
+import { buildToolAction, classifyDoorTS, runtimeDoorVerdict } from "./door.ts";
+import { modeRunsOneWay, modeRunsReversible, normalizePermissionMode, type PermissionMode } from "./permission-mode.ts";
 import { resolveWithin } from "./util.ts";
 import { parseTestFailure } from "./check-summary.ts";
 import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, outputText, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
@@ -79,6 +81,22 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
   const finished = (newStatus === "completed" || newStatus === "failed") && prevStatus !== newStatus;
   if (finished && rt.turn) {
     const at = ctx.tick();
+    const command = isExecuteTool(merged) ? toolCommand(merged.rawInput) : "";
+    const mode: PermissionMode = normalizePermissionMode(ctx.store.getSession(rt.sessionId)?.mode);
+    let fallback: { approval: string; doorClass: string; doorReason: string } | null = null;
+    if (project && !rt.turn.approvalInfo?.has(id)) {
+      const action = buildToolAction(project.path, merged);
+      const door = runtimeDoorVerdict(action, classifyDoorTS(action), project.path, rt.turn);
+      const canAuto =
+        door.doorClass === "read-only" ||
+        modeRunsOneWay(mode) ||
+        (modeRunsReversible(mode) && door.doorClass === "reversible");
+      if (canAuto) fallback = { approval: "auto_approval", doorClass: door.doorClass, doorReason: door.doorReason };
+    }
+    if (fallback) {
+      if (!rt.turn.approvalInfo) rt.turn.approvalInfo = new Map();
+      rt.turn.approvalInfo.set(id, { seq: 0, ...fallback });
+    }
     if (isMutationTool(merged) && newStatus === "completed") {
       const rawEditPath = toolPaths(merged.rawInput);
       const editPath = rawEditPath ? normalizedToolPath(rawEditPath, project?.path) : null;
@@ -100,7 +118,17 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
       }
     }
     if (isExecuteTool(merged)) {
-      const command = toolCommand(merged.rawInput);
+      if (fallback?.doorClass === "read-only" && !rt.turn.readOnly.some((ro) => ro.toolCallId === id)) {
+        rt.turn.readOnly.push({
+          command,
+          rule: fallback.doorReason,
+          at,
+          toolCallId: id,
+          approval: fallback.approval,
+          doorClass: fallback.doorClass,
+          doorReason: fallback.doorReason,
+        });
+      }
       const reportedExit = extractExitCode(merged);
       const passed = extractPassed(merged, reportedExit);
       // fx's ACP shell result reports success as status "completed" and failure as status "failed"

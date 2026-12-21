@@ -140,9 +140,19 @@ fn token_safe(t: &[u8]) -> bool {
     true
 }
 
+fn has_glob_char(t: &[u8]) -> bool {
+    let mut i = 0;
+    while i < t.len() {
+        let c = t[i];
+        if c == b'*' || c == b'?' || c == b'[' || c == b']' || c == b'{' || c == b'}' || c == b'~' { return true; }
+        i += 1;
+    }
+    false
+}
+
 fn safe_path(t: &[u8]) -> bool {
     if t.len() == 0 || !token_safe(t) { return false; }
-    if t[0] == b'/' || t[0] == b'~' { return false; }
+    if t[0] == b'/' || t[0] == b'~' || has_glob_char(t) { return false; }
     let mut i = 0;
     while i < t.len() {
         if t[i] == b'$' || t[i] == b'\\' { return false; }
@@ -263,7 +273,14 @@ fn args_ok(seg: &Vec<Vec<u8>>, start: usize, short: &[u8], longs: &[&[u8]], valu
             j += 1;
             continue;
         }
-        if !safe_path(t) { return false; }
+        if !safe_path(t) {
+            if need_pattern && !pat && pos == 0 && token_safe(t) {
+                pos += 1;
+                j += 1;
+                continue;
+            }
+            return false;
+        }
         pos += 1;
         j += 1;
     }
@@ -351,6 +368,27 @@ fn git_rule(seg: &Vec<Vec<u8>>) -> u64 {
     0
 }
 
+fn find_value_safe(t: &[u8]) -> bool {
+    if t.len() == 0 || t[0] == b'-' || t[0] == b'/' || t[0] == b'~' { return false; }
+    let mut i = 0;
+    while i < t.len() {
+        let c = t[i];
+        if c < 32 || c == 127 || c == b'`' || c == b'\\' || c == b'$' { return false; }
+        i += 1;
+    }
+    // Reject .. path segments.
+    i = 0;
+    while i + 1 < t.len() {
+        if t[i] == b'.' && t[i + 1] == b'.' {
+            let before = i == 0 || t[i - 1] == b'/';
+            let after = i + 2 == t.len() || t[i + 2] == b'/';
+            if before && after { return false; }
+        }
+        i += 1;
+    }
+    true
+}
+
 fn find_rule(seg: &Vec<Vec<u8>>) -> bool {
     if seg.len() < 2 || (seg[1].len() > 0 && seg[1][0] == b'-') || !safe_path(&seg[1]) { return false; }
     let flags: &[&[u8]] = &[b"-name", b"-iname", b"-path", b"-ipath", b"-type", b"-maxdepth",
@@ -370,7 +408,7 @@ fn find_rule(seg: &Vec<Vec<u8>>) -> bool {
     while i < seg.len() {
         let t = &seg[i];
         if expect {
-            if !token_safe(t) || !safe_path(t) { return false; }
+            if !find_value_safe(t) { return false; }
             expect = false;
             i += 1;
             continue;
@@ -457,8 +495,15 @@ fn segment_rule(seg: &Vec<Vec<u8>>) -> u64 {
         if !args_ok(seg, 1, b"nilcvwFSHosN", longs, vlongs, vshorts, prefs, 2, 1, true) { return 0; }
         return 9;
     }
-    if bytes_eq(cmd, b"printf") { return 10; }
-    if bytes_eq(cmd, b"echo") { return 11; }
+    if bytes_eq(cmd, b"printf") || bytes_eq(cmd, b"echo") {
+        let mut j = 1;
+        while j < seg.len() {
+            if !token_safe(&seg[j]) || has_glob_char(&seg[j]) { return 0; }
+            j += 1;
+        }
+        if bytes_eq(cmd, b"printf") { return 10; }
+        return 11;
+    }
     if bytes_eq(cmd, b"find") { if find_rule(seg) { return 12; } return 0; }
     if bytes_eq(cmd, b"git") { return git_rule(seg); }
     if bytes_eq(cmd, b"node") {
@@ -761,6 +806,7 @@ fn write_command_ok(text: &[u8]) -> bool {
             if ch == quote { quote = 0; i += 1; continue; }
             if ch < 32 || ch == 127 { return false; }
             if ch == b'\\' && quote == b'"' { return false; }
+            if ch == b'>' || (write_forbidden(ch) && !(quote == b'\'' && ch == b'\\')) { return false; }
             cur.push(ch); has = true; i += 1; continue;
         }
         if ch == b'\'' || ch == b'"' { quote = ch; has = true; i += 1; continue; }
@@ -777,7 +823,7 @@ fn write_command_ok(text: &[u8]) -> bool {
                 if phase == 0 { words.push(cur); cur = Vec::new(); has = false; }
                 else { return false; }
             }
-            if phase == 1 { return false; }
+            if phase != 0 { return false; }
             phase = 1;
             i += 1;
             if i < text.len() && text[i] == b'>' { i += 1; }

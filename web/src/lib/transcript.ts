@@ -35,6 +35,8 @@ export type PermissionReq = {
   /** Absent on old stored events; the card then renders exactly as before. */
   doorClass?: "reversible" | "one-way" | "read-only";
   doorReason?: string;
+  /** Run permission mode when the card was raised; absent on old stored events. */
+  mode?: "ask" | "auto" | "full-access";
   reversibleFiles?: string[];
   /** What the reversible grant covers in this turn; absent on old stored events. */
   grantCovers?: GrantCovers;

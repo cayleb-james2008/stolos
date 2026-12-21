@@ -14,6 +14,7 @@ const RunChanges = lazy(() => import("./RunChanges").then((m) => ({ default: m.R
 const RunSearch = lazy(() => import("./RunSearch").then((m) => ({ default: m.RunSearch })));
 const WorkspaceFiles = lazy(() => import("./WorkspaceFiles").then((m) => ({ default: m.WorkspaceFiles })));
 import { changesSummary, collectRunChanges } from "@/lib/changes";
+import { permissionModeLabel, resolvePermissionMode } from "@/lib/permission-mode";
 
 type Props = {
   state: AppState;
@@ -39,8 +40,7 @@ export function ChatHeader({ state, session, project, transcript, onOpenSession,
   const cfg = transcript.configOptions;
   const model = cfg.find((o) => o.id === "model")?.currentValue || session.model || "unknown model";
   const provider = cfg.find((o) => o.id === "provider")?.currentValue || session.provider || "provider";
-  const mode = cfg.find((o) => o.id === "mode")?.currentValue || session.mode || "ask";
-  const modeLabel = mode === "full-access" ? "full access" : mode;
+  const modeLabel = permissionModeLabel(resolvePermissionMode(cfg, session));
 
   const used = transcript.usage.used;
   const size = transcript.usage.size;

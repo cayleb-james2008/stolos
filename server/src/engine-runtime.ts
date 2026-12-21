@@ -162,8 +162,12 @@ export function applyConfig(
     const mode = pick("mode");
     if (model) patch.model = model;
     if (provider) patch.provider = provider;
-    if (mode) patch.mode = mode;
+    if (!rec.mode && mode) patch.mode = mode;
     if (Object.keys(patch).length) ctx.store.updateSession(rt.sessionId, patch);
+    // Stolos owns the run's permission mode; keep the displayed config aligned with the stored mode.
+    const modeOption = rt.configOptions.find((o) => o.id === "mode");
+    const savedMode = rec.mode || patch.mode;
+    if (modeOption && savedMode) modeOption.currentValue = savedMode;
   }
   if (emit) ctx.emit(rt.sessionId, "config", { configOptions: rt.configOptions });
 }

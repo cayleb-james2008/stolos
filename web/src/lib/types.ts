@@ -73,6 +73,16 @@ export type GateVerdict =
   | "DONE"
   | "RUNNING";
 
+export type ReceiptReadOnly = {
+  command: string;
+  rule: string;
+  at: number;
+  approval?: string;
+  doorClass?: string;
+  doorReason?: string;
+  exitCode?: number | null;
+  outcome?: string;
+};
 export type GateResult = {
   verdict: GateVerdict;
   source: "rattle" | "ts";
@@ -80,6 +90,7 @@ export type GateResult = {
   summary: string;
   checks: ReceiptCheck[];
   edits: ReceiptEdit[];
+  readOnly?: ReceiptReadOnly[];
   receiptText: string;
   at: number;
   done_contract?: DoneContract;

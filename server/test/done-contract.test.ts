@@ -415,7 +415,7 @@ test("a successful reversible shell write with no check ends the neutral NEEDS_C
     assert.equal(result.gate.verdict, "NEEDS_CHECK");
     assert.equal(result.gate.summary, "No check ran after the last edit.");
     assert.match(result.gate.receiptText, /^edit \d+ - shell 0 ok echo%20hi%20%3E%20created\.txt$/m);
-    assert.match(result.gate.receiptText, /^approval edit 0 user_approval reversible Writes%20files%20inside%20the%20workspace/m);
+    assert.match(result.gate.receiptText, /^approval edit 0 auto_approval reversible Writes%20files%20inside%20the%20workspace/m);
     assert.match(result.gate.receiptText, /^check_available no$/m);
   } finally {
     h.cleanup();

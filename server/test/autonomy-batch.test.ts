@@ -10,6 +10,7 @@ import { createHttpServer } from "../src/server.ts";
 import { classifyDoorTS } from "../src/door.ts";
 import { evaluatePermission } from "../src/policy.ts";
 import type { FleetEvent, GateResult, PermissionResolvedData, PolicyAction } from "../src/types.ts";
+import { createAskSession } from "./ask.ts";
 
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
 const BATCH_TEXT = "Edit three files and run the check.";
@@ -101,7 +102,7 @@ function postPerm(t: T, sessionId: string, body: Record<string, unknown>): Promi
 test("three reversible edits: four prompts before, one grant and zero further prompts after", async () => {
   const t = await setup();
   try {
-    const plain = await t.engine.createSession(t.project.id);
+    const plain = await createAskSession(t.engine, t.project.id);
     const plainTurn = await t.engine.prompt(plain.session.id, BATCH_TEXT);
     const plainPrompts: PermData[] = [];
     for (let i = 0; i < 4; i++) {
@@ -114,7 +115,8 @@ test("three reversible edits: four prompts before, one grant and zero further pr
       assert.deepEqual(res, { ok: true });
     }
     const plainGate = await waitTurn(t, plainTurn.turnId);
-    assert.equal(/^approval /m.test(plainGate.receiptText), false, "turns without a grant keep the old receipt shape");
+    assert.equal(plainGate.receiptText.split("\n").filter((l) => l.startsWith("approval edit ")).length, 3, "every edit records its approval and tier");
+    assert.ok(plainGate.receiptText.split("\n").filter((l) => l.startsWith("approval edit ")).every((l) => /^approval edit \d+ user_approval reversible /.test(l)), "plain approvals record the user approval and tier");
     assert.equal(plainPrompts.length, 4, "four individual prompts without a grant");
     assert.equal(t.events.filter((e) => e.sessionId === plain.session.id && e.type === "permission.request").length, 4);
     assert.equal(t.events.filter((e) => e.sessionId === plain.session.id && e.type === "permission.grant").length, 0);
@@ -122,7 +124,7 @@ test("three reversible edits: four prompts before, one grant and zero further pr
     const grantedDir = path.join(t.dir, "project-granted");
     fs.mkdirSync(grantedDir);
     const grantedProject = t.store.addProject(grantedDir);
-    const granted = await t.engine.createSession(grantedProject.id);
+    const granted = await createAskSession(t.engine, grantedProject.id);
     const turn = await t.engine.prompt(granted.session.id, BATCH_TEXT);
     const first = await nextPending(t, granted.session.id);
     const firstData = first.data as PermData;
@@ -169,7 +171,7 @@ test("three reversible edits: four prompts before, one grant and zero further pr
 test("a one-way door still asks after the grant and refuses a batch grant", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, ONEWAY_TEXT);
     const first = await nextPending(t, session.id);
     const edit = first.data as PermData;
@@ -214,7 +216,7 @@ test("a one-way door still asks after the grant and refuses a batch grant", asyn
 test("a check-only card carries check scope and no edits, and one grant covers the check", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/check-only-pass");
     const first = await nextPending(t, session.id);
     const data = first.data as PermData;
@@ -240,7 +242,7 @@ test("a check-only card carries check scope and no edits, and one grant covers t
 test("a later check in a check-only turn lists the check command group on its card", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/b54-check-series");
     const first = (await nextPending(t, session.id)).data as PermData;
     assert.deepEqual(first.grantCovers, { edits: false, checks: true, shellWrites: false, checkCommands: ["npm test"] });
@@ -263,7 +265,7 @@ test("a later check in a check-only turn lists the check command group on its ca
 test("every auto-allowed edit has a receipt line naming the batch approval", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, BATCH_TEXT);
     const first = await nextPending(t, session.id);
     const data = first.data as PermData;
@@ -290,7 +292,7 @@ test("every auto-allowed edit has a receipt line naming the batch approval", asy
 test("a granted fs/write_text_file auto-allows the edit and its check with batch receipts", async () => {
   const t = await setup();
   try {
-    const { session } = await t.engine.createSession(t.project.id);
+    const { session } = await createAskSession(t.engine, t.project.id);
     const turn = await t.engine.prompt(session.id, "/fs-write");
     const first = (await nextPending(t, session.id)).data as { requestId: string; toolCallId?: string };
     assert.equal(String(first.toolCallId).startsWith("call_fs_write_"), true);

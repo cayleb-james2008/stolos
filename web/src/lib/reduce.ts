@@ -256,6 +256,7 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
     case "permission.request": {
       const doorClass = d.doorClass === "reversible" || d.doorClass === "one-way" || d.doorClass === "read-only" ? d.doorClass : undefined;
       const doorReason = typeof d.doorReason === "string" && d.doorReason ? d.doorReason : undefined;
+      const mode = d.mode === "ask" || d.mode === "auto" || d.mode === "full-access" ? d.mode : undefined;
       const reversibleFiles = Array.isArray(d.reversibleFiles)
         ? d.reversibleFiles.filter((f: unknown): f is string => typeof f === "string").slice(0, 20)
         : undefined;
@@ -281,6 +282,7 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         options: Array.isArray(d.options) ? (d.options as PermissionOption[]) : [],
         ...(doorClass ? { doorClass } : {}),
         ...(doorReason ? { doorReason } : {}),
+        ...(mode ? { mode } : {}),
         ...(reversibleFiles && reversibleFiles.length ? { reversibleFiles } : {}),
         ...(grantCovers ? { grantCovers } : {}),
         at: ev.at,
