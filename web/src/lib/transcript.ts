@@ -1,3 +1,4 @@
+import type { GrantCovers } from "./grant-copy";
 import type {
   ConfigOption,
   DoneContract,
@@ -35,6 +36,8 @@ export type PermissionReq = {
   doorClass?: "reversible" | "one-way" | "read-only";
   doorReason?: string;
   reversibleFiles?: string[];
+  /** What the reversible grant covers in this turn; absent on old stored events. */
+  grantCovers?: GrantCovers;
   at: number;
 };
 

@@ -1992,6 +1992,33 @@ try {
   assert.equal(await page.getByTestId("undo-turn").count(), 0, "a check-only pass has no undo control");
   ok("B48: a passing check with no edits shows CHECK PASSED, not NO CHANGES");
 
+  const b54Session = await b40NewRun();
+  await setPrompt("/check-only-pass");
+  await prompt.press("Enter");
+  const b54Req = await b40Pending(b54Session, 1);
+  const b54Card = b40Card(b54Req.data.requestId);
+  await b54Card.waitFor({ timeout: 8000 });
+  await b54Card.getByRole("button", { name: "Approve check commands for this turn" }).waitFor();
+  assert.equal(
+    await b54Card.getByTestId("batch-reversible-coverage").innerText(),
+    "Covers this check command and any later check commands or reversible steps in this turn: npm test.",
+  );
+  const b54CardText = (await b54Card.innerText()).replace(/\s+/g, " ");
+  assert.equal(/\bedits?\b/i.test(b54CardText), false, "check-only card never says edits: " + b54CardText);
+  assert.equal(await b54Card.getByTestId("batch-reversible-files").count(), 0, "check-only card has no file list");
+  assert.ok(b54CardText.includes("Enter approves check commands for this turn"), "Enter hint names checks, not edits");
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  await page.keyboard.press("Enter");
+  const b54Done = await b40Gate(b54Session);
+  assert.equal(b54Done.gate.verdict, "CHECK_PASSED");
+  assert.equal(b54Done.gate.edits.length, 0);
+  assert.equal(b54Done.events.filter((e) => e.type === "permission.request").length, 1, "one check-only card");
+  assert.equal(b54Done.events.filter((e) => e.type === "permission.grant").length, 1, "Enter grants the turn once");
+  assert.equal(b54Done.events.filter((e) => e.type === "permission.resolved")[0]?.data.approval, "batch_approval");
+  assert.match(b54Done.gate.receiptText, /^approval check 0 batch_approval reversible /m);
+  assert.equal(/^approval edit /m.test(b54Done.gate.receiptText), false);
+  ok("B54: a check-only card says check commands, has no edits word, and one Enter grants the check");
+
   await b40NewRun();
   await setPrompt("/check-only-fail");
   await prompt.press("Enter");
