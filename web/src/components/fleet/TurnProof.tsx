@@ -9,12 +9,13 @@ export type ProofRendererProps = {
   quiet?: boolean;
   interrupted?: boolean;
   title: string;
+  onReplayEvent?: (seq: number) => void;
 };
 
 export type ProofRenderer = ComponentType<ProofRendererProps>;
 
 /** A compact proof stamp inside the transcript; opens the full receipt sheet. */
-export function TurnProof({ gate, id, renderProof: RenderProof }: { gate: GateResult; id: string; renderProof: ProofRenderer }) {
+export function TurnProof({ gate, id, renderProof: RenderProof, onReplayEvent }: { gate: GateResult; id: string; renderProof: ProofRenderer; onReplayEvent?: (seq: number) => void }) {
   const edits = gate.edits.length;
   const checks = gate.checks.length;
   return (
@@ -31,7 +32,7 @@ export function TurnProof({ gate, id, renderProof: RenderProof }: { gate: GateRe
           </span>
         </div>
       }
-      body={(slots) => (<Suspense fallback={null}><RenderProof slots={slots} gate={gate} quiet interrupted={false} title="Turn proof" /></Suspense>)}
+      body={(slots) => (<Suspense fallback={null}><RenderProof slots={slots} gate={gate} quiet interrupted={false} title="Turn proof" onReplayEvent={onReplayEvent} /></Suspense>)}
     />
   );
 }

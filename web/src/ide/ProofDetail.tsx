@@ -8,8 +8,9 @@ import type { GateResult, ReceiptCheck } from "@/lib/types";
 import { fmtClockSec } from "@/lib/format";
 import { VerdictStamp } from "@/components/Marks";
 import { DoneContractBlock } from "@/ide/DoneContractBlock";
+import { ReplayLink } from "@/ide/ReplayLink";
 
-function ChecksList({ checks }: { checks: ReceiptCheck[] }) {
+function ChecksList({ checks, onReplayEvent }: { checks: ReceiptCheck[]; onReplayEvent?: (seq: number) => void }) {
   if (checks.length === 0) {
     return (
       <p className="mt-1.5 text-sm leading-5 text-ink-2">
@@ -26,9 +27,17 @@ function ChecksList({ checks }: { checks: ReceiptCheck[] }) {
           ) : (
             <XCircle className="mt-0.5 size-4 shrink-0 text-destructive-foreground" aria-hidden="true" />
           )}
-          <code className="min-w-0 flex-1 break-all rounded-md bg-track px-1.5 py-0.5 font-mono text-xs leading-5 text-ink">
-            {c.command}
-          </code>
+          <div className="min-w-0 flex-1 space-y-1">
+            <code className="block break-all rounded-md bg-track px-1.5 py-0.5 font-mono text-xs leading-5 text-ink">
+              {c.command}
+            </code>
+            {onReplayEvent && (c.eventSeq !== undefined || c.approvalEventSeq !== undefined) ? (
+              <div className="flex flex-wrap items-center gap-1">
+                <ReplayLink seq={c.eventSeq} label="Replay check" onClick={onReplayEvent} />
+                <ReplayLink seq={c.approvalEventSeq} label="Approval" onClick={onReplayEvent} />
+              </div>
+            ) : null}
+          </div>
           <span className="shrink-0 pt-0.5 font-mono text-xs text-ink-2">
             {c.exitCode === null ? (c.passed ? "ok" : "fail") : "exit " + c.exitCode}
           </span>
@@ -44,14 +53,22 @@ export function ProofDetail({
   quiet = false,
   interrupted = false,
   title,
+  onReplayEvent,
 }: {
   slots: Slots;
   gate: GateResult | null;
   quiet?: boolean;
   interrupted?: boolean;
   title: string;
+  onReplayEvent?: (seq: number) => void;
 }) {
   const S = slots;
+  const replay = onReplayEvent
+    ? (seq: number) => {
+        S.dismiss?.();
+        onReplayEvent(seq);
+      }
+    : undefined;
   const editCount = gate ? gate.edits.length : 0;
   const checkCount = gate ? gate.checks.length : 0;
 
@@ -125,7 +142,7 @@ export function ProofDetail({
 
       {gate ? (
         <div className="mt-5 space-y-5">
-          {gate.done_contract ? <DoneContractBlock contract={gate.done_contract} /> : null}
+          {gate.done_contract ? <DoneContractBlock contract={gate.done_contract} onReplayEvent={replay} /> : null}
           <div className="flex items-center gap-4 text-xs tabular-nums text-ink-3">
             <span>
               <span className="font-mono text-sm text-ink">{editCount}</span> {editCount === 1 ? "edit" : "edits"}
@@ -135,6 +152,14 @@ export function ProofDetail({
             </span>
             <span className="ml-auto font-mono">{fmtClockSec(gate.at)}</span>
           </div>
+          {gate.evidenceEventIds?.length && replay ? (
+            <div data-testid="proof-evidence-links" className="flex flex-wrap items-center gap-1 text-xs text-ink-3">
+              <span className="mr-1">Replay evidence:</span>
+              {gate.evidenceEventIds.map((seq) => (
+                <ReplayLink key={seq} seq={seq} label={"Event #" + seq} onClick={replay} />
+              ))}
+            </div>
+          ) : null}
 
           {gate.done_contract ? (
             <div className="rounded-lg border border-hairline bg-track p-3">
@@ -146,7 +171,7 @@ export function ProofDetail({
                       <ChevronDown className={cn("size-4 shrink-0 text-icon transition-transform", isExpanded && "rotate-180")} aria-hidden="true" />
                     </ExpandableTrigger>
                     <ExpandableContent preset="fade">
-                      <div className="pt-2"><ChecksList checks={gate.checks} /></div>
+                      <div className="pt-2"><ChecksList checks={gate.checks} onReplayEvent={replay} /></div>
                     </ExpandableContent>
                   </>
                 )}
@@ -155,7 +180,7 @@ export function ProofDetail({
           ) : (
             <div>
               <h3 className="text-sm font-medium text-ink">Checks</h3>
-              <ChecksList checks={gate.checks} />
+              <ChecksList checks={gate.checks} onReplayEvent={replay} />
             </div>
           )}
 
@@ -168,7 +193,15 @@ export function ProofDetail({
                 {gate.edits.map((e, i) => (
                   <li key={i} className="flex items-start gap-2">
                     <PencilLine className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 break-all font-mono text-xs leading-5 text-ink-2">{e.path || e.kind || "edit"}</span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <span className="block break-all font-mono text-xs leading-5 text-ink-2">{e.path || e.kind || "edit"}</span>
+                      {replay && (e.eventSeq !== undefined || e.approvalEventSeq !== undefined) ? (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <ReplayLink seq={e.eventSeq} label="Replay edit" onClick={replay} />
+                          <ReplayLink seq={e.approvalEventSeq} label="Approval" onClick={replay} />
+                        </div>
+                      ) : null}
+                    </div>
                     <span className="shrink-0 pt-0.5 font-mono text-xs text-ink-3">{fmtClockSec(e.at)}</span>
                   </li>
                 ))}

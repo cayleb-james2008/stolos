@@ -56,6 +56,11 @@ function reduceEvents(events: FleetEvent[]): TranscriptState {
   return t;
 }
 
+function findEvent(seq: number, ...lists: FleetEvent[][]): FleetEvent | null {
+  for (const ev of lists.flat()) if (ev.seq === seq) return ev;
+  return null;
+}
+
 export function useSessionOpen(deps: SessionOpenDeps) {
   const {
     bufferRef,
@@ -210,5 +215,54 @@ export function useSessionOpen(deps: SessionOpenDeps) {
     }
   }, []);
 
-  return { openSessionInner, openSessionUi, hasEarlier, loadingEarlier, loadEarlier };
+  /** Resolve one replay event by seq from this run only; pages earlier events read-only if needed. */
+  const resolveReplayEvent = useCallback(async (seq: number): Promise<FleetEvent | null> => {
+    const id = activeSessionRef.current;
+    if (!id) return null;
+    const search = () => {
+      const cur = pagingRef.current;
+      if (cur.sessionId !== id) return null;
+      const live = liveTailRef.current.sessionId === id ? liveTailRef.current.events : [];
+      return findEvent(seq, cur.metaEvents, cur.events, live, bufferRef.current.filter((ev) => ev.sessionId === id));
+    };
+    const found = search();
+    if (found) return found;
+    const token = openSeqRef.current;
+    while (pagingRef.current.sessionId === id && pagingRef.current.hasEarlier) {
+      const cur = pagingRef.current;
+      const before = cur.events.length ? cur.events[0].seq : null;
+      if (before === null) break;
+      try {
+        const res = await api<{ events: FleetEvent[]; paging?: { hasEarlier?: boolean } }>(
+          "/api/sessions/" + encodeURIComponent(id) + "/events?before=" + before,
+        );
+        if (token !== openSeqRef.current || activeSessionRef.current !== id) return null;
+        const latest = pagingRef.current;
+        if (latest.sessionId !== id) return null;
+        const merged = mergeBySeq(latest.metaEvents, res.events, latest.events);
+        const nextHasEarlier = Boolean(res.paging?.hasEarlier);
+        pagingRef.current = { sessionId: id, metaEvents: latest.metaEvents, events: merged, hasEarlier: nextHasEarlier };
+        setHasEarlier(nextHasEarlier);
+        const previous = transcriptRef.current;
+        const live = liveTailRef.current.sessionId === id ? liveTailRef.current.events : [];
+        const tail = mergeBySeq(live, bufferRef.current.filter((ev) => ev.sessionId === id)).filter((ev) => ev.seq > lastSeq(merged));
+        let t = reduceEvents(mergeBySeq(merged, tail));
+        t = {
+          ...t,
+          title: t.title || previous.title,
+          configOptions: t.configOptions.length ? t.configOptions : previous.configOptions,
+          commands: t.commands.length ? t.commands : previous.commands,
+        };
+        transcriptRef.current = t;
+        setTranscript(t);
+        const hit = search();
+        if (hit) return hit;
+      } catch {
+        return null;
+      }
+    }
+    return search();
+  }, []);
+
+  return { openSessionInner, openSessionUi, hasEarlier, loadingEarlier, loadEarlier, resolveReplayEvent };
 }

@@ -76,6 +76,15 @@ fn main() -> u8 {
     let mut has_contract = false;
     let mut contract_invalid = false;
     let mut malformed_criterion = false;
+    let mut evidence_active = false;
+    let mut evidence_malformed: u64 = 0;
+    let mut evidence_bad_id: u64 = 0;
+    let mut evidence_bad_has_id = false;
+    let mut evidence_session: Option<&[u8]> = None;
+    let mut evidence_turn: Option<&[u8]> = None;
+    let mut evidence_events: Vec<(u64, &[u8], &[u8])> = Vec::new();
+    // (role: 1 edit, 2 check, 3 other, index, seq)
+    let mut evidence_refs: Vec<(u64, u64, u64)> = Vec::new();
     // (baseline_state_ok, baseline_has_at, baseline_at, result_code, result_has_at, result_at)
     let mut criteria: Vec<(bool, bool, u64, u64, bool, u64)> = Vec::new();
 
@@ -107,7 +116,96 @@ fn main() -> u8 {
                 tokens.push(&data[token_start..p]);
             }
         }
-        if tokens.len() >= 4 && tokens[0] == b"edit" {
+        if tokens.len() >= 1 && tokens[0] == b"evidence_ledger" {
+            evidence_active = true;
+            if (tokens.len() != 2 || tokens[1] != b"v1") && evidence_malformed == 0 {
+                evidence_malformed = 1;
+            }
+        } else if tokens.len() >= 1 && tokens[0] == b"session" {
+            if tokens.len() == 2 {
+                evidence_session = Some(tokens[1]);
+            } else if evidence_malformed == 0 {
+                evidence_malformed = 2;
+            }
+        } else if tokens.len() >= 1 && tokens[0] == b"turn" {
+            if tokens.len() == 2 {
+                evidence_turn = Some(tokens[1]);
+            } else if evidence_malformed == 0 {
+                evidence_malformed = 3;
+            }
+        } else if tokens.len() >= 1 && tokens[0] == b"evidence_event" {
+            let mut id_opt: Option<u64> = None;
+            if tokens.len() >= 2 {
+                id_opt = parse_u64(tokens[1]);
+            }
+            let mut ok = tokens.len() == 5;
+            if let Some(id) = id_opt {
+                if id == 0 || tokens[1][0] == b'0' {
+                    ok = false;
+                }
+            } else {
+                ok = false;
+            }
+            if ok {
+                if let Some(seq) = id_opt {
+                    evidence_events.push((seq, tokens[2], tokens[3]));
+                }
+            } else if evidence_malformed == 0 {
+                if let Some(id) = id_opt {
+                    evidence_malformed = 4;
+                    evidence_bad_id = id;
+                    evidence_bad_has_id = true;
+                } else {
+                    evidence_malformed = 5;
+                }
+            }
+        } else if tokens.len() >= 1 && tokens[0] == b"evidence_ref" {
+            let mut role_code: u64 = 99;
+            if tokens.len() >= 2 {
+                if tokens[1] == b"edit" {
+                    role_code = 1;
+                } else if tokens[1] == b"check" {
+                    role_code = 2;
+                } else if tokens[1] == b"edit_approval" {
+                    role_code = 3;
+                } else if tokens[1] == b"check_approval" {
+                    role_code = 4;
+                } else if tokens[1] == b"baseline" {
+                    role_code = 5;
+                } else if tokens[1] == b"result" {
+                    role_code = 6;
+                }
+            }
+            let mut ok = tokens.len() == 4 && role_code != 99;
+            let mut index: u64 = 0;
+            let mut seq: u64 = 0;
+            if ok {
+                match parse_u64(tokens[2]) {
+                    Some(v) => {
+                        index = v;
+                    }
+                    None => {
+                        ok = false;
+                    }
+                }
+                match parse_u64(tokens[3]) {
+                    Some(v) => {
+                        seq = v;
+                    }
+                    None => {
+                        ok = false;
+                    }
+                }
+                if seq == 0 || tokens[3][0] == b'0' {
+                    ok = false;
+                }
+            }
+            if ok {
+                evidence_refs.push((role_code, index, seq));
+            } else if evidence_malformed == 0 {
+                evidence_malformed = 6;
+            }
+        } else if tokens.len() >= 4 && tokens[0] == b"edit" {
             if let Some(at) = parse_u64(tokens[1]) {
                 edit_count += 1;
                 if !has_edit || at < first_edit {
@@ -181,6 +279,227 @@ fn main() -> u8 {
             }
         }
         line_start = line_end + 1;
+    }
+
+    if evidence_active {
+        if evidence_malformed != 0 {
+            println!("INCONCLUSIVE");
+            if evidence_malformed == 1 {
+                println!("Evidence ledger version is unsupported: expected evidence_ledger v1.");
+            } else if evidence_malformed == 2 {
+                println!("Evidence session line is malformed.");
+            } else if evidence_malformed == 3 {
+                println!("Evidence turn line is malformed.");
+            } else if evidence_malformed == 4 && evidence_bad_has_id {
+                println!("Evidence event {} is malformed: expected ID, session, turn and type.", evidence_bad_id);
+            } else if evidence_malformed == 4 || evidence_malformed == 5 {
+                println!("Evidence event line is malformed: expected ID, session, turn and type.");
+            } else {
+                println!("Evidence reference is malformed: expected role, index and ID.");
+            }
+            return 0;
+        }
+        let receipt_session = match evidence_session {
+            Some(v) => v,
+            None => {
+                println!("INCONCLUSIVE");
+                println!("Evidence session is missing: receipt does not name its session.");
+                return 0;
+            }
+        };
+        let receipt_turn = match evidence_turn {
+            Some(v) => v,
+            None => {
+                println!("INCONCLUSIVE");
+                println!("Evidence turn is missing: receipt does not name its turn.");
+                return 0;
+            }
+        };
+        let mut i = 0;
+        while i < evidence_events.len() {
+            let ev = evidence_events[i];
+            let mut j = 0;
+            while j < i {
+                if evidence_events[j].0 == ev.0 {
+                    println!("INCONCLUSIVE");
+                    println!("Evidence event {} is duplicated: two replay events claim this ID.", ev.0);
+                    return 0;
+                }
+                j += 1;
+            }
+            if ev.1 != receipt_session {
+                println!("INCONCLUSIVE");
+                println!("Evidence event {} is foreign: it is not from this session.", ev.0);
+                return 0;
+            }
+            if ev.2 != receipt_turn {
+                println!("INCONCLUSIVE");
+                println!("Evidence event {} is foreign: it is not from this turn.", ev.0);
+                return 0;
+            }
+            i += 1;
+        }
+        i = 0;
+        while i < evidence_refs.len() {
+            let r = evidence_refs[i];
+            let mut found = false;
+            let mut j = 0;
+            while j < evidence_events.len() {
+                if evidence_events[j].0 == r.2 {
+                    found = true;
+                }
+                j += 1;
+            }
+            if !found {
+                println!("INCONCLUSIVE");
+                println!("Evidence event {} is missing: no replay event resolves it.", r.2);
+                return 0;
+            }
+            i += 1;
+        }
+        i = 0;
+        while i < evidence_events.len() {
+            let seq = evidence_events[i].0;
+            let mut used = false;
+            let mut j = 0;
+            while j < evidence_refs.len() {
+                if evidence_refs[j].2 == seq {
+                    used = true;
+                }
+                j += 1;
+            }
+            if !used {
+                println!("INCONCLUSIVE");
+                println!("Evidence event {} is unreferenced: no receipt item points to it.", seq);
+                return 0;
+            }
+            i += 1;
+        }
+        let mut ref_keys: Vec<(u64, u64)> = Vec::new();
+        i = 0;
+        while i < evidence_refs.len() {
+            let r = evidence_refs[i];
+            let in_range = if r.0 == 1 || r.0 == 3 {
+                r.1 < edit_count
+            } else if r.0 == 2 || r.0 == 4 {
+                r.1 < check_count
+            } else {
+                r.1 < (criteria.len() as u64)
+            };
+            if !in_range {
+                println!("INCONCLUSIVE");
+                if r.0 == 1 {
+                    println!("Evidence reference edit {} is out of range.", r.1);
+                } else if r.0 == 2 {
+                    println!("Evidence reference check {} is out of range.", r.1);
+                } else if r.0 == 3 {
+                    println!("Evidence reference edit_approval {} is out of range.", r.1);
+                } else if r.0 == 4 {
+                    println!("Evidence reference check_approval {} is out of range.", r.1);
+                } else if r.0 == 5 {
+                    println!("Evidence reference baseline {} is out of range.", r.1);
+                } else {
+                    println!("Evidence reference result {} is out of range.", r.1);
+                }
+                return 0;
+            }
+            let mut duplicate = false;
+            let mut j = 0;
+            while j < i {
+                if ref_keys[j].0 == r.0 && ref_keys[j].1 == r.1 {
+                    duplicate = true;
+                }
+                j += 1;
+            }
+            if duplicate {
+                println!("INCONCLUSIVE");
+                if r.0 == 1 {
+                    println!("Evidence reference edit {} is duplicated.", r.1);
+                } else if r.0 == 2 {
+                    println!("Evidence reference check {} is duplicated.", r.1);
+                } else if r.0 == 3 {
+                    println!("Evidence reference edit_approval {} is duplicated.", r.1);
+                } else if r.0 == 4 {
+                    println!("Evidence reference check_approval {} is duplicated.", r.1);
+                } else if r.0 == 5 {
+                    println!("Evidence reference baseline {} is duplicated.", r.1);
+                } else {
+                    println!("Evidence reference result {} is duplicated.", r.1);
+                }
+                return 0;
+            }
+            ref_keys.push((r.0, r.1));
+            i += 1;
+        }
+        let mut edit_i: u64 = 0;
+        while edit_i < edit_count {
+            let mut found = false;
+            let mut j = 0;
+            while j < ref_keys.len() {
+                if ref_keys[j].0 == 1 && ref_keys[j].1 == edit_i {
+                    found = true;
+                }
+                j += 1;
+            }
+            if !found {
+                println!("INCONCLUSIVE");
+                println!("Evidence reference edit {} is missing.", edit_i);
+                return 0;
+            }
+            edit_i += 1;
+        }
+        let mut check_i: u64 = 0;
+        while check_i < check_count {
+            let mut found = false;
+            let mut j = 0;
+            while j < ref_keys.len() {
+                if ref_keys[j].0 == 2 && ref_keys[j].1 == check_i {
+                    found = true;
+                }
+                j += 1;
+            }
+            if !found {
+                println!("INCONCLUSIVE");
+                println!("Evidence reference check {} is missing.", check_i);
+                return 0;
+            }
+            check_i += 1;
+        }
+        let mut crit_i: usize = 0;
+        while crit_i < criteria.len() {
+            let c = criteria[crit_i];
+            if c.1 {
+                let mut found = false;
+                let mut j = 0;
+                while j < ref_keys.len() {
+                    if ref_keys[j].0 == 5 && ref_keys[j].1 == (crit_i as u64) {
+                        found = true;
+                    }
+                    j += 1;
+                }
+                if !found {
+                    println!("INCONCLUSIVE");
+                    println!("Evidence reference baseline {} is missing.", crit_i);
+                    return 0;
+                }
+            }
+            if c.4 {
+                let mut found = false;
+                let mut j = 0;
+                while j < ref_keys.len() {
+                    if ref_keys[j].0 == 6 && ref_keys[j].1 == (crit_i as u64) {
+                        found = true;
+                    }
+                    j += 1;
+                }
+                if !found {
+                    println!("INCONCLUSIVE");
+                    println!("Evidence reference result {} is missing.", crit_i);
+                    return 0;
+                }
+            }
+            crit_i += 1;
+        }
     }
 
     if malformed_criterion {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { previewForTool, toolPaths } from "./diff.ts";
 import { markEditStarted } from "./done-contract.ts";
+import { attachContractBaselineSeq, noteEvidenceEvent, noteToolEvent } from "./evidence.ts";
 import { capToolStrings, isMutationTool, isSecretWorkspacePath, MAX_TOOL_TEXT, sanitizeToolKind, sanitizeToolName, validatePermissionOptions } from "./tools.ts";
 import { isSecretWriteBlocked, openReadFileNoFollow, readBytesFromFd, resolveWithin, uid } from "./util.ts";
 import type { PermissionOption, ToolState } from "./types.ts";
@@ -120,7 +121,11 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
       }
       if (!rt.turn || rt.turn.done) return conn.respondError(rpcId, -32002, "No active turn for file write");
       const contract = markEditStarted(project.path, rt.turn, ctx.tick());
-      if (contract) ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
+      if (contract) {
+        const ev = ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
+        noteEvidenceEvent(rt.turn, ev);
+        attachContractBaselineSeq(contract, ev.seq);
+      }
       const content = String(params?.content ?? "");
       const mode = String(rec?.mode || "ask");
       const trustMode = mode === "auto" || mode === "full-access";
@@ -128,8 +133,20 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
       if (autoApproved) {
         const approvedToolId = rt.approvedWritePaths.get(abs) || null;
         rt.approvedWritePaths.delete(abs);
+        let autoToolId = approvedToolId;
+        if (!autoToolId) {
+          for (const [, candidate] of rt.tools) {
+            if (!candidate || candidate.status === "completed" || candidate.status === "failed") continue;
+            if (!isMutationTool(candidate)) continue;
+            const candidatePath = toolPaths(candidate.rawInput);
+            if (candidatePath && resolveWithin(project.path, candidatePath) === abs) {
+              autoToolId = candidate.toolCallId;
+              break;
+            }
+          }
+        }
         try {
-          ctx.performFsWrite(rt, project, abs, content, approvedToolId, approvedToolId || "fs_rpc_" + rpcId);
+          ctx.performFsWrite(rt, project, abs, content, autoToolId, approvedToolId || "fs_rpc_" + rpcId);
           conn.respond(rpcId, {});
         } catch (err) {
           conn.respondError(rpcId, -32002, "write failed: " + String((err as Error).message || err));
@@ -166,7 +183,7 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
         const preview = matchedTool.diff ?? previewForTool(project.path, mergedForPreview);
         tool = { ...mergedForPreview, ...(preview ? { diff: preview } : {}) };
         rt.tools.set(tool.toolCallId, tool);
-        ctx.emit(rt.sessionId, "tool.update", { tool });
+        noteToolEvent(rt.turn, ctx.emit(rt.sessionId, "tool.update", { tool }), tool.toolCallId);
       } else {
         tool = {
           toolCallId: "fs_" + rpcId,
@@ -196,7 +213,7 @@ export function handleRequest(ctx: RequestCtx, rt: Runtime, method: string, para
       });
       if (!matchedTool) {
         rt.tools.set(tool.toolCallId, tool);
-        ctx.emit(rt.sessionId, "tool.call", { tool });
+        noteToolEvent(rt.turn, ctx.emit(rt.sessionId, "tool.call", { tool }), tool.toolCallId);
       }
       const updated = ctx.store.updateSession(rt.sessionId, { status: "attention", updatedAt: Date.now() });
       if (updated) ctx.emit(rt.sessionId, "session.updated", { session: updated });

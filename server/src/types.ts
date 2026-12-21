@@ -82,6 +82,8 @@ export type ReceiptCheck = {
   passed: boolean;
   at: number;
   toolCallId?: string;
+  eventSeq?: number;
+  approvalEventSeq?: number;
 };
 
 export type ReceiptEdit = {
@@ -89,6 +91,8 @@ export type ReceiptEdit = {
   at: number;
   toolCallId?: string;
   kind?: string;
+  eventSeq?: number;
+  approvalEventSeq?: number;
 };
 
 export type Receipt = {
@@ -99,6 +103,7 @@ export type Receipt = {
   stopReason?: string;
   edits: ReceiptEdit[];
   checks: ReceiptCheck[];
+  evidenceEventIds?: number[];
 };
 
 export type DoneContractEvidence = { kind: "check"; command: string } | { kind: "artifact"; path: string };
@@ -110,6 +115,7 @@ export type DoneContractResult = {
   exitCode: number | null;
   at: number | null;
   detail?: string;
+  eventSeq?: number;
 };
 
 export type DoneContractCriterion = {
@@ -124,6 +130,7 @@ export type DoneContract = {
   criteria: DoneContractCriterion[];
   recordedAt: number;
   invalid?: string;
+  evidenceEventIds?: number[];
 };
 
 export type GateVerdict =
@@ -145,6 +152,7 @@ export type GateResult = {
   receiptText: string;
   at: number;
   done_contract?: DoneContract;
+  evidenceEventIds?: number[];
 };
 
 export type FleetEvent = {

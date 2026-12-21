@@ -10,10 +10,12 @@ import {
 } from "@assistant-ui/react";
 import { Button } from "@/components/ui/button";
 import type { Transcript } from "@/lib/reduce";
+import type { FleetEvent } from "@/lib/types";
 import { CrownMark } from "@/components/Marks";
 import { FleetCtx, MESSAGE_COMPONENTS, PartText, PartReasoning, PartTool, PartNotice, PartPlan, PartSteer } from "./FleetParts";
 import { buildMessages } from "./fleetMessages";
 import type { ProofRenderer } from "./TurnProof";
+import { ReplayEventCard } from "./ReplayEventCard";
 
 const SUGGESTIONS = [
   "Read this repo and tell me what it is and how it is structured",
@@ -52,9 +54,12 @@ export type FleetThreadProps = {
   hasEarlier?: boolean;
   loadingEarlier?: boolean;
   onLoadEarlier?: () => void;
+  onReplayEvent?: (seq: number) => void;
+  replayFocus?: FleetEvent | null;
+  onCloseReplayEvent?: () => void;
 };
 
-export function FleetThread({ transcript, onSendText, onStop, onSuggestion, renderProof, hasEarlier, loadingEarlier, onLoadEarlier }: FleetThreadProps) {
+export function FleetThread({ transcript, onSendText, onStop, onSuggestion, renderProof, hasEarlier, loadingEarlier, onLoadEarlier, onReplayEvent, replayFocus, onCloseReplayEvent }: FleetThreadProps) {
   const messages = useMemo(
     () => buildMessages(transcript),
     // rebuild whenever items or any tool payload/status changes
@@ -83,7 +88,10 @@ export function FleetThread({ transcript, onSendText, onStop, onSuggestion, rend
     },
   });
 
-  const ctxValue = useMemo(() => ({ tools: transcript.tools, waiting, renderProof }), [transcript.tools, waiting, renderProof]);
+  const ctxValue = useMemo(
+    () => ({ tools: transcript.tools, toolEventSeq: transcript.toolEventSeq, waiting, renderProof, onReplayEvent }),
+    [transcript.tools, transcript.toolEventSeq, waiting, renderProof, onReplayEvent],
+  );
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -104,6 +112,7 @@ export function FleetThread({ transcript, onSendText, onStop, onSuggestion, rend
                   </Button>
                 </div>
               ) : null}
+              {replayFocus ? <ReplayEventCard event={replayFocus} onClose={onCloseReplayEvent} /> : null}
               <ThreadPrimitive.Empty>
                 <EmptyChannel onSuggestion={onSuggestion} />
               </ThreadPrimitive.Empty>

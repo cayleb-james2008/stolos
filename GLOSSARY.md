@@ -70,7 +70,8 @@
 - **Paged replay** — long runs load the newest 300 compacted events first; **Load earlier
   history** fetches older pages (`GET /api/sessions/:id/events?before=`). Earlier commands and
   latest usage, config and proof metadata travel with the page, and live events stay in a
-  per-run tail so a page rebuild never drops them.
+  per-run tail so a page rebuild never drops them. Proof and receipt evidence links resolve their
+  event ID in the current run's loaded events, read-only, paging earlier events when needed.
 - **Files search** — the Files sheet's workspace content search (`GET /api/projects/:id/search`):
   bounded (80 matches / 1500 files / 20,000 entries), skipping hidden/secret/binary/large files
   and common build folders including their symlinked targets; truncated only when something was
@@ -91,6 +92,12 @@
   `navigation`), `scope`, `status` (`proposed`, `accepted` or `rejected`) and `seen_in`. Bad or
   missing evidence drops the candidate. `lessons.index.md` is the small injected index: one line
   per accepted lesson, at most 50 lines, 160 characters per line and about 2,000 tokens.
+- **Evidence IDs** — additive `evidenceEventIds` on new receipts, proofs and contract verdicts,
+  plus per-item event seqs for edits, approvals, checks, baselines and results. The receipt's
+  `evidence_ledger v1` lines let the gate verify each referenced event resolves in the same
+  session and turn and that every edit, check and timestamped contract result is bound to an
+  in-range reference; old records without the field stay valid and show no replay links. The
+  replay view opens the exact event read-only without adding log writes.
 - **Log compaction** — merging consecutive streamed deltas and repeated tool updates in a
   session log over 256 KB when a turn ends, and compacting replay, while keeping seq and final
   transcript state.

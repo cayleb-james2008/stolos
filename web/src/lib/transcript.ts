@@ -40,6 +40,7 @@ export type Transcript = {
   items: TranscriptItem[];
   tools: Record<string, ToolState>;
   toolOrder: string[];
+  toolEventSeq: Record<string, number>;
   permissions: PermissionReq[];
   /** Latest evaluated permission decision; null for old records without source/hash. */
   lastPolicy: PolicyDecision | null;
