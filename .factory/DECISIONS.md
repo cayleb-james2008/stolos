@@ -7,8 +7,10 @@ without a new explicit owner message.
 
 ## Standing decisions to preserve
 
-- **D-01 Live daemon `:4780`.** The running owner daemon stays as-is (left on v0.1.1); do not
-  restart or rebuild it as part of factory work. Tests use isolated free ports.
+- **D-01 Live daemon `:4780`.** Amended 2026-12-20 22:28 by owner message: the owner's assistant
+  and the factory may rebuild and restart the live daemon on `:4780` when asked, and it must be
+  brought to current `main` now and again after each release; it must not be left on an older
+  version (use `scripts/update-live.sh`). Tests still use isolated free ports.
 - **D-02 In-app git commit/status workflow.** Leave the existing in-app git commit/status flow
   alone; it is the owner's design.
 - **D-03 Old demo run data.** Do not delete or migrate the old demo run data.

@@ -19,8 +19,10 @@ of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`,
   Day Press workbench (ADR 0011, superseding ADR 0010). Keep the quiet flat look unless the owner asks.
 - **Daemon is Node 26 erasable TypeScript** (`.ts` directly, `import type`, explicit `.ts`
   extensions). No database; state stays in `~/.local/share/fleet-ide/`. Loopback Host/Origin
-  and JSON content-type guards stay. Never restart or rebuild the live daemon on `:4780`, touch
-  the in-app git commit/status workflow, or delete the old demo run without the owner asking.
+  and JSON content-type guards stay. The owner's assistant and the factory may rebuild and
+  restart the live daemon on `:4780` when asked, and it must be brought to current `main` after
+  each release and must not be left on an older version; still do not touch the in-app git
+  commit/status workflow or delete the old demo run without the owner asking.
 
 ## Commands
 
