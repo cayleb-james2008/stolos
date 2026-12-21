@@ -53,3 +53,5 @@ One or two lines per item. Older detail is archived outside the repo.
   check, and repository hygiene.
 - B41 — Recent project run memory: new sessions in a workspace receive a short bounded summary
   of the last three runs (prompt, proof, edits, checks) from saved history.
+- B42 — Run history summary tells the agent to answer past-work questions from it without
+  probing, inside the same bounded block.
