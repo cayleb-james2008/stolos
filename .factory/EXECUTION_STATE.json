@@ -2,8 +2,8 @@
   "updated_at": "2026-12-21",
   "control": "running",
   "current_item": null,
-  "version": "0.9.0",
-  "live_app": "0.9.0 on 127.0.0.1:4780, healthy",
+  "version": "0.10.0",
+  "live_app": "0.10.0 on 127.0.0.1:4780, healthy",
   "open_decisions": [],
   "next_item": null
 }

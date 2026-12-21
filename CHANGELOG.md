@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-21
+
+Faster runs and stricter approval for shell writes.
+
+### Changed
+
+- **Faster runs.** Clear small tasks take a shorter path with fewer model rounds, and the files
+  named in a request are preloaded. The real use suite went from 169.6 s to 102.3 s, with 10 of
+  10 tasks done, 3 clicks unchanged and 7 VERIFIED.
+- **Shell writes with redirects now ask.** Shell steps that write with `2>`, `&>` or `>|`,
+  `find -exec`, `git clean -f` and `truncate` are now one-way. They always ask and show a one-way
+  receipt. Safe `2>&1` and appends inside the workspace stay click-free.
+
 ## [0.9.0] — 2026-12-21
 
 Permission modes, autonomous continuation, automatic checks and a real use suite.
@@ -374,7 +387,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.10.0
 [0.9.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.9.0
 [0.8.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.8.0
 [0.7.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.7.0
