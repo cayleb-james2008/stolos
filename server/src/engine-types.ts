@@ -3,6 +3,8 @@ import type { Store } from "./store.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type { ConfigOption, DoneContract, FleetEvent, ReceiptCheck, ReceiptEdit, SessionRec, ToolState } from "./types.ts";
 
+export type EvidenceEventMeta = { seq: number; sessionId: string; turnId: string; type: string };
+
 export type TurnRuntime = {
   id: string;
   startedAt: number;
@@ -16,6 +18,9 @@ export type TurnRuntime = {
   contractSeen?: boolean;
   editStarted?: boolean;
   baselineCaptured?: boolean;
+  evidenceEvents?: Map<number, EvidenceEventMeta>;
+  toolEventSeq?: Map<string, number>;
+  approvalEventSeq?: Map<string, number>;
 };
 
 export type Runtime = {

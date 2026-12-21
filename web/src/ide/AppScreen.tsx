@@ -1,6 +1,6 @@
 import { lazy, Suspense, type Dispatch, type SetStateAction } from "react";
 import { Toaster } from "sonner";
-import type { AppState, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
+import type { AppState, FleetEvent, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 import type { PermissionReq, Transcript as TranscriptState } from "@/lib/reduce";
 import { Sidebar } from "@/ide/Sidebar";
 import { TopBar } from "@/ide/TopBar";
@@ -27,6 +27,9 @@ export type AppScreenProps = {
   hasEarlier: boolean;
   loadingEarlier: boolean;
   onLoadEarlier: () => void;
+  onReplayEvent: (seq: number) => void;
+  replayFocus: FleetEvent | null;
+  onCloseReplayEvent: () => void;
   perm: PermissionReq | null;
   busyPerm: boolean;
   draft: string;
@@ -82,6 +85,9 @@ export function AppScreen(props: AppScreenProps) {
     hasEarlier,
     loadingEarlier,
     onLoadEarlier,
+    onReplayEvent,
+    replayFocus,
+    onCloseReplayEvent,
     perm,
     busyPerm,
     draft,
@@ -167,7 +173,7 @@ return (
         <Suspense fallback={<div className="min-h-0 flex-1" />}>
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
-            <ChatHeader state={state} session={activeSession} project={activeProject} transcript={transcript} onOpenSession={(id) => void openSessionUi(id)} />
+            <ChatHeader state={state} session={activeSession} project={activeProject} transcript={transcript} onOpenSession={(id) => void openSessionUi(id)} onReplayEvent={(seq) => void onReplayEvent(seq)} />
             <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Agent chat">
               <Transcript
                 transcript={transcript}
@@ -177,6 +183,9 @@ return (
                 hasEarlier={hasEarlier}
                 loadingEarlier={loadingEarlier}
                 onLoadEarlier={onLoadEarlier}
+                onReplayEvent={(seq) => void onReplayEvent(seq)}
+                replayFocus={replayFocus}
+                onCloseReplayEvent={onCloseReplayEvent}
               />
               <div className="shrink-0 border-t border-hairline bg-canvas px-4 py-4 sm:px-6">
                 <div className="mx-auto w-full max-w-[820px]">

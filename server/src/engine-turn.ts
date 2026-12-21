@@ -1,5 +1,6 @@
 import path from "node:path";
 import { finalizeContract } from "./done-contract.ts";
+import { attachContractResultSeq, attachTurnEvidence, collectEvidenceEventIds, evidenceMetaFor, noteEvidenceEvent } from "./evidence.ts";
 import { evaluateReceiptAsync, formatReceipt } from "./gate.ts";
 import type { GateResult, SessionRec } from "./types.ts";
 import type { Runtime, TurnCtx, TurnRuntime } from "./engine-types.ts";
@@ -36,16 +37,27 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
   const rec = ctx.store.updateSession(rt.sessionId, { status, updatedAt: Date.now(), lastStopReason: stopReason });
   ctx.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason, usage: null });
   const endedAt = ctx.tick();
+  attachTurnEvidence(turn);
   const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
   const contract = finalizeContract(project?.path || "", turn, endedAt);
-  if (contract) ctx.emit(rt.sessionId, "done_contract", { turnId: turn.id, done_contract: contract });
-  const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks, contract);
+  if (contract) {
+    const ev = ctx.emit(rt.sessionId, "done_contract", { turnId: turn.id, done_contract: contract });
+    noteEvidenceEvent(turn, ev);
+    attachContractResultSeq(contract, ev.seq);
+  }
+  const evidenceIds = collectEvidenceEventIds(contract, turn.edits, turn.checks);
+  if (contract) contract.evidenceEventIds = evidenceIds;
+  const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks, contract, {
+    sessionId: rt.sessionId,
+    evidence: evidenceMetaFor(turn, evidenceIds),
+  });
   await queueGate(ctx, rt.sessionId, async () => {
     if (ctx.isDisposed()) return;
     const g = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
     if (ctx.isDisposed()) return;
     g.checks = turn.checks;
     g.edits = turn.edits;
+    g.evidenceEventIds = evidenceIds;
     if (contract) g.done_contract = contract;
     ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });
@@ -79,16 +91,27 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     usage,
     error: err ? String(err.message || err) : undefined,
   });
+  attachTurnEvidence(turn);
   const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
   const contract = finalizeContract(project?.path || "", turn, endedAt);
-  if (contract) ctx.emit(rt.sessionId, "done_contract", { turnId: turn.id, done_contract: contract });
-  const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks, contract);
+  if (contract) {
+    const ev = ctx.emit(rt.sessionId, "done_contract", { turnId: turn.id, done_contract: contract });
+    noteEvidenceEvent(turn, ev);
+    attachContractResultSeq(contract, ev.seq);
+  }
+  const evidenceIds = collectEvidenceEventIds(contract, turn.edits, turn.checks);
+  if (contract) contract.evidenceEventIds = evidenceIds;
+  const receipt = formatReceipt(turn.id, turn.startedAt, endedAt, stopReason, turn.edits, turn.checks, contract, {
+    sessionId: rt.sessionId,
+    evidence: evidenceMetaFor(turn, evidenceIds),
+  });
   await queueGate(ctx, rt.sessionId, async () => {
     if (ctx.isDisposed()) return;
     const g: GateResult = await evaluateReceiptAsync(receipt, { dir: path.join(ctx.store.dir, "gate-tmp") });
     if (ctx.isDisposed()) return;
     g.checks = turn.checks;
     g.edits = turn.edits;
+    g.evidenceEventIds = evidenceIds;
     if (contract) g.done_contract = contract;
     ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });

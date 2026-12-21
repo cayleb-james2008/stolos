@@ -1,9 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isSecretWorkspacePath, openNoFollowSync, openReadFileNoFollow, readBytesFromFd, uid } from "./util.ts";
-import type { PermissionWaiter } from "./tools.ts";
-import type { ToolState } from "./types.ts";
 import { markEditStarted } from "./done-contract.ts";
+import { attachContractBaselineSeq, noteEvidenceEvent, noteFsWriteEvent } from "./evidence.ts";
 import type { EngineContext, Runtime, SnapshotCtx, WriteCtx } from "./engine-types.ts";
 
 const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
@@ -126,7 +125,13 @@ export function performFsWrite(
   if (isSecretWorkspacePath(project.path, abs)) throw new Error("secret file cannot be written by the agent");
   if (rt.turn && !rt.turn.done) {
     const contract = markEditStarted(project.path, rt.turn, ctx.tick());
-    if (contract) ctx.emit?.(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
+    if (contract) {
+      const ev = ctx.emit?.(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
+      if (ev) {
+        noteEvidenceEvent(rt.turn, ev);
+        attachContractBaselineSeq(contract, ev.seq);
+      }
+    }
   }
   const current = readExistingForWrite(abs);
   let beforeBytes = current.beforeBytes;
@@ -209,27 +214,18 @@ export function performFsWrite(
     recordSnapshot(ctx, rt, project, abs, beforeBytes, existed, snapshotKey || toolCallId || null, "edit");
     const rel = path.relative(project.path, abs) || path.basename(abs);
     const recorded = toolCallId && rt.turn.edits.some((e) => e.toolCallId === toolCallId && e.path === rel);
-    if (!recorded) rt.turn.edits.push({ path: rel, at: ctx.tick(), kind: "edit", toolCallId: toolCallId || undefined });
+    if (!recorded) {
+      const rec = { path: rel, at: ctx.tick(), kind: "edit", toolCallId: toolCallId || undefined, eventSeq: undefined as number | undefined };
+      rt.turn.edits.push(rec);
+      if (!toolCallId) {
+        const linked = noteFsWriteEvent(ctx.emit, rt, rel, content, snapshotKey);
+        if (linked) {
+          rec.toolCallId = linked.id;
+          rec.eventSeq = linked.seq;
+        }
+      }
+    }
   }
-}
-
-export function finishFsWriteTool(
-  ctx: Pick<EngineContext, "emit">,
-  rt: Runtime,
-  w: PermissionWaiter,
-  status: "completed" | "failed",
-  text: string,
-): void {
-  const id = w.fsToolId || "fs_" + w.rpcId;
-  const existing = rt.tools.get(id);
-  if (!existing) return;
-  const updated: ToolState = {
-    ...existing,
-    status,
-    content: [{ type: "content", content: { type: "text", text } }],
-  };
-  rt.tools.set(id, updated);
-  ctx.emit(rt.sessionId, "tool.update", { tool: updated });
 }
 
 export function restoreSnapshot(

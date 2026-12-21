@@ -1,13 +1,34 @@
 import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
 import { markEditStarted } from "./done-contract.ts";
+import { attachContractBaselineSeq, noteEvidenceEvent, noteToolEvent } from "./evidence.ts";
 import { discardSnapshot } from "./engine-writes.ts";
 import { resolveWithin } from "./util.ts";
 import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
+import type { PermissionWaiter } from "./tools.ts";
 import type { ToolState } from "./types.ts";
 import type { Runtime, ToolUpdateCtx } from "./engine-types.ts";
 
 function newStatusIsSafe(status: string | undefined): boolean {
   return status === "pending";
+}
+
+export function finishFsWriteTool(
+  ctx: Pick<ToolUpdateCtx, "emit">,
+  rt: Runtime,
+  w: PermissionWaiter,
+  status: "completed" | "failed",
+  text: string,
+): void {
+  const id = w.fsToolId || "fs_" + w.rpcId;
+  const existing = rt.tools.get(id);
+  if (!existing) return;
+  const updated: ToolState = {
+    ...existing,
+    status,
+    content: [{ type: "content", content: { type: "text", text } }],
+  };
+  rt.tools.set(id, updated);
+  noteToolEvent(rt.turn, ctx.emit(rt.sessionId, "tool.update", { tool: updated }), id);
 }
 
 export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirst: boolean): void {
@@ -34,7 +55,11 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
   const willMutate = isMutationTool(merged) || (isExecuteTool(merged) && isMutatingCommand(toolCommand(merged.rawInput)));
   if (rt.turn && project && willMutate) {
     const contract = markEditStarted(project.path, rt.turn, ctx.tick());
-    if (contract) ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
+    if (contract) {
+      const ev = ctx.emit(rt.sessionId, "done_contract", { turnId: rt.turn.id, done_contract: contract });
+      noteEvidenceEvent(rt.turn, ev);
+      attachContractBaselineSeq(contract, ev.seq);
+    }
   }
   if (project && merged.rawInput !== undefined && (first || !hadRawInput || rawInputChanged || kindChanged)) {
     // Only trust a "same bytes" preview when it is computed before the tool finishes; a preview
@@ -91,5 +116,6 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
   }
 
   rt.tools.set(id, merged);
-  ctx.emit(rt.sessionId, first ? "tool.call" : "tool.update", { tool: merged });
+  const ev = ctx.emit(rt.sessionId, first ? "tool.call" : "tool.update", { tool: merged });
+  noteToolEvent(rt.turn, ev, id);
 }
