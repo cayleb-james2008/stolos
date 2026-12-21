@@ -84,16 +84,8 @@ export function parseShellWrite(command: string): { targets: string[] } | null {
       continue;
     }
     if (ch === ">") {
-      if (has) {
-        if (phase === 0) {
-          words.push(current);
-          current = "";
-          has = false;
-        } else {
-          return null;
-        }
-      }
-      if (phase !== 0) return null;
+      // A word attached directly to > is ambiguous (fd redirect such as 2> or an argument); reject it.
+      if (has || phase !== 0) return null;
       phase = 1;
       i++;
       if (i < command.length && command[i] === ">") i++;

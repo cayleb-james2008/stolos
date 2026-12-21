@@ -555,6 +555,32 @@ async function runTurn(id, text, images = [], preload = false) {
     out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
     return;
   }
+  if (text === "/b59-sneaky" || text === "/b59-append") {
+    inTurn = true;
+    const command = text === "/b59-sneaky" ? "echo hi 2> notes.txt" : "echo hi >> notes.txt";
+    const shellId = "call_b59_shell_" + ++toolSeq;
+    const shellInput = { command, cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    const decision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    if (text === "/b59-sneaky") fs.writeFileSync("notes.txt", "");
+    else fs.appendFileSync("notes.txt", "hi\n");
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_b59_done", content: { type: "text", text: "done" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/b49-shell-write" || text === "/b49-rm" || text === "/b49-outside-write" || text === "/b49-make-deploy" || text === "/b49-unsnap") {
     inTurn = true;
     const commands = {

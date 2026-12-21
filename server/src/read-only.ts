@@ -82,13 +82,11 @@ function printfGlobArg(t: string): boolean {
   return !/(^|\/)\.\.($|\/)/.test(t);
 }
 
-function nodeInlineWrites(body: string): boolean {
-  const lower = body.toLowerCase();
-  if (/(?:writefile|appendfile|createwritestream|truncate|unlink|rename|mkdir|rmdir|chmod|chown|symlink|copyfile|execsync|spawnsync|child_process|subprocess|os\.system|os\.popen|popen\s*\(|shutil|\.rmsync|\.rm\s*\(|\.mv\s*\(|\.cp\s*\(|opensync|fs\.open|\bopen\s*\(|\bexec\s*\(|\bspawn\s*\(|\bfork\s*\(|\beval\s*\(|\bfunction\s*\(|\bremove\s*\(|\bsystem\s*\()/.test(lower)) return true;
-  const writes = (lower.match(/\.write\s*\(/g) || []).length;
-  const stdoutWrites = (lower.match(/process\.stdout\.write\s*\(/g) || []).length;
-  const stderrWrites = (lower.match(/process\.stderr\.write\s*\(/g) || []).length;
-  return writes > stdoutWrites + stderrWrites;
+function nodeInlineSafe(body: string): boolean {
+  const str = String.raw`'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"`;
+  const lit = `(?:${str}|-?\\d+(?:\\.\\d+)?|true|false|null|undefined)`;
+  const call = `(?:console\\.(?:log|info|warn|error)|process\\.(?:stdout|stderr)\\.write)\\s*\\(\\s*(?:${lit}\\s*(?:,\\s*${lit}\\s*)*)?\\)`;
+  return new RegExp(`^\\s*(?:${call}\\s*;?\\s*)+$`).test(body);
 }
 
 function nodeInlineCode(args: string[]): string | null {
@@ -356,7 +354,7 @@ function segmentRule(tokens: string[], stdin = false): string | null {
   if (cmd === "node") {
     if (tokens.length === 2 && args[0] === "--version") return "node --version";
     const inline = nodeInlineCode(args);
-    return inline !== null && !nodeInlineWrites(inline) ? "node -e" : null;
+    return inline !== null && nodeInlineSafe(inline) ? "node -e" : null;
   }
   if (cmd === "npm") {
     if (args[0] !== "ls") return null;
@@ -464,11 +462,20 @@ function lex(command: string): Chain | null {
       cur = "";
       has = false;
       let j = i + 1;
-      if (command[j] === ">" || command[j] === "&") return null;
+      if (command[j] === ">" || command[j] === "|") return null;
+      // Safe descriptor duplication only: >&1, >&2 or >&- close. Nothing is written to a file.
+      if (command[j] === "&") {
+        const fd = command[j + 1];
+        if (fd !== "1" && fd !== "2" && fd !== "-") return null;
+        const after = command[j + 2];
+        if (after !== undefined && !/[\s;|&)]/.test(after)) return null;
+        i = j + 1;
+        continue;
+      }
       while (j < command.length && command[j] === " ") j++;
       let target = "";
       while (j < command.length && !/[\s;|&]/.test(command[j])) target += command[j++];
-      if (target !== "/dev/null" && !/^&[12-]$/.test(target)) return null;
+      if (target !== "/dev/null") return null;
       i = j - 1;
       continue;
     }
