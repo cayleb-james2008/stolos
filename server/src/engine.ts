@@ -8,6 +8,8 @@ import { engineState } from "./engine-state.ts";
 import { recoverInterrupted } from "./engine-recovery.ts";
 import { newRuntime } from "./engine-runtime.ts";
 import { performFsWrite as performFsWriteFile, restoreSnapshot as restoreSnapshotOp } from "./engine-writes.ts";
+import { undoTurn as undoTurnOp } from "./engine-undo.ts";
+import type { TurnUndoResult } from "./types.ts";
 import { handleToolUpdate } from "./engine-tool-update.ts";
 import { handleNotification } from "./engine-notifications.ts";
 import { handleRequest } from "./engine-request.ts";
@@ -236,6 +238,23 @@ export class Engine extends EngineEvents {
       },
       sessionId,
       snapshotId,
+    );
+  }
+
+  async undoTurn(sessionId: string, turnId: string): Promise<TurnUndoResult> {
+    return undoTurnOp(
+      {
+        store: this.store,
+        emit: this.ctxHost.emit,
+        eventsFor: (id) => this.eventsFor(id),
+        isRuntimeBusy: (id) => {
+          const rt = this.runtimes.get(id);
+          return !!rt && ((rt.turn && !rt.turn.done) || rt.busy > 0 || !!rt.connecting || rt.promptInFlight);
+        },
+        tick: () => this.tick(),
+      },
+      sessionId,
+      turnId,
     );
   }
 

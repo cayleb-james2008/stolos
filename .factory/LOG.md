@@ -70,3 +70,8 @@ One or two lines per item. Older detail is archived outside the repo.
   check applies); failed checks never become `DONE`.
 - v0.7.0 — Release: shell exit status and failed commands in proofs, late done contracts,
   honest one-way outcomes, proved-binary rebuild in update-live.
+- B46 — Per-turn undo: **Undo this turn** restores every workspace file a turn changed in one
+  action, including approved shell writes, and names files it cannot restore (outside delete,
+  changed outside the app, too large or conflicting) with a partial result that never reads as
+  fully undone. The turn receipt and Changes list show the restored state, and undo state and
+  results survive reload; per-file snapshot restore stays, and no-change turns show no control.

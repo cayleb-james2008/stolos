@@ -248,6 +248,56 @@ async function runTurn(id, text, images = []) {
     // Never answers session/prompt and ignores session/cancel; the engine must detach on the cancel grace.
     return;
   }
+  if (text === "/turn-three") {
+    inTurn = true;
+    for (const [rel, content] of [["one.txt", "one\n"], ["two.txt", "two\n"], ["three.txt", "three\n"]]) {
+      const id = "call_turn_three_" + ++toolSeq;
+      const input = { path: rel, content };
+      notify({ sessionUpdate: "tool_call", toolCallId: id, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: input });
+      const decision = await askPermission(
+        { toolCallId: id, name: "write_file", title: "Writing", kind: "edit", status: "pending", rawInput: input },
+        [
+          { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+          { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+        ],
+      );
+      if (!(decision?.outcome === "selected" && String(decision.optionId).startsWith("allow"))) {
+        inTurn = false;
+        promptResolve?.({ stopReason: "cancelled", usage: null });
+        return;
+      }
+      fs.writeFileSync(rel, content);
+      notify({ sessionUpdate: "tool_call_update", toolCallId: id, status: "completed", content: [{ type: "content", content: { type: "text", text: "wrote " + rel } }] });
+    }
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_turn_three", content: { type: "text", text: "edited three files" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
+  if (text === "/turn-shell-write") {
+    inTurn = true;
+    const shellId = "call_turn_shell_write_" + ++toolSeq;
+    const shellInput = { command: "printf 'new\\n' > shell.txt", cwd: process.cwd() };
+    notify({ sessionUpdate: "tool_call", toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput });
+    const shellDecision = await askPermission(
+      { toolCallId: shellId, name: "shell", title: "Running", kind: "execute", status: "pending", rawInput: shellInput },
+      [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    );
+    if (!(shellDecision?.outcome === "selected" && String(shellDecision.optionId).startsWith("allow"))) {
+      inTurn = false;
+      promptResolve?.({ stopReason: "cancelled", usage: null });
+      return;
+    }
+    fs.writeFileSync("shell.txt", "new\n");
+    notify({ sessionUpdate: "tool_call_update", toolCallId: shellId, status: "completed", rawOutput: { exit_code: 0, stdout: "" } });
+    notify({ sessionUpdate: "agent_message_chunk", messageId: "fake_turn_shell_write", content: { type: "text", text: "wrote shell.txt via shell" } });
+    inTurn = false;
+    out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: null } });
+    return;
+  }
   if (text === "/shell-write") {
     inTurn = true;
     const shellId = "call_shell_write_" + ++toolSeq;

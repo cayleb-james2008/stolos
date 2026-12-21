@@ -2,6 +2,7 @@ import { previewForTool, toolCommand, toolPaths } from "./diff.ts";
 import { markEditStarted } from "./done-contract.ts";
 import { attachContractBaselineSeq, noteEvidenceEvent, noteToolEvent } from "./evidence.ts";
 import { discardSnapshot } from "./engine-writes.ts";
+import { beginTurnUndo } from "./engine-undo.ts";
 import { resolveWithin } from "./util.ts";
 import { extractExitCode, extractPassed, isCheckTool, isExecuteTool, isMutatingCommand, isMutationTool, normalizedToolPath, sanitizeToolKind, sanitizeToolName, MAX_TOOL_TEXT, capToolStrings } from "./tools.ts";
 import type { PermissionWaiter } from "./tools.ts";
@@ -53,6 +54,9 @@ export function handleToolUpdate(ctx: ToolUpdateCtx, rt: Runtime, u: any, isFirs
   const kindChanged = u.kind !== undefined && existing?.kind !== u.kind;
   const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
   const willMutate = isMutationTool(merged) || (isExecuteTool(merged) && isMutatingCommand(toolCommand(merged.rawInput)));
+  if (rt.turn && project && !rt.turn.undoBaseline && (willMutate || isExecuteTool(merged))) {
+    beginTurnUndo(rt.turn, project.path);
+  }
   if (rt.turn && project && willMutate) {
     const contract = markEditStarted(project.path, rt.turn, ctx.tick());
     if (contract) {

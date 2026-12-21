@@ -6,6 +6,7 @@ import { detectDefaultCheck, runCheckCommand } from "./check-run.ts";
 import type { GateResult, SessionRec, ToolState } from "./types.ts";
 import type { Runtime, TurnCtx, TurnRuntime } from "./engine-types.ts";
 import { cancelPendingSteers } from "./engine-runtime.ts";
+import { finalizeTurnUndo } from "./engine-undo.ts";
 
 
 async function runLateContractChecks(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, projectPath: string): Promise<void> {
@@ -86,6 +87,7 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
   ctx.emit(rt.sessionId, "turn.ended", { turnId: turn.id, stopReason, usage: null });
   const endedAt = ctx.tick();
   const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
+  const undoInfo = finalizeTurnUndo(ctx.store, turn, project?.path || "");
   await runLateContractChecks(ctx, rt, turn, project?.path || "");
   attachTurnEvidence(turn);
   const contract = finalizeContract(project?.path || "", turn, endedAt);
@@ -110,6 +112,7 @@ export async function finishBrokenTurn(ctx: TurnCtx, rt: Runtime, stopReason: st
     g.edits = turn.edits;
     g.evidenceEventIds = evidenceIds;
     if (contract) g.done_contract = contract;
+    if (undoInfo) g.undo = undoInfo;
     ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });
     try {
@@ -143,6 +146,7 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     error: err ? String(err.message || err) : undefined,
   });
   const project = ctx.store.getProject(ctx.store.getSession(rt.sessionId)?.projectId || "");
+  const undoInfo = finalizeTurnUndo(ctx.store, turn, project?.path || "");
   await runLateContractChecks(ctx, rt, turn, project?.path || "");
   attachTurnEvidence(turn);
   const contract = finalizeContract(project?.path || "", turn, endedAt);
@@ -167,6 +171,7 @@ export async function finishTurn(ctx: TurnCtx, rt: Runtime, turn: TurnRuntime, r
     g.edits = turn.edits;
     g.evidenceEventIds = evidenceIds;
     if (contract) g.done_contract = contract;
+    if (undoInfo) g.undo = undoInfo;
     ctx.emit(rt.sessionId, "gate", { result: g, turnId: turn.id });
     if (rec) ctx.emit(rt.sessionId, "session.updated", { session: rec });
     try {

@@ -7,6 +7,7 @@ import path from "node:path";
 import { Store } from "../src/store.ts";
 import { Engine } from "../src/engine.ts";
 import { createHttpServer } from "../src/server.ts";
+import { sha256 } from "../src/util.ts";
 
 type Res = { status: number; headers: http.IncomingHttpHeaders; text: string };
 
@@ -491,6 +492,52 @@ test("snapshot API lists and restores snapshots with path confinement", async ()
     assert.equal(missing.status, 404);
     const bad = await request(port, "POST", "/api/sessions/ses_snap/snapshots/..%2Fx/restore", { headers: h, body: "{}" });
     assert.ok(bad.status === 404 || bad.status === 400);
+  } finally {
+    engine.dispose();
+    server.close();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("turn undo API restores a turn and rejects unknown turns", async () => {
+  const { engine, store, server, port } = await boot();
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-undo-api-"));
+  const folder = path.join(base, "project");
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "a.txt"), "new\n");
+  const st = fs.statSync(path.join(folder, "a.txt"));
+  const p = store.addProject(folder);
+  store.addSession({ id: "ses_undo", projectId: p.id, fxSessionId: null, title: "Undo", createdAt: 1, updatedAt: 2, status: "idle", turns: 1 });
+  store.saveTurnUndo({
+    id: "turn_undo_1",
+    sessionId: "ses_undo",
+    turnId: "turn_undo_1",
+    at: 10,
+    files: [{
+      path: "a.txt",
+      existedBefore: true,
+      beforeBase64: Buffer.from("old\n").toString("base64"),
+      size: 4,
+      afterExisted: true,
+      afterHash: sha256(Buffer.from("new\n")),
+      afterSize: st.size,
+      afterMtimeMs: st.mtimeMs,
+      mode: 0o644,
+    }],
+    notRestorable: [],
+  });
+  const h = { host: "127.0.0.1:" + port, "content-type": "application/json" };
+  try {
+    const res = await request(port, "POST", "/api/sessions/ses_undo/turns/turn_undo_1/undo", { headers: h, body: "{}" });
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.text);
+    assert.equal(body.status, "undone");
+    assert.deepEqual(body.restored, ["a.txt"]);
+    assert.equal(fs.readFileSync(path.join(folder, "a.txt"), "utf8"), "old\n");
+    const missing = await request(port, "POST", "/api/sessions/ses_undo/turns/nope/undo", { headers: h, body: "{}" });
+    assert.equal(missing.status, 404);
+    const bad = await request(port, "POST", "/api/sessions/ses_undo/turns/..%2Fx/undo", { headers: h, body: "{}" });
+    assert.ok(bad.status === 400 || bad.status === 404);
   } finally {
     engine.dispose();
     server.close();

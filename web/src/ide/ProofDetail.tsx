@@ -212,6 +212,30 @@ export function ProofDetail({
         )}
       </S.Desc>
 
+      {gate?.undo?.result ? (
+        <div
+          data-testid="proof-undo-result"
+          className={
+            "mt-4 rounded-lg border p-3 text-sm leading-5 " +
+            (gate.undo.result.status === "undone" ? "border-hairline bg-track text-ink-2" : "border-warning/40 bg-warning/10 text-ink")
+          }
+        >
+          <h2 className="text-sm font-medium leading-5 text-ink">
+            {gate.undo.result.status === "undone" ? "Turn undone" : "Turn partially undone"}
+          </h2>
+          <p className="mt-1">{gate.undo.result.summary}</p>
+          {gate.undo.result.notRestored.length ? (
+            <ul className="mt-2 space-y-1">
+              {gate.undo.result.notRestored.map((item) => (
+                <li key={item.path} className="break-all text-xs leading-5">
+                  Not restored: <span className="font-mono">{item.path}</span> — {item.reason}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
       {gate && unchecked ? (
         <div className="mt-4 space-y-2">
           {checking ? (
@@ -305,7 +329,10 @@ export function ProofDetail({
                   <li key={i} className="flex items-start gap-2">
                     <PencilLine className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
                     <div className="min-w-0 flex-1 space-y-1">
-                      <span className="block break-all font-mono text-xs leading-5 text-ink-2">{e.path || e.kind || "edit"}</span>
+                      <span className="block break-all font-mono text-xs leading-5 text-ink-2">
+                        {e.path || e.kind || "edit"}
+                        {e.path && gate.undo?.result?.restored.includes(e.path) ? " (restored)" : ""}
+                      </span>
                       {replay && (e.eventSeq !== undefined || e.approvalEventSeq !== undefined) ? (
                         <div className="flex flex-wrap items-center gap-1">
                           <ReplayLink seq={e.eventSeq} label="Replay edit" onClick={replay} />

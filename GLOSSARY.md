@@ -100,7 +100,16 @@
   fs write (`~/.local/share/fleet-ide/snapshots/<session>/`), listed in Changes and restorable
   with a confirmation. A denied, failed-before-write or no-op edit keeps no snapshot; previews
   never save one. Restore refuses secret paths, folders and paths with symlink components;
-  restoring a created file deletes it; shell writes are not snapshotted.
+  restoring a created file deletes it. Per-file snapshots cover edit tools and file API writes.
+- **Turn undo** — each turn that changes workspace files shows **Undo this turn** with the file
+  count. Stolos captures the workspace state at turn start (non-secret regular files up to 2 MB),
+  finds every workspace file the turn changed (including files written or deleted by approved
+  shell commands), and restores them all in one action. A file deleted outside the workspace,
+  changed outside the app, now a symlink/folder, secret, or too large/inconsistent is named as
+  not restored; a partial undo says "Partially undone" and never reads as fully undone. The
+  result updates the turn receipt (`undo status` / `undo restored` / `undo not_restored` lines),
+  the proof card, and the Changes list, and persists with the run across a reload. Turns with no
+  file changes show no undo control.
 - **Lesson inbox** — the review dialog for evidence-linked lesson proposals captured automatically
   when a run ends. Proposed lessons stay proposed until one-click Accept or Reject with a short
   reason. Accept writes one line to `lessons.index.md`; full bodies load on demand from the inbox.

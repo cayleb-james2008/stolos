@@ -163,6 +163,15 @@ export function createHttpServer(opts: HttpOptions): http.Server {
         return sendJson(res, ok ? 200 : 404, { ok });
       }
 
+      if (parts[0] === "api" && parts[1] === "sessions" && parts[2] && parts[3] === "turns" && parts.length === 6 && parts[5] === "undo" && method === "POST") {
+        const id = decodeParam(parts[2]);
+        const turnId = decodeParam(parts[4]);
+        if (id === null || turnId === null) return sendJson(res, 400, { error: "Bad turn undo id" });
+        if (!store.getSession(id)) return sendJson(res, 404, { error: "Unknown session" });
+        await readJson(req);
+        return sendJson(res, 200, await engine.undoTurn(id, turnId));
+      }
+
       if (parts[0] === "api" && parts[1] === "sessions" && parts[2] && parts[3] === "snapshots") {
         const id = decodeParam(parts[2]);
         if (id === null) return sendJson(res, 400, { error: "Bad session id" });

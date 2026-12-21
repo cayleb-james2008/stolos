@@ -3,6 +3,18 @@ import type { Store } from "./store.ts";
 import type { PermissionWaiter } from "./tools.ts";
 import type { ConfigOption, DoneContract, FleetEvent, ReceiptCheck, ReceiptEdit, ReceiptReadOnly, SessionRec, ToolState } from "./types.ts";
 
+export type TurnUndoBaselineFile = {
+  size: number;
+  mtimeMs: number;
+  mode: number;
+  bytes?: Buffer;
+  reason?: string;
+};
+export type TurnUndoBaseline = {
+  root: string;
+  files: Map<string, TurnUndoBaselineFile>;
+};
+
 export type EvidenceEventMeta = { seq: number; sessionId: string; turnId: string; type: string };
 
 export type TurnRuntime = {
@@ -25,6 +37,8 @@ export type TurnRuntime = {
   approvalInfo?: Map<string, { seq: number; approval: string; doorClass: string; doorReason: string }>;
   /** Per-turn batch grant for reversible edits. Cleared when the turn object ends. */
   reversibleGrant?: { grantedAt: number; requestId: string; eventSeq: number } | null;
+  /** Workspace state captured when the turn starts, used to undo all of the turn's file changes. */
+  undoBaseline?: TurnUndoBaseline;
 };
 
 export type Runtime = {

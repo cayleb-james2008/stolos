@@ -25,10 +25,12 @@ test("user docs match the setup page, shell edit limits, curl, CI triggers and O
   assert.match(install, /command -v curl/);
   assert.match(contributing, /`curl` \(for `install-local\.sh` and the launcher\)/);
 
-  // Shell writes have no diff and cannot be restored; file edits can be.
-  assert.match(readme, /You can undo file edits\./);
-  assert.match(readme, /Shell commands that write files are recorded as `shell` edits with no diff and cannot be restored\./);
-  assert.match(readme, /Shell commands that write files appear as `shell` changes with no diff preview and cannot be restored from here\./);
+  // Turn undo restores all workspace files including approved shell writes, and names partial results.
+  assert.match(readme, /You can undo a whole turn\./);
+  assert.match(readme, /Each turn that changed workspace files shows \*\*Undo this turn\*\*/);
+  assert.match(readme, /Shell commands that write files appear as `shell` changes with no diff preview\./);
+  assert.match(readme, /Files the app cannot restore, such as a file deleted outside the workspace, a file changed outside the app, or a file too large to snapshot, are named as not restored/);
+  assert.doesNotMatch(readme, /cannot be restored from here|cannot be restored\./);
   assert.doesNotMatch(readme, /You can undo edits\./);
   assert.doesNotMatch(readme, /The \*\*Changes\*\* sheet lists every changed file with the approved diff\./);
 

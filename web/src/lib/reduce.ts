@@ -1,4 +1,4 @@
-import type { DiffPreview, FleetEvent, GateResult, PermissionOption, PromptImage, ToolState } from "./types";
+import type { DiffPreview, FleetEvent, GateResult, PermissionOption, PromptImage, ToolState, TurnUndoResult } from "./types";
 import type {
   AgentRole,
   MessageItem,
@@ -24,6 +24,34 @@ export type {
   TranscriptItem,
   TurnUsage,
 } from "./transcript";
+
+function undoReceiptLines(result: TurnUndoResult): string[] {
+  const lines = ["undo status " + result.status];
+  for (const p of result.restored) lines.push("undo restored " + encodeURIComponent(p));
+  for (const item of result.notRestored) {
+    lines.push("undo not_restored " + encodeURIComponent(item.path) + " " + encodeURIComponent(item.reason));
+  }
+  return lines;
+}
+
+function appendUndoReceipt(receiptText: string, result: TurnUndoResult): string {
+  if (/\nundo status /.test("\n" + (receiptText || ""))) return receiptText;
+  const base = (receiptText || "").replace(/\s+$/, "");
+  return (base ? base + "\n" : "") + undoReceiptLines(result).join("\n") + "\n";
+}
+
+function applyUndoToGate(gate: GateResult, result: TurnUndoResult): GateResult {
+  return {
+    ...gate,
+    undo: {
+      files: gate.undo?.files || result.restored,
+      notRestorable: gate.undo?.notRestorable || result.notRestored,
+      result,
+    },
+    receiptText: appendUndoReceipt(gate.receiptText, result),
+  };
+}
+
 export function emptyTranscript(): Transcript {
   return {
     items: [], tools: {}, toolOrder: [], toolEventSeq: {}, permissions: [], lastPolicy: null,
@@ -122,9 +150,17 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         : -1;
       if (existingIndex >= 0) {
         const previous = next.items[existingIndex] as ProofItem;
+        const incoming =
+          !g.undo && previous.gate.undo
+            ? {
+                ...g,
+                undo: previous.gate.undo,
+                receiptText: previous.gate.undo.result ? appendUndoReceipt(g.receiptText, previous.gate.undo.result) : g.receiptText,
+              }
+            : g;
         const proof: ProofItem = {
           ...previous,
-          gate: g,
+          gate: incoming,
           at: ev.at || g.at || previous.at,
         };
         const items = next.items.map((it, i) => (i === existingIndex ? proof : it));
@@ -132,7 +168,7 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         return {
           ...next,
           items,
-          gate: isLatestProof ? g : next.gate,
+          gate: isLatestProof ? incoming : next.gate,
           done_contract: isLatestProof ? g.done_contract || previous.gate.done_contract || next.done_contract || null : next.done_contract,
         };
       }
@@ -144,6 +180,23 @@ export function applyEvent(t: Transcript, ev: FleetEvent): Transcript {
         at: ev.at || g.at || 0,
       };
       return { ...withItem(next, proof), gate: g, done_contract: g.done_contract || next.done_contract || null };
+    }
+    case "turn.undone": {
+      const turnId = typeof d.turnId === "string" ? d.turnId : "";
+      const result = d.result as TurnUndoResult | undefined;
+      if (!turnId || !result) return next;
+      let updatedGate: GateResult | null = null;
+      let updatedProofIndex = -1;
+      const items = next.items.map((it, i) => {
+        if (it.kind !== "proof" || it.turnId !== turnId) return it;
+        const gate = applyUndoToGate(it.gate, result);
+        updatedGate = gate;
+        updatedProofIndex = i;
+        return { ...it, gate };
+      });
+      if (!updatedGate) return next;
+      const hasLaterProof = next.items.some((it, i) => i > updatedProofIndex && it.kind === "proof");
+      return { ...next, items, gate: hasLaterProof ? next.gate : updatedGate };
     }
     case "message.delta": {
       const role = String(d.role || "");

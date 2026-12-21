@@ -5,7 +5,7 @@ import type { Slots } from "@/chrome/FocusSheet";
 import { Button } from "@/components/ui/button";
 import { DiffView } from "@/components/fleet/DiffView";
 import { api } from "@/lib/api";
-import { collectRunChanges } from "@/lib/changes";
+import { collectRunChanges, collectUndoResults, undoStateForPath } from "@/lib/changes";
 import { fmtBytes, fmtClockSec } from "@/lib/format";
 import type { Transcript as TranscriptState } from "@/lib/reduce";
 import type { SnapshotMeta } from "@/lib/types";
@@ -23,6 +23,8 @@ export function RunChanges({
 }) {
   const S = slots;
   const groups = collectRunChanges(transcript);
+  const undoResults = collectUndoResults(transcript);
+  const latestUndo = undoResults.length ? undoResults[undoResults.length - 1] : null;
   const [snapshots, setSnapshots] = useState<SnapshotMeta[]>([]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -71,6 +73,19 @@ export function RunChanges({
         Every file this run changed, with the diff preview Fleet showed when the edit was approved. File edits made through the edit tools or the file API can be restored to their state before the edit.
       </S.Desc>
 
+      {latestUndo ? (
+        <div
+          data-testid="changes-undo-summary"
+          className={
+            "mt-3 rounded-lg border p-3 text-xs leading-5 " +
+            (latestUndo.status === "undone" ? "border-hairline bg-track/40 text-ink-2" : "border-warning/40 bg-warning/10 text-ink")
+          }
+        >
+          <span className="font-medium text-ink">{latestUndo.status === "undone" ? "Turn undone" : "Turn partially undone"}</span>
+          <span className="ml-2">{latestUndo.summary}</span>
+        </div>
+      ) : null}
+
       {groups.length === 0 ? (
         <p className="mt-4 rounded-lg border border-hairline bg-track/40 p-3 text-sm leading-5 text-ink-2">
           No files changed yet. Approved edits and shell writes appear here as the run works.
@@ -79,6 +94,8 @@ export function RunChanges({
         <div className="mt-4 space-y-4">
           {groups.map((g) => {
             const groupSnaps = g.path ? snapshotsFor(g.path) : [];
+            const undoState = g.path ? undoStateForPath(undoResults, g.path) : null;
+            const shellUndo = !g.path ? latestUndo : null;
             return (
               <section
                 key={g.path || "shell"}
@@ -94,7 +111,15 @@ export function RunChanges({
                     {g.edits} {g.edits === 1 ? "edit" : "edits"}
                   </span>
                 </div>
-                {g.diffs.length ? (
+                {undoState?.restored ? (
+                  <p data-testid="change-restored" className="mt-1.5 text-xs leading-5 text-ink-2">
+                    Restored to its state before the turn.
+                  </p>
+                ) : undoState && !undoState.restored ? (
+                  <p data-testid="change-not-restored" className="mt-1.5 text-xs leading-5 text-ink">
+                    Not restored: {undoState.reason || "the app could not restore this file."}
+                  </p>
+                ) : g.diffs.length ? (
                   <div className="mt-2 space-y-2">
                     {g.diffs.map((d) => (
                       <DiffView key={d.id} diff={d.diff} maxLines={24} />
@@ -104,7 +129,9 @@ export function RunChanges({
                   <p className="mt-1.5 text-xs leading-5 text-ink-3">
                     {g.path
                       ? "No diff preview was captured for this edit."
-                      : "A shell command changed files; no diff preview was recorded and it cannot be restored from here."}
+                      : shellUndo
+                        ? shellUndo.summary
+                        : "A shell command changed files; no diff preview was recorded. Use Undo this turn on the turn to restore workspace files where possible."}
                   </p>
                 )}
                 {groupSnaps.length ? (
