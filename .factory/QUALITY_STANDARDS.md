@@ -30,7 +30,7 @@ Run on the branch or worktree, record exact counts, and confirm on the merged tr
 CI runs tests, typecheck, build, roles, gitleaks and e2e + isolated render-check with pinned
 actions; CI has no Rattle binaries and never claims `rattle`.
 
-B37 branch gate (2026-12-20, before merge): 277/277 unit tests with proved binaries (40 files; 275 pass + 2 skipped in CI), typecheck, build, roles, e2e 64 checks, seeded render-check PASSED on free port 38619, design check baseline 2, web audit 0, markdown links 39 files/40 local links/0 broken, `git diff --check` clean; all six revert proofs failed as expected and restored green; independent reviewer approved after must-fixes.
+B37 gate (2026-12-20, PR #106 merged as `fc91016eefe8aaac03c562e961ef199627e8bcee`, commits `818114e` and `8fd794e`): 277/277 unit tests with proved binaries (40 files; 275 pass + 2 skipped in CI), typecheck, build, roles, e2e 64 checks, seeded render-check PASSED on free port 38619 and on free port 48327 with an absent default vault (CI-caught fix: missing default vault shows an empty inbox), design check baseline 2, web audit 0, markdown links 39 files/40 local links/0 broken, `git diff --check` clean; all six revert proof groups failed as expected and restored green; independent reviewer approved after must-fixes; PR #106 CI run `50699322176` green and main CI green on `fc91016`.
 
 v0.4.0 release gate (2026-12-20, committed head `16295cf`, merged as `424467a`): 267/267 unit
 tests with proved binaries (39 files; 265 pass + 2 skipped in CI), typecheck, build, roles, e2e
