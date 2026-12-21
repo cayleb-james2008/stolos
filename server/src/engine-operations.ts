@@ -5,6 +5,7 @@ import { settlePermission } from "./engine-permissions.ts";
 import { normalizePromptImages } from "./tools.ts";
 import { isPermissionMode } from "./permission-mode.ts";
 import { continuationPrompt, newAutonomyState, repairPrompt } from "./autonomy.ts";
+import { preloadPromptFiles } from "./preload.ts";
 import { oneLine, uid } from "./util.ts";
 import type { ConfigOption, PromptImage, SessionRec } from "./types.ts";
 import type { AutonomyTurnMeta, OperationsCtx, Runtime, TurnRuntime } from "./engine-types.ts";
@@ -82,6 +83,9 @@ async function startTurn(
   const promptText = opts.fxPrompt ?? message;
   const blocks: Array<Record<string, unknown>> = [];
   if (promptText) blocks.push({ type: "text", text: promptText });
+  const project = ctx.store.getProject(rec.projectId);
+  const preloaded = project ? preloadPromptFiles(project.path, promptText) : null;
+  if (preloaded) blocks.push({ type: "text", text: preloaded });
   if (opts.emitUserMessage !== false) {
     for (const img of images) blocks.push({ type: "image", data: img.data, mimeType: img.mimeType });
   }

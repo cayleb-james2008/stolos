@@ -84,6 +84,13 @@ test("FLEET_METHOD_KERNEL names all twelve rules and the working conventions wit
   assert.doesNotMatch(FLEET_METHOD_KERNEL, /project note/i, "the kernel does not tell the agent to read a project note");
   assert.match(FLEET_METHOD_KERNEL, /Read the README, GLOSSARY\.md, docs\/adr, SCOPE\.md/);
   assert.match(FLEET_METHOD_KERNEL, /Read the vault's decisions and lessons/);
+  assert.match(FLEET_METHOD_KERNEL, /# Task-fit first/);
+  assert.match(FLEET_METHOD_KERNEL, /do not load skills, do not read README, AGENTS\.md, GLOSSARY\.md, SCOPE\.md or docs\/adr, do not list the workspace, and do not run a baseline check before editing/);
+  assert.match(FLEET_METHOD_KERNEL, /Do not load a skill for a clear small task that already names the files, change and check/);
+  assert.match(FLEET_METHOD_KERNEL, /Never probe, read, try to run, or inspect a file only to delete it/);
+  assert.match(FLEET_METHOD_KERNEL, /batch independent reads into one message/);
+  assert.match(FLEET_METHOD_KERNEL, /batch independent edits into one message/);
+  assert.match(FLEET_METHOD_KERNEL, /only run a baseline check before editing when the task explicitly asks for one before the edit/);
 });
 
 test("readVaultMemory extracts the Now decisions and ranked lessons and counts their bytes", () => {
