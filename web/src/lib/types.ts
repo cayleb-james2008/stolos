@@ -175,6 +175,9 @@ export type Result = {
   shared?: string[];
 };
 
+export type ToolUse = "ask" | "always" | "off";
+export type ToolInfo = { name: string; title: string; use: ToolUse; tools: number | null; note?: string };
+
 export type ModelInfo = { id: string; name: string; efforts: string[]; context: number | null; pictures: boolean; free: boolean };
 export type ConnectionId = "claude" | "chatgpt" | "opencode-go" | "openrouter";
 export type ConnectionInfo = {

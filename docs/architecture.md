@@ -199,6 +199,7 @@ POST bodies must be `application/json`.
 | --- | --- |
 | `/api/` | GET `events`, `health`, `state`, `skills`, `search/runs`, `fs/list`, `connections`; POST `settings` |
 | `/api/connections/:id` | POST the key; POST `/forget` |
+| `/api/tools` | GET each tool server with its tools or why it does not answer; POST `/:name` with `{use}` as `ask`, `always` or `off` |
 | `/api/projects` | POST; GET `for?text=`; then `/:id/remove` (POST) |
 | `/api/learned` | GET; then `/:id/forget`, `/:id/everywhere` (POST) |
 | `/api/sessions` | POST a new run |

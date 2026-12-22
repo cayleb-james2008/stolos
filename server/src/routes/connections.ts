@@ -1,10 +1,13 @@
 import type http from "node:http";
 import type { Runs } from "../run/runs.ts";
 import { decodeParam, readJson, sendJson } from "../http-io.ts";
+import { createToolRoutes } from "./tools.ts";
 
 /** Model services. A key passes through here once and is never logged or sent back. */
 export function createConnectionRoutes({ runs }: { runs: Runs }) {
+  const toolRoutes = createToolRoutes({ runs });
   return async (req: http.IncomingMessage, res: http.ServerResponse, method: string, parts: string[]): Promise<boolean> => {
+    if (await toolRoutes(req, res, method, parts)) return true;
     if (parts[0] !== "api" || parts[1] !== "connections" || parts.length > 4) return false;
     const connections = runs.connections;
     if (parts.length === 2 && method === "GET") {
