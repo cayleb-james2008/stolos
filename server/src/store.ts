@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ensurePrivateDir, expandHome, isSecretWorkspaceRoot, uid, writePrivateFileSync } from "./util.ts";
-import type { FleetEvent, ProjectRec, SessionRec, State } from "./types.ts";
+import type { FleetEvent, ProjectRec, SessionRec, State, ToolUse } from "./types.ts";
 import { EMPTY_STATE, isValidState, nameFor } from "./store-schema.ts";
 import { EventLog, compactEvents, type AppendResult, type LogStatus } from "./store-events.ts";
 
@@ -125,9 +125,13 @@ export class Store {
     this.saveTimer.unref?.();
   }
 
-  setVaultPath(vaultPath: string): void {
-    this.state.settings = { ...(this.state.settings || {}), vaultPath };
+  private set(settings: NonNullable<State["settings"]>): void {
+    this.state.settings = { ...this.state.settings, ...settings };
     this.scheduleSave();
+  }
+
+  setVaultPath(vaultPath: string): void {
+    this.set({ vaultPath });
   }
 
   getVaultPath(): string | undefined {
@@ -140,13 +144,20 @@ export class Store {
   }
 
   setPractice(on: boolean): void {
-    this.state.settings = { ...(this.state.settings || {}), practice: on };
-    this.scheduleSave();
+    this.set({ practice: on });
   }
 
   setDefaultModel(model: { connection: string; model: string; effort?: string }): void {
-    this.state.settings = { ...(this.state.settings || {}), model };
-    this.scheduleSave();
+    this.set({ model });
+  }
+
+  /** What he said about one of his tool servers; undefined when he has not. */
+  toolUse(name: string): ToolUse | undefined {
+    return this.state.settings?.tools?.[name];
+  }
+
+  setToolUse(name: string, use: ToolUse): void {
+    this.set({ tools: { ...this.state.settings?.tools, [name]: use } });
   }
 
   listProjects(hidden = false): ProjectRec[] {

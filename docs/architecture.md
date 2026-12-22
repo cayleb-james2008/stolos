@@ -148,7 +148,7 @@ All paths are under `server/src/`.
 | `run/turn.ts`, `run/evidence.ts`, `run/proof.ts` | The turn loop and what counts as proof. |
 | `run/compare.ts`, `run/old-tests.ts`, `run/manual.ts` | New or old failure, old tests, "Check now". |
 | `run/folders.ts` | One run at a time in a folder, unless you let two. |
-| `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `acp.ts`, `lines.ts` | The engine of a run, its box, `fx` over ACP. |
+| `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `rpc.ts`, `lines.ts` | The engine of a run, its box, `fx` over ACP. |
 | `claude/engine.ts`, `claude/launch.ts`, `claude/wire.ts` | Your Claude Code as the engine. |
 | `claude/stream.ts`, `claude/tools.ts` | What it reports, in the words of `fx`. |
 | `claude/folder.ts`, `claude/skills.ts`, `claude/prompt.ts`, `box-claude.ts` | What it gets and what it sees. |

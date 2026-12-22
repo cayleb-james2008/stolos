@@ -3,7 +3,7 @@ import type { DiffPreview } from "../types.ts";
 
 export type AskOption = { id: string; label: string; tone: "primary" | "plain" | "danger"; text?: string; pick?: boolean };
 export type AskCard = {
-  kind: "outside" | "edit" | "command" | "question";
+  kind: "outside" | "edit" | "command" | "tool" | "question";
   from: string;
   title: string;
   detail?: string;

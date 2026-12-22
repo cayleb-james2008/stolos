@@ -36,11 +36,14 @@ export type SessionRec = {
   lastStopReason?: string | null;
 };
 
+/** Whether his runs may use one of his tool servers. */
+export type ToolUse = "ask" | "always" | "off";
+
 export type State = {
   version: 1;
   projects: ProjectRec[];
   sessions: SessionRec[];
-  settings?: { vaultPath?: string; practice?: boolean; model?: { connection: string; model: string; effort?: string } };
+  settings?: { vaultPath?: string; practice?: boolean; model?: { connection: string; model: string; effort?: string }; tools?: Record<string, ToolUse> };
 };
 
 export type DiffLine = { t: "ctx" | "add" | "del" | "hunk"; text: string };
