@@ -19,6 +19,7 @@ import { asSkills } from "./skills.ts";
 import { otherService } from "./launch.ts";
 import { waitCard } from "./folders.ts";
 import { Delivery } from "./delivery.ts";
+import { switchFallback, workedThisTurn } from "./fallback.ts";
 import { learnedPart, REMINDER } from "./prompt.ts";
 
 export class Run extends Session {
@@ -68,7 +69,11 @@ export class Run extends Session {
         alone: () => Boolean(shared.store.getSession(id)?.practice),
       }),
     });
-    this.delivery = new Delivery(this.agent, shared.steerTimeoutMs, () => !otherService(this.rec()));
+    this.delivery = new Delivery(this.agent, shared.steerTimeoutMs, () => !otherService(this.rec()), {
+      practice: () => Boolean(this.rec().practice),
+      worked: () => workedThisTurn(this.shared.events.eventsFor(this.id)),
+      switchModel: (tried, line) => switchFallback({ shared, rec: this.rec(), tried, line, use: (choice) => this.agent.useModel(choice), emit: (text) => this.emit("notice", { text, tone: "info" }) }),
+    });
   }
 
   private cardsNow(): Cards {
@@ -86,7 +91,6 @@ export class Run extends Session {
       if (exit !== null) this.turn.evidence.commandFinished(tool.toolCallId, command, exit, output);
     }
   }
-
 
   private async permission(params: unknown): Promise<unknown> {
     if (!this.turn || this.turn.signal.aborted) return { outcome: { outcome: "cancelled" } };
