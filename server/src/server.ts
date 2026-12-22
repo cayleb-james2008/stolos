@@ -8,7 +8,8 @@ import { projectNext } from "./memory.ts";
 import { APP_VERSION } from "./version.ts";
 import { expandHome, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
-import { addProject, removeProject } from "./run/projects.ts";
+import { addProject, knownProjects, removeProject } from "./run/projects.ts";
+import { whichProject } from "./run/which-project.ts";
 import type { Runs } from "./run/runs.ts";
 import { decodeParam, readJson, sendJson } from "./http-io.ts";
 import { createOnce } from "./once.ts";
@@ -113,6 +114,10 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       }
 
       if (pathname === "/api/fs/list" && method === "GET") return sendJson(res, ...listFolders(url.searchParams.get("path") || "~"));
+
+      if (pathname === "/api/projects/for" && method === "GET") {
+        return sendJson(res, 200, { project: whichProject(url.searchParams.get("text") ?? "", knownProjects(store)) });
+      }
 
       if (pathname === "/api/projects" && method === "POST") {
         const body = await readJson(req);
