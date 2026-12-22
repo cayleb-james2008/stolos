@@ -18,7 +18,11 @@ const never = () => new AbortController().signal;
 /** One computer with one server on it, and runs on it. */
 function computer(t: Test, spec?: Extract<Found, { spec: unknown }>["spec"]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "server-tools-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const open: ServerTools[] = [];
+  t.after(async () => {
+    await Promise.all(open.map((tools) => tools.close()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   const log = path.join(dir, "log");
   const store = new Store(dir);
   const servers = new ToolServers(store, () => [{ name: "blender", spec: spec ?? { command: [process.execPath, FAKE], env: { FAKE_LOG: log } } }]);
@@ -35,7 +39,7 @@ function computer(t: Test, spec?: Extract<Found, { spec: unknown }>["spec"]) {
       outside: async (port) => ports[port] ?? null,
       keep: (_server, _tool, answer) => void kept.push(answer),
     });
-    t.after(() => tools.close());
+    open.push(tools);
     const offered = await tools.offered();
     /** What the agent hears. */
     const call = async (tool: string, args: object = {}, left = never()) => {
