@@ -4,7 +4,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import type { SkillInfo } from "./types.ts";
 
-function parseFrontmatter(text: string): Record<string, string> {
+export function parseFrontmatter(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   if (!text.startsWith("---")) return out;
   const end = text.indexOf("\n---", 3);

@@ -337,6 +337,20 @@
       "description": "Review the changes since a fixed point."
     }
   ],
+  "commands": [
+    {
+      "name": "next",
+      "description": "Suggest three concrete next prompts from the recent chat and let me pick one."
+    },
+    {
+      "name": "sharpen",
+      "description": "Rewrite a rough prompt to aim deeper, not bigger, before doing it."
+    },
+    {
+      "name": "fleet",
+      "description": "A command with the same name as a skill."
+    }
+  ],
   "said": [
     {
       "sessionId": "o1",

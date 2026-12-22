@@ -9,6 +9,7 @@ import { boxOf, controlOf, engineOf, fxEngine, otherService, serviceOf } from ".
 import { freshLogin } from "./login.ts";
 import { modeOf, modeOption } from "./mode.ts";
 import { asSkills, skillAccess } from "./skills.ts";
+import { expandCommand } from "../commands.ts";
 import type { DoorTools } from "./door.ts";
 import type { ServerTools } from "./server-tools.ts";
 import type { Loaded } from "../memory.ts";
@@ -175,6 +176,8 @@ export class Agent {
 
   /** His message as the engine wants it: to fx a skill is `$name`, Claude Code takes `/name` as he types it. */
   typed(message: string): string {
+    const command = expandCommand(message, (name) => this.skills.has(name));
+    if (command !== message) return command;
     return engineOf(this.rec()) === "claude" ? message : asSkills(message, this.skills);
   }
 

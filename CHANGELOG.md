@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
 - **A run with no folder.** When his words name none of his projects and none is open, Stolos starts the run in an empty
   folder of its own and lists it under "No project". The agent is told that his projects can be read and that changes on the
   computer go through `run_outside`.
+- **His OpenCode commands.** `/` lists the commands in `~/.config/opencode/commands` beside your skills. Sent, a command
+  becomes the text of its file with `$ARGUMENTS` replaced by your words, and a skill of the same name wins.
 
 ### Fixed
 
