@@ -41,6 +41,12 @@
     "practice": true
   },
   "home": "/home/you",
+  "tools": [
+    { "name": "chrome-devtools", "title": "Chrome devtools", "use": "ask", "tools": 37 },
+    { "name": "fleet", "title": "Fleet", "use": "always", "tools": 30 },
+    { "name": "blender", "title": "Blender", "use": "off", "tools": 26 },
+    { "name": "maya", "title": "Maya", "use": "ask", "tools": null, "note": "It did not start in time." }
+  ],
   "connections": {
     "default": [
       {

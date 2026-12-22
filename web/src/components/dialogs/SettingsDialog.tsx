@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { THEMES, type Theme } from "@/app/useTheme";
 import type { Connections } from "@/app/useConnections";
 import type { Learned } from "@/lib/types";
+import { ConnectedTools } from "./ConnectedTools.tsx";
 import { Learning } from "./Learning.tsx";
 import { ModelSettings } from "./ModelSettings.tsx";
 
@@ -73,6 +74,10 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, pra
         <section className="space-y-3">
           <h3 className="font-medium">Models</h3>
           <ModelSettings connections={connections} />
+        </section>
+        <section className="space-y-3">
+          <h3 className="font-medium">Connected tools</h3>
+          <ConnectedTools />
         </section>
         <section className="space-y-3">
           <h3 className="font-medium">Learning</h3>

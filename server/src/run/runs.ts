@@ -63,6 +63,7 @@ export class Runs {
   private watchers = 0;
   private closed = false;
   readonly learned: Learned;
+  get servers(): Shared["servers"] { return this.shared.servers; }
   /** Practice listens: he sent something, or everything is about to close. */
   onAsked: () => void = () => {};
   beforeDispose: () => Promise<void> = async () => {};

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Connected tools in Settings.** Each tool server you set up in OpenCode is listed with how many tools it offers, or
+  why it does not answer, and Ask, Always or Off for your runs.
+
 ### Fixed
 
 - Two updates of the installed app at the same time no longer get in each other's way: the second one waits. A second
