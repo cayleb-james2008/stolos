@@ -110,6 +110,15 @@ export class Hold {
         // unreadable folder: less is protected
       }
     }
+    // Kept from the start, so a turn killed before its end can still settle what it held.
+    if (this.files.length) {
+      try {
+        fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+        this.write(this.files);
+      } catch {
+        // less is protected
+      }
+    }
   }
 
   private copy(file: string, size: number, device: bigint): string | null {
@@ -200,10 +209,14 @@ export class Hold {
     return new Set(nulList((await git(repo, ["ls-tree", "-r", "-z", "--name-only", tree])).out));
   }
 
+  private write(files: Held[]): void {
+    fs.writeFileSync(path.join(this.dir, "manifest.json"), JSON.stringify({ at: Date.now(), files } satisfies Manifest), { mode: 0o600 });
+  }
+
   private save(lost: Held[]): void {
     const needed = new Set(lost.map((held) => held.copy));
     for (const name of fs.readdirSync(this.dir)) if (!needed.has(name)) fs.rmSync(path.join(this.dir, name), { force: true });
-    fs.writeFileSync(path.join(this.dir, "manifest.json"), JSON.stringify({ at: Date.now(), files: lost } satisfies Manifest), { mode: 0o600 });
+    this.write(lost);
     const base = path.dirname(this.dir);
     const turns = fs.readdirSync(base).flatMap((name) => {
       const found = readManifest(path.join(base, name));
@@ -224,6 +237,20 @@ export async function holdUnstored(dataDir: string, project: string, tree: strin
   try {
     const hold = new Hold(dataDir, fs.realpathSync(project), turnId);
     await hold.fill(tree).catch(() => {});
+    return hold;
+  } catch {
+    return null;
+  }
+}
+
+/** The hold a killed turn left behind, from the manifest written when it began. */
+export function reopenHold(dataDir: string, project: string, turnId: string): Hold | null {
+  try {
+    const root = fs.realpathSync(project);
+    const manifest = readManifest(path.join(atticOf(dataDir, root), turnId));
+    if (!manifest) return null;
+    const hold = new Hold(dataDir, root, turnId);
+    hold.files.push(...manifest.files);
     return hold;
   } catch {
     return null;

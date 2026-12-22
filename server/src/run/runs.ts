@@ -27,25 +27,9 @@ import { recover } from "./recover.ts";
 import { Learned } from "../practice/learned.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
+import { setting, type RunsOptions } from "./options.ts";
 
-export type RunsOptions = {
-  store: Store;
-  fxPath?: string;
-  fxHome?: string;
-  connections?: Connections | null;
-  idleMs?: number;
-  cancelGraceMs?: number;
-  steerTimeoutMs?: number;
-  checkTimeoutMs?: number;
-  /** His ChatGPT login file; only its expiry time is read. */
-  chatgptAuth?: string;
-};
-
-const setting = (given: number | undefined, env: string, fallback: number): number => {
-  if (given !== undefined) return Math.max(0, given);
-  const n = Number(process.env[env] ?? NaN);
-  return Number.isFinite(n) && n >= 0 ? n : fallback;
-};
+export type { RunsOptions };
 
 const notFound = (message: string) => Object.assign(new Error(message), { status: 404 });
 
@@ -61,6 +45,8 @@ export class Runs {
   private watchers = 0;
   private closed = false;
   readonly learned: Learned;
+  /** Recovery of the previous process's open turns; settles before the app serves or starts a turn. */
+  readonly recovered: Promise<void>;
   /** Practice listens: he sent something, or everything is about to close. */
   onAsked: () => void = () => {};
   beforeDispose: () => Promise<void> = async () => {};
@@ -93,7 +79,7 @@ export class Runs {
       watching: () => this.watchers > 0,
     };
     clearPractice(this.store, this.shared.snapshots);
-    recover(this.store, this.events, this.shared.snapshots, (projectId) => this.learned.exams.trees(projectId));
+    this.recovered = recover(this.store, this.events, this.shared.snapshots, (projectId) => this.learned.exams.trees(projectId));
     if (!this.version) void fxVersion(this.fxPath).then((v) => (this.version = v));
   }
 
@@ -182,6 +168,7 @@ export class Runs {
   }
 
   async prompt(id: string, text: string, rawImages: unknown = []) {
+    await this.recovered;
     this.onAsked();
     return this.run(id).prompt(String(text ?? ""), normalizePromptImages(rawImages));
   }
@@ -287,6 +274,7 @@ export class Runs {
   async dispose(): Promise<void> {
     if (this.closed) return;
     await this.beforeDispose();
+    await this.recovered.catch(() => {});
     this.closed = true;
     await Promise.allSettled([...this.runs.values()].map((run) => run.close()));
     this.runs.clear();

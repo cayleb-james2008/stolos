@@ -17,10 +17,13 @@ const runs = new Runs({
 });
 const server = createHttpServer({ runs, store, staticDir, port });
 
-server.listen(port, host, () => {
-  console.log(`[fleet-ide] listening on http://${host}:${port}`);
-  console.log(`[fleet-ide] data dir ${store.dir}`);
-  console.log(`[fleet-ide] fx ${runs.fxPath}`);
+// An open turn from before the restart is recovered and written to its log before the app answers.
+runs.recovered.catch(() => {}).then(() => {
+  server.listen(port, host, () => {
+    console.log(`[fleet-ide] listening on http://${host}:${port}`);
+    console.log(`[fleet-ide] data dir ${store.dir}`);
+    console.log(`[fleet-ide] fx ${runs.fxPath}`);
+  });
 });
 
 let closing = false;

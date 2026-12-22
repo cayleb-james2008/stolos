@@ -89,6 +89,8 @@ export class Turn {
         // Taken before the prompt leaves, so no tool can run ahead of it.
         start = this.evidence.start = await this.evidence.tree();
         if (!start) throw new Error(this.evidence.unread());
+        // Written down now, so a killed app can still find what changed since here.
+        host.emit("turn.snapshot", { turnId: this.id, start });
         hold = await holdUnstored(host.snapshots.dataDir, host.project, start, this.id);
         const blocks = await first();
         next = [...blocks, ...(this.waiting() ?? [])];
