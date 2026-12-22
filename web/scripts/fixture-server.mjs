@@ -24,10 +24,11 @@ function longEvents(count) {
 export function fixtureServer() {
   const base = read("_base");
   const clients = new Set();
-  let fixture, events, sessions, connections, learned, settings;
+  let fixture, events, sessions, connections, learned, settings, projects;
 
   function use(name) {
     fixture = read(name);
+    projects = structuredClone(base.projects);
     const now = Date.now();
     const raw = fixture.generate ? longEvents(fixture.generate) : fixture.events;
     events = raw.map(([type, data], i) => ({
@@ -49,13 +50,13 @@ export function fixtureServer() {
   }
 
   const send = (ev) => clients.forEach((res) => res.write("event: fleet\ndata: " + JSON.stringify(ev) + "\n\n"));
-  function emit(type, data) {
-    const ev = { seq: (events.at(-1)?.seq || 0) + 1, at: Date.now(), sessionId: "s1", type, data };
+  function emit(type, data, sessionId = "s1") {
+    const ev = { seq: (events.at(-1)?.seq || 0) + 1, at: Date.now(), sessionId, type, data };
     events.push(ev);
     send(ev);
   }
 
-  const state = () => ({ app: { name: "Stolos", version: "0.11.0" }, projects: base.projects, sessions, settings, home: base.home });
+  const state = () => ({ app: { name: "Stolos", version: "0.11.0" }, projects, sessions, settings, home: base.home });
 
   async function api(method, url, body) {
     const p = url.pathname.split("/").filter(Boolean).slice(1);
@@ -69,6 +70,25 @@ export function fixtureServer() {
       return method === "POST" ? { ok: true } : learned;
     }
     if (url.pathname === "/api/skills") return { skills: base.skills };
+    if (url.pathname === "/api/projects/for") {
+      const text = (url.searchParams.get("text") || "").toLowerCase();
+      const known = [...projects.map((x) => ({ name: x.name, path: x.path })), { name: "Kairos", path: "/home/you/Work/kairos" }];
+      const hit = known.find((k) => new RegExp("(^|[^a-z0-9])" + k.name.toLowerCase().replace(/[-\s]+/g, "[\\s-]*") + "([^a-z0-9]|$)").test(text));
+      return { project: hit || null };
+    }
+    if (url.pathname === "/api/projects" && method === "POST") {
+      let added = projects.find((x) => x.path === body.path);
+      if (!added) {
+        added = { id: "p" + (projects.length + 1), name: body.path.split("/").pop(), path: body.path, addedAt: Date.now() };
+        projects.push(added);
+      }
+      return { project: added, state: state() };
+    }
+    if (url.pathname === "/api/sessions" && method === "POST") {
+      const made = { id: "n" + (sessions.length + 1), projectId: body.projectId, title: "", createdAt: Date.now(), updatedAt: Date.now(), turns: 0, status: "idle", mode: "auto", model: "gpt-6-luna" };
+      sessions.unshift(made);
+      return { session: made };
+    }
     if (p[0] === "projects" && p[2] === "next" && method === "GET") return { points: fixture.next ?? [] };
     if (url.pathname === "/api/search/runs") {
       const q = (url.searchParams.get("q") || "").toLowerCase();
@@ -88,7 +108,8 @@ export function fixtureServer() {
     if (method === "GET") {
       const session = sessions.find((s) => s.id === id);
       const page = Number(process.env.PAGE) || 800;
-      if (!action) return { session, preview: BASE, events: id === "s1" ? events.slice(-page) : [], metaEvents: [], paging: { hasEarlier: id === "s1" && events.length > page } };
+      const mine = events.filter((e) => e.sessionId === id);
+      if (!action) return { session, preview: BASE, events: mine.slice(-page), metaEvents: [], paging: { hasEarlier: id === "s1" && events.length > page } };
       if (action === "events") {
         const older = events.filter((e) => e.seq < Number(url.searchParams.get("before")));
         return { events: older.slice(-800), paging: { hasEarlier: older.length > 800 } };
@@ -101,12 +122,12 @@ export function fixtureServer() {
     if (action === "open-port") return { port: body.port === 5199 ? server.address().port : null };
     if (action === "answer") emit("ask.done", { id: body.id, choice: body.choice, text: body.text, by: "you" });
     if (action === "prompt") {
-      emit("user.message", { text: body.text, images: body.images });
-      emit("turn.started", { turnId: "t" + events.length });
+      emit("user.message", { text: body.text, images: body.images }, id);
+      emit("turn.started", { turnId: "t" + events.length }, id);
     }
     if (action === "keep") emit("noted", { text: body.note, kept: true });
-    if (action === "steer") emit("user.message", { text: body.text });
-    if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" });
+    if (action === "steer") emit("user.message", { text: body.text }, id);
+    if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" }, id);
     // As the real one: it answers when the check is over.
     if (action === "check") {
       const { data } = events.findLast((e) => e.type === "result");

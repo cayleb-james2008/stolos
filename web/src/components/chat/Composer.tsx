@@ -14,7 +14,7 @@ import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 export type Draft = { text: string; images: PromptImage[] };
 export const NO_DRAFT: Draft = { text: "", images: [] };
 
-export function Composer({ session, running, options, connections, draft, setDraft, onError }: {
+export function Composer({ session, running, options, connections, draft, setDraft, onError, onSend }: {
   session: SessionRec;
   running: boolean;
   options: ConfigOption[];
@@ -22,6 +22,8 @@ export function Composer({ session, running, options, connections, draft, setDra
   draft: Draft;
   setDraft: (d: Draft | ((now: Draft) => Draft)) => void;
   onError: (text: string) => void;
+  /** The start screen sends into the folder his words mean. */
+  onSend?: (text: string, images: PromptImage[]) => Promise<boolean>;
 }) {
   const { actions } = useUi();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -41,7 +43,7 @@ export function Composer({ session, running, options, connections, draft, setDra
     if (empty) return;
     if (running && images.length) return onError("Pictures can be sent once this work is finished.");
     box.current?.focus();
-    const sent = actions.send(text, images);
+    const sent = (onSend ?? actions.send)(text, images);
     setDraft(NO_DRAFT);
     // What could not be sent is back in the box, before anything he has typed since.
     if (!(await sent)) setDraft((now) => ({ text: [text, now.text].filter(Boolean).join("\n"), images: [...images, ...now.images] }));
