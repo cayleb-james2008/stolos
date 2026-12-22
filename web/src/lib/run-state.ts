@@ -9,7 +9,7 @@ export type Item =
   /** `sent`: on the screen already, and still on its way to the server. */
   | { kind: "you"; id: string; text: string; images?: PromptImage[]; steer?: boolean; sent?: boolean }
   | { kind: "agent"; id: string; text: string }
-  | { kind: "work"; id: string; steps: ToolState[]; startedAt: number; endedAt: number; turnId: string }
+  | { kind: "work"; id: string; steps: ToolState[]; startedAt: number; endedAt: number; turnId: string; pictures?: string[] }
   /** The helpers of one turn, as they were then: a later turn may give the same name new work. */
   | { kind: "fleet"; id: string; turnId: string; helpers: Helper[] }
   | { kind: "answered"; id: string; askId: string }

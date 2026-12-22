@@ -35,6 +35,18 @@ test("tool calls between two answers make one work line", () => {
   assert.equal(goal(s), "Fix the date bug");
 });
 
+test("pictures a tool sent join the work line they came from", () => {
+  const s = reduceEvents([
+    ...start(),
+    ev("tool.call", { tool: tool("a", "other", {}) }),
+    ev("tool.pictures", { server: "blender", tool: "look", names: ["000001.png", "000002.png"] }),
+    ev("tool.pictures", { server: "blender", tool: "look", names: [] }),
+  ]);
+  assert.deepEqual(s.items[1].kind === "work" && s.items[1].pictures, ["000001.png", "000002.png"]);
+  const none = reduceEvents([...start(), ev("tool.pictures", { names: ["000001.png"] })]);
+  assert.equal(none.items.length, 1, "no work line to put it in");
+});
+
 test("helpers, plan and hidden tools stay out of the work line", () => {
   const s = reduceEvents([
     ...start(),

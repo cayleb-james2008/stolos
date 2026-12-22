@@ -17,6 +17,7 @@ import { Session, conflict } from "./session.ts";
 import { controlOf, otherService } from "./launch.ts";
 import { openPort } from "../box-port.ts";
 import { ServerTools } from "./server-tools.ts";
+import { announcePictures } from "./pictures.ts";
 import { Delivery } from "./delivery.ts";
 import { switchFallback, workedThisTurn } from "./fallback.ts";
 import { leftOver, retold, unheardIn } from "./heard.ts";
@@ -66,7 +67,7 @@ export class Run extends Session {
       grant: () => this.grant,
       alone: () => Boolean(shared.store.getSession(id)?.practice),
       outside: (port) => openPort(controlOf(shared, id), port),
-      keep: () => {},
+      keep: (server, tool, answer) => announcePictures(this.emit, shared.store.dir, id, server, tool, answer),
     });
     this.agent = new Agent(shared, id, {
       emit: this.emit,

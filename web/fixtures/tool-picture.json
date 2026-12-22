@@ -1,0 +1,9 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Look at the open pages","status":"done","events":[
+ ["user.message",{"text":"Which pages are open in my browser?"}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"b1","name":"mcp__chrome-devtools__list_pages","kind":"other","rawInput":{},"status":"in_progress"}}],
+ ["tool.update",{"tool":{"toolCallId":"b1","name":"mcp__chrome-devtools__list_pages","kind":"other","rawInput":{},"status":"completed"}}],
+ ["tool.pictures",{"server":"chrome-devtools","tool":"list_pages","names":["000001.png"]}],
+ ["message.delta",{"role":"agent","messageId":"m1","text":"Two pages are open."}],
+ ["turn.ended",{"turnId":"t1","stopReason":"end_turn"}]
+]}
