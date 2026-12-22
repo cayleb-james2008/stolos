@@ -161,7 +161,7 @@ All paths are under `server/src/`.
 | `run/asks.ts`, `run/permission.ts` | Cards waiting for your answer. |
 | `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts` | Events, tool steps, helpers. |
 | `run/changes.ts`, `run/history.ts`, `run/recover.ts` | Diffs, undo, clean-up after a restart. |
-| `run/prompt.ts`, `run/skills.ts` | The agent's instructions, helper roles, your skills. |
+| `run/prompt.ts`, `run/skills.ts`, `commands.ts` | The agent's instructions, helper roles, your skills and commands. |
 | `box.ts`, `box-view.ts`, `box-home.ts`, `box-git.ts`, `box-cover.ts`, `box-port.ts` | The sealed box. |
 | `secret-files.ts` | The one list of secret-looking names. |
 | `snapshots.ts`, `snapshots-take.ts` and siblings | Shadow git: record, compare, restore. |

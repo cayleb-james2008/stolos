@@ -93,6 +93,7 @@ export type PromptImage = {
 };
 
 export type SkillInfo = { name: string; description: string; path: string };
+export type CommandInfo = { name: string; description: string; path: string };
 
 export type ConfigOption = {
   id: string;

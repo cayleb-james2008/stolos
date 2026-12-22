@@ -84,7 +84,7 @@ export function fixtureServer() {
       if (method === "POST") send({ seq: 0, at: Date.now(), type: "learned.updated", data: learned });
       return method === "POST" ? { ok: true } : learned;
     }
-    if (url.pathname === "/api/skills") return { skills: base.skills };
+    if (url.pathname === "/api/skills") return { skills: base.skills, commands: base.commands ?? [] };
     if (url.pathname === "/api/projects/for") {
       const text = (url.searchParams.get("text") || "").toLowerCase();
       const known = [...projects.map((x) => ({ name: x.name, path: x.path })), { name: "Kairos", path: "/home/you/Work/kairos" }];

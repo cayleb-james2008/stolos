@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { listSkills } from "./fleet.ts";
+import { listCommands } from "./commands.ts";
 import { validateConfiguredVaultPath, vaultFolder } from "./vault-path.ts";
 import { projectNext } from "./memory.ts";
 import { APP_VERSION } from "./version.ts";
@@ -102,7 +103,7 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
         if (typeof body.practice === "boolean") practice.switch(body.practice);
         return sendJson(res, 200, { settings: runs.state().settings });
       }
-      if (pathname === "/api/skills" && method === "GET") return sendJson(res, 200, { skills: listSkills() });
+      if (pathname === "/api/skills" && method === "GET") return sendJson(res, 200, { skills: listSkills(), commands: listCommands() });
 
       if (pathname === "/api/search/runs" && method === "GET") {
         const parsed = parseRunSearchQuery(url.searchParams.get("q") ?? "");
