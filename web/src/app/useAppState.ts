@@ -1,6 +1,7 @@
 // Projects and runs, kept current by the event stream. Run events are handed to whoever has the run open.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errText } from "@/lib/api";
+import { firstWords, UNTITLED } from "@/lib/format";
 import type { AppState, FleetEvent, Learned, SessionRec } from "@/lib/types";
 
 function upsert(list: SessionRec[], s: SessionRec): SessionRec[] {
@@ -66,5 +67,15 @@ export function useAppState() {
   }, [refresh]);
 
   const putSession = useCallback((s: SessionRec) => setState((prev) => (prev ? { ...prev, sessions: upsert(prev.sessions, s) } : prev)), []);
-  return { state, setState, bootError, offline, listener, refresh, putSession };
+  /** A run he has just written to works from that moment on, in the list too. Returns the way to take that back. */
+  const begin = useCallback((id: string, text: string) => {
+    let before: SessionRec | undefined;
+    const put = (change: (s: SessionRec) => SessionRec) => setState((prev) => prev && { ...prev, sessions: prev.sessions.map((s) => (s.id === id ? change(s) : s)) });
+    put((s) => {
+      before ??= s;
+      return { ...s, status: "running", updatedAt: Date.now(), title: !s.title || s.title === UNTITLED ? firstWords(text) : s.title };
+    });
+    return () => put((s) => before ?? s);
+  }, []);
+  return { state, setState, bootError, offline, listener, refresh, putSession, begin };
 }

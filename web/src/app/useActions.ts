@@ -11,10 +11,13 @@ type Deps = {
   setState: Dispatch<SetStateAction<AppState | null>>;
   refresh: () => Promise<void>;
   setConfig: (c: ConfigOption[]) => void;
+  /** Shows his message at once; what it returns takes it back. */
+  say: (text: string, images: PromptImage[]) => () => void;
+  stopping: (on: boolean) => void;
   onError: (text: string) => void;
 };
 
-export function useActions({ openId, running, open, putSession, setState, refresh, setConfig, onError }: Deps) {
+export function useActions({ openId, running, open, putSession, setState, refresh, setConfig, say, stopping, onError }: Deps) {
   return useMemo(() => {
     /** Run a request; true when it worked. */
     const attempt = async (what: string, work: () => Promise<unknown>): Promise<boolean> => {
@@ -38,17 +41,24 @@ export function useActions({ openId, running, open, putSession, setState, refres
 
     return {
       newRun,
-      send(text: string, images: PromptImage[]) {
+      async send(text: string, images: PromptImage[]): Promise<boolean> {
         const clean = text.trim();
         if (clean === "/compact") return post("Could not compact", "compact");
         const rename = /^\/rename\s+(.+)$/.exec(clean);
         if (rename) return post("Could not rename", "rename", { title: rename[1] });
         if (running.current) return post("Could not send", "steer", { text: clean });
-        return post("Could not send", "prompt", { text: clean, ...(images.length ? { images } : {}) });
+        const takeBack = say(clean, images);
+        const ok = await post("Could not send", "prompt", { text: clean, ...(images.length ? { images } : {}) });
+        if (!ok) takeBack();
+        return ok;
       },
       /** The engine needs most of a second to start, so it starts while he types. */
       warm: () => void (openId && !running.current && api(sessionUrl(openId, "warm"), {}).catch(() => {})),
-      stop: () => post("Could not stop", "cancel"),
+      // A step that is under way may take seconds to end, so the screen says at once that he was heard.
+      async stop(): Promise<void> {
+        stopping(true);
+        if (!(await post("Could not stop", "cancel"))) stopping(false);
+      },
       // Words of his own are the choice "reply".
       answer: (id: string, choice: string, text?: string) => post("Could not answer", "answer", { id, choice, ...(text ? { text } : {}) }),
       undo: (turnId: string) => post("Could not undo", "undo", { turnId }),
@@ -99,7 +109,7 @@ export function useActions({ openId, running, open, putSession, setState, refres
           await refresh();
         }),
     };
-  }, [openId, running, open, putSession, setState, refresh, setConfig, onError]);
+  }, [openId, running, open, putSession, setState, refresh, setConfig, say, stopping, onError]);
 }
 
 export type Actions = ReturnType<typeof useActions>;

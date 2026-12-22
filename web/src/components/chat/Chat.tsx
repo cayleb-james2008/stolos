@@ -1,10 +1,14 @@
 // The conversation with the main agent: only the newest rows are kept in the page.
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import { RankAvatar } from "@/components/avatar/RankAvatar";
 import { PieceContext } from "@/components/pieces/context";
 import { Button } from "@/components/ui/Button";
+import { Swap } from "@/components/ui/Swap";
 import { useUi } from "@/app/ui";
+import { useFlow } from "@/app/useFlow";
+import { useFollow } from "@/app/useFollow";
+import { usePresence } from "@/lib/motion";
 import { liveLine, pendingAsks, turnChecks, WAITING } from "@/lib/run-view";
 import type { Item, RunState } from "@/lib/run-state";
 import { Agent, Answered, Notice, You } from "./Items.tsx";
@@ -22,10 +26,12 @@ function saidAfter(items: Item[], at: number): string | null {
 }
 
 /** The agent's words. A choice or a form in them is answered with his next message. */
-const Said = memo(function Said({ text, answered, send }: { text: string; answered: string | null; send: ((text: string) => void) | null }) {
+const Said = memo(function Said({ text, live, answered, send }: { text: string; live: boolean; answered: string | null; send: ((text: string) => void) | null }) {
   const files = useContext(PieceContext);
   const env = useMemo(() => ({ ...files, answered, send }), [files, answered, send]);
-  return <PieceContext.Provider value={env}><Agent text={text} /></PieceContext.Provider>;
+  const words = useRef<HTMLDivElement>(null);
+  const shown = useFlow(text, live, words);
+  return <PieceContext.Provider value={env}><div ref={words}><Agent text={shown} /></div></PieceContext.Provider>;
 });
 
 function Row({ item, run }: { item: Exclude<Item, { kind: "agent" }>; run: RunState }) {
@@ -49,94 +55,68 @@ function Row({ item, run }: { item: Exclude<Item, { kind: "agent" }>; run: RunSt
   }
 }
 
-export function Chat({ run, loading, hasEarlier, loadEarlier }: { run: RunState; loading: boolean; hasEarlier: boolean; loadEarlier: () => Promise<void> }) {
+export function Chat({ run, hasEarlier, loadEarlier }: { run: RunState; hasEarlier: boolean; loadEarlier: () => Promise<void> }) {
   const { actions } = useUi();
   const [shown, setShown] = useState(PAGE);
-  const [away, setAway] = useState(false);
-  // What was there when the run opened stands still; what comes later slides in.
-  const [watching, setWatching] = useState(false);
-  const scroller = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
-  const top = useRef(0);
+  // What was there when the run opened stands still; what comes later rises in. A run he has just begun has nothing old.
+  const [began] = useState(() => run.items.some((i) => i.kind === "you" && i.sent));
+  const [watching, setWatching] = useState(began);
+  const { view, body, room, foot, away, onScroll, onClickCapture, toEnd, letGo } = useFollow();
+  const way = usePresence(away);
 
   useEffect(() => {
-    if (loading) return;
     const frame = requestAnimationFrame(() => setWatching(true));
     return () => cancelAnimationFrame(frame);
-  }, [loading]);
-
-  // Follow the newest words unless he has scrolled up to read.
-  useLayoutEffect(() => {
-    const el = scroller.current!;
-    const follow = () => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
-    };
-    follow();
-    const watch = new ResizeObserver(follow);
-    watch.observe(body.current!);
-    watch.observe(el);
-    return () => watch.disconnect();
   }, []);
 
   const items = run.items.slice(-shown);
   const asks = pendingAsks(run);
   const live = asks.length ? null : liveLine(run);
+  // While helpers work their card is the live thing, not this line.
+  const now = live === WAITING ? null : live;
   const send = useMemo(() => (run.running ? null : (text: string) => void actions.send(text, [])), [actions, run.running]);
 
   const earlier = async () => {
-    const el = scroller.current!;
+    const el = view.current!;
     const fromEnd = el.scrollHeight - el.scrollTop;
-    stick.current = false;
+    letGo();
     if (run.items.length <= shown) await loadEarlier();
     setShown((n) => n + PAGE);
     requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - fromEnd));
   };
-  const toEnd = () => {
-    stick.current = true;
-    scroller.current!.scrollTop = scroller.current!.scrollHeight;
-  };
 
   return (
-    <div className="relative min-h-0 flex-1">
-      <div
-        ref={scroller}
-        className="h-full overflow-y-auto overflow-x-clip"
-        tabIndex={0}
-        role="region"
-        aria-label="Conversation"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          const left = el.scrollHeight - el.scrollTop - el.clientHeight;
-          if (left < 80) stick.current = true;
-          // Only a move up is his: a list that grew under the view is still to be followed.
-          else if (el.scrollTop < top.current) stick.current = false;
-          top.current = el.scrollTop;
-          setAway(!stick.current && left > 240);
-        }}
-      >
+    <div data-chat className="relative min-h-0 flex-1">
+      <div ref={view} className="h-full overflow-y-auto overflow-x-clip" tabIndex={0} role="region" aria-label="Conversation" onScroll={onScroll} onClickCapture={onClickCapture}>
         <div className="scroll-edge" aria-hidden="true" />
-        <div ref={body} data-live={watching || undefined} className="mx-auto flex w-full max-w-190 flex-col gap-4 px-5 pt-4 pb-8">
+        <div ref={body} data-live={watching ? (began ? "began" : "") : undefined} className="mx-auto flex w-full max-w-190 flex-col gap-4 px-5 pt-4 pb-8">
           {(hasEarlier || run.items.length > shown) && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}
           {items.map((item, i) => (
             <div key={item.id} data-row={item.kind} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "")}>
-              {item.kind === "agent" ? <Said text={item.text} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} />}
+              {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === items.length - 1} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} />}
             </div>
           ))}
-          {asks.map((a) => <div key={a.id} className="enter"><AskCard ask={a} /></div>)}
-          {/* While helpers work their card is the live thing, not this line. */}
-          {live && live !== WAITING && (
-            <div data-now className="flex items-center gap-2.5 text-meta text-ink-2">
-              <RankAvatar name="coordinator" rank="commander" working />
-              <span className="min-w-0 truncate">{live}</span>
+          {/* What waits for him and what happens now stay last. New rows come out from behind them. */}
+          {(asks.length > 0 || now) && (
+            <div ref={foot} data-foot className="relative z-1 flex flex-col gap-4 bg-surface before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-linear-to-t before:from-surface before:to-transparent">
+              {asks.map((a) => <div key={a.id} className="enter"><AskCard ask={a} /></div>)}
+              {now && (
+                <div data-now className="enter flex items-center gap-2.5 text-meta text-ink-2">
+                  <RankAvatar name="coordinator" rank="commander" working />
+                  <Swap text={now} className="min-w-0" />
+                </div>
+              )}
             </div>
           )}
         </div>
+        <div ref={room} aria-hidden="true" />
       </div>
-      {away && (
-        <Button size="icon" aria-label="Go to the newest" onClick={toEnd} className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border-transparent shadow-float">
-          <ArrowDown className="size-4" aria-hidden="true" />
-        </Button>
+      {way && (
+        <div className="comes pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" data-how={way}>
+          <Button size="icon" aria-label="Go to the newest" onClick={toEnd} className="pointer-events-auto rounded-full border-transparent shadow-float">
+            <ArrowDown className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
       )}
       <p className="sr-only" role="status" aria-live="polite">{run.running ? (asks.length ? "Waiting for your answer" : live) : ""}</p>
     </div>

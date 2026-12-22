@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { AskCard } from "@/components/chat/AskCard";
 import { HelperEnd, helperLine } from "@/components/chat/FleetCard";
 import { inferRank, RANK_META, RankAvatar, type AgentRank } from "@/components/avatar/RankAvatar";
+import { Fold } from "@/components/ui/Fold";
 import { Blocks, Chase } from "@/components/ui/Mark";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
@@ -98,7 +99,7 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
         {helpers.map((h) => (
           <div key={h.id}>
             <Member name={h.name} role={h.role} working={h.state === "working"} line={helperLine(h)} end={<HelperEnd helper={h} now={now} />} expanded={selected === h.id} onClick={() => onSelect(selected === h.id ? null : h.id)} />
-            {selected === h.id && sessionId && <HelperDetail sessionId={sessionId} helper={h} />}
+            <Fold open={selected === h.id && Boolean(sessionId)}>{() => <HelperDetail sessionId={sessionId!} helper={h} />}</Fold>
           </div>
         ))}
       </section>

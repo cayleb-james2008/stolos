@@ -1,54 +1,12 @@
 // Uses the built app as a person would, against the fixture server, and times a very long run.
 //   node scripts/flows.mjs
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
-import { fixtureServer } from "./fixture-server.mjs";
-
-// Without one of these, playwright-core uses the browser it downloaded (as on CI).
-const EXECUTABLE = process.env.CHROMIUM ?? ["/usr/lib/chromium/chromium"].find((p) => fs.existsSync(p));
-const server = fixtureServer();
-server.use("fix-verified");
-const url = await server.listen();
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-flows-"));
-const context = await chromium.launchPersistentContext(profile, { executablePath: EXECUTABLE || undefined, viewport: { width: 1440, height: 900 } });
-let failed = 0;
-
-async function flow(name, fixture, run) {
-  server.use(fixture);
-  const page = await context.newPage();
-  page.setDefaultTimeout(5000);
-  const errors = [];
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  page.on("pageerror", (e) => errors.push(e.message));
-  const calls = [];
-  page.on("request", (r) => r.method() === "POST" && calls.push([new URL(r.url()).pathname, r.postDataJSON()]));
-  try {
-    await page.goto(url);
-    await page.locator("textarea").waitFor();
-    const note = await run(page, calls);
-    assert.deepEqual(errors, []);
-    console.log("ok   " + name + (note ? " (" + note + ")" : ""));
-  } catch (e) {
-    failed++;
-    console.log("FAIL " + name + ": " + e.message.split("\n").slice(0, 3).join(" "));
-  }
-  await page.close();
-}
-
-const sent = (calls, end) => calls.find(([p]) => p.endsWith(end))?.[1];
-const box = (page) => page.getByRole("textbox", { name: "Message" });
-const focused = (page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
-/** Opened by hand the panel stays for the next runs too. */
-const panel = async (page) => {
-  const show = page.getByRole("button", { name: /Show the side panel/ });
-  if (await show.isVisible()) await show.click();
-  await page.getByRole("complementary").waitFor();
-};
+import { box, done, flow, focused, panel, sent, server, url } from "./flow-kit.mjs";
+import { feel } from "./flows-feel.mjs";
 
 try {
+  await feel();
+
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {
     assert.equal(await focused(page), "Message");
     await box(page).fill("Add a second test");
@@ -124,7 +82,7 @@ try {
     await page.reload();
     await page.getByRole("complementary").waitFor();
     await page.getByRole("button", { name: "Hide the side panel" }).click();
-    assert.equal(await page.getByRole("complementary").count(), 0);
+    await page.getByRole("complementary").waitFor({ state: "detached" });
     await page.getByRole("region", { name: "Fleet", exact: true }).getByRole("button", { name: /Mara/ }).click();
     await page.getByRole("button", { name: "Message Mara" }).click();
     await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Message");
@@ -277,8 +235,5 @@ try {
     return "median " + median.toFixed(0) + " ms of " + times.map((t) => t.toFixed(0)).join(", ");
   });
 } finally {
-  await context.close();
-  server.close();
-  fs.rmSync(profile, { recursive: true, force: true });
+  if (!(await done())) process.exitCode = 1;
 }
-if (failed) process.exitCode = 1;

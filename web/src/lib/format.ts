@@ -12,9 +12,18 @@ export function clock(ts: number): string {
 }
 
 /** A run is named by its first words; the skill it was started with is not part of the name. */
+export const UNTITLED = "Untitled run";
+const withoutSkill = (text: string) => text.replace(/^[$/][\w-]+\s+(?=\S)/, "");
+
 export function runTitle(title: string | undefined): string {
-  const words = (title ?? "").replace(/^[$/][\w-]+\s+(?=\S)/, "");
-  return !words || words === "Untitled run" ? "New run" : words;
+  const words = withoutSkill(title ?? "");
+  return !words || words === UNTITLED ? "New run" : words;
+}
+
+/** The name a run gets from his first message, as the server gives it a moment later. */
+export function firstWords(text: string): string {
+  const line = withoutSkill(text).replace(/\s+/g, " ").trim() || "Image prompt";
+  return line.length > 60 ? line.slice(0, 59) + "…" : line;
 }
 
 export function maskHome(p: string, home?: string | null): string {

@@ -37,12 +37,13 @@ export const WAITING = "Waiting for helpers";
 
 /** What the main agent is doing this moment, in plain words. Null when nothing runs. */
 export function liveLine(s: RunState): string | null {
-  if (!s.running) return null;
-  if (pendingAsks(s).length) return "Waiting for your answer";
   const check = runningCheck(s);
-  if (check && check.by === "stolos") {
-    return { after: "Checking: ", before: "Trying the same check without the change: ", "old-tests": "Trying the tests as they were before: " }[check.when] + check.command;
-  }
+  const checking = check?.by === "stolos" ? { after: "Checking: ", before: "Trying the same check without the change: ", "old-tests": "Trying the tests as they were before: " }[check.when] + check.command : null;
+  // "Check now" runs when the turn is long over.
+  if (!s.running) return checking;
+  if (s.stopping) return "Stopping";
+  if (pendingAsks(s).length) return "Waiting for your answer";
+  if (checking) return checking;
   const last = s.items[s.items.length - 1];
   if (last?.kind === "work") {
     const step = last.steps.findLast((t) => t.status !== "completed" && t.status !== "failed");
@@ -93,11 +94,11 @@ export function doneTone(s: RunState): Tone {
   return word ? (TONES[word] ?? "warn") : "good";
 }
 
-/** The check the result rests on, and the same check run on the files from before. A check that
- *  could not run is never one of them; it comes back as `missing`, to say why nothing was checked. */
+/** The check the result rests on, and the same check run on the files from before. One that still runs or
+ *  could not run is never one of them; the latter comes back as `missing`, to say why nothing was checked. */
 export function turnChecks(s: RunState, turnId: string): { after: Check | null; before: Check | null; missing: Check | null } {
   const mine = s.checks.filter((c) => c.turnId === turnId);
-  const ran = mine.filter((c) => c.state !== "missing");
+  const ran = mine.filter((c) => c.state !== "missing" && c.state !== "running");
   return {
     after: ran.findLast((c) => c.when === "after") ?? null,
     before: ran.findLast((c) => c.when === "before") ?? null,

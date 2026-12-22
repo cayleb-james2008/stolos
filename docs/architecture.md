@@ -191,7 +191,7 @@ POST bodies must be `application/json`.
 | `/api/learned` | GET; then `/:id/forget`, `/:id/everywhere` (POST) |
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name` |
-| `/api/sessions/:id/` | POST `warm`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `close`, `remove` |
+| `/api/sessions/:id/` | POST `warm`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove` |
 
 ## Your data
 

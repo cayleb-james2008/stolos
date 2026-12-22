@@ -3,6 +3,7 @@ import { memo, useState } from "react";
 import { ChevronRight, CircleAlert, CircleCheck, CircleStop, CircleX, FileDiff, Terminal, Undo2 } from "lucide-react";
 import { Counts } from "@/components/DiffView";
 import { Button } from "@/components/ui/Button";
+import { Fold } from "@/components/ui/Fold";
 import { useUi } from "@/app/ui";
 import { HEADLINES, TONES } from "@/lib/run-view";
 import type { Changes, Check, Result } from "@/lib/types";
@@ -31,6 +32,13 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
   const { actions, showDiff, openModels } = useUi();
   const [evidence, setEvidence] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  // What he pressed and what is not done yet.
+  const [busy, setBusy] = useState<"undo" | "check" | null>(null);
+  const during = (what: "undo" | "check", work: Promise<boolean>) => {
+    setBusy(what);
+    // The new result is drawn a moment after the answer. Until then the button must not offer itself again.
+    void work.then((ok) => setTimeout(() => setBusy(null), ok ? 200 : 0));
+  };
   // A saved run may hold a word that is no longer used.
   const tone = result.limit ? "warn" : result.noCode ? "quiet" : (TONES[result.word] ?? "warn");
   const headline = result.noCode ? "Done" : (HEADLINES[result.word] ?? "Finished");
@@ -54,7 +62,7 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
   return (
     <section aria-label="Result" data-result={result.word} className="card">
       <div className="flex items-start gap-3 p-4">
-        <Icon className={"mt-0.5 size-5 shrink-0 " + COLORS[tone]} aria-hidden="true" />
+        <Icon className={cn("mt-0.5 size-5 shrink-0", COLORS[tone], tone === "good" && "tick")} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h3 className="text-[15px] leading-6 font-medium">{result.limit ? "Plan used up" : headline}</h3>
           {line && <p className="break-words text-ink-2">{line}</p>}
@@ -63,15 +71,16 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
           {!!result.shared?.length && <p className="break-words text-ink-2">{result.shared.map((title) => "“" + title + "”").join(" and ")} worked in this folder at the same time, so its changes are in here too.</p>}
         </div>
       </div>
-      {done && (
+      <Fold open={Boolean(done)}>{() => (
         <div role="status" className="mx-4 mb-4 rounded-control bg-track px-3 py-2">
-          <p>Undone: {plural(done.restored.length, "file")} put back</p>
-          {done.kept.map((k) => <p key={k.path} className="break-words text-warn">Kept {k.path}: {k.why}</p>)}
+          <p>Undone: {plural(done!.restored.length, "file")} put back</p>
+          {done!.kept.map((k) => <p key={k.path} className="break-words text-warn">Kept {k.path}: {k.why}</p>)}
         </div>
-      )}
+      )}</Fold>
       <div className="flex flex-wrap items-center gap-2 px-4 pb-4 pl-4 empty:hidden sm:pl-12">
         {result.limit && <Button variant="primary" onClick={openModels}>Pick another model</Button>}
-        {result.word === "UNCHECKED" && !result.noCode && latest && !done && <Button variant="primary" onClick={() => void actions.check()}>Check now</Button>}
+        {result.word === "UNCHECKED" && !result.noCode && latest && !done && <Button variant="primary" disabled={busy !== null} onClick={() => during("check", actions.check())}>{busy === "check" ? "Checking" : "Check now"}</Button>}
+        {busy === "check" && <Button variant="ghost" onClick={() => void actions.stop()}>Stop</Button>}
         {files.length > 0 && (
           <Button onClick={() => showDiff(result.turnId)}>
             <FileDiff className="size-4 text-icon" aria-hidden="true" />
@@ -85,23 +94,23 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
             <Terminal className="size-4 shrink-0 text-icon" aria-hidden="true" />
             <span className="sr-only">{evidence ? "Hide output of " : "Show output of "}</span>
             <span className="min-w-0 truncate font-mono text-xs font-normal">{after.command}</span>
-            <ChevronRight className={cn("size-3.5 shrink-0 text-icon transition-transform duration-150", evidence && "rotate-90")} aria-hidden="true" />
+            <ChevronRight className={cn("size-3.5 shrink-0 text-icon transition-transform duration-(--press)", evidence && "rotate-90")} aria-hidden="true" />
           </Button>
         )}
         {result.undo.ready && undoable.length > 0 && !done && !confirm && (
-          <Button variant="ghost" onClick={() => setConfirm(true)}>
+          <Button variant="ghost" disabled={busy !== null} onClick={() => setConfirm(true)}>
             <Undo2 className="size-4" aria-hidden="true" />
-            Undo
+            {busy === "undo" ? "Undoing" : "Undo"}
           </Button>
         )}
         {confirm && !done && (
           <>
-            <Button variant="danger" onClick={() => { setConfirm(false); void actions.undo(result.turnId); }}>Undo {plural(undoable.length, "file")}</Button>
+            <Button variant="danger" onClick={() => { setConfirm(false); during("undo", actions.undo(result.turnId)); }}>Undo {plural(undoable.length, "file")}</Button>
             <Button variant="ghost" onClick={() => setConfirm(false)}>Keep them</Button>
           </>
         )}
       </div>
-      {evidence && after && <Evidence check={after} />}
+      <Fold open={evidence && Boolean(after)}>{() => <Evidence check={after!} />}</Fold>
     </section>
   );
 });

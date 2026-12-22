@@ -124,6 +124,50 @@ test("stopping leaves nothing looking busy", () => {
   assert.equal(s.checks[0].state, "failed");
 });
 
+test("his message stands there before the server has it, once, and goes when it could not be sent", () => {
+  const before = reduceEvents([...start(), result("VERIFIED"), ev("plan", { steps: [{ text: "x", state: "done" }] }), ev("turn.ended", {})]);
+  const own = (type: string, data: object = {}): FleetEvent => ({ seq: 0, at: 9000, type, data });
+  const said = applyEvents(before, [own("sent", { text: "And the monthly one?", images: [] })]);
+  assert.equal(said.running, true);
+  assert.equal(liveLine(said), "Thinking");
+  assert.equal(said.plan.length, 0, "the plan belonged to the last request");
+  const mine = said.items.at(-1)!;
+  assert.ok(mine.kind === "you" && mine.sent && mine.text === "And the monthly one?");
+  const back = applyEvents(said, [own("unsent")]);
+  assert.equal(back.running, false);
+  assert.deepEqual(back.items, before.items);
+  const there = applyEvents(said, [ev("user.message", { text: "And the monthly one?" }), ev("turn.started", { turnId: "t2" })]);
+  const yours = there.items.filter((i) => i.kind === "you");
+  assert.equal(yours.length, 2);
+  assert.ok(yours[1].kind === "you" && !yours[1].sent && !yours[1].steer);
+  assert.equal(yours[1].id, mine.id, "the same row, so it does not come in twice");
+  const more = applyEvents(there, [ev("user.message", { text: "Use March" })]);
+  assert.ok(more.items.at(-1)?.kind === "you" && (more.items.at(-1) as { steer?: boolean }).steer, "what he adds now steers");
+});
+
+test("Stop is heard at once, and only while something runs", () => {
+  const own = (on: boolean): FleetEvent => ({ seq: 0, at: 9000, type: "stopping", data: { on } });
+  const working = reduceEvents([...start(), ev("tool.call", { tool: tool("a", "execute", { command: "npm test" }, "in_progress") })]);
+  const stopping = applyEvents(working, [own(true)]);
+  assert.equal(liveLine(stopping), "Stopping");
+  assert.equal(liveLine(applyEvents(stopping, [own(false)])), "Running npm test", "it could not be stopped");
+  const over = applyEvents(stopping, [ev("turn.ended", { stopReason: "cancelled" })]);
+  assert.equal(liveLine(over), null);
+  assert.equal(applyEvents(over, [own(true)]).stopping, false);
+  assert.equal(liveLine(applyEvents(over, [ev("user.message", { text: "Go on" }), ev("turn.started", { turnId: "t2" })])), "Thinking");
+});
+
+test("a check he asks for later says that it runs, and is no evidence until it is over", () => {
+  const over = reduceEvents([...start(), result("UNCHECKED"), ev("turn.ended", {})]);
+  const check = (state: string) => ev("check", { id: "now", turnId: "t1", command: "npm test", state, by: "stolos", when: "after" });
+  const running = applyEvents(over, [check("running")]);
+  assert.equal(liveLine(running), "Checking: npm test");
+  assert.equal(turnChecks(running, "t1").after, null);
+  const done = applyEvents(running, [check("passed"), result("VERIFIED")]);
+  assert.equal(liveLine(done), null);
+  assert.equal(turnChecks(done, "t1").after?.state, "passed");
+});
+
 test("a used-up plan is one result card, not a notice as well", () => {
   const line = "OpenCode Go has no allowance left for 5 hours. Pick another model to carry on.";
   const s = reduceEvents([...start(), ev("notice", { text: line, tone: "bad" }), result("STOPPED", { line, limit: true }), ev("turn.ended", { stopReason: "allowance" })]);

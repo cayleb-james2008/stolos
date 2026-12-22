@@ -1,6 +1,6 @@
 // One thing waiting for his answer. In the chat: the whole command or diff. In the side panel: the
 // question and its buttons, with the way to the detail.
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUpRight, TriangleAlert } from "lucide-react";
 import { RankAvatar } from "@/components/avatar/RankAvatar";
 import { OptionRows } from "@/components/pieces/Choices";
@@ -9,6 +9,7 @@ import { DiffView } from "@/components/DiffView";
 import { useUi } from "@/app/ui";
 import { useMediaQuery } from "@/lib/hooks";
 import { Markdown } from "@/lib/markdown";
+import { fadeOut } from "@/lib/motion";
 import { askerName, crewName } from "@/lib/people";
 import type { AskState } from "@/lib/run-state";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,10 @@ export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) 
   const covering = useMediaQuery("(max-width: 1099px)");
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
+  const card = useRef<HTMLElement>(null);
+  const answered = useRef(false);
+  // The card he answered fades; one that is gone because he opened another run is just gone.
+  useLayoutEffect(() => () => void (answered.current && fadeOut(card.current!)), []);
   const deletes = DELETES.test(ask.command ?? "");
   const outside = ask.kind === "outside";
   const full = !compact;
@@ -28,7 +33,8 @@ export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) 
   const rows = full && ask.kind === "question" && ask.options.some((o) => o.text || o.pick);
   const answer = async (choice: string, words?: string) => {
     setBusy(true);
-    if (!(await actions.answer(ask.id, choice, words))) setBusy(false);
+    answered.current = true;
+    if (!(await actions.answer(ask.id, choice, words))) setBusy((answered.current = false));
   };
   const reply = (e: FormEvent) => {
     e.preventDefault();
@@ -37,7 +43,7 @@ export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) 
   const who = askerName(ask.from);
   const grave = [outside && (full ? "Runs on your computer, outside the project" : "Outside the project"), deletes && "Deletes things"].filter(Boolean).join(". ");
   return (
-    <section aria-label={crewName(who) + " asks: " + ask.title} data-ask={full ? ask.id : undefined} className="ask card space-y-3 p-4">
+    <section ref={card} aria-label={crewName(who) + " asks: " + ask.title} data-ask={full ? ask.id : undefined} className="ask card space-y-3 p-4">
       <div className="flex items-start gap-3">
         <RankAvatar name={who} role={who === "coordinator" ? "coordinator" : undefined} className="mt-0.5" />
         <div className="min-w-0 flex-1">

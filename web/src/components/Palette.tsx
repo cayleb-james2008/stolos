@@ -107,7 +107,7 @@ type Props = {
 
 export function Palette({ open, onClose, ...props }: Props & { open: boolean; onClose: () => void }) {
   return (
-    <Dialog open={open} onClose={onClose} label="Search" width={600}>
+    <Dialog open={open} onClose={onClose} label="Search" width={600} instant>
       <Search {...props} onClose={onClose} />
     </Dialog>
   );

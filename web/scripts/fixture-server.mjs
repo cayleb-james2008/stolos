@@ -57,7 +57,7 @@ export function fixtureServer() {
 
   const state = () => ({ app: { name: "Stolos", version: "0.11.0" }, projects: base.projects, sessions, settings, home: base.home });
 
-  function api(method, url, body) {
+  async function api(method, url, body) {
     const p = url.pathname.split("/").filter(Boolean).slice(1);
     if (url.pathname === "/api/state") return state();
     if (url.pathname === "/api/connections") return { connections };
@@ -107,6 +107,15 @@ export function fixtureServer() {
     if (action === "keep") emit("noted", { text: body.note, kept: true });
     if (action === "steer") emit("user.message", { text: body.text });
     if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" });
+    // As the real one: it answers when the check is over.
+    if (action === "check") {
+      const { data } = events.findLast((e) => e.type === "result");
+      const check = { id: "now" + events.length, turnId: data.turnId, by: "stolos", when: "after", command: "npm test" };
+      emit("check", { ...check, state: "running", line: "" });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      emit("check", { ...check, state: "passed", line: "26 tests passed", tail: "26 passed" });
+      emit("result", { ...data, word: "VERIFIED", line: "26 tests passed", reason: undefined });
+    }
     if (action === "undo") {
       const result = events.findLast((e) => e.type === "result" && e.data.turnId === body.turnId).data;
       emit("result", { ...result, undo: { ready: false, done: { restored: ["src/dates.ts"], kept: [{ path: "test/dates.test.ts", why: "you changed it since" }] } } });
@@ -127,7 +136,7 @@ export function fixtureServer() {
       let text = "";
       for await (const chunk of req) text += chunk;
       try {
-        const out = api(req.method, url, text ? JSON.parse(text) : {});
+        const out = await api(req.method, url, text ? JSON.parse(text) : {});
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(out));
       } catch (e) {
         res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: e.message }));

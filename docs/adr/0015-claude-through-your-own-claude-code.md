@@ -29,6 +29,6 @@ The owner wants his Claude models in Stolos, on his subscription and not on an A
 
 - Claude Code changes often. The real one is not part of the tests; a stand-in speaks what version 2.1 speaks. A
   message Stolos does not know is passed over.
-- It needs about 170 MB for a small job, where `fx` needs a fraction. `fx` stays the engine for everything else, and
-  practice never runs on a Claude plan.
+- It takes about 160 MB for a small job, some 50 MB of that its own when other Claude programs run. `fx` takes 15 MB
+  and stays the engine for everything else. Practice never runs on a Claude plan.
 - The rule that keeps Claude's own file tools out of the sign-in is Claude Code's. SECURITY.md says where it ends.

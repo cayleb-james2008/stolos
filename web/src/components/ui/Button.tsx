@@ -19,7 +19,7 @@ export function Button({ variant = "outline", size = "sm", className, ...props }
     <button
       type="button"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,scale] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,scale] duration-(--press) active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
         VARIANTS[variant],
         SIZES[size],
         className,

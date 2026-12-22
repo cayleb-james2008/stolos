@@ -24,10 +24,16 @@ const images = (raw: unknown): PromptImage[] =>
 
 function said(s: RunState, ev: FleetEvent, text: unknown, raw: unknown, steered: boolean): void {
   if (typeof text !== "string") return;
+  const pics = images(raw);
+  const mine = steered ? -1 : s.items.findLastIndex((i) => i.kind === "you" && i.sent);
+  if (mine >= 0) {
+    // It stands there since he sent it; now the server has it too.
+    s.items[mine] = { kind: "you", id: s.items[mine]!.id, text, ...(pics.length ? { images: pics } : {}) };
+    return;
+  }
   const steer = steered || (s.running && s.heard);
   if (!steer) s.plan = [];
   s.heard = true;
-  const pics = images(raw);
   push(s, { kind: "you", id: "u" + ev.seq, text, ...(pics.length ? { images: pics } : {}), ...(steer ? { steer: true } : {}) });
 }
 
@@ -51,12 +57,26 @@ function putHelper(s: RunState, h: Helper): void {
 /** The turn is over: nothing may still look busy or waiting. */
 function closeTurn(s: RunState, at: number): void {
   s.running = false;
+  s.stopping = false;
   for (const [id, ask] of Object.entries(s.asks)) if (!ask.done) delete s.asks[id];
   for (const h of Object.values(s.helpers)) if (h.state === "working") putHelper(s, { ...h, state: "stopped", endedAt: at });
   s.checks = s.checks.map((c) => (c.state === "running" ? { ...c, state: "failed", line: "Did not finish" } : c));
 }
 
 const handlers: Record<string, Handler> = {
+  // These three are the screen's own: his message the moment he sends it, taken back when it could not be sent, and his Stop.
+  sent: (s, ev, d) => {
+    Object.assign(s, { plan: [], heard: true, running: true, stopped: false, turnStartedAt: ev.at });
+    const pics = images(d.images);
+    push(s, { kind: "you", id: "s" + ev.at, text: d.text, sent: true, ...(pics.length ? { images: pics } : {}) });
+  },
+  unsent: (s) => {
+    s.running = false;
+    s.items = s.items.filter((i) => i.kind !== "you" || !i.sent);
+  },
+  stopping: (s, _ev, d) => {
+    s.stopping = s.running && Boolean(d.on);
+  },
   "user.message": (s, ev, d) => said(s, ev, d.text, d.images, false),
   "turn.steered": (s, ev, d) => said(s, ev, d.text, null, true),
 
@@ -160,14 +180,7 @@ const handlers: Record<string, Handler> = {
     if (Array.isArray(d.configOptions)) s.configOptions = d.configOptions;
   },
   "session.created": (s, _ev, d) => {
-    if (d.session?.title) s.title = d.session.title;
     if (Array.isArray(d.configOptions) && !s.configOptions.length) s.configOptions = d.configOptions;
-  },
-  "session.updated": (s, _ev, d) => {
-    if (d.session?.title) s.title = d.session.title;
-  },
-  "session.info": (s, _ev, d) => {
-    if (typeof d.title === "string" && d.title) s.title = d.title;
   },
 
   gate: applyOldGate,
