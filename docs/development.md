@@ -21,7 +21,7 @@ checks use `/usr/lib/chromium/chromium` when it is there, otherwise the browser 
 `web/node_modules/.bin/playwright-core install chromium` downloads; `CHROMIUM` picks another. To
 look at one made-up run by hand: `npm run build && node web/scripts/fixture-server.mjs big-job`.
 
-To try a change, use `npm run copy -- DIR`, never the app you work with. It listens on port 4797
+To try a change, use `npm run copy -- DIR`, never the app you work with. It listens on port 4797, or the next free one,
 (`FLEET_IDE_PORT` picks another), and the same `DIR` again goes on where you left it. Started without a
 notes folder of its own, the app writes into yours.
 

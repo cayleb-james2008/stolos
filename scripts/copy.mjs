@@ -3,6 +3,7 @@
 //   npm run copy -- DIR     the same DIR again goes on with what is in it; Ctrl-C ends it
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { bundled } from "../server/src/model-catalog.ts";
@@ -21,10 +22,15 @@ const state = path.join(data, "state.json");
 // The notes folder is in the settings as well, so the launcher starts this copy just as safely.
 if (!fs.existsSync(state)) fs.writeFileSync(state, JSON.stringify({ version: 1, projects: [], sessions: [], settings: { vaultPath: notes, model: { connection: "opencode-go", model } } }));
 
-const port = process.env.FLEET_IDE_PORT || "4797";
+const free = (port) => new Promise((done) => {
+  const probe = net.createServer().once("error", () => done(false)).listen(port, "127.0.0.1", () => probe.close(() => done(true)));
+});
+let port = Number(process.env.FLEET_IDE_PORT || 4797);
+// Another chat may have a copy of its own open.
+while (!process.env.FLEET_IDE_PORT && !(await free(port))) port++;
 const app = spawn(process.execPath, [path.join(import.meta.dirname, "../server/src/main.ts")], {
   // His key is looked up as the installed app saved it; the app reads it, this script never does.
-  env: { FLEET_IDE_KEY_STORE: path.join(os.homedir(), ".local/share/fleet-ide"), ...process.env, FLEET_IDE_PORT: port, FLEET_IDE_DATA: data, FLEET_IDE_VAULT: notes, FLEET_IDE_PRACTICE_MS: "0" },
+  env: { FLEET_IDE_KEY_STORE: path.join(os.homedir(), ".local/share/fleet-ide"), ...process.env, FLEET_IDE_PORT: String(port), FLEET_IDE_DATA: data, FLEET_IDE_VAULT: notes, FLEET_IDE_PRACTICE_MS: "0" },
   stdio: "inherit",
 });
 console.log("Process " + app.pid + ", http://127.0.0.1:" + port + "/ (run npm run build first to see the newest screen)");

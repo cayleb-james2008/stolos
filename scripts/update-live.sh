@@ -55,7 +55,7 @@ roll_back() {
       cp -a "$backup/$dir" "$REPO/$dir"
     done
     if [ "$restarted" = 1 ]; then
-      if "$REPO/bin/fleet-ide" serve >&2 && healthy >/dev/null; then
+      if "$REPO/bin/fleet-ide" serve >&2 9<&- && healthy >/dev/null; then
         echo "update-live: previous version is running again" >&2
       else
         echo "update-live: ERROR: the previous version did not come back healthy; check 'fleet-ide status'" >&2
@@ -69,6 +69,9 @@ roll_back() {
 main() {
   [ -d "$REPO/.git" ] || fail "repo not found at $REPO"
   cd "$REPO"
+  # Two chats may finish at the same time: the second one waits for the first.
+  exec 9<.git
+  flock -w 1200 9 || fail "another update is still running"
   if [ -n "$(git status --porcelain)" ]; then
     git status --short >&2
     fail "checkout has local changes; refusing to update"
@@ -103,7 +106,7 @@ main() {
   echo "update-live: restarting daemon"
   restarted=1
   "$REPO/bin/fleet-ide" stop || fail "daemon stop failed"
-  "$REPO/bin/fleet-ide" serve || fail "daemon start failed"
+  "$REPO/bin/fleet-ide" serve 9<&- || fail "daemon start failed" # the daemon must not keep the lock
   healthy || fail "new version is not healthy"
 
   trap - EXIT
