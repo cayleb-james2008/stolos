@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- When a plan is used up, the same turn goes on with another ready model by itself and one line says
+  which one. With nothing left to switch to, the "Plan used up" card stays. His default model is
+  not changed, and practice runs never switch.
 - A wide table fades the edge where columns are hidden, so it shows that there is more sideways.
   The fade goes at the end and when everything fits.
 
