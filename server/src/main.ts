@@ -17,13 +17,12 @@ const runs = new Runs({
 });
 const server = createHttpServer({ runs, store, staticDir, port });
 
-// An open turn from before the restart is recovered and written to its log before the app answers.
-runs.recovered.catch(() => {}).then(() => {
-  server.listen(port, host, () => {
-    console.log(`[fleet-ide] listening on http://${host}:${port}`);
-    console.log(`[fleet-ide] data dir ${store.dir}`);
-    console.log(`[fleet-ide] fx ${runs.fxPath}`);
-  });
+// The app answers at once; an open turn from before the restart is recovered in the background and
+// messages wait for it (Runs.prompt and Runs.steer await runs.recovered).
+server.listen(port, host, () => {
+  console.log(`[fleet-ide] listening on http://${host}:${port}`);
+  console.log(`[fleet-ide] data dir ${store.dir}`);
+  console.log(`[fleet-ide] fx ${runs.fxPath}`);
 });
 
 // A slip in one run must not end the work of all the others.

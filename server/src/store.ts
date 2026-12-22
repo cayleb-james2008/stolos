@@ -70,10 +70,7 @@ export class Store {
         this.quarantineState();
       }
     }
-    // Anything previously marked running is idle after a restart.
-    for (const s of this.state.sessions) {
-      if (s.status === "running") s.status = "idle";
-    }
+    // A run marked running stays so until recovery settles it (recover.ts), so it shows as working meanwhile.
     this.dirty = false;
     this.saveRetryMs = SAVE_DEBOUNCE_MS;
   }

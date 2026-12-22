@@ -47,8 +47,9 @@ export class Runs {
   private watchers = 0;
   private closed = false;
   readonly learned: Learned;
-  /** Recovery of the previous process's open turns; settles before the app serves or starts a turn. */
+  /** Recovery of the previous process's open turns; settles before a turn starts. The app answers while it runs. */
   readonly recovered: Promise<void>;
+  private recovering = true;
   get servers(): Shared["servers"] { return this.shared.servers; }
   /** Practice listens: he sent something, or everything is about to close. */
   onAsked: () => void = () => {};
@@ -83,7 +84,17 @@ export class Runs {
       watching: () => this.watchers > 0,
     };
     clearPractice(this.store, this.shared.snapshots);
-    this.recovered = recover(this.store, this.events, this.shared.snapshots, (projectId) => this.learned.exams.trees(projectId));
+    this.recovered = recover(this.store, this.events, this.shared.snapshots, (projectId) => this.learned.exams.trees(projectId))
+      .catch((err) => {
+        console.error("[fleet-ide] recovery failed:", String((err as Error)?.message || err));
+        // Nothing may stay marked as working when recovery did not settle it.
+        for (const s of this.store.listSessions(undefined, true)) {
+          if (s.status !== "running" && s.status !== "attention") continue;
+          const updated = this.store.updateSession(s.id, { status: "idle", updatedAt: Date.now() });
+          if (updated) this.events.emit(s.id, "session.updated", { session: updated });
+        }
+      })
+      .finally(() => (this.recovering = false));
     if (!this.version) void fxVersion(this.fxPath).then((v) => (this.version = v));
   }
 
@@ -155,9 +166,9 @@ export class Runs {
     return { session, configOptions };
   }
 
-  /** A run of his is working or waiting for him. */
+  /** A run of his is working or waiting for him, or recovery still holds a run from before the restart. */
   get working(): boolean {
-    return [...this.runs].some(([id, run]) => !run.idle && !this.store.getSession(id)?.hidden);
+    return this.recovering || [...this.runs].some(([id, run]) => !run.idle && !this.store.getSession(id)?.hidden);
   }
 
   get snapshots(): Snapshots {
