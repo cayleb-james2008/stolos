@@ -18,6 +18,10 @@ change only the lines of your item. `AGENTS.md` has the rules of the code; read 
 
 ## One item
 
+Helpers of your own are expected: for finding things, for parts that do not touch each other, and always for step 6.
+The owner's methods are skills in `~/.agents/skills`: `systematic-debugging` when the cause is not clear, `tdd` for
+something new, `codebase-design` before you add a module.
+
 1. Run `npm run work`. Something new that went wrong in a real run goes on top of `.factory/WORK.md`, with how
    you saw it. Then take the item you were sent for, or without one the first open item.
 2. From the main checkout: `git fetch origin && git worktree add -b fix/NAME ~/Work/scratch/stolos-NAME origin/main`.

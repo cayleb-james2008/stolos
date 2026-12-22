@@ -62,9 +62,9 @@ one computer.
 
 ## Releases
 
-His app is brought up to date after every merge. A release is for everybody else: when something is in that one would
-notice, at the latest after five steps, add to the message of one work chat: "Also make the release when your step is
-merged, as AGENTS.md says under Publishing."
+His app is brought up to date after every merge. A release is for everybody else, and in his words it comes "when a
+meaningful set of items is in, not after every few". Then add to the message of one work chat: "Also make the release
+when your step is merged, as AGENTS.md says under Publishing."
 
 ## The watch
 
@@ -79,6 +79,7 @@ unseen? Then do the loop. Otherwise say nothing. Never a second watch, never two
 | resume | The loop goes on. |
 | status | What runs, what came last, what is next, what waits for him. Five lines. |
 | priorities | The open items in order, each with its reason in one line. |
+| audit | One work chat uses Stolos afresh for jobs he really had, see "Refilling the list". He hears the worst it found. |
 | stop | Like pause, and the watch is removed. |
 
 ## What he hears from you
@@ -93,11 +94,14 @@ When something came back or failed, ask which line in the item or in [SKILL.md](
 After every five items send one for the factory itself: the one line, command or test that would have saved the most
 time, and one line less that nobody needs. A check is never made easier in the same step as the work it checks.
 
-## When the list is empty
+## Refilling the list
 
-Send one work chat to run `npm run work -- --days 7` and tell you what went wrong in his runs. Then one for the replays
-with the newest version; the last item of the list says how. A task that loses twice becomes an item. When that brings
-nothing either, tell him in one line and rest. The watch goes on.
+His words: "Judge by use, not by self-audit", and "Never leave next_item empty". While there are still about three steps
+to go, send one work chat to refill it. It does jobs he really had in a test copy, the way he would, and
+`npm run work -- --days 7` shows what went wrong in his own runs. What was slower than in the app he uses today, asked
+more of him, or could not be done is a new item, the worst first. The last part of the list says how, and also how the
+replays are run once both lanes are empty; a task that loses there twice is an item too. When all of this brings
+nothing, tell him in one line and rest. The watch goes on.
 
 ## Limits
 
