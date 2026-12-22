@@ -146,14 +146,15 @@ export function boxCommand(given: BoxSpec, argv: string[]): { command: string; a
   const layer = scratchLayer(spec);
   const git = gitMounts(spec.project, spec.projectMode ?? "write", Boolean(layer));
   const view = viewArgs(spec, net.mounts, git, layer);
-  // env -i: bwrap stays as process 1 inside, and its environment is readable from there.
+  // env -i: bwrap stays as process 1 inside, and its environment is readable from there. It comes before pasta,
+  // because Ubuntu lets pasta start programs from /usr/bin only, and its env is a link to another folder.
   // setpriv: pasta does not otherwise die when the app does.
   return {
     command: which("setpriv")!,
     args: [
-      "--pdeathsig", "KILL", "--", ...(spec.low ? [which("nice")!, "-n", "10"] : []), which("pasta")!, ...net.pasta, "--",
-      ...(layer?.prefix() ?? []),
-      ENV, "-i", ...cleanEnv(spec.env), which("bwrap")!,
+      "--pdeathsig", "KILL", "--", ...(spec.low ? [which("nice")!, "-n", "10"] : []),
+      ENV, "-i", ...cleanEnv(spec.env), which("pasta")!, ...net.pasta, "--",
+      ...(layer?.prefix() ?? []), which("bwrap")!,
       "--unshare-user", "--uid", String(process.getuid!()), "--gid", String(process.getgid!()),
       "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--hostname", "stolos",
       "--die-with-parent", "--new-session",
