@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { shownFolders } from "../box-home.ts";
+import { fleetScript } from "../fleet.ts";
 import { isSecretFile } from "../secret-files.ts";
 
 // His skills, as fx would find them in a terminal. Where fx looks: fx.sh/docs/capabilities/skills.
@@ -61,6 +63,59 @@ export function skillAccess(project: string, home = os.homedir()): SkillAccess {
     }
   }
   return { names, mounts: [...mounts].map(([to, from]) => ({ from, to })), authorities: [...authorities].slice(0, 32) };
+}
+
+// Fleet's skill router names the skills that fit a request. Longer than this and the message goes without its note.
+const ROUTER_MS = 500;
+
+/** Fleet's note on the skills that fit this message, cut down to what the box shows and to folders without keys. */
+export async function autoSkillNote(o: { prompt: string; sessionId: string; project: string; boxed: boolean; reads: string[] }): Promise<string> {
+  if (!o.prompt.trim()) return "";
+  const run = fleetScript("skill_router.py", ["--format", "claude"], {
+    input: JSON.stringify({ prompt: o.prompt, cwd: o.project, session_id: o.sessionId }),
+    timeoutMs: ROUTER_MS,
+  });
+  if (!run) return "";
+  let text = "";
+  try {
+    const context = JSON.parse(await run).hookSpecificOutput?.additionalContext;
+    if (typeof context === "string") text = context;
+  } catch {
+    return "";
+  }
+  return text ? visibleNote(text, o) : "";
+}
+
+/** Drops each skill file the box cannot show, or whose folder holds a key; the rest of the note stays. */
+export function visibleNote(text: string, o: { project: string; boxed: boolean; reads: string[] }): string {
+  const home = os.homedir();
+  const shown = o.boxed ? [...shownFolders(o.project, o.reads), path.join(home, ".agents"), ...skillAccess(o.project).mounts.map((m) => m.to)] : null;
+  const keep = (entry: string): boolean => {
+    const file = entry.replace(/\s+\(read directly\)$/, "").replace(/^~(?=\/)/, home);
+    try {
+      const real = fs.realpathSync(file);
+      if (!fs.statSync(real).isFile()) return false;
+      if (shown && !inside(real, o.project) && !shown.some((dir) => inside(real, dir))) return false;
+      return !holdsSecrets(path.dirname(real));
+    } catch {
+      return false;
+    }
+  };
+  const lines: string[] = [];
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("- ") || !line.includes("SKILL.md")) {
+      lines.push(line);
+      continue;
+    }
+    const at = line.indexOf(": ");
+    if (at < 0) {
+      lines.push(line);
+      continue;
+    }
+    const kept = line.slice(at + 2).split(", ").filter(keep);
+    if (kept.length) lines.push(line.slice(0, at + 2) + kept.join(", "));
+  }
+  return lines.some((line) => line.startsWith("- ")) ? lines.join("\n").trim() : "";
 }
 
 /** He types `/name` for a skill; fx's own form is `$name`. Anything that is not a skill stays as typed. */

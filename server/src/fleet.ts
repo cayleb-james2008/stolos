@@ -75,11 +75,11 @@ export function fleetRepo(): string {
 }
 
 /** Run one of Fleet's own scripts. Null when Fleet is not on this computer; it throws when the script fails. */
-export function fleetScript(name: string, args: string[], opts: { input?: string; env?: Record<string, string> } = {}): Promise<string> | null {
+export function fleetScript(name: string, args: string[], opts: { input?: string; env?: Record<string, string>; timeoutMs?: number } = {}): Promise<string> | null {
   const file = path.join(fleetRepo(), "scripts", name);
   if (!fs.existsSync(file)) return null;
   return new Promise((resolve, reject) => {
-    const child = execFile("python3", [file, ...args], { timeout: 10_000, killSignal: "SIGKILL", maxBuffer: 1024 * 1024, env: { ...process.env, ...opts.env } }, (err, stdout, stderr) =>
+    const child = execFile("python3", [file, ...args], { timeout: opts.timeoutMs ?? 10_000, killSignal: "SIGKILL", maxBuffer: 1024 * 1024, env: { ...process.env, ...opts.env } }, (err, stdout, stderr) =>
       err ? reject(new Error((stderr.trim() || err.message).split("\n").at(-1)!.slice(0, 300))) : resolve(stdout));
     child.stdin?.on("error", () => {}); // it may end without reading
     child.stdin?.end(opts.input ?? "");
