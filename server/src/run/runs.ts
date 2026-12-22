@@ -25,7 +25,9 @@ import { writeProfiles } from "./prompt.ts";
 import { resolveFxPath, fxReady, fxVersion } from "./fx.ts";
 import { changes, diff, undo, type Trees } from "./changes.ts";
 import { recover } from "./recover.ts";
+import { forgetPictures } from "./pictures.ts";
 import { Learned } from "../practice/learned.ts";
+import { ToolServers } from "../tool-servers/servers.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
 import { setting, type RunsOptions } from "./options.ts";
@@ -33,7 +35,6 @@ import { setting, type RunsOptions } from "./options.ts";
 export type { RunsOptions };
 
 const notFound = (message: string) => Object.assign(new Error(message), { status: 404 });
-
 /** Everything the HTTP server can ask about runs. */
 export class Runs {
   readonly store: Store;
@@ -63,6 +64,7 @@ export class Runs {
     this.learned = new Learned(this.store.dir);
     this.shared = {
       learned: this.learned,
+      servers: new ToolServers(this.store),
       store: this.store,
       events: this.events,
       snapshots: new Snapshots(this.store.dir),
@@ -268,7 +270,7 @@ export class Runs {
     const hidden = this.store.getSession(id)?.hidden;
     await run?.close(true);
     this.runs.delete(id);
-    forgetFolder(this.store.dir, id);
+    forgetFolder(this.store.dir, id); forgetPictures(this.store.dir, id);
     const ok = this.store.removeSession(id);
     if (ok && !hidden) this.learned.dropSession(id);
     if (ok && !hidden) this.events.broadcast("session.removed", { id }, id);

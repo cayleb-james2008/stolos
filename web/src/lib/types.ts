@@ -15,6 +15,8 @@ export type SessionRec = {
   connection?: ConnectionId;
   effort?: string;
   turns: number;
+  /** A run with no project: shown under "No project". */
+  noProject?: true;
   lastStopReason?: string | null;
 };
 
@@ -114,7 +116,7 @@ export type Noted = { text: string; where?: string; kept?: boolean };
 export type AskOption = { id: string; label: string; tone: "primary" | "plain" | "danger"; text?: string; pick?: boolean };
 export type Ask = {
   id: string;
-  kind: "outside" | "edit" | "command" | "question";
+  kind: "outside" | "edit" | "command" | "tool" | "question";
   from: string;
   title: string;
   detail?: string;

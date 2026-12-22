@@ -14,14 +14,17 @@ import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 export type Draft = { text: string; images: PromptImage[] };
 export const NO_DRAFT: Draft = { text: "", images: [] };
 
-export function Composer({ session, running, options, connections, draft, setDraft, onError }: {
-  session: SessionRec;
+export function Composer({ session, running, options, connections, draft, setDraft, onError, onSend }: {
+  /** Null only before there is a run at all: the first words make one. */
+  session: SessionRec | null;
   running: boolean;
   options: ConfigOption[];
   connections: Connections;
   draft: Draft;
   setDraft: (d: Draft | ((now: Draft) => Draft)) => void;
   onError: (text: string) => void;
+  /** The start screen sends into the folder his words mean. */
+  onSend?: (text: string, images: PromptImage[]) => Promise<boolean>;
 }) {
   const { actions } = useUi();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -34,14 +37,14 @@ export function Composer({ session, running, options, connections, draft, setDra
 
   // The cursor is in the box when a run opens (not on a phone, where it would raise the keyboard).
   useEffect(() => {
-    if (window.matchMedia("(pointer: fine)").matches) box.current?.focus();
-  }, [session.id]);
+    if (session && window.matchMedia("(pointer: fine)").matches) box.current?.focus();
+  }, [session?.id]);
 
   const send = async () => {
     if (empty) return;
     if (running && images.length) return onError("Pictures can be sent once this work is finished.");
     box.current?.focus();
-    const sent = actions.send(text, images);
+    const sent = (onSend ?? actions.send)(text, images);
     setDraft(NO_DRAFT);
     // What could not be sent is back in the box, before anything he has typed since.
     if (!(await sent)) setDraft((now) => ({ text: [text, now.text].filter(Boolean).join("\n"), images: [...images, ...now.images] }));
@@ -118,7 +121,7 @@ export function Composer({ session, running, options, connections, draft, setDra
         <Button variant="ghost" size="icon" aria-label="Add a picture" disabled={running} onClick={() => file.current?.click()}>
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
-        <Pickers session={session} options={options} connections={connections} />
+        {session && <Pickers session={session} options={options} connections={connections} />}
         <Button
           variant={empty && !running ? "ghost" : "primary"}
           size="icon"

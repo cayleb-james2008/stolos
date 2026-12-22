@@ -5,6 +5,8 @@ export type ProjectRec = {
   addedAt: number;
   /** A throwaway copy for practice: the screen never hears of it. */
   hidden?: true;
+  /** A run's own empty folder when no project fits: shown as "No project", not in the project list. */
+  noProject?: true;
 };
 
 export type SessionStatus = "idle" | "running" | "attention" | "done" | "error";
@@ -31,16 +33,21 @@ export type SessionRec = {
   effort?: string;
   turns: number;
   hidden?: true;
+  /** A run with no project: its own empty folder in Stolos's data folder. */
+  noProject?: true;
   /** A practice run: the rules it is given (and no others) and the project it practises for. */
   practice?: { rules: string[]; memoryOf: string; hide: string[]; bare?: true };
   lastStopReason?: string | null;
 };
 
+/** Whether his runs may use one of his tool servers. */
+export type ToolUse = "ask" | "always" | "off";
+
 export type State = {
   version: 1;
   projects: ProjectRec[];
   sessions: SessionRec[];
-  settings?: { vaultPath?: string; practice?: boolean; model?: { connection: string; model: string; effort?: string } };
+  settings?: { vaultPath?: string; practice?: boolean; model?: { connection: string; model: string; effort?: string }; tools?: Record<string, ToolUse> };
 };
 
 export type DiffLine = { t: "ctx" | "add" | "del" | "hunk"; text: string };

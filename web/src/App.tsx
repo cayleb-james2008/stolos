@@ -8,6 +8,8 @@ import { useActions } from "@/app/useActions";
 import { useBeside } from "@/app/useBeside";
 import { useConnections } from "@/app/useConnections";
 import { useStart } from "@/app/useStart";
+import { useStartTarget } from "@/app/useStartTarget";
+import { startSender } from "@/app/start-run";
 import { useTheme } from "@/app/useTheme";
 import { UiContext } from "@/app/ui";
 import { byAttention, Runs } from "@/components/left/Runs";
@@ -15,7 +17,7 @@ import { PieceContext } from "@/components/pieces/context";
 import { Chat } from "@/components/chat/Chat";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { Composer, NO_DRAFT, type Draft } from "@/components/chat/Composer";
-import { Hello, Starters } from "@/components/chat/Start";
+import { Hello, Starters, StartHello } from "@/components/chat/Start";
 import { MODEL_MENU } from "@/components/chat/Pickers";
 import { Panel, tabFor } from "@/components/side/Panel";
 import { DiffDialog } from "@/components/dialogs/DiffDialog";
@@ -25,11 +27,12 @@ import { Boot } from "@/components/Boot";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Palette, type Command } from "@/components/Palette";
 import { Button } from "@/components/ui/Button";
+import { api, errText } from "@/lib/api";
 import { Dialog } from "@/components/ui/Dialog";
 import { toMessageBox, useMediaQuery, useStored } from "@/lib/hooks";
 import { runTitle } from "@/lib/format";
 import { pendingAsks } from "@/lib/run-view";
-import type { PromptImage } from "@/lib/types";
+import type { PromptImage, SessionRec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const messageBox = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]");
@@ -69,8 +72,37 @@ export default function App() {
   const state = app.state;
   const session = state?.sessions.find((s) => s.id === openId) ?? null;
   const [fallbackProject, setFallbackProject] = useState<string | null>(null);
-  const projectId = session?.projectId ?? fallbackProject ?? state?.projects[0]?.id ?? null;
+  const [freshDraft, setFreshDraft] = useState<Draft>(NO_DRAFT);
+  const projectId = session ? (session.noProject ? null : session.projectId) : fallbackProject ?? state?.projects[0]?.id ?? null;
   const project = state?.projects.find((p) => p.id === projectId) ?? null;
+  const draft = session ? drafts[session.id] ?? NO_DRAFT : NO_DRAFT;
+  const startTarget = useStartTarget({
+    sessionId: session?.id ?? null,
+    text: draft.text,
+    enabled: Boolean(session && empty && !loading),
+    current: project ? { name: project.name, path: project.path } : null,
+  });
+  const startId = state?.projects.find((p) => startTarget.target && p.path === startTarget.target.path)?.id ?? projectId;
+
+  // With no folder at all, his first words make a run with no project, in an empty folder of Stolos.
+  const sendFresh = async (text: string, images: PromptImage[]): Promise<boolean> => {
+    try {
+      const r = await api<{ session: SessionRec }>("/api/sessions", {});
+      app.putSession(r.session);
+      await open(r.session.id);
+      return actions.sendTo(r.session.id, text, images);
+    } catch (e) {
+      onError("Could not start a run: " + errText(e));
+      return false;
+    }
+  };
+
+  // The start screen starts in the folder his words name, adding it when it is only in his notes.
+  const startSend = startSender({
+    resolve: startTarget.resolve, project, session, state,
+    onState: (next) => app.setState((before) => (before ? { ...next, learned: before?.learned } as typeof before : before)),
+    putSession: app.putSession, open, sendHere: actions.send, sendTo: actions.sendTo, onError,
+  });
 
   const openRun = useCallback((id: string) => {
     setSheet(null);
@@ -90,7 +122,7 @@ export default function App() {
   useEffect(() => {
     if (!session) return;
     setLastOpen(session.id);
-    setFallbackProject(session.projectId);
+    setFallbackProject(session.noProject ? null : session.projectId);
   }, [session?.id]);
 
   // The run that was open is gone (deleted, or its project removed).
@@ -211,7 +243,7 @@ export default function App() {
   );
   // Also shown when there is no run yet: that is when "Could not start a run" happens.
   const errorNote = <ErrorNote text={error} onClose={() => setError("")} />;
-  const previous = state.sessions.filter((s) => s.projectId === projectId && s.id !== openId && s.turns > 0).sort(byAttention)[0] ?? null;
+  const previous = state.sessions.filter((s) => s.projectId === startId && s.id !== openId && s.turns > 0).sort(byAttention)[0] ?? null;
 
   return (
     <UiContext.Provider value={ui}>
@@ -224,14 +256,43 @@ export default function App() {
             {!session ? (
               <div className="flex flex-1 flex-col items-center justify-center px-6 pb-24 text-center">
                 {!opening && <Hello project={project?.name ?? ""} />}
-                {!opening && <Button size="md" variant="primary" onClick={() => (project ? void actions.newRun(project.id) : setAdding(true))}>{project ? "New run" : "Add a project"}</Button>}
+                {!opening && (project
+                  ? <Button size="md" variant="primary" onClick={() => void actions.newRun(project.id)}>New run</Button>
+                  : (
+                    <>
+                      <div className="mt-5 w-full max-w-190 text-left">
+                        <Composer
+                          key="new"
+                          session={null}
+                          running={false}
+                          options={[]}
+                          connections={connections}
+                          draft={freshDraft}
+                          setDraft={setFreshDraft}
+                          onError={onError}
+                          onSend={sendFresh}
+                        />
+                      </div>
+                      <Button className="mt-4" size="md" variant="primary" onClick={() => setAdding(true)}>Add a project</Button>
+                    </>
+                  ))}
                 <div className="mt-4">{errorNote}</div>
               </div>
             ) : (
               <>
                 {empty
-                  ? <div className="flex flex-1 basis-0 flex-col justify-end overflow-hidden"><Hello project={project?.name ?? ""} /></div>
-                  : <Chat key={session.id} run={run} hasEarlier={hasEarlier} loadEarlier={loadEarlier} />}
+                  ? (
+                    <div className="flex flex-1 basis-0 flex-col justify-end overflow-hidden">
+                      <StartHello
+                        target={startTarget.target}
+                        current={project}
+                        projects={state.projects}
+                        onPick={(p) => startTarget.pick({ name: p.name, path: p.path })}
+                        onAdd={() => { setSheet(null); setAdding(true); }}
+                      />
+                    </div>
+                  )
+                  : <Chat key={session.id} sessionId={session.id} run={run} hasEarlier={hasEarlier} loadEarlier={loadEarlier} />}
                 <div ref={dock} className={cn("relative z-1 mx-auto w-full max-w-190 shrink-0 px-3 pb-3 sm:px-5", !empty && "sm:pb-5")}>
                   {errorNote}
                   <Composer
@@ -240,12 +301,13 @@ export default function App() {
                     running={run.running}
                     options={run.configOptions}
                     connections={connections}
-                    draft={drafts[session.id] ?? NO_DRAFT}
-                    setDraft={(draft) => setDrafts((d) => ({ ...d, [session.id]: typeof draft === "function" ? draft(d[session.id] ?? NO_DRAFT) : draft }))}
+                    draft={draft}
+                    setDraft={(next) => setDrafts((d) => ({ ...d, [session.id]: typeof next === "function" ? next(d[session.id] ?? NO_DRAFT) : next }))}
                     onError={onError}
+                    onSend={empty ? startSend : undefined}
                   />
                 </div>
-                {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} projectId={projectId} onOpen={openRun} onWrite={write} /></div>}
+                {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} projectId={startId} onOpen={openRun} onWrite={write} /></div>}
               </>
             )}
           </main>

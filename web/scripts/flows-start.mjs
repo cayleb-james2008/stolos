@@ -1,0 +1,76 @@
+// What the start screen does with his first words: picks the folder, lets him change it, adds one from his notes.
+import assert from "node:assert/strict";
+import { box, flow, sent } from "./flow-kit.mjs";
+
+const folderButton = (page, name) => page.getByRole("heading", { name: /What should we do in/ }).getByRole("button", { name, exact: true });
+
+export async function starting() {
+  await flow("the start screen picks the folder his words name after a pause, and Enter starts there", "empty", async (page, calls) => {
+    let asks = 0;
+    await page.route("**/api/projects/for*", (route) => { asks++; return route.continue(); });
+    await box(page).fill("in weather-board, rename x to y");
+    assert.equal(asks, 0, "not before he pauses");
+    await folderButton(page, "weather-board").waitFor();
+    assert.equal(asks, 1);
+    await page.getByRole("heading", { name: /What should we do in weather-board/ }).waitFor();
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("in weather-board, rename x to y").waitFor();
+    assert.deepEqual(sent(calls, "/api/sessions"), { projectId: "p2" });
+    assert.equal(sent(calls, "/prompt").text, "in weather-board, rename x to y");
+  });
+
+  await flow("words that name none start in the open folder, even right after a match", "empty", async (page, calls) => {
+    await box(page).fill("in weather-board, rename x to y");
+    await folderButton(page, "weather-board").waitFor();
+    await box(page).fill("what is 3% of 5,000");
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("what is 3% of 5,000").waitFor();
+    assert.ok(!calls.some(([p]) => p.endsWith("/api/sessions")), "stays in the open folder");
+    assert.equal(sent(calls, "/prompt").text, "what is 3% of 5,000");
+  });
+
+  await flow("a folder only in his notes is added when he sends", "empty", async (page, calls) => {
+    await box(page).fill("Kairos: fix the login bug");
+    await folderButton(page, "Kairos").waitFor();
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("Kairos: fix the login bug").waitFor();
+    assert.deepEqual(sent(calls, "/api/projects"), { path: "/home/you/Work/kairos" });
+    assert.equal(sent(calls, "/prompt").text, "Kairos: fix the login bug");
+  });
+
+  await flow("a folder he picked by hand stays", "empty", async (page, calls) => {
+    await box(page).fill("in weather-board, rename x to y");
+    await folderButton(page, "weather-board").waitFor();
+    await folderButton(page, "weather-board").click();
+    await page.getByRole("group", { name: "Folder" }).getByRole("button", { name: "invoice-desk" }).click();
+    await folderButton(page, "invoice-desk").waitFor();
+    await box(page).fill("weather-board: rename x to y");
+    await page.waitForTimeout(450);
+    await folderButton(page, "invoice-desk").waitFor();
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("weather-board: rename x to y").waitFor();
+    assert.ok(!calls.some(([p]) => p.endsWith("/api/sessions")), "stays in the folder he picked");
+    assert.equal(sent(calls, "/prompt").text, "weather-board: rename x to y");
+  });
+
+  await flow("with no project, words that name none start in a run of their own", "no-projects", async (page, calls) => {
+    await page.getByRole("navigation").getByRole("button", { name: /No project/ }).waitFor();
+    await page.getByRole("heading", { name: "What should we do?" }).waitFor();
+    await box(page).fill("what is 3% of 5,000");
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("what is 3% of 5,000").waitFor();
+    assert.ok(!calls.some(([p]) => p.endsWith("/api/sessions")), "no new run needed");
+    assert.equal(sent(calls, "/prompt").text, "what is 3% of 5,000");
+  });
+
+  await flow("with nothing open, his first words make a run with no project", "fresh", async (page, calls) => {
+    await page.getByRole("heading", { name: "What should we do?" }).waitFor();
+    assert.ok(!calls.some(([p]) => p.endsWith("/api/sessions")), "no run before he sends");
+    await box(page).fill("hello");
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("hello").waitFor();
+    assert.deepEqual(sent(calls, "/api/sessions"), {});
+    assert.equal(sent(calls, "/prompt").text, "hello");
+    await page.getByRole("navigation").getByRole("button", { name: /No project/ }).waitFor();
+  });
+}

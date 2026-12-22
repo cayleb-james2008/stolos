@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 import { box, done, flow, focused, panel, sent, server, url } from "./flow-kit.mjs";
 import { feel } from "./flows-feel.mjs";
 import { sending } from "./flows-send.mjs";
+import { starting } from "./flows-start.mjs";
 
 try {
   await sending();
   await feel();
+  await starting();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {
     assert.equal(await focused(page), "Message");
@@ -77,6 +79,16 @@ try {
     await page.getByRole("button", { name: /^Two columns, recommended/ }).click();
     await page.getByText(/You answered/).waitFor();
     assert.deepEqual(sent(calls, "/answer"), { id: "q1", choice: "Two columns" });
+  });
+
+  await flow("a picture a tool sent stands small in the work line and opens large", "tool-picture", async (page) => {
+    const thumb = page.getByRole("button", { name: "Open tool picture 1 large" });
+    await thumb.waitFor();
+    await page.waitForFunction(() => document.querySelector('img[alt="Tool picture"]')?.naturalWidth === 1);
+    await thumb.click();
+    await page.getByRole("dialog", { name: "Tool picture" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog", { name: "Tool picture" }).waitFor({ state: "detached" });
   });
 
   await flow("the panel comes with a crew and stays closed once closed", "big-job", async (page) => {

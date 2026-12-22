@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ensurePrivateDir, expandHome, isSecretWorkspaceRoot, uid, writePrivateFileSync } from "./util.ts";
-import type { FleetEvent, ProjectRec, SessionRec, State } from "./types.ts";
+import type { FleetEvent, ProjectRec, SessionRec, State, ToolUse } from "./types.ts";
 import { EMPTY_STATE, isValidState, nameFor } from "./store-schema.ts";
 import { EventLog, compactEvents, type AppendResult, type LogStatus } from "./store-events.ts";
 
@@ -56,7 +56,7 @@ export class Store {
           // from memory without touching user files; the state file is left for the owner.
           const projects = raw.projects.filter((p) => !isSecretWorkspaceRoot(p.path));
           const projectIds = new Set(projects.map((p) => p.id));
-          const sessions = raw.sessions.filter((s) => projectIds.has(s.projectId));
+          const sessions = raw.sessions.filter((s) => projectIds.has(s.projectId) || s.noProject === true);
           this.state = {
             version: 1,
             projects,
@@ -125,9 +125,13 @@ export class Store {
     this.saveTimer.unref?.();
   }
 
-  setVaultPath(vaultPath: string): void {
-    this.state.settings = { ...(this.state.settings || {}), vaultPath };
+  private set(settings: NonNullable<State["settings"]>): void {
+    this.state.settings = { ...this.state.settings, ...settings };
     this.scheduleSave();
+  }
+
+  setVaultPath(vaultPath: string): void {
+    this.set({ vaultPath });
   }
 
   getVaultPath(): string | undefined {
@@ -140,17 +144,24 @@ export class Store {
   }
 
   setPractice(on: boolean): void {
-    this.state.settings = { ...(this.state.settings || {}), practice: on };
-    this.scheduleSave();
+    this.set({ practice: on });
   }
 
   setDefaultModel(model: { connection: string; model: string; effort?: string }): void {
-    this.state.settings = { ...(this.state.settings || {}), model };
-    this.scheduleSave();
+    this.set({ model });
+  }
+
+  /** What he said about one of his tool servers; undefined when he has not. */
+  toolUse(name: string): ToolUse | undefined {
+    return this.state.settings?.tools?.[name];
+  }
+
+  setToolUse(name: string, use: ToolUse): void {
+    this.set({ tools: { ...this.state.settings?.tools, [name]: use } });
   }
 
   listProjects(hidden = false): ProjectRec[] {
-    return this.state.projects.filter((p) => (hidden || !p.hidden) && !isSecretWorkspaceRoot(p.path)).sort((a, b) => a.addedAt - b.addedAt);
+    return this.state.projects.filter((p) => !p.noProject && (hidden || !p.hidden) && !isSecretWorkspaceRoot(p.path)).sort((a, b) => a.addedAt - b.addedAt);
   }
 
   getProject(id: string): ProjectRec | undefined {
@@ -179,6 +190,15 @@ export class Store {
     const existing = this.state.projects.find((p) => p.path === real);
     if (existing) return existing;
     const rec: ProjectRec = { id: uid("prj"), path: real, name: nameFor(real), addedAt: Date.now() };
+    this.state.projects.push(rec);
+    this.scheduleSave();
+    return rec;
+  }
+
+  /** The empty folder of a run that has no project. It is not in the project list. */
+  addNoProject(folder: string): ProjectRec {
+    const real = this.projectFolder(folder);
+    const rec: ProjectRec = { id: uid("prj"), path: real, name: "No project", addedAt: Date.now(), noProject: true };
     this.state.projects.push(rec);
     this.scheduleSave();
     return rec;
@@ -231,6 +251,7 @@ export class Store {
 
   removeSession(id: string): boolean {
     const before = this.state.sessions.length;
+    const gone = this.state.sessions.find((s) => s.id === id);
     this.state.sessions = this.state.sessions.filter((s) => s.id !== id);
     if (this.state.sessions.length !== before) {
       for (const file of [this.sessionLogPath(id), this.fxLogPath(id)]) {
@@ -244,6 +265,21 @@ export class Store {
       // Older versions kept per-run undo copies here.
       if (/^[A-Za-z0-9_-]+$/.test(id)) {
         for (const folder of ["snapshots", "undo"]) fs.rmSync(path.join(this.dir, folder, id), { recursive: true, force: true });
+      }
+      // The last run of a scratch folder takes the folder with it.
+      if (gone?.noProject && !this.state.sessions.some((s) => s.projectId === gone.projectId)) {
+        const project = this.state.projects.find((p) => p.id === gone.projectId && p.noProject);
+        if (project) {
+          const root = path.join(this.dir, "no-project");
+          this.state.projects = this.state.projects.filter((p) => p.id !== project.id);
+          if (project.path.startsWith(root + path.sep)) {
+            try {
+              fs.rmSync(project.path, { recursive: true, force: true });
+            } catch {
+              // the folder may already be gone
+            }
+          }
+        }
       }
       this.scheduleSave();
       return true;

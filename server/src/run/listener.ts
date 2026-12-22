@@ -1,6 +1,7 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import { serveDoor, type DoorTools } from "./door.ts";
+import { ownTools, type DoorTools } from "./door.ts";
+import { serve } from "./serve.ts";
 
 /** The one port fx can reach from inside the box. */
 export const INSIDE_PORT = 4199;
@@ -71,8 +72,13 @@ export class Listener {
     };
     const who = this.who(req.headers.authorization || "");
     const url = req.url || "";
-    if (!who || (url.startsWith("/door/") && url !== "/door/" + who.runId)) return deny(401);
-    if (url.startsWith("/door/")) return serveDoor(req, res, who.tools);
+    // /door/RUN has Stolos's own tools, /door/RUN/NAME those of one of his servers.
+    const [, run, server] = /^\/door\/([^/]*)(?:\/([A-Za-z0-9_-]+))?$/.exec(url) ?? [];
+    if (!who || (url.startsWith("/door/") && run !== who.runId)) return deny(401);
+    if (run) {
+      const served = server ? who.tools.server?.(server) : ownTools(who.tools);
+      return served ? serve(req, res, served) : deny(404);
+    }
     const model = /^\/m\/([A-Za-z0-9_-]+)\/v1\/(.*)$/.exec(url);
     if (!model || !this.proxy) return deny(404);
     if (model[1] !== who.connection()) return deny(403);

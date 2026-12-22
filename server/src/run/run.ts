@@ -14,7 +14,10 @@ import { looksLikeCheck } from "../checks.ts";
 import { pastChecks, refusedCommands } from "./history.ts";
 import type { Shared } from "./shared.ts";
 import { Session, conflict } from "./session.ts";
-import { otherService } from "./launch.ts";
+import { controlOf, otherService } from "./launch.ts";
+import { openPort } from "../box-port.ts";
+import { ServerTools } from "./server-tools.ts";
+import { announcePictures } from "./pictures.ts";
 import { Delivery } from "./delivery.ts";
 import { switchFallback, workedThisTurn } from "./fallback.ts";
 import { leftOver, retold, unheardIn } from "./heard.ts";
@@ -56,19 +59,33 @@ export class Run extends Session {
       onRefused: (no) => void (this.delivery.refused = no),
       said: () => this.turn?.words[0] ?? "",
     });
+    const serverTools = new ServerTools({
+      servers: shared.servers,
+      asks: this.asks,
+      turn: () => (this.turn?.signal.aborted ? null : this.turn),
+      mode: () => modeOf(this.rec()),
+      grant: () => this.grant,
+      alone: () => Boolean(shared.store.getSession(id)?.practice),
+      outside: (port) => openPort(controlOf(shared, id), port),
+      keep: (server, tool, answer) => announcePictures(this.emit, shared.store.dir, id, server, tool, answer),
+    });
     this.agent = new Agent(shared, id, {
       emit: this.emit,
       onUpdate: (u) => this.updates.handle(u),
       onPermission: (params) => this.permission(params),
       onExit: () => this.lost(),
-      tools: agentTools({
-        emit: this.emit,
-        asks: this.asks,
-        turn: () => (this.turn?.signal.aborted ? null : this.turn),
-        outside: () => (this.outside ??= new Outside(this.agent.project().path, this.asks)),
-        note: () => this.agent.note,
-        alone: () => Boolean(shared.store.getSession(id)?.practice),
-      }),
+      serverTools,
+      tools: {
+        ...agentTools({
+          emit: this.emit,
+          asks: this.asks,
+          turn: () => (this.turn?.signal.aborted ? null : this.turn),
+          outside: () => (this.outside ??= new Outside(this.agent.project().path, this.asks)),
+          note: () => this.agent.note,
+          alone: () => Boolean(shared.store.getSession(id)?.practice),
+        }),
+        server: (name) => serverTools.served(name),
+      },
     });
     this.delivery = new Delivery(this.agent, shared.steerTimeoutMs, () => !otherService(this.rec()), {
       practice: () => Boolean(this.rec().practice),

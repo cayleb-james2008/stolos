@@ -33,12 +33,24 @@ export function useActions({ openId, running, open, putSession, setState, refres
     const post = (what: string, tail: string, body: unknown = {}, id = openId) =>
       id ? attempt(what, () => api(sessionUrl(id, tail), body)) : Promise.resolve(false);
 
-    const newRun = async (projectId: string): Promise<boolean> =>
+    const newRun = async (projectId: string | null): Promise<boolean> =>
       attempt("Could not start a run", async () => {
-        const r = await api<{ session: SessionRec }>("/api/sessions", { projectId });
+        const r = await api<{ session: SessionRec }>("/api/sessions", projectId ? { projectId } : {});
         putSession(r.session);
         await open(r.session.id);
       });
+
+    const deliver = async (id: string, clean: string, images: PromptImage[]): Promise<boolean> => {
+      const settle = say(id, clean, images);
+      try {
+        await api(sessionUrl(id, "prompt"), { text: clean, ...(images.length ? { images } : {}) });
+        return await settle(true);
+      } catch (e) {
+        if (await settle(e instanceof NoAnswer ? null : false)) return true;
+        onError("Could not send: " + errText(e));
+        return false;
+      }
+    };
 
     return {
       newRun,
@@ -49,16 +61,11 @@ export function useActions({ openId, running, open, putSession, setState, refres
         if (rename) return post("Could not rename", "rename", { title: rename[1] });
         if (running.current) return post("Could not send", "steer", { text: clean });
         if (!openId) return false;
-        const settle = say(openId, clean, images);
-        try {
-          await api(sessionUrl(openId, "prompt"), { text: clean, ...(images.length ? { images } : {}) });
-          return await settle(true);
-        } catch (e) {
-          if (await settle(e instanceof NoAnswer ? null : false)) return true;
-          onError("Could not send: " + errText(e));
-          return false;
-        }
+        return deliver(openId, clean, images);
       },
+      /** Sends his first words to a run the start screen has just picked. */
+      sendTo: (id: string, text: string, images: PromptImage[]): Promise<boolean> =>
+        running.current ? Promise.resolve(false) : deliver(id, text.trim(), images),
       /** The engine needs most of a second to start, so it starts while he types. */
       warm: () => void (openId && !running.current && api(sessionUrl(openId, "warm"), {}).catch(() => {})),
       // A step that is under way may take seconds to end, so the screen says at once that he was heard.

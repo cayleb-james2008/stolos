@@ -10,6 +10,7 @@ import { freshLogin } from "./login.ts";
 import { modeOf, modeOption } from "./mode.ts";
 import { asSkills, skillAccess } from "./skills.ts";
 import type { DoorTools } from "./door.ts";
+import type { ServerTools } from "./server-tools.ts";
 import type { Loaded } from "../memory.ts";
 import { systemPrompt } from "./prompt.ts";
 import { folderGone } from "./reason.ts";
@@ -23,6 +24,7 @@ export type AgentHandlers = {
   onPermission: (params: any) => Promise<unknown>;
   onExit: () => void;
   tools: DoorTools;
+  serverTools: ServerTools;
 };
 
 /** The engine of one run, fx or Claude Code, and everything it is started with. */
@@ -115,7 +117,8 @@ export class Agent {
     const about = practice && this.shared.store.getProject(practice.memoryOf);
     // Built first so an unreadable vault fails before anything is started.
     const kind = engineOf(rec);
-    const system = await systemPrompt({ boxed, given: kind === "claude", project, notesOf: about, sessionId: rec.id, store: this.shared.store, vaultPath: this.shared.store.getVaultPath() });
+    const servers = await this.handlers.serverTools.offered();
+    const system = await systemPrompt({ boxed, given: kind === "claude", project, notesOf: about, sessionId: rec.id, store: this.shared.store, vaultPath: this.shared.store.getVaultPath(), servers });
     const skills = skillAccess(project.path);
     this.memory = { ...system.memory.loaded, skills: skills.names.size };
     this.note = practice ? null : system.memory.note;
@@ -124,7 +127,7 @@ export class Agent {
     this.token = this.shared.listener.register(rec.id, tools, () => serviceOf(this.rec()));
     const setup = {
       rec, project: project.path, boxed, permission, skills, token: this.token,
-      prompt: system.text,
+      prompt: system.text, servers,
       on: {
         update: this.handlers.onUpdate,
         permission: this.handlers.onPermission,
@@ -280,6 +283,7 @@ export class Agent {
     if (this.token) this.shared.listener.forget(this.token);
     this.token = "";
     await engine?.close(forget);
+    await this.handlers.serverTools.close();
     forgetPorts(this.control);
     if (engine) fs.rmSync(this.control, { force: true });
   }

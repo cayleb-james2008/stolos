@@ -44,7 +44,7 @@ When none fits, a block named ui-html holds one small drawing of its own: HTML w
 export const REMINDER =
   '[Stolos, not the user: the reply is drawn on a screen. Options you offer go in one choices block, things you need to know in one form block, sizes or numbers side by side in one chart or table block, as in "Showing things", never in a plain list. A small fix or a short answer needs none.]';
 
-export function instructions(boxed: boolean, has: { notes?: boolean; rules?: boolean } = {}): string {
+export function instructions(boxed: boolean, has: { notes?: boolean; rules?: boolean; servers?: string[] } = {}): string {
   return `You are the main agent in Stolos, a coding app. The user gives goals in plain, often dictated words and does not read code. Take the goal all the way to done, then say in a few plain sentences what changed and what you saw.
 
 Where you run
@@ -55,7 +55,9 @@ Run these with toolbox, by these exact names in "run":
 - mcp_stolos_check {"command": "npm test"}: every test, type check, lint and build, instead of shell. It waits for the end and says which failures are new since your change and which were there before it. Give the plain command, without tail, grep or || true.
 - mcp_stolos_run_outside {"command": "...", "why": "..."}: one exact command outside the box, for what the job itself needs there (push, deploy, restart a service, change files elsewhere, talk to a local app). The user is asked each time, so put what has to happen and its check in one command, with one plain line why.
 - mcp_stolos_ask_him {"question": "...", "choices": [{"title": "Keep both", "text": "what it means", "pick": true}]}: when the job turns on a choice only the user can make. Add "show" with a few words or ui blocks when the user has to see something first. Several questions at once are one form piece in your reply instead. Do not end your reply with a question of any other kind, and do not ask what you can find out or safely decide yourself.
-- mcp_stolos_plan {"steps": [{"text": "...", "state": "doing"}]}: the steps of a big job, todo, doing or done.${has.notes ? NOTE : ""}
+- mcp_stolos_plan {"steps": [{"text": "...", "state": "doing"}]}: the steps of a big job, todo, doing or done.${has.notes ? NOTE : ""}${has.servers?.length ? `\n\nHis tools\nTool servers: ${has.servers.join(", ")}.
+- They work on his computer, not in the box.
+- He is asked the first time you use one.` : ""}
 
 How to work
 1. Read the request word for word. Note every separate thing it asks for and what must stay the same. Names, numbers, messages and examples in it are exact requirements. An example also stands for its kind: "dates like 31 February" means every date that cannot exist. A rule in it holds for every case, so add no exception of your own. Where it says what the result should be, give exactly that, even if you would choose another, and say so at the end. "The same way as X" means everything X does, in every place it names.
@@ -74,9 +76,12 @@ For a job with several parts, show the plan first, keep it current, and build it
 export const learnedPart = (rules: string[]): string =>
   rules.length ? "[Stolos, not the user] Learned from the user's corrections in earlier runs. They hold here:\n" + rules.map((rule) => "- " + rule).join("\n") : "";
 
+const NO_PROJECT = `No project
+You have no project folder for this request: this folder is an empty scratch folder of Stolos. The user's projects can be read. To change anything on the computer, use mcp_stolos_run_outside, which asks the user first.`;
+
 export async function systemPrompt(opts: {
   boxed: boolean;
-  project: { id: string; name: string; path: string };
+  project: { id: string; name: string; path: string; noProject?: true };
   sessionId: string;
   store: ProjectMemoryStore;
   vaultPath?: string;
@@ -84,11 +89,15 @@ export async function systemPrompt(opts: {
   given?: boolean;
   /** For a practice copy: the real project, whose notes apply. Its earlier runs would tell the answer. */
   notesOf?: { name: string; path: string };
+  /** The tool servers this run was offered, by name. */
+  servers?: string[];
 }): Promise<{ text: string; memory: Memory }> {
   const recentRuns = opts.notesOf ? "" : recentProjectRuns(opts.store, opts.project.id, { excludeSessionId: opts.sessionId, maxChars: 700 });
   const memory = await startingMemory({ project: opts.notesOf ?? opts.project, vault: vaultFolder(opts.vaultPath), recentRuns, given: opts.boxed || Boolean(opts.given) });
-  const about = "Project: " + opts.project.name + " (" + opts.project.path + ")";
-  return { text: [instructions(opts.boxed, { notes: memory.canNote, rules: memory.rules }), about, memory.text].filter(Boolean).join("\n\n"), memory };
+  const about = opts.project.noProject
+    ? "No project folder. Scratch folder: " + opts.project.path
+    : "Project: " + opts.project.name + " (" + opts.project.path + ")";
+  return { text: [instructions(opts.boxed, { notes: memory.canNote, rules: memory.rules, servers: opts.servers }), about, opts.project.noProject ? NO_PROJECT : "", memory.text].filter(Boolean).join("\n\n"), memory };
 }
 
 const READ_ONLY = ["read_file", "glob_files", "grep_files"];

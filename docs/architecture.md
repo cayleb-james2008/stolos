@@ -148,7 +148,7 @@ All paths are under `server/src/`.
 | `run/turn.ts`, `run/evidence.ts`, `run/proof.ts` | The turn loop and what counts as proof. |
 | `run/compare.ts`, `run/old-tests.ts`, `run/manual.ts` | New or old failure, old tests, "Check now". |
 | `run/folders.ts` | One run at a time in a folder, unless you let two. |
-| `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `acp.ts`, `lines.ts` | The engine of a run, its box, `fx` over ACP. |
+| `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `rpc.ts`, `lines.ts` | The engine of a run, its box, `fx` over ACP. |
 | `claude/engine.ts`, `claude/launch.ts`, `claude/wire.ts` | Your Claude Code as the engine. |
 | `claude/stream.ts`, `claude/tools.ts` | What it reports, in the words of `fx`. |
 | `claude/folder.ts`, `claude/skills.ts`, `claude/prompt.ts`, `box-claude.ts` | What it gets and what it sees. |
@@ -185,7 +185,7 @@ Each event is numbered, logged and sent over `GET /api/events`. Removal events a
 | --- | --- |
 | Runs | `session.created`, `session.updated`, `session.info`, `session.error`, `session.removed`, `project.removed` |
 | Turn | `user.message`, `turn.started`, `turn.steered`, `turn.ended` |
-| Agent | `message.delta`, `thought.delta`, `tool.call`, `tool.update`, `plan`, `helper`, `memory`, `noted` |
+| Agent | `message.delta`, `thought.delta`, `tool.call`, `tool.update`, `tool.pictures`, `plan`, `helper`, `memory`, `noted` |
 | Waiting | `ask`, `ask.done` |
 | Proof | `check`, `changes`, `result` |
 | Other | `notice`, `config`, `commands`, `usage` |
@@ -199,18 +199,19 @@ POST bodies must be `application/json`.
 | --- | --- |
 | `/api/` | GET `events`, `health`, `state`, `skills`, `search/runs`, `fs/list`, `connections`; POST `settings` |
 | `/api/connections/:id` | POST the key; POST `/forget` |
-| `/api/projects` | POST; then `/:id/remove` (POST) |
+| `/api/projects` | POST; GET `for?text=`; then `/:id/remove` (POST) |
 | `/api/learned` | GET; then `/:id/forget`, `/:id/everywhere` (POST) |
 | `/api/sessions` | POST a new run |
-| `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name` |
+| `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name` |
 | `/api/sessions/:id/` | POST `warm`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove` |
 
 ## Your data
 
 - The data folder is `~/.local/share/fleet-ide/` (`FLEET_IDE_DATA` moves it): `state.json`,
-  `sessions/` (event logs, with your pictures), `logs/`, `shadow/` (snapshots), `agents/`,
-  `claude/` (Claude Code's folder for each run, gone with the run), model lists, `learned.json` and `exams/` (the rules and what their answers must meet), and `tmp/`, `runs/`, `c/` and
+  `sessions/` (event logs, with your pictures), `pictures/` (pictures tools sent back, gone with the run), `logs/`, `shadow/` (snapshots), `agents/`,
+  `claude/` (Claude Code's folder for each run, gone with the run), model lists, `learned.json` and `exams/` (the rules and what their answers must meet), `no-project/` (one empty folder for each run that has no project, gone with the run), and `tmp/`, `runs/`, `c/` and
   `copies/` (project copies), which are cleared at start. Folders are 0700.
+  A run with no project is listed under "No project" on the left. Its agent is told that his projects can be read and that a change on the computer goes through `run_outside`.
 - A broken `state.json` is moved aside. One that cannot be read stops startup.
 - Your notes folder (default `~/Work/vault`) is read at the start of a run. Stolos writes there only
   the `note` lines, and a line you press "Keep for every agent" on. `fx` keeps its sessions in

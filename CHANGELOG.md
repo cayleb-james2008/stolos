@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **A run with no folder.** When his words name none of his projects and none is open, Stolos starts the run in an empty
+  folder of its own and lists it under "No project". The agent is told that his projects can be read and that changes on the
+  computer go through `run_outside`.
+
+### Fixed
+
+- Two updates of the installed app at the same time no longer get in each other's way: the second one waits. A second
+  test copy (`npm run copy`) takes the next free port.
+
 ## [0.12.0] — 2026-12-22
 
 ### Added
