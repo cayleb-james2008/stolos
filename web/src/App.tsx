@@ -27,11 +27,12 @@ import { Boot } from "@/components/Boot";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Palette, type Command } from "@/components/Palette";
 import { Button } from "@/components/ui/Button";
+import { api, errText } from "@/lib/api";
 import { Dialog } from "@/components/ui/Dialog";
 import { toMessageBox, useMediaQuery, useStored } from "@/lib/hooks";
 import { runTitle } from "@/lib/format";
 import { pendingAsks } from "@/lib/run-view";
-import type { PromptImage } from "@/lib/types";
+import type { PromptImage, SessionRec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const messageBox = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]");
@@ -71,7 +72,8 @@ export default function App() {
   const state = app.state;
   const session = state?.sessions.find((s) => s.id === openId) ?? null;
   const [fallbackProject, setFallbackProject] = useState<string | null>(null);
-  const projectId = session?.projectId ?? fallbackProject ?? state?.projects[0]?.id ?? null;
+  const [freshDraft, setFreshDraft] = useState<Draft>(NO_DRAFT);
+  const projectId = session ? (session.noProject ? null : session.projectId) : fallbackProject ?? state?.projects[0]?.id ?? null;
   const project = state?.projects.find((p) => p.id === projectId) ?? null;
   const draft = session ? drafts[session.id] ?? NO_DRAFT : NO_DRAFT;
   const startTarget = useStartTarget({
@@ -81,6 +83,19 @@ export default function App() {
     current: project ? { name: project.name, path: project.path } : null,
   });
   const startId = state?.projects.find((p) => startTarget.target && p.path === startTarget.target.path)?.id ?? projectId;
+
+  // With no folder at all, his first words make a run with no project, in an empty folder of Stolos.
+  const sendFresh = async (text: string, images: PromptImage[]): Promise<boolean> => {
+    try {
+      const r = await api<{ session: SessionRec }>("/api/sessions", {});
+      app.putSession(r.session);
+      await open(r.session.id);
+      return actions.sendTo(r.session.id, text, images);
+    } catch (e) {
+      onError("Could not start a run: " + errText(e));
+      return false;
+    }
+  };
 
   // The start screen starts in the folder his words name, adding it when it is only in his notes.
   const startSend = startSender({
@@ -107,7 +122,7 @@ export default function App() {
   useEffect(() => {
     if (!session) return;
     setLastOpen(session.id);
-    setFallbackProject(session.projectId);
+    setFallbackProject(session.noProject ? null : session.projectId);
   }, [session?.id]);
 
   // The run that was open is gone (deleted, or its project removed).
@@ -241,7 +256,26 @@ export default function App() {
             {!session ? (
               <div className="flex flex-1 flex-col items-center justify-center px-6 pb-24 text-center">
                 {!opening && <Hello project={project?.name ?? ""} />}
-                {!opening && <Button size="md" variant="primary" onClick={() => (project ? void actions.newRun(project.id) : setAdding(true))}>{project ? "New run" : "Add a project"}</Button>}
+                {!opening && (project
+                  ? <Button size="md" variant="primary" onClick={() => void actions.newRun(project.id)}>New run</Button>
+                  : (
+                    <>
+                      <div className="mt-5 w-full max-w-190 text-left">
+                        <Composer
+                          key="new"
+                          session={null}
+                          running={false}
+                          options={[]}
+                          connections={connections}
+                          draft={freshDraft}
+                          setDraft={setFreshDraft}
+                          onError={onError}
+                          onSend={sendFresh}
+                        />
+                      </div>
+                      <Button className="mt-4" size="md" variant="primary" onClick={() => setAdding(true)}>Add a project</Button>
+                    </>
+                  ))}
                 <div className="mt-4">{errorNote}</div>
               </div>
             ) : (

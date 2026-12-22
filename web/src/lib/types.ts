@@ -15,6 +15,8 @@ export type SessionRec = {
   connection?: ConnectionId;
   effort?: string;
   turns: number;
+  /** A run with no project: shown under "No project". */
+  noProject?: true;
   lastStopReason?: string | null;
 };
 

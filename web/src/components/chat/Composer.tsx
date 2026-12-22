@@ -15,7 +15,8 @@ export type Draft = { text: string; images: PromptImage[] };
 export const NO_DRAFT: Draft = { text: "", images: [] };
 
 export function Composer({ session, running, options, connections, draft, setDraft, onError, onSend }: {
-  session: SessionRec;
+  /** Null only before there is a run at all: the first words make one. */
+  session: SessionRec | null;
   running: boolean;
   options: ConfigOption[];
   connections: Connections;
@@ -36,8 +37,8 @@ export function Composer({ session, running, options, connections, draft, setDra
 
   // The cursor is in the box when a run opens (not on a phone, where it would raise the keyboard).
   useEffect(() => {
-    if (window.matchMedia("(pointer: fine)").matches) box.current?.focus();
-  }, [session.id]);
+    if (session && window.matchMedia("(pointer: fine)").matches) box.current?.focus();
+  }, [session?.id]);
 
   const send = async () => {
     if (empty) return;
@@ -120,7 +121,7 @@ export function Composer({ session, running, options, connections, draft, setDra
         <Button variant="ghost" size="icon" aria-label="Add a picture" disabled={running} onClick={() => file.current?.click()}>
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
-        <Pickers session={session} options={options} connections={connections} />
+        {session && <Pickers session={session} options={options} connections={connections} />}
         <Button
           variant={empty && !running ? "ghost" : "primary"}
           size="icon"
