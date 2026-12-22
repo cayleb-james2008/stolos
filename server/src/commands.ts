@@ -45,13 +45,21 @@ export function listCommands(home = os.homedir()): CommandInfo[] {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Where `/NAME` finds its file, or null when he has no such command. */
+export function commandFile(name: string, home = os.homedir()): string | null {
+  if (!/^[\w-]+$/.test(name)) return null;
+  const file = path.join(commandsRoot(home), name + ".md");
+  return readCommand(file) ? file : null;
+}
+
 /** `/NAME words`: the command file's text, with $ARGUMENTS replaced by his words. A skill of the same name wins. */
 export function expandCommand(message: string, isSkill: (name: string) => boolean, home = os.homedir()): string {
   const match = /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(message);
   if (!match) return message;
   const name = match[1]!;
   if (isSkill(name)) return message;
-  const cmd = readCommand(path.join(commandsRoot(home), name + ".md"));
+  const file = commandFile(name, home);
+  const cmd = file && readCommand(file);
   if (!cmd) return message;
   const args = (match[2] ?? "").trim();
   const usesArgs = cmd.body.includes("$ARGUMENTS");
