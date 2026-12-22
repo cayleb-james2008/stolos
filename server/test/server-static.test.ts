@@ -6,6 +6,7 @@ import path from "node:path";
 import { Store } from "../src/store.ts";
 import { Runs } from "../src/run/runs.ts";
 import { createHttpServer } from "../src/server.ts";
+import { keepPictures } from "../src/run/pictures.ts";
 import { request, boot } from "./server-kit.ts";
 
 test("static files are served with confinement and unknown APIs 404", async () => {
@@ -45,6 +46,30 @@ test("prompt image validation rejects bad payloads with 400", async () => {
       body: JSON.stringify({ text: "hi", images: Array.from({ length: 5 }, () => ({ mimeType: "image/png", data: "aGVsbG8=" })) }),
     });
     assert.equal(tooMany.status, 400);
+  } finally {
+    runs.dispose();
+    server.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("a picture a tool sent is served by its name, and nothing else", async () => {
+  const { runs, store, server, port } = await boot();
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-pic-api-"));
+  const p = store.addProject(folder);
+  store.addSession({ id: "ses_pic", projectId: p.id, fxSessionId: null, title: "Pic", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
+  keepPictures(store.dir, "ses_pic", [{ type: "image", mimeType: "image/png", data: PNG.toString("base64") }]);
+  const h = { host: "127.0.0.1:" + port };
+  try {
+    const pic = await request(port, "GET", "/api/sessions/ses_pic/pictures/000001.png", { headers: h });
+    assert.equal(pic.status, 200);
+    assert.equal(pic.headers["content-type"], "image/png");
+    assert.equal(pic.headers["x-content-type-options"], "nosniff");
+    const missing = await request(port, "GET", "/api/sessions/ses_pic/pictures/000002.png", { headers: h });
+    assert.equal(missing.status, 404);
+    const bad = await request(port, "GET", "/api/sessions/ses_pic/pictures/..%2f..%2fstate.json", { headers: h });
+    assert.equal(bad.status, 404);
   } finally {
     runs.dispose();
     server.close();

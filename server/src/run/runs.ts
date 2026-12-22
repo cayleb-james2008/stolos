@@ -25,6 +25,7 @@ import { writeProfiles } from "./prompt.ts";
 import { resolveFxPath, fxReady, fxVersion } from "./fx.ts";
 import { changes, diff, undo, type Trees } from "./changes.ts";
 import { recover } from "./recover.ts";
+import { forgetPictures } from "./pictures.ts";
 import { Learned } from "../practice/learned.ts";
 import { ToolServers } from "../tool-servers/servers.ts";
 import { clearPractice } from "../practice/leftovers.ts";
@@ -280,7 +281,7 @@ export class Runs {
     const hidden = this.store.getSession(id)?.hidden;
     await run?.close(true);
     this.runs.delete(id);
-    forgetFolder(this.store.dir, id);
+    forgetFolder(this.store.dir, id); forgetPictures(this.store.dir, id);
     const ok = this.store.removeSession(id);
     if (ok && !hidden) this.learned.dropSession(id);
     if (ok && !hidden) this.events.broadcast("session.removed", { id }, id);

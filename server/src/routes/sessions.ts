@@ -3,6 +3,7 @@ import type http from "node:http";
 import path from "node:path";
 import type { Store } from "../store.ts";
 import type { Runs } from "../run/runs.ts";
+import { readPicture } from "../run/pictures.ts";
 import { decodeParam, readJson, sendJson, type Sendable } from "../http-io.ts";
 import { ensurePrivateDir, uid } from "../util.ts";
 import { pagingMeta, parseSessionPageQuery, sendSessionEventsPage } from "../session-paging-http.ts";
@@ -24,6 +25,14 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
     else if (action === "changes" && !rest) sendJson(res, 200, await runs.changes(id, turn));
     else if (action === "diff" && !rest) sendJson(res, 200, await runs.diff(id, turn, url.searchParams.get("path") || ""));
     else if (action === "helpers" && rest) sendJson(res, 200, runs.helperSteps(id, rest));
+    else if (action === "pictures" && rest) {
+      const picture = readPicture(store.dir, id, rest);
+      if (!picture) res.writeHead(404).end();
+      else {
+        res.writeHead(200, { "content-type": picture.type, "cache-control": "no-store", "x-content-type-options": "nosniff" });
+        res.end(picture.bytes);
+      }
+    }
     else return false;
     return true;
   }
