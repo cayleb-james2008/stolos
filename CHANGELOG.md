@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows
 
 - After a crash, files he changed himself before Stolos started again are listed as "Changed after Stolos had stopped",
   and Undo leaves them alone.
+- After a crash the app answers at once while it recovers the interrupted run, so the launcher no longer says "server did
+  not come up" on a big folder. The run shows as working until recovery is done, and a message sent to it waits.
 - Two updates of the installed app at the same time no longer get in each other's way: the second one waits. A second
   test copy (`npm run copy`) takes the next free port.
 

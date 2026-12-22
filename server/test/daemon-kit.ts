@@ -49,7 +49,7 @@ export function running(folder: string): number[] {
 
 export type Daemon = { child: ChildProcess; port: number; logs: () => string };
 
-export async function startDaemon(dataDir: string, dir: string): Promise<Daemon> {
+export async function startDaemon(dataDir: string, dir: string, opts: { env?: NodeJS.ProcessEnv; waitRecovered?: boolean } = {}): Promise<Daemon> {
   const port = await freePort();
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -61,6 +61,7 @@ export async function startDaemon(dataDir: string, dir: string): Promise<Daemon>
     FLEET_IDE_VAULT: path.join(dir, "vault"),
     FLEET_IDE_FLEET_REPO: path.join(dir, "no-fleet"),
     PATH: (process.env.PATH || "").split(":").filter((d) => !d.endsWith("/.local/bin")).join(":"),
+    ...opts.env,
   };
   fs.mkdirSync(env.FLEET_IDE_VAULT!, { recursive: true });
   const child = spawn(process.execPath, [MAIN], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -77,6 +78,14 @@ export async function startDaemon(dataDir: string, dir: string): Promise<Daemon>
   } catch (err) {
     child.kill("SIGKILL"); // on a busy computer it may still come up, and nobody would end it
     throw err;
+  }
+  // The app answers at once; unless asked to, wait until recovery of the previous process is done.
+  if (opts.waitRecovered !== false) {
+    await waitFor(async () => {
+      const res = await fetch(`http://127.0.0.1:${port}/api/state`);
+      const state = (await res.json()) as { sessions: { status: string }[] };
+      return !state.sessions.some((s) => s.status === "running" || s.status === "attention");
+    }, 10_000, "recovery");
   }
   return d;
 }

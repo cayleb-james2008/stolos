@@ -95,7 +95,7 @@ test("secret workspace roots are refused on add, load and read", () => {
   assert.equal(loaded.listProjects().some((p) => p.id === "prj_late"), false);
 });
 
-test("sessions persist and a running status returns to idle on reload", () => {
+test("sessions persist and a running status stays until recovery settles it", () => {
   const dir = tempDir("fleet-store-");
   const store = new Store(dir);
   const folder = tempDir("fleet-proj-");
@@ -108,7 +108,7 @@ test("sessions persist and a running status returns to idle on reload", () => {
   const again = new Store(dir);
   again.load();
   const loaded = again.getSession("ses_1");
-  assert.equal(loaded?.status, "idle");
+  assert.equal(loaded?.status, "running");
   assert.equal(loaded?.turns, 1);
   assert.equal(again.readEvents("ses_1").length, 1);
   assert.equal(again.readEvents("ses_1")[0].type, "turn.started");

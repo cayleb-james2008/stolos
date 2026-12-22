@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { api, running, startDaemon, stopDaemon, waitFor } from "./daemon-kit.ts";
+import { api, running, sleep, startDaemon, stopDaemon, waitFor } from "./daemon-kit.ts";
 
 test("a killed turn's three files are listed and all come back after restart", { timeout: 30_000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-undo-"));
@@ -45,6 +45,7 @@ test("a killed turn's three files are listed and all come back after restart", {
     10_000,
     "the turn's edits and delete",
   );
+  await sleep(300); // let the debounced state save write the session
   await stopDaemon(d, true);
   for (const pid of running(projectDir)) try { process.kill(pid, "SIGKILL"); } catch {}
 
@@ -110,6 +111,7 @@ test("a file he changed after Stolos had stopped keeps his change when Undo runs
     10_000,
     "the turn's edits",
   );
+  await sleep(300); // let the debounced state save write the session
   await stopDaemon(d, true);
   for (const pid of running(projectDir)) try { process.kill(pid, "SIGKILL"); } catch {}
 
