@@ -1,5 +1,6 @@
 // Runs the server tests in one temporary folder of their own and removes it afterwards, also when they are stopped.
-// One that hangs is ended and named: a test after 2 minutes, a file that leaves something open after 15.
+// What hangs is ended and named: a test or a whole file after 10 minutes, everything after 15. The longest file takes
+// about one minute, and more than two on a busy computer.
 // usage: npm test [-- file.test.ts ...]
 import fs from "node:fs";
 import os from "node:os";
@@ -11,7 +12,7 @@ const files = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(p
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-test-"));
 process.on("exit", () => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
 
-const tests = spawn(process.execPath, ["--test", "--test-timeout=120000", ...files], { cwd: root, stdio: "inherit", env: { ...process.env, TMPDIR: folder, STOLOS_CLAUDE: "" } }); // never his own Claude Code
+const tests = spawn(process.execPath, ["--test", "--test-timeout=600000", ...files], { cwd: root, stdio: "inherit", env: { ...process.env, TMPDIR: folder, STOLOS_CLAUDE: "" } }); // never his own Claude Code
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => tests.kill(signal));
 setTimeout(() => {
   console.error("Not finished after 15 minutes. What still runs is named below.");
