@@ -56,11 +56,12 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, pra
       <div className="space-y-7 overflow-y-auto px-5 pb-6">
         <section className="space-y-3">
           <h3 className="font-medium">Look</h3>
-          <div role="radiogroup" aria-label="Look" className="grid w-full grid-cols-3 rounded-control bg-track p-0.5">
+          <div role="radiogroup" aria-label="Look" className="pills relative grid w-full grid-cols-3 rounded-control bg-track p-0.5">
+            <span aria-hidden="true" className="pill" style={{ translate: THEMES.findIndex(([id]) => id === theme) * 100 + "%" }} />
             {THEMES.map(([id, label]) => {
               const Icon = LOOKS[id];
               return (
-                <label key={id} className={cn("flex h-8 cursor-pointer items-center justify-center gap-2 rounded-chip font-medium transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-accent pointer-coarse:h-11", theme === id ? "bg-surface shadow-sheet" : "text-ink-2 hover:text-ink")}>
+                <label key={id} className={cn("relative flex h-8 cursor-pointer items-center justify-center gap-2 rounded-chip font-medium transition-colors duration-(--press) has-focus-visible:outline-2 has-focus-visible:outline-accent pointer-coarse:h-11", theme !== id && "text-ink-2 hover:text-ink")}>
                   <input type="radio" name="look" className="sr-only" checked={theme === id} onChange={() => onTheme(id)} />
                   <Icon className="size-4 text-icon" aria-hidden="true" />
                   {label}

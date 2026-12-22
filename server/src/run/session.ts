@@ -137,7 +137,7 @@ export abstract class Session {
   async compact() {
     return this.between(async () => {
       const engine = await this.agent.ensure();
-      const res = await engine.prompt([{ type: "text", text: "/compact" }], 120_000);
+      const res = await engine.compact();
       this.emit("notice", { text: "Context compacted.", tone: "info" });
       return { ok: true, usage: res?.usage ?? null };
     });
@@ -152,8 +152,8 @@ export abstract class Session {
     this.emit("session.updated", { session: rec });
     const engine = this.agent.engine;
     if (engine?.alive && this.idle) {
-      // The title stands here even if fx cannot rename its saved session.
-      await this.between(() => engine.prompt([{ type: "text", text: "/rename " + clean }], 15_000)).catch(() => {});
+      // The title stands here even if the engine cannot rename its saved session.
+      await this.between(() => engine.rename(clean)).catch(() => {});
     }
     return { ok: true, title: clean };
   }

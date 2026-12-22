@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./tokens.css";
+@import "./motion.css";
 
 @font-face { font-family: "Geist"; font-weight: 400; font-display: swap; src: url("./fonts/Geist-Regular.woff2") format("woff2"); }
 @font-face { font-family: "Geist"; font-weight: 500; font-display: swap; src: url("./fonts/Geist-Medium.woff2") format("woff2"); }
@@ -31,8 +32,9 @@
   .code { font-variant-emoji: text; font-family: var(--font-mono); font-size: 12.5px; line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--board); border: 1px solid var(--hairline); border-radius: var(--radius-control); padding: 8px 12px; }
   /* Rows far from the screen are not laid out or painted. */
   .offscreen-skip { content-visibility: auto; contain-intrinsic-size: auto 64px; }
-  /* A quiet row that opens or picks something: the sidebar, menus and lists all answer the pointer the same way. */
-  .row { display: flex; width: 100%; min-width: 0; align-items: center; gap: 8px; border-radius: var(--radius-control); text-align: left; transition: background-color var(--reveal), color var(--reveal); }
+  /* A quiet row that opens or picks something: the sidebar, menus and lists all answer the pointer the same way, at
+     once. Rows he runs the pointer over must not trail behind it. */
+  .row { display: flex; width: 100%; min-width: 0; align-items: center; gap: 8px; border-radius: var(--radius-control); text-align: left; }
   @media (hover: hover) and (pointer: fine) { .row:hover { background: var(--track); } }
   .row:active { background: var(--track); }
   /* The one place he types: a sheet of its own, a little nearer than the rest. */
@@ -45,6 +47,8 @@
   .switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 3px; background: var(--surface); box-shadow: 0 1px 2px rgba(17, 20, 28, 0.25); transition: transform var(--reveal) var(--ease); }
   .switch:checked { background: var(--accent); }
   .switch:checked::before { transform: translateX(14px); }
+  /* The chosen one of three, marked by a sheet that lies under it. */
+  .pill { pointer-events: none; position: absolute; inset: 2px auto 2px 2px; width: calc((100% - 4px) / 3); border-radius: var(--radius-chip); background: var(--surface); box-shadow: var(--shadow-sheet); }
   /* A line under the header, only once something has scrolled beneath it. */
   .scroll-edge { position: sticky; top: 0; z-index: 1; height: 1px; margin-bottom: -1px; background: var(--hairline); }
   .kbd { display: inline-grid; min-width: 20px; height: 20px; place-items: center; border: 1px solid var(--hairline); border-radius: 5px; background: var(--surface); padding: 0 5px; font-size: 12px; line-height: 1; color: var(--ink-3); }
@@ -61,7 +65,7 @@
 .ask .piece { border: 0; padding: 0; background: none; box-shadow: none; }
 
 /* A modal <dialog>: centred, or a panel from one side. */
-dialog.sheet { border: 0; padding: 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); }
+dialog.sheet { position: fixed; inset: 0; border: 0; padding: 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); }
 dialog.sheet:modal { overscroll-behavior: contain; }
 dialog.sheet::backdrop { background: var(--backdrop); overflow: hidden; overscroll-behavior: contain; }
 dialog.sheet[data-side="center"] { margin: auto; width: min(100vw - 24px, var(--dialog-width, 480px)); max-height: min(100dvh - 24px, 760px); border-radius: var(--radius-dialog); }
@@ -69,6 +73,18 @@ dialog.sheet[data-side="left"], dialog.sheet[data-side="right"] { height: 100dvh
 dialog.sheet[data-side="left"] { background: var(--canvas); }
 dialog.sheet[data-side="right"] { margin-left: auto; }
 dialog.sheet[open] { display: flex; flex-direction: column; }
+/* On its way out nothing in it can be pressed any more. */
+dialog.sheet:not([open]), .menu:not(:popover-open), [data-how="leaving"] { pointer-events: none; }
+
+/* The side panel stands 12 px from the sheet, whose own margin is part of that. */
+.beside { width: calc(var(--spacing) * 95); margin-left: -8px; flex-shrink: 0; }
+/* While one look fades into the other he can already press things. */
+::view-transition { pointer-events: none; }
+/* Two signs in one place, of which one shows. */
+.turn > * { grid-area: 1 / 1; }
+.turn > [data-off] { opacity: 0; }
+/* Holds what opens under a line, with its margins inside. */
+.fold { display: flow-root; }
 
 /* A popover menu under or over the button that opens it. */
 .menu { margin: 6px 0; padding: 4px; border: 0; border-radius: var(--radius-card); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); position: fixed; inset: auto; position-area: top span-right; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; max-height: min(60dvh, 420px); overflow-y: auto; min-width: 224px; max-width: min(340px, 100vw - 16px); }
@@ -83,50 +99,6 @@ dialog.sheet[open] { display: flex; flex-direction: column; }
   select.field option { min-height: 32px; padding: 6px 8px; border-radius: var(--radius-control); }
   select.field option:is(:hover, :focus-visible) { background: var(--track); outline: none; }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  dialog.sheet[open] { transition: translate var(--enter) var(--ease), opacity var(--enter) var(--ease); }
-  .menu:popover-open { transition: translate var(--reveal) var(--ease), opacity var(--reveal) var(--ease); }
-  /* The panel pushes the chat aside instead of jumping in. */
-  .beside { transition: margin-right var(--enter) var(--ease), opacity var(--enter) var(--ease); }
-  /* What appears while he watches slides in a little. What was there when the run opened does not. */
-  [data-live] .enter { transition: translate var(--enter) var(--ease), opacity var(--enter) var(--ease); }
-  @starting-style {
-    dialog.sheet[open] { opacity: 0; translate: 0 6px; }
-    dialog.sheet[open][data-side="left"] { translate: -20px 0; }
-    dialog.sheet[open][data-side="right"] { translate: 20px 0; }
-    .menu:popover-open { opacity: 0; translate: 0 4px; }
-    .beside { opacity: 0; margin-right: calc(var(--spacing) * -95); }
-    [data-live] .enter { opacity: 0; translate: 0 6px; }
-  }
-}
-
-/* Four pixels taking turns: the one sign for "under way". */
-.chase { display: inline-grid; flex-shrink: 0; grid-template-columns: 4px 4px; gap: 2px; }
-.chase i { width: 4px; height: 4px; border-radius: 1px; background: currentColor; opacity: 0.25; animation: chase 1s steps(1) infinite; }
-.chase i:nth-child(2) { animation-delay: 250ms; }
-.chase i:nth-child(4) { animation-delay: 500ms; }
-.chase i:nth-child(3) { animation-delay: 750ms; }
-@keyframes chase { 0% { opacity: 1; } 25% { opacity: 0.6; } 50% { opacity: 0.25; } }
-/* The block of a plan's step that is being done. */
-.at-turn { opacity: 0.4; animation: at-turn 1s steps(1) infinite; }
-@keyframes at-turn { 50% { opacity: 0.8; } }
-/* A member of the crew at work: one pixel up, one pixel down. */
-.at-work { animation: at-work 900ms steps(1) infinite; }
-@keyframes at-work { 50% { transform: translateY(-1px); } }
-.spin { animation: spin 1s linear infinite; transform-origin: center; }
-
-@media (prefers-reduced-motion: reduce) {
-  .chase i:nth-child(1), .chase i:nth-child(4) { opacity: 1; }
-  *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
-}
-
-@supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .scroll-edge { animation: scroll-edge linear both; animation-timeline: scroll(nearest); animation-range: 0 32px; }
-  }
-}
-@keyframes scroll-edge { from { opacity: 0; } to { opacity: 1; } }
 
 /* What an agent writes, set as a page to read. */
 .md { overflow-wrap: anywhere; font-size: 15px; line-height: 25px; }
@@ -153,14 +125,3 @@ dialog.sheet[open] { display: flex; flex-direction: column; }
 .md a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; transition: text-decoration-color var(--reveal); }
 .md a:hover { text-decoration-color: currentColor; }
 .small-md .md { font-size: 14px; line-height: 21px; }
-/* A chart's marks grow once from where they start. */
-@media (prefers-reduced-motion: no-preference) {
-  .grow-up { transform-origin: bottom; animation: grow-y var(--enter) var(--ease) backwards; }
-  .grow-down { transform-origin: top; animation: grow-y var(--enter) var(--ease) backwards; }
-  .grow-right { transform-origin: left; animation: grow-x var(--enter) var(--ease) backwards; }
-  .grow-left { transform-origin: right; animation: grow-x var(--enter) var(--ease) backwards; }
-  .reveal { animation: reveal var(--enter) var(--ease) backwards; }
-}
-@keyframes grow-y { from { transform: scaleY(0); } }
-@keyframes grow-x { from { transform: scaleX(0); } }
-@keyframes reveal { from { clip-path: inset(-8px 100% -8px -8px); } to { clip-path: inset(-8px -8px -8px -8px); } }

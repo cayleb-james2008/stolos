@@ -47,8 +47,8 @@ export function Panel({ sessionId, run, tab, onTab, helper, onHelper, onClose, v
   return (
     <aside aria-label="Fleet, changes and memory" className="flex h-full min-h-0 flex-col pt-2">
       <div className="flex h-13 shrink-0 items-center gap-2 px-3">
-        <div role="tablist" aria-label="Side panel" className="relative grid flex-1 grid-cols-3 rounded-control bg-ink/5 p-0.5">
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc((100%-4px)/3)] rounded-chip bg-surface shadow-sheet transition-transform duration-200 ease-house" style={{ transform: "translateX(" + index * 100 + "%)" }} />
+        <div role="tablist" aria-label="Side panel" className="pills relative grid flex-1 grid-cols-3 rounded-control bg-ink/5 p-0.5">
+          <span aria-hidden="true" className="pill" style={{ translate: index * 100 + "%" }} />
           {TABS.map(([id, label], i) => (
             <button
               key={id}
@@ -61,7 +61,7 @@ export function Panel({ sessionId, run, tab, onTab, helper, onHelper, onClose, v
               tabIndex={tab === id ? 0 : -1}
               onClick={() => onTab(id)}
               onKeyDown={(e) => onKeyDown(e, i)}
-              className={cn("relative flex h-7 items-center justify-center gap-1.5 rounded-chip text-meta font-medium transition-colors duration-150 pointer-coarse:h-10", tab === id ? "text-ink" : "text-ink-2 hover:text-ink")}
+              className={cn("relative flex h-7 items-center justify-center gap-1.5 rounded-chip text-meta font-medium transition-colors duration-(--press) pointer-coarse:h-10", tab === id ? "text-ink" : "text-ink-2 hover:text-ink")}
             >
               {label}
               {counts[id] > 0 && <Badge tone={id === "fleet" && asks ? "warn" : "quiet"} className="h-4.5 min-w-4.5 px-1">{counts[id]}</Badge>}

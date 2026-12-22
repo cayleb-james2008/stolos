@@ -6,7 +6,8 @@ import type {
 import { applyEvent } from "./run-events.ts";
 
 export type Item =
-  | { kind: "you"; id: string; text: string; images?: PromptImage[]; steer?: boolean }
+  /** `sent`: on the screen already, and still on its way to the server. */
+  | { kind: "you"; id: string; text: string; images?: PromptImage[]; steer?: boolean; sent?: boolean }
   | { kind: "agent"; id: string; text: string }
   | { kind: "work"; id: string; steps: ToolState[]; startedAt: number; endedAt: number; turnId: string }
   /** The helpers of one turn, as they were then: a later turn may give the same name new work. */
@@ -37,7 +38,10 @@ export type RunState = {
   heard: boolean;
   turns: number;
   stopped: boolean;
-  title: string;
+  /** What his message put aside when he sent it: it is back should the message not get there. */
+  aside: Pick<RunState, "plan" | "heard" | "stopped" | "running" | "turnStartedAt"> | null;
+  /** He pressed Stop, and the work has not ended yet. */
+  stopping: boolean;
   configOptions: ConfigOption[];
   seq: number;
 };
@@ -46,7 +50,7 @@ export function emptyRun(): RunState {
   return {
     items: [], toolAt: {}, asks: {}, helpers: {}, checks: [], changes: {},
     results: {}, plan: [], skills: [], memory: null, noted: [], running: false, turnId: "", turnStartedAt: 0, heard: false, turns: 0,
-    stopped: false, title: "", configOptions: [], seq: 0,
+    stopped: false, aside: null, stopping: false, configOptions: [], seq: 0,
   };
 }
 

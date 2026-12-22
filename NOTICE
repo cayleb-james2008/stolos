@@ -8,6 +8,8 @@ This product includes third-party components:
 - Rattle (anthropics/rattle) — Apache-2.0. Gate core source in core/rattle/src/main.rt;
   the bootstrapped toolchain artifacts are local build inputs, not shipped binaries.
 - fx (vercel-labs/fx) — Apache-2.0. External engine, invoked as a child process; not vendored.
+- Claude Code (Anthropic) — proprietary, not part of this product. On a Claude model the user's own
+  installation is invoked as a child process.
 - Fleet sidebar (cayleb-james2008, MIT) — the avatar art, palette and fonts in web/src.
 - React, clsx, tailwind-merge — MIT; npm dependencies carry their own licences in node_modules.
 - Lucide icons — ISC. Geist fonts — SIL Open Font License 1.1 (web/src/fonts/*-OFL.txt).

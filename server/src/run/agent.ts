@@ -1,13 +1,14 @@
 import fs from "node:fs";
 import { boxStatus, type BoxSpec } from "../box.ts";
 import { forgetPorts } from "../box-port.ts";
+import { claudeEngine } from "../claude/launch.ts";
 import type { ConfigOption, SessionRec } from "../types.ts";
-import { Engine } from "./engine.ts";
-import { INSIDE_PORT } from "./listener.ts";
-import { boxOf, controlOf, engineBox, otherService, ownSettings, serviceOf } from "./launch.ts";
+import type { Engine } from "./engine.ts";
+import { handover } from "./handover.ts";
+import { boxOf, controlOf, engineOf, fxEngine, otherService, serviceOf } from "./launch.ts";
 import { freshLogin } from "./login.ts";
 import { modeOf, modeOption } from "./mode.ts";
-import { skillAccess } from "./skills.ts";
+import { asSkills, skillAccess } from "./skills.ts";
 import type { DoorTools } from "./door.ts";
 import type { Loaded } from "../memory.ts";
 import { systemPrompt } from "./prompt.ts";
@@ -24,7 +25,7 @@ export type AgentHandlers = {
   tools: DoorTools;
 };
 
-/** The fx process of one run and everything it is started with. */
+/** The engine of one run, fx or Claude Code, and everything it is started with. */
 export class Agent {
   engine: Engine | null = null;
   configOptions: ConfigOption[] = [];
@@ -32,7 +33,7 @@ export class Agent {
   memory: (Loaded & { skills: number }) | null = null;
   /** His note on this project, where the agent may add a line. */
   note: string | null = null;
-  skills = new Set<string>();
+  private skills = new Map<string, string>();
   private starting: Promise<Engine> | null = null;
   private launched = "";
   private token = "";
@@ -83,10 +84,10 @@ export class Agent {
 
   private launchKey(): string {
     // Another service means other settings and no ChatGPT sign-in, so fx starts again.
-    return modeOf(this.rec()) + "|" + this.boxed + "|" + otherService(this.rec());
+    return [modeOf(this.rec()), this.boxed, otherService(this.rec()), engineOf(this.rec())].join("|");
   }
 
-  /** A running fx in the run's current mode; restarts and resumes it when the mode changed. */
+  /** A running engine in the run's current mode; restarts and resumes it when the mode changed. */
   async ensure(): Promise<Engine> {
     if (this.starting) return this.starting;
     if (this.engine?.alive && this.launched === this.launchKey() && !this.engine.stale) return this.engine;
@@ -113,52 +114,65 @@ export class Agent {
     // Practice gets the notes of the project it practises for.
     const about = practice && this.shared.store.getProject(practice.memoryOf);
     // Built first so an unreadable vault fails before anything is started.
-    const system = await systemPrompt({ boxed, project, notesOf: about, sessionId: rec.id, store: this.shared.store, vaultPath: this.shared.store.getVaultPath() });
+    const kind = engineOf(rec);
+    const system = await systemPrompt({ boxed, given: kind === "claude", project, notesOf: about, sessionId: rec.id, store: this.shared.store, vaultPath: this.shared.store.getVaultPath() });
     const skills = skillAccess(project.path);
     this.memory = { ...system.memory.loaded, skills: skills.names.size };
     this.note = practice ? null : system.memory.note;
     this.skills = skills.names;
     const tools = system.memory.canNote ? this.handlers.tools : { ...this.handlers.tools, note: undefined };
     this.token = this.shared.listener.register(rec.id, tools, () => serviceOf(this.rec()));
-    const port = await this.shared.listener.ready();
-    const door = {
-      type: "http",
-      name: "stolos",
-      url: `http://127.0.0.1:${boxed ? INSIDE_PORT : port}/door/${rec.id}`,
-      headers: [{ name: "Authorization", value: "Bearer " + this.token }],
-    };
-    const engine = new Engine({
-      fxPath: this.shared.fxPath,
-      box: boxed ? await engineBox(this.shared, rec, project.path, this.token, skills) : null,
-      unboxed: boxed ? undefined : await ownSettings(this.shared, rec, this.token, skills),
-      permission,
-      model: rec.connection && rec.model ? this.shared.connections?.fxModel(rec.connection, rec.model) : undefined,
-      cwd: project.path,
-      logFile: this.shared.store.fxLogPath(rec.id),
-      systemPrompt: system.blocks,
-      mcpServers: [door],
-      onUpdate: this.handlers.onUpdate,
-      onPermission: this.handlers.onPermission,
-      onExit: () => {
-        forgetPorts(this.control);
-        this.handlers.onExit();
+    const setup = {
+      rec, project: project.path, boxed, permission, skills, token: this.token,
+      prompt: system.text,
+      on: {
+        update: this.handlers.onUpdate,
+        permission: this.handlers.onPermission,
+        exit: () => {
+          forgetPorts(this.control);
+          this.handlers.onExit();
+        },
       },
-    });
+    } as const;
+    const engine: Engine = kind === "claude" ? await claudeEngine(this.shared, setup) : await fxEngine(this.shared, setup);
     this.engine = engine;
-    // pasta makes a fresh one; only the run's main fx owns this socket.
+    // pasta makes a fresh one; only the run's own engine owns this socket.
     fs.rmSync(this.control, { force: true });
-    const started = await engine.start(rec.fxSessionId);
-    this.shared.store.updateSession(rec.id, { fxSessionId: started.sessionId });
+    // Neither engine can open what the other has saved.
+    const saved = (rec.savedBy ?? "fx") === kind ? rec.fxSessionId : null;
+    const started = await engine.start(saved);
+    this.shared.store.updateSession(rec.id, { fxSessionId: started.sessionId, savedBy: kind === "claude" ? "claude" : undefined });
+    // Its conversation was lost, or another engine had it. Kept with the run: the app may go away before he sends anything.
+    if (started.resumeLost || (rec.fxSessionId && !saved)) this.shared.store.updateSession(rec.id, { untold: true });
     if (this.launchKey() !== key) return this.start();
     this.launched = key;
     // Its first turn is under way: nothing was said to it yet that could be lost.
     if (started.resumeLost && rec.lastStopReason) {
-      this.handlers.emit("notice", { text: "The engine could not resume the previous context; started a fresh context for this run.", tone: "warn" });
+      this.handlers.emit("notice", { text: "The engine could not resume the earlier conversation, so it goes on from a summary of it.", tone: "warn" });
     }
     this.setOptions(started.configOptions);
     const picked = this.picked();
-    if (picked) await this.restoreModel(engine, picked);
+    // Claude Code was started on his choice; a resumed fx comes back with the model it had.
+    if (picked && kind === "fx") await this.restoreModel(engine, picked);
     return engine;
+  }
+
+  /** For an engine that knows nothing of this run yet: what was said and done. `all`: also in the turn that runs now;
+   *  otherwise that request follows by itself. */
+  story(all: boolean): string | null {
+    if (!this.rec().untold) return null;
+    const log = this.shared.events.eventsFor(this.sessionId);
+    return handover(all ? log : log.slice(0, Math.max(0, log.findLastIndex((e) => e.type === "user.message"))));
+  }
+
+  /** The engine has had a message, and the story with it. */
+  told(): void {
+    if (this.shared.store.getSession(this.sessionId)?.untold) this.shared.store.updateSession(this.sessionId, { untold: undefined });
+  }
+
+  /** His message as the engine wants it: to fx a skill is `$name`, Claude Code takes `/name` as he types it. */
+  typed(message: string): string {
+    return engineOf(this.rec()) === "claude" ? message : asSkills(message, this.skills);
   }
 
   /** What he chose for this run; null when that was left to fx. */
@@ -267,5 +281,6 @@ export class Agent {
     this.token = "";
     await engine?.close(forget);
     forgetPorts(this.control);
+    if (engine) fs.rmSync(this.control, { force: true });
   }
 }

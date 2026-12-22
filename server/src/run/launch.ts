@@ -9,7 +9,24 @@ import type { SessionRec } from "../types.ts";
 import { INSIDE_PORT } from "./listener.ts";
 import type { SkillAccess } from "./skills.ts";
 import type { Shared } from "./shared.ts";
-import type { Unboxed } from "./engine.ts";
+import { FxEngine, type Unboxed } from "./engine.ts";
+
+/** What a run's engine is started with, whichever of the two it is. */
+export type EngineSetup = {
+  rec: SessionRec;
+  project: string;
+  boxed: boolean;
+  permission: "full-access" | "ask";
+  skills: SkillAccess;
+  /** The instructions, his notes and the project. */
+  prompt: string;
+  /** What this one process shows at the door. */
+  token: string;
+  on: { update: (update: any) => void; permission: (params: any) => Promise<any>; exit: () => void };
+};
+
+/** His own Claude Code does the work of a run on a Claude model; fx that of every other. */
+export const engineOf = (rec: SessionRec): "fx" | "claude" => (rec.connection === "claude" ? "claude" : "fx");
 
 /** A model service other than ChatGPT: the run then needs no ChatGPT sign-in at all. */
 export const otherService = (rec: SessionRec): boolean => Boolean(rec.connection && rec.connection !== "chatgpt" && rec.model);
@@ -74,6 +91,31 @@ export async function engineBox(shared: Shared, rec: SessionRec, project: string
   if (otherService(rec) && fs.existsSync(auth)) extraReadOnly.push({ from: "/dev/null", to: auth });
   ensurePrivateDir(path.join(shared.store.dir, "c"));
   return { ...boxOf(shared, rec, project), engine: true, hostPort: { inside: INSIDE_PORT, outside: port }, control: controlOf(shared, rec.id), env: { STOLOS_RUN_TOKEN: token }, extraReadOnly };
+}
+
+export async function fxEngine(shared: Shared, setup: EngineSetup): Promise<FxEngine> {
+  const { rec, project, boxed, token, skills, on } = setup;
+  const port = await shared.listener.ready();
+  const door = {
+    type: "http",
+    name: "stolos",
+    url: `http://127.0.0.1:${boxed ? INSIDE_PORT : port}/door/${rec.id}`,
+    headers: [{ name: "Authorization", value: "Bearer " + token }],
+  };
+  return new FxEngine({
+    fxPath: shared.fxPath,
+    box: boxed ? await engineBox(shared, rec, project, token, skills) : null,
+    unboxed: boxed ? undefined : await ownSettings(shared, rec, token, skills),
+    permission: setup.permission,
+    model: rec.connection && rec.model ? shared.connections?.fxModel(rec.connection, rec.model) : undefined,
+    cwd: project,
+    logFile: shared.store.fxLogPath(rec.id),
+    systemPrompt: [{ type: "text", text: setup.prompt }],
+    mcpServers: [door],
+    onUpdate: on.update,
+    onPermission: on.permission,
+    onExit: on.exit,
+  });
 }
 
 /** "Whole computer" on a connected service: fx runs on his computer as it is, except that this one

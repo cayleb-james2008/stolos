@@ -2,6 +2,7 @@
 import { memo, useState } from "react";
 import { Check, ChevronRight, Square, X } from "lucide-react";
 import { RankAvatar } from "@/components/avatar/RankAvatar";
+import { Fold } from "@/components/ui/Fold";
 import { useUi } from "@/app/ui";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
@@ -51,9 +52,9 @@ export const FleetCard = memo(function FleetCard({ helpers }: { helpers: Helper[
         )}
         <span className="min-w-0 flex-1 truncate font-medium">{headline(helpers, working)}</span>
         {took >= 1000 && <span className="nums text-ink-3">{working ? ticking(took) : duration(took)}</span>}
-        <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-150", open && "rotate-90")} aria-hidden="true" />
+        <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", open && "rotate-90")} aria-hidden="true" />
       </button>
-      {open && (
+      <Fold open={open}>{() => (
         <ul className="border-t border-hairline p-1.5">
           {helpers.map((h) => (
             <li key={h.id}>
@@ -68,7 +69,7 @@ export const FleetCard = memo(function FleetCard({ helpers }: { helpers: Helper[
             </li>
           ))}
         </ul>
-      )}
+      )}</Fold>
     </section>
   );
 });

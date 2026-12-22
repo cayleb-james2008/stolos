@@ -1,0 +1,199 @@
+// What happens to a message of his on its way: it is on the screen at once, never lost, never there twice.
+import assert from "node:assert/strict";
+import { box, flow, go, server } from "./flow-kit.mjs";
+
+export async function sending() {
+  await flow("his words stand in the chat before the server answers, and come back when they could not be sent", "fix-verified", async (page) => {
+    let answer;
+    await page.route("**/prompt", (route) => { answer = route; });
+    await box(page).fill("And the monthly one?");
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("And the monthly one?").waitFor({ timeout: 400 });
+    await page.getByText("Thinking", { exact: true }).first().waitFor({ timeout: 400 });
+    assert.equal(await box(page).inputValue(), "");
+    assert.ok(answer, "the request is under way");
+    await box(page).fill("Use March");
+    await answer.fulfill({ status: 409, json: { error: "The run is busy" } });
+    await page.getByRole("alert").getByText("Could not send: The run is busy").waitFor();
+    assert.equal(await box(page).inputValue(), "And the monthly one?\nUse March");
+    assert.equal(await page.locator('[data-row="you"]').getByText("And the monthly one?").count(), 0);
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await page.getByRole("alert").waitFor({ state: "detached" });
+  }, { expected: /409/ });
+
+  await flow("a message on its way stays with its own run, whatever he looks at meanwhile", "big-job", async (page) => {
+    let answer;
+    await page.route("**/o1/prompt", (route) => { answer = route; });
+    const mine = page.locator('[data-row="you"]').getByText("Is it done?");
+    await go(page, "Why the PDF is cut off");
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    await box(page).fill("Is it done?");
+    await box(page).press("Enter");
+    await mine.waitFor({ timeout: 400 });
+    await go(page, "Add CSV export to reports");
+    await page.locator('[data-row="you"]').getByText("CSV").first().waitFor();
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+    assert.equal(await mine.count(), 0);
+    await go(page, "Why the PDF is cut off");
+    await mine.waitFor();
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+    await go(page, "Add CSV export to reports");
+    await page.locator('[data-row="you"]').getByText("CSV").first().waitFor();
+    await answer.fulfill({ status: 409, json: { error: "The run is busy" } });
+    await page.getByRole("alert").getByText("Could not send").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Stop" }).count(), 1, "this run still works");
+    await go(page, "Why the PDF is cut off");
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    assert.equal(await box(page).inputValue(), "Is it done?");
+    assert.equal(await mine.count(), 0);
+  }, { expected: /409/ });
+
+  await flow("the server has his message although its answer got lost: it is not in the box a second time", "fix-verified", async (page) => {
+    // Asked again under the same name, the server says what it said the first time.
+    for (const [words, noted] of [["And the monthly one?", true], ["And the yearly one?", false]]) {
+      const names = [];
+      let told;
+      const over = new Promise((resolve) => { told = resolve; });
+      const begin = () => (server.emit("user.message", { text: words }), server.emit("turn.started", { turnId: "t" + words.length }));
+      await page.route("**/prompt", async (route) => {
+        names.push(route.request().headers()["x-request-id"]);
+        if (names.length > 1) return (await route.fulfill({ json: { turnId: "t" + words.length } }), told());
+        if (noted) begin();
+        else setTimeout(begin, 500);
+        await page.waitForTimeout(150);
+        await route.abort();
+      });
+      await box(page).fill(words);
+      await box(page).press("Enter");
+      await over;
+      await page.waitForTimeout(200);
+      assert.equal(await box(page).inputValue(), "");
+      assert.equal(await page.locator('[data-row="you"]').getByText(words).count(), 1);
+      await page.getByRole("button", { name: "Stop" }).waitFor();
+      assert.equal(await page.getByRole("alert").count(), 0);
+      assert.ok(names[0] && names[0] === names[1], "the same name both times");
+      await page.unroute("**/prompt");
+      server.emit("turn.ended", { turnId: "t" + words.length, stopReason: "end_turn" });
+      await page.getByRole("button", { name: "Send" }).waitFor();
+    }
+  }, { expected: /ERR_FAILED/ });
+
+  await flow("the connection drops while he sends: his message is there once, with all that followed", "fix-verified", async (page) => {
+    let answer;
+    await page.route("**/prompt", (route) => { answer = route; });
+    const mine = page.locator('[data-row="you"]').getByText("And the monthly one?");
+    // A phone's clock may be ahead of the computer's.
+    await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 60_000; });
+    await box(page).fill("And the monthly one?");
+    await box(page).press("Enter");
+    await mine.waitFor({ timeout: 400 });
+    server.drop();
+    server.emit("user.message", { text: "And the monthly one?" });
+    server.emit("turn.started", { turnId: "t9" });
+    server.emit("message.delta", { role: "agent", messageId: "m9", text: "I look at the monthly one now. " });
+    await page.getByText("I look at the monthly one now.").waitFor();
+    assert.equal(await mine.count(), 1);
+    await answer.abort();
+    await page.waitForTimeout(300);
+    assert.equal(await mine.count(), 1);
+    assert.equal(await box(page).inputValue(), "");
+    assert.equal(await page.getByRole("alert").count(), 0);
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+  }, { expected: /ERR_/ });
+
+  await flow("a double or triple click is one click, whatever takes the place of what he pressed", "unchecked", async (page, calls) => {
+    const often = async (button) => {
+      const { x, y, width, height } = await button.boundingBox();
+      await page.mouse.move(x + width / 2, y + height / 2);
+      for (const clickCount of [1, 2, 3]) {
+        await page.mouse.down({ clickCount });
+        await page.mouse.up({ clickCount });
+        await page.waitForTimeout(80);
+      }
+      await page.waitForTimeout(300);
+    };
+    const posts = (end) => calls.filter(([p]) => p.endsWith(end)).length;
+    await page.getByRole("button", { name: "Undo", exact: true }).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await often(page.getByRole("button", { name: "Undo", exact: true }));
+    assert.equal(posts("/undo"), 0, "he has not said yes to Undo");
+    await page.getByRole("button", { name: /^Undo 2 files/ }).click();
+    await page.getByText("Undone: 1 file put back").waitFor();
+    for (const id of ["q1", "q2"]) server.emit("ask", { id, kind: "command", from: "main", title: "Run this command?", command: "make " + id, options: [{ id: "yes", label: "Yes", tone: "primary" }, { id: "no", label: "No" }], freeText: false });
+    await page.getByRole("button", { name: "Yes" }).nth(1).waitFor();
+    await page.waitForTimeout(500);
+    await often(page.getByRole("button", { name: "Yes" }).first());
+    await page.waitForTimeout(400);
+    assert.equal(posts("/answer"), 1, "he has not read the second one");
+    await page.getByRole("button", { name: "Yes" }).click();
+    await page.getByRole("button", { name: "Yes" }).waitFor({ state: "detached" });
+    await box(page).fill("Go on");
+    await often(page.getByRole("button", { name: "Send" }));
+    assert.deepEqual([posts("/prompt"), posts("/cancel")], [1, 0]);
+    await box(page).fill("In blue");
+    await often(page.getByRole("button", { name: "Send" }));
+    assert.deepEqual([posts("/steer"), posts("/cancel")], [1, 0]);
+    await page.getByRole("button", { name: "Stop" }).click();
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    assert.equal(posts("/cancel"), 1);
+  });
+
+  await flow("another window was faster: his words here come back, and the work of the other one goes on", "fix-verified", async (page) => {
+    let answer;
+    await page.route("**/prompt", (route) => { answer = route; });
+    const said = (text) => page.locator('[data-row="you"]').getByText(text);
+    await box(page).fill("The long one from here");
+    await box(page).press("Enter");
+    await said("The long one from here").waitFor({ timeout: 400 });
+    server.emit("user.message", { text: "From the other window" });
+    server.emit("turn.started", { turnId: "t9" });
+    await said("From the other window").waitFor();
+    assert.equal(await said("The long one from here").count(), 1, "still on its way");
+    await answer.fulfill({ status: 409, json: { error: "This run is already working." } });
+    await page.getByRole("alert").getByText("Could not send: This run is already working.").waitFor();
+    assert.equal(await box(page).inputValue(), "The long one from here");
+    assert.equal(await said("The long one from here").count(), 0);
+    assert.equal(await said("From the other window").count(), 1);
+    assert.equal(await page.getByText("Thinking", { exact: true }).first().isVisible(), true);
+    await box(page).fill("");
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+  }, { expected: /409/ });
+
+  await flow("the answer and the connection get lost together: the run itself is asked whether it has his message", "fix-verified", async (page) => {
+    const mine = page.locator('[data-row="you"]').getByText("And the monthly one?");
+    let arrives = true;
+    await page.route("**/prompt", async (route) => {
+      server.drop();
+      if (arrives) server.emit("user.message", { text: "And the monthly one?" });
+      if (arrives) server.emit("turn.started", { turnId: "t9" });
+      arrives = false;
+      await route.abort("connectionreset");
+    });
+    await box(page).fill("And the monthly one?");
+    await box(page).press("Enter");
+    await page.waitForTimeout(2200);
+    assert.equal(await box(page).inputValue(), "");
+    assert.equal(await mine.count(), 1);
+    assert.equal(await page.getByText(/Could not send/).count(), 0);
+    server.emit("turn.ended", { turnId: "t9", stopReason: "end_turn" });
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    await box(page).fill("And the yearly one?");
+    await box(page).press("Enter");
+    await page.getByRole("alert").getByText("Could not send: Stolos does not answer.").waitFor();
+    assert.equal(await box(page).inputValue(), "And the yearly one?");
+  }, { expected: /ERR_|409/ });
+
+  await flow("what he sends comes into view, wherever he had scrolled to", "long-run", async (page) => {
+    const view = page.getByRole("region", { name: "Conversation" });
+    await view.hover();
+    await page.mouse.wheel(0, -2500);
+    await page.getByRole("button", { name: "Go to the newest" }).waitFor();
+    await box(page).fill("And now the last part");
+    await box(page).press("Enter");
+    const mine = page.locator('[data-row="you"]').getByText("And now the last part");
+    await mine.waitFor();
+    await page.waitForTimeout(700);
+    const [row, all] = [await mine.boundingBox(), await view.boundingBox()];
+    assert.ok(row.y >= all.y && row.y + row.height <= all.y + all.height, "at " + row.y + " of " + all.y + " to " + (all.y + all.height));
+  });
+}

@@ -128,7 +128,7 @@ test("a git config planted from the box is taken away again", { skip }, async (t
 test("a server started in the box can still be opened after the turn, and stays while he has it open", { skip: skip || (which("pesto") ? false : "no pesto") }, async (t) => {
   const f = await fixture(t, { idleMs: 1500 });
   const port = 20000 + (process.pid % 20000);
-  const server = `setsid node -e "require('http').createServer((q,s)=>(q.url==='/end'?process.exit():s.end('ok'))).listen(${port},'localhost')" >/dev/null 2>&1 & sleep 0.5`;
+  const server = `setsid node -e "require('http').createServer((q,s)=>(q.url==='/end'?process.exit():s.end('ok'))).listen(${port},'localhost')" >/dev/null 2>&1 & until (echo > /dev/tcp/localhost/${port}) 2>/dev/null; do sleep 0.1; done`;
   const { result } = await f.go({ do: [goodEdit, { sh: server }] });
   assert.equal(result.word, "VERIFIED");
   assert.deepEqual(await f.runs.openPort(f.id, port), { port });

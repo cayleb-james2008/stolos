@@ -14,6 +14,8 @@ const STATES = {
   error: ["Not working", "bad"],
 } as const;
 
+/** Services he signs in to elsewhere: there is no key to give and none to take away. */
+const SIGN_IN = ["claude", "chatgpt"];
 const WHERE: Record<string, string> = { "opencode-go": "opencode.ai, Console, API keys", openrouter: "openrouter.ai, Settings, Keys" };
 
 function Connection({ c, connections }: { c: ConnectionInfo; connections: Connections }) {
@@ -21,7 +23,7 @@ function Connection({ c, connections }: { c: ConnectionInfo; connections: Connec
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [word, tone] = STATES[c.state] ?? STATES.error;
-  const needsKey = c.state !== "ready" && c.id !== "chatgpt";
+  const needsKey = c.state !== "ready" && !SIGN_IN.includes(c.id);
 
   const connect = async (e: FormEvent) => {
     e.preventDefault();
@@ -61,7 +63,7 @@ function Connection({ c, connections }: { c: ConnectionInfo; connections: Connec
         </form>
       )}
       {problem && <p role="alert" className="break-words text-bad">{problem}</p>}
-      {c.state === "ready" && c.id !== "chatgpt" && (
+      {c.state === "ready" && !SIGN_IN.includes(c.id) && (
         <Button onClick={() => void connections.forget(c.id).catch((e) => setProblem(errText(e)))}>Disconnect</Button>
       )}
     </li>

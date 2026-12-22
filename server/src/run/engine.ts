@@ -28,8 +28,29 @@ export type EngineOptions = {
 
 export type Started = { sessionId: string; configOptions: any[]; steering: boolean; resumeLost: boolean };
 
+/** The program that does the work of one run: fx, or his own Claude Code. */
+export interface Engine {
+  readonly sessionId: string;
+  /** Takes a message while it works. */
+  readonly steering: boolean;
+  readonly alive: boolean;
+  /** Its box no longer covers everything that has to be hidden, so it must be started again. */
+  readonly stale: boolean;
+  start(resume: string | null): Promise<Started>;
+  /** `forgotten` in the answer: it does not remember this message. */
+  prompt(blocks: unknown[], timeoutMs?: number): Promise<any>;
+  /** "absorbed" or "dropped"; rejects when the turn ended before the message was taken. */
+  steer(text: string, timeoutMs: number): Promise<string>;
+  setOption(configId: string, value: string): Promise<any[] | null>;
+  compact(): Promise<any>;
+  /** Names its own saved session, where it keeps such a name. */
+  rename(title: string): Promise<unknown>;
+  cancel(): void;
+  close(forget?: boolean): Promise<void>;
+}
+
 /** One fx process serving one run. */
-export class Engine {
+export class FxEngine implements Engine {
   private conn: AcpConn | null = null;
   private opts: EngineOptions;
   sessionId = "";
@@ -147,8 +168,10 @@ export class Engine {
     return this.conn.request(method, { sessionId: this.sessionId, ...params }, timeoutMs);
   }
 
-  prompt(blocks: unknown[], timeoutMs = 0): Promise<any> {
-    return this.request("session/prompt", { prompt: blocks }, timeoutMs);
+  /** What the model service turned down is not part of fx's conversation afterwards. */
+  async prompt(blocks: unknown[], timeoutMs = 0): Promise<any> {
+    const res = await this.request("session/prompt", { prompt: blocks }, timeoutMs);
+    return res?.stopReason === "refusal" ? { ...res, forgotten: true } : res;
   }
 
   /** "absorbed" or "dropped"; rejects when the turn ended before fx took the message. */
@@ -160,6 +183,14 @@ export class Engine {
   async setOption(configId: string, value: string): Promise<any[] | null> {
     const res = await this.request("session/set_config_option", { configId, value }, 15_000);
     return Array.isArray(res?.configOptions) ? res.configOptions : null;
+  }
+
+  compact(): Promise<any> {
+    return this.prompt([{ type: "text", text: "/compact" }], 120_000);
+  }
+
+  rename(title: string): Promise<unknown> {
+    return this.prompt([{ type: "text", text: "/rename " + title }], 15_000);
   }
 
   cancel(): void {

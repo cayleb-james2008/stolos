@@ -106,13 +106,17 @@ export class Cards {
       if (u.rawOutput !== undefined) next.rawOutput = cap(u.rawOutput, true);
       if (u.content !== undefined) next.content = cap(u.content, true) as unknown[];
       const done = next.status === "completed" || next.status === "failed";
-      if (next.kind === "edit" && !next.diff) next.diff = toolDiff(this.project, next.rawInput, u.content, done);
+      // What was really changed wins over what was planned.
+      if (u.diff) next.diff = u.diff;
+      else if (next.kind === "edit" && !next.diff) next.diff = toolDiff(this.project, next.rawInput, u.content, done);
     }
     this.tools.set(id, next);
     if (isShell(next) && !folded) this.lastShell = id;
     if (isShell(next) && u.status !== "completed" && u.status !== "failed" && u.content !== undefined) {
       this.streamed.set(id, ((this.streamed.get(id) ?? "") + outputOf({ ...next, rawOutput: undefined, content: u.content })).slice(-MAX_TEXT));
     }
+    // Claude hands over the whole output at once; the card keeps only its end.
+    if (typeof u.output === "string") this.streamed.set(id, u.output.slice(-MAX_TEXT));
     const over = (s?: string) => s === "completed" || s === "failed";
     return { tool: next, first: !prev, started: !prev, finished: over(next.status) && !over(prev?.status), output: this.streamed.get(id) || outputOf(next) };
   }

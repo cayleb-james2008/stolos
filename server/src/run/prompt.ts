@@ -80,17 +80,20 @@ export async function systemPrompt(opts: {
   sessionId: string;
   store: ProjectMemoryStore;
   vaultPath?: string;
+  /** The engine is handed his rule file even without a box. */
+  given?: boolean;
   /** For a practice copy: the real project, whose notes apply. Its earlier runs would tell the answer. */
   notesOf?: { name: string; path: string };
-}): Promise<{ blocks: { type: "text"; text: string }[]; memory: Memory }> {
+}): Promise<{ text: string; memory: Memory }> {
   const recentRuns = opts.notesOf ? "" : recentProjectRuns(opts.store, opts.project.id, { excludeSessionId: opts.sessionId, maxChars: 700 });
-  const memory = await startingMemory({ project: opts.notesOf ?? opts.project, vault: vaultFolder(opts.vaultPath), recentRuns, boxed: opts.boxed });
+  const memory = await startingMemory({ project: opts.notesOf ?? opts.project, vault: vaultFolder(opts.vaultPath), recentRuns, given: opts.boxed || Boolean(opts.given) });
   const about = "Project: " + opts.project.name + " (" + opts.project.path + ")";
-  return { blocks: [{ type: "text", text: [instructions(opts.boxed, { notes: memory.canNote, rules: memory.rules }), about, memory.text].filter(Boolean).join("\n\n") }], memory };
+  return { text: [instructions(opts.boxed, { notes: memory.canNote, rules: memory.rules }), about, memory.text].filter(Boolean).join("\n\n"), memory };
 }
 
 const READ_ONLY = ["read_file", "glob_files", "grep_files"];
-const PROFILES: Record<string, { description: string; tools?: string[]; prompt: string }> = {
+/** The helper roles, for both engines. */
+export const PROFILES: Record<string, { description: string; tools?: string[]; prompt: string }> = {
   scout: { description: "Finds and explains things. Reads only.", tools: READ_ONLY, prompt: "You only read. Answer the question you were given with file paths and line numbers." },
   builder: { description: "Builds one part with its own files.", prompt: "Do your part only, in your own files. Run the tests that cover it and report what you saw." },
   reviewer: { description: "Reviews changes without editing.", tools: READ_ONLY, prompt: "Compare the change with the request. List concrete gaps with file and line. Do not edit." },

@@ -53,7 +53,7 @@ function CheckRow({ check }: { check: CheckRun }) {
           {beside && <span className="block text-xs text-ink-3">{beside}</span>}
         </span>
         {check.seconds !== undefined && <span className="nums shrink-0 text-ink-3">{duration(check.seconds * 1000)}</span>}
-        <ChevronRight className="size-3.5 shrink-0 text-icon transition-transform duration-150 group-open:rotate-90" aria-hidden="true" />
+        <ChevronRight className="size-3.5 shrink-0 text-icon transition-transform duration-(--press) group-open:rotate-90" aria-hidden="true" />
       </summary>
       <div className="space-y-2 px-2.5 pt-1 pb-3 pl-8.5 text-meta">
         <p className="break-words text-ink-2">{check.line || word}</p>

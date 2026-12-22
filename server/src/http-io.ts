@@ -36,7 +36,10 @@ export function decodeParam(raw: string): string | null {
   }
 }
 
-export function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+/** A promise would go out as {}, and its failure would end the server. */
+export type Sendable<T> = T extends PromiseLike<unknown> ? never : T;
+
+export function sendJson<T>(res: http.ServerResponse, status: number, body: Sendable<T>): void {
   const data = JSON.stringify(body);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",

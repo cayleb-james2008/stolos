@@ -11,6 +11,7 @@ import type { Store } from "./store.ts";
 import { addProject, removeProject } from "./run/projects.ts";
 import type { Runs } from "./run/runs.ts";
 import { decodeParam, readJson, sendJson } from "./http-io.ts";
+import { createOnce } from "./once.ts";
 import { createRequestGuard, serveStatic } from "./static-serving.ts";
 import { openEventStream } from "./event-stream.ts";
 import { createPreview } from "./preview.ts";
@@ -64,6 +65,7 @@ function listFolders(raw: string): [number, unknown] {
 
 export function createHttpServer({ runs, store, staticDir, port }: HttpOptions): http.Server {
   const guard = createRequestGuard(port);
+  const answered = createOnce();
   const preview = createPreview(store);
   const sessionRoutes = createSessionRoutes({ runs, store, previewFor: preview.pathFor });
   const connectionRoutes = createConnectionRoutes({ runs });
@@ -77,6 +79,7 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       const pathname = url.pathname;
       // The guard and the routes read the same normalised path, so `..` cannot pass as a preview.
       if (!guard(req, res, pathname)) return;
+      if (answered(req, res)) return;
       if (pathname.startsWith("/preview/")) return preview.serve(req, res, url);
       if (pathname === "/piece.html") return servePiece(req, res);
 
