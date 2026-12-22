@@ -8,8 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **Connected tools in Settings.** Each tool server you set up in OpenCode is listed with how many tools it offers, or
-  why it does not answer, and Ask, Always or Off for your runs.
+- **Connected tools.** The tool servers you set up in OpenCode (your browser, Blender and Fleet) are offered to runs
+  with fx and with Claude, outside the box and with your rights. A run asks once at the first use, and Settings lists
+  each one with how many tools it offers, or why it does not answer, and Ask, Always or Off. Pictures they send back
+  show in the work line and open big on a click. See `docs/adr/0016-connected-tools.md` and `SECURITY.md`.
 - **A run with no folder.** When his words name none of his projects and none is open, Stolos starts the run in an empty
   folder of its own and lists it under "No project". The agent is told that his projects can be read and that changes on the
   computer go through `run_outside`.
