@@ -88,6 +88,7 @@ case "$*" in *stop*) rm -f '${w.up}' ;; esac\n`);
   const call = lines(w.at("run.log"))[0];
   assert.ok(call.includes(`--unit=fleet-ide-${w.port} `), call);
   assert.ok(call.includes("--setenv=NODE_COMPILE_CACHE=") && call.includes("--max-semi-space-size=2"), call);
+  assert.ok(call.includes("--property=Restart=on-failure"), call);
   assert.match(w.run(["status"]).out, new RegExp(`mode systemd \\(unit fleet-ide-${w.port}\\)`));
   assert.equal(w.run(["stop"]).status, 0);
   assert.deepEqual(lines(w.at("ctl.log")).filter((l) => l.includes("stop")), [`--user stop fleet-ide-${w.port}`]);

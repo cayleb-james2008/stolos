@@ -85,7 +85,8 @@ ensure_server() {
   if command -v systemd-run >/dev/null 2>&1; then
     local set=(--setenv="HOME=${HOME}" --setenv="PATH=${PATH}")
     for var in "${vars[@]}"; do set+=(--setenv="${var}"); done
-    if systemd-run --user --unit="${NAME}" --collect "${set[@]}" \
+    # Restart=on-failure brings the daemon back by itself after a crash or a restart of the computer.
+    if systemd-run --user --unit="${NAME}" --collect --property=Restart=on-failure "${set[@]}" \
       "${NODE}" "${NODE_FLAGS[@]}" "${HERE}/server/src/main.ts" >/dev/null 2>&1; then
       mode="systemd"
     else
