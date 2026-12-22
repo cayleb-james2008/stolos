@@ -8,6 +8,7 @@ import { brokenNow, repairMessage } from "./compare.ts";
 import { Evidence, type EvidenceHost } from "./evidence.ts";
 import { NO_CODE, reasonFor } from "./reason.ts";
 import type { Release } from "./folders.ts";
+import { beat } from "./alive.ts";
 
 export type Block = { type: string; text?: string; data?: string; mimeType?: string };
 export type Phase = "working" | "checking" | "closing";
@@ -90,6 +91,7 @@ export class Turn {
   /** `first` is asked once the folder is ours: another run may have changed files or the mode. */
   async run(first: () => Promise<Block[]>): Promise<Outcome> {
     const host = this.host;
+    const stopBeat = beat(host.snapshots.dataDir);
     let usage: unknown = null;
     let error: string | undefined;
     let beforeExit: number | null = null;
@@ -108,6 +110,8 @@ export class Turn {
         // Taken before the prompt leaves, so no tool can run ahead of it.
         start = this.evidence.start = await this.evidence.tree();
         if (!start) throw new Error(this.evidence.unread());
+        // Written down now, so a killed app can still find what changed since here.
+        host.emit("turn.snapshot", { turnId: this.id, start });
         hold = await holdUnstored(host.snapshots.dataDir, host.project, start, this.id);
         // Stopped meanwhile: nothing may start an engine for it again.
         if (!this.stopped) {
@@ -169,6 +173,7 @@ export class Turn {
       await this.report(start, hold, beforeExit, host.outsideCount() - outsideBefore, error);
     } finally {
       this.release?.();
+      stopBeat();
     }
     return { stopReason: this.stopped ?? "end_turn", usage, ...(error ? { error } : {}) };
   }

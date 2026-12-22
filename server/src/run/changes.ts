@@ -39,15 +39,22 @@ export async function undo(at: Trees, turnId: string, file?: string) {
   const trees = turnId === "all" ? null : span(at, turnId);
   const result = lastResult(at.events.eventsFor(at.sessionId), turnId);
   if (!trees || !result) throw notFound("There is nothing to undo for that");
-  const lost = [...trees.lost.values()].filter((f) => (!file || f.path === file) && (f.kept || !result.shared));
+  const lost = [...trees.lost.values()].filter((f) => !f.later && (!file || f.path === file) && (f.kept || !result.shared));
+  // His own edits after Stolos had stopped stay where they are.
+  const later = [...trees.lost.values()].filter((f) => f.later && (!file || f.path === file));
   // The snapshots of a shared turn also hold what the other run did, so only a lost file comes back.
   if (result.shared && !lost.length) throw Object.assign(new Error("Another run changed files here at the same time, so this cannot be undone as one."), { status: 409 });
   const only = file ? [file] : undefined;
-  const done = result.shared || (file && trees.lost.has(file)) ? { restored: [], kept: [] } : await at.snapshots.restore(at.project, trees.to, trees.from, only);
+  const skip = [...trees.lost.values()].filter((f) => f.later).map((f) => f.path);
+  const done = result.shared || (file && trees.lost.has(file)) ? { restored: [], kept: [] } : await at.snapshots.restore(at.project, trees.to, trees.from, only, skip);
   // The snapshots go first: a lost file may need the room something new took.
   const back = bringBack(at.snapshots.dataDir, at.project, turnId, lost);
   const restored = [...done.restored.filter((name) => !trees.lost.has(name)), ...back.restored];
-  const kept = [...done.kept.filter((k) => !trees.lost.has(k.path)), ...back.kept];
+  const kept = [
+    ...done.kept.filter((k) => !trees.lost.has(k.path)),
+    ...back.kept,
+    ...later.map((f) => ({ path: f.path, why: "you changed it after Stolos had stopped" })),
+  ];
   at.events.emit(at.sessionId, "result", { ...result, undo: { ready: Boolean(file) || kept.length > 0, done: { restored, kept } } });
   return { ok: kept.length === 0, restored, kept };
 }

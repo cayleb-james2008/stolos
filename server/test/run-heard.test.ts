@@ -7,7 +7,7 @@ import { fixture, skip, type Fixture } from "./run-harness.ts";
 const run = (f: Pick<Fixture, "runs" | "id">) => (f.runs as any).runs.get(f.id);
 const sent = (f: Pick<Fixture, "notes">): string[] => f.notes("prompt").map((p) => p.blocks.join("\n"));
 /** The events that carry his words or begin and end the work, in the order of the log. */
-const order = (f: Pick<Fixture, "events">) => f.events.filter((e) => /^(user\.message|turn\.)/.test(e.type)).map((e) => [e.type, e.data.text ?? e.data.stopReason].filter(Boolean).join(": "));
+const order = (f: Pick<Fixture, "events">) => f.events.filter((e) => /^(user\.message|turn\.(started|steered|ended))$/.test(e.type)).map((e) => [e.type, e.data.text ?? e.data.stopReason].filter(Boolean).join(": "));
 
 test("stopped before it left: the next message brings it along, once", { skip }, async (t) => {
   const f = await fixture(t);

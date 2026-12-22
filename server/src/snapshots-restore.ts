@@ -16,9 +16,10 @@ const notSavedIn = (repo: Repo, tree: string) => {
 };
 
 /** Put the to version back for every file that is still exactly as in from. Anything changed since is left alone and named. */
-export async function restore(repo: Repo, from: string, to: string, files?: string[]): Promise<Restored> {
+export async function restore(repo: Repo, from: string, to: string, files?: string[], skip?: string[]): Promise<Restored> {
   const wanted = files && new Set(files);
-  const list = (await entries(repo, from, to)).filter((e) => !wanted || wanted.has(e.path));
+  const left = skip && new Set(skip);
+  const list = (await entries(repo, from, to)).filter((e) => (!wanted || wanted.has(e.path)) && !left?.has(e.path));
   const stored = await storedIn(repo, list);
   const notSaved = notSavedIn(repo, to);
   const result: Restored = { restored: [], kept: [] };

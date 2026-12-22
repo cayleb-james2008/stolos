@@ -13,7 +13,9 @@ import { atticOf } from "./attic.ts";
 export type { DiffPreview, PatchPlan, Restored };
 export type FileChange = { path: string; status: "added" | "changed" | "deleted"; added: number; removed: number; binary: boolean; size: number; hidden?: boolean;
   /** A file no snapshot holds: whether there is a copy (see attic.ts), and what to say about it. */
-  kept?: boolean; note?: string };
+  kept?: boolean; note?: string;
+  /** Changed after Stolos had stopped: his own edit, which Undo must leave. */
+  later?: true };
 
 export class Snapshots {
   private static queues = new Map<string, Promise<unknown>>();
@@ -142,8 +144,8 @@ export class Snapshots {
   }
 
   /** Put the to version back for every file that is still exactly as in from. Anything changed since is left alone and named. */
-  restore(project: string, from: string, to: string, files?: string[]): Promise<Restored> {
-    return this.run(project, (repo) => restore(repo, from, to, files));
+  restore(project: string, from: string, to: string, files?: string[], skip?: string[]): Promise<Restored> {
+    return this.run(project, (repo) => restore(repo, from, to, files, skip));
   }
 
   /** Forget every snapshot not in the list. Slow, so run it rarely. */

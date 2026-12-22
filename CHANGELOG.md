@@ -18,6 +18,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- After a crash, files he changed himself before Stolos started again are listed as "Changed after Stolos had stopped",
+  and Undo leaves them alone.
 - Two updates of the installed app at the same time no longer get in each other's way: the second one waits. A second
   test copy (`npm run copy`) takes the next free port.
 

@@ -82,6 +82,7 @@ test("a restart closes an open turn, card, tool and helper", { skip }, async (t)
     const store = new Store(copy);
     store.load();
     const runs = new Runs({ store, idleMs: 0 });
+    await runs.recovered;
     const log = store.readEvents(live.id, 0);
     await runs.dispose();
     const last = (type: string) => log.filter((e) => e.type === type).at(-1)?.data as any;
