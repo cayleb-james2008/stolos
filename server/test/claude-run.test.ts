@@ -1,10 +1,27 @@
 // A run on his Claude plan does everything a run on fx does, and Claude Code gets no more than it needs.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { claudeRun } from "./claude-kit.ts";
 import { skip, bad, goodEdit } from "./run-harness.ts";
+
+const FAKE_TOOLS = path.join(import.meta.dirname, "fixtures", "fake-tools.mjs");
+
+/** His OpenCode has one tool server, the fake one, for the length of a test. */
+function withServer(t: { after: (fn: () => unknown) => void }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-"));
+  const old = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = dir;
+  fs.mkdirSync(path.join(dir, "opencode"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "opencode", "opencode.json"), JSON.stringify({ mcp: { blender: { type: "local", command: [process.execPath, FAKE_TOOLS], environment: {} } } }));
+  t.after(() => {
+    if (old === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = old;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+}
 
 test("a turn ends with a true result, and its cards read like those of fx", { skip }, async (t) => {
   const f = await claudeRun(t);
@@ -104,6 +121,43 @@ test("Whole computer: no box, and never the paid API", { skip }, async (t) => {
   assert.equal(fs.readFileSync(path.join(f.root, "outside.txt"), "utf8"), "free\n");
   assert.ok(!f.notes("start")[0].vars.includes("ANTHROPIC_API_KEY"));
   assert.doesNotMatch(f.read("names.txt"), /^(?:STOLOS_RUN_TOKEN|CLAUDE_|ANTHROPIC)/m);
+});
+
+test("a Claude run reaches a tool server after he says yes, and is told about it", { skip }, async (t) => {
+  withServer(t);
+  const f = await claudeRun(t);
+  const done = f.go({ do: [{ door: ["move", { name: "chair" }, "blender"] }] });
+  const card = await f.until(() => f.of("ask").find((a) => a.kind === "tool"), "the tool card");
+  assert.equal(card.title, "Use Blender?");
+  assert.match(card.detail, /works on your computer, outside the box/);
+  f.runs.answer(f.id, card.id, "run");
+  await done;
+  assert.equal(f.notes("door")[0].text, 'Moved {"name":"chair"}');
+
+  const { argv, toolSearch } = f.notes("start")[0];
+  const config = JSON.parse(argv[argv.indexOf("--mcp-config") + 1]).mcpServers;
+  assert.match(config.blender.url, new RegExp("/door/" + f.id + "/blender$"));
+  assert.equal(config.stolos.alwaysLoad, true);
+  assert.equal(config.blender.alwaysLoad, undefined);
+  assert.equal(config.blender.headers.Authorization, "Bearer ${STOLOS_RUN_TOKEN}");
+  assert.equal(argv[argv.indexOf("--tools") + 1].split(",").includes("ToolSearch"), true);
+  assert.equal(toolSearch, "true");
+  const { allow } = JSON.parse(fs.readFileSync(path.join(f.own, "config", "settings.json"), "utf8")).permissions;
+  assert.ok(allow.includes("mcp__stolos") && allow.includes("mcp__blender"));
+  const told = fs.readFileSync(path.join(f.own, "run", "prompt.md"), "utf8");
+  assert.match(told, /Tool servers: blender\./);
+  assert.match(told, /work on his computer, not in the box/);
+  assert.match(told, /asked the first time you use one/);
+});
+
+test("a no keeps the tool server unused in a Claude run", { skip }, async (t) => {
+  withServer(t);
+  const f = await claudeRun(t);
+  const done = f.go({ do: [{ door: ["move", { name: "chair" }, "blender"] }] });
+  const card = await f.until(() => f.of("ask").find((a) => a.kind === "tool"), "the tool card");
+  f.runs.answer(f.id, card.id, "no");
+  await done;
+  assert.match(f.notes("door")[0].text, /^The user said no to Blender in this run\./);
 });
 
 test("a run that is deleted takes its Claude folder along", { skip }, async (t) => {
