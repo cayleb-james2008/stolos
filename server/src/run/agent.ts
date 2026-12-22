@@ -89,6 +89,7 @@ export class Agent {
 
   /** A running engine in the run's current mode; restarts and resumes it when the mode changed. */
   async ensure(): Promise<Engine> {
+    console.error("ensure: " + JSON.stringify({ starting: Boolean(this.starting), alive: this.engine?.alive, launched: this.launched, key: this.launchKey(), stale: (this.engine as any)?.stale }));
     if (this.starting) return this.starting;
     if (this.engine?.alive && this.launched === this.launchKey() && !this.engine.stale) return this.engine;
     this.starting = this.start().finally(() => (this.starting = null));

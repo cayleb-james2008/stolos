@@ -89,9 +89,10 @@ function staleCheck(project: string, mounts: string[], login: string | null): ()
   const signedIn = login && identity(login);
   return () => {
     try {
-      if (login && identity(login) !== signedIn) return true;
-      return covered(covers(project)).some((file) => !hidden.has(file));
-    } catch {
+      if (login && identity(login) !== signedIn) { console.error("login: " + identity(login) + " was " + signedIn); return true; }
+      const now = covered(covers(project)); const news = now.filter((file) => !hidden.has(file)); if (news.length) console.error("new to hide: " + JSON.stringify({ news, hidden: [...hidden] })); return news.length > 0;
+    } catch (e) {
+      console.error("stale because: " + String(e));
       return true; // a new box says why
     }
   };
