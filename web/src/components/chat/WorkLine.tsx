@@ -2,6 +2,7 @@
 import { memo, useState } from "react";
 import { ChevronRight, FileText, Globe, Pencil, Search, Sparkle, Terminal } from "lucide-react";
 import { DiffView } from "@/components/DiffView";
+import { Fold } from "@/components/ui/Fold";
 import type { Item } from "@/lib/run-state";
 import type { ToolState } from "@/lib/types";
 import { commandOf, outputOf, stepKind, stepWords, workSummary } from "@/lib/tool-text";
@@ -23,18 +24,18 @@ function Step({ tool }: { tool: ToolState }) {
       <Icon className="size-4 shrink-0 text-icon" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">{stepWords(tool, tool.status !== "completed" && !failed)}</span>
       {failed && <span className="shrink-0 text-bad">Failed</span>}
-      {more && <ChevronRight className={cn("size-3.5 shrink-0 text-icon transition-transform duration-150", open && "rotate-90")} aria-hidden="true" />}
+      {more && <ChevronRight className={cn("size-3.5 shrink-0 text-icon transition-transform duration-(--press)", open && "rotate-90")} aria-hidden="true" />}
     </>
   );
   return (
     <li>
       {more ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="row min-h-8 px-2">{row}</button> : <p className="flex min-h-8 items-center gap-2 px-2">{row}</p>}
-      {open && (
+      <Fold open={open}>{() => (
         <div className="mt-1 mb-2 space-y-2 pr-2 pl-8 text-ink">
           {command && <pre className="code">{command}</pre>}
           {tool.diff ? <DiffView diff={tool.diff} /> : output && <pre className="code max-h-60 overflow-auto" tabIndex={0}>{output.slice(-8000)}</pre>}
         </div>
-      )}
+      )}</Fold>
     </li>
   );
 }
@@ -43,11 +44,11 @@ export const WorkLine = memo(function WorkLine({ item }: { item: Work }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="text-meta text-ink-2">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-ml-1 inline-flex min-h-7 max-w-full items-center gap-1 rounded-control pr-2 pl-0.5 text-left transition-colors duration-150 hover:text-ink pointer-coarse:min-h-11">
-        <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-150", open && "rotate-90")} aria-hidden="true" />
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-ml-1 inline-flex min-h-7 max-w-full items-center gap-1 rounded-control pr-2 pl-0.5 text-left transition-colors duration-(--press) hover:text-ink pointer-coarse:min-h-11">
+        <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", open && "rotate-90")} aria-hidden="true" />
         <span className="min-w-0 truncate tabular-nums">{workSummary(item.steps, item.endedAt - item.startedAt)}</span>
       </button>
-      {open && <ul className="card mt-1.5 p-1.5">{item.steps.map((t) => <Step key={t.toolCallId} tool={t} />)}</ul>}
+      <Fold open={open}>{() => <ul className="card mt-1.5 p-1.5">{item.steps.map((t) => <Step key={t.toolCallId} tool={t} />)}</ul>}</Fold>
     </div>
   );
 });

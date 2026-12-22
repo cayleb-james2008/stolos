@@ -36,7 +36,7 @@ export function OptionRows({ options, many = false, picked, settled = false, off
             </span>
           </>
         );
-        const row = cn("flex min-h-11 w-full items-start gap-3 rounded-control px-2 py-2.5 text-left transition-colors duration-150", !off && "hover:bg-board active:bg-track");
+        const row = cn("flex min-h-11 w-full items-start gap-3 rounded-control px-2 py-2.5 text-left transition-colors duration-(--press)", !off && "hover:bg-board active:bg-track");
         return (
           <li key={i} className="relative pt-px before:absolute before:inset-x-2 before:top-0 before:border-t before:border-hairline first:pt-0 first:before:hidden">
             {many ? (

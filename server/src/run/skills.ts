@@ -8,8 +8,8 @@ const USER_ROOTS = [".config/opencode/skills", ".codex/skills", ".claude/skills"
 const PROJECT_ROOTS = [".fx/skills", "skills", ".opencode/skills", ".codex/skills", ".claude/skills", ".agents/skills", ".claw/skills"];
 
 export type SkillAccess = {
-  /** The skills the agent can load. */
-  names: Set<string>;
+  /** The skills the agent can load, and where each one is. */
+  names: Map<string, string>;
   /** Read-only mounts the box needs to show his skills and what their links point at. */
   mounts: { from: string; to: string }[];
   /** Folders outside home that links point into; fx refuses them unless its settings list them. */
@@ -29,7 +29,7 @@ function holdsSecrets(dir: string, depth = 0): boolean {
 }
 
 export function skillAccess(project: string, home = os.homedir()): SkillAccess {
-  const names = new Set<string>();
+  const names = new Map<string, string>();
   const mounts = new Map<string, string>();
   const authorities = new Set<string>();
   const roots = [...USER_ROOTS.map((r) => path.join(home, r)), ...PROJECT_ROOTS.map((r) => path.join(project, r))];
@@ -46,8 +46,9 @@ export function skillAccess(project: string, home = os.homedir()): SkillAccess {
     for (const entry of entries) {
       const link = path.join(root, entry.name);
       if (!fs.existsSync(path.join(link, "SKILL.md"))) continue;
+      let real = link;
       if (entry.isSymbolicLink()) {
-        const target = fs.realpathSync(link);
+        const target = (real = fs.realpathSync(link));
         if (!inside(target, home)) authorities.add(path.dirname(target));
         else if (!inside(target, project)) {
           // A skill folder that holds a key is left out rather than shown.
@@ -56,12 +57,12 @@ export function skillAccess(project: string, home = os.homedir()): SkillAccess {
           mounts.set(target, target);
         }
       }
-      names.add(entry.name);
+      if (!names.has(entry.name)) names.set(entry.name, real);
     }
   }
   return { names, mounts: [...mounts].map(([to, from]) => ({ from, to })), authorities: [...authorities].slice(0, 32) };
 }
 
 /** He types `/name` for a skill; fx's own form is `$name`. Anything that is not a skill stays as typed. */
-export const asSkills = (message: string, names: Set<string>): string =>
+export const asSkills = (message: string, names: { has(name: string): boolean }): string =>
   message.replace(/(^|\s)\/([\w-]+)(?=$|\s|[,.:;!?](?:\s|$))/g, (whole, before: string, name: string) => (names.has(name) ? before + "$" + name : whole));

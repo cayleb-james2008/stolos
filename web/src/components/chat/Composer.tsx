@@ -1,7 +1,7 @@
 // The one box he types into. While the agent works it steers; with nothing typed its button stops.
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button, oneClick } from "@/components/ui/Button";
 import { useUi } from "@/app/ui";
 import { MAX_IMAGES, readImage } from "@/lib/images";
 import { errText } from "@/lib/api";
@@ -12,6 +12,7 @@ import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 
 export type Draft = { text: string; images: PromptImage[] };
+export const NO_DRAFT: Draft = { text: "", images: [] };
 
 export function Composer({ session, running, options, connections, draft, setDraft, onError }: {
   session: SessionRec;
@@ -19,16 +20,16 @@ export function Composer({ session, running, options, connections, draft, setDra
   options: ConfigOption[];
   connections: Connections;
   draft: Draft;
-  setDraft: (d: Draft) => void;
+  setDraft: (d: Draft | ((now: Draft) => Draft)) => void;
   onError: (text: string) => void;
 }) {
   const { actions } = useUi();
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const { text, images } = draft;
   const empty = !text.trim() && !images.length;
+  const stops = running && empty;
   const slash = useSlash(text, (next) => setDraft({ text: next, images }));
 
   // The cursor is in the box when a run opens (not on a phone, where it would raise the keyboard).
@@ -37,12 +38,13 @@ export function Composer({ session, running, options, connections, draft, setDra
   }, [session.id]);
 
   const send = async () => {
-    if (empty || busy) return;
+    if (empty) return;
     if (running && images.length) return onError("Pictures can be sent once this work is finished.");
-    setBusy(true);
-    if (await actions.send(text, images)) setDraft({ text: "", images: [] });
-    setBusy(false);
     box.current?.focus();
+    const sent = actions.send(text, images);
+    setDraft(NO_DRAFT);
+    // What could not be sent is back in the box, before anything he has typed since.
+    if (!(await sent)) setDraft((now) => ({ text: [text, now.text].filter(Boolean).join("\n"), images: [...images, ...now.images] }));
   };
 
   const add = async (files: File[]) => {
@@ -117,15 +119,20 @@ export function Composer({ session, running, options, connections, draft, setDra
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
         <Pickers session={session} options={options} connections={connections} />
-        {running && empty ? (
-          <Button variant="primary" size="icon" aria-label="Stop" onClick={() => void actions.stop()} className="rounded-card">
-            <Square className="size-3 fill-current" aria-hidden="true" />
-          </Button>
-        ) : (
-          <Button variant={empty ? "ghost" : "primary"} size="icon" aria-label="Send" disabled={empty || busy} onClick={() => void send()} className={cn("rounded-card", empty && "bg-track disabled:opacity-100")}>
-            <ArrowUp className={cn("size-4", empty && "text-ink-3")} aria-hidden="true" />
-          </Button>
-        )}
+        <Button
+          variant={empty && !running ? "ghost" : "primary"}
+          size="icon"
+          aria-label={stops ? "Stop" : "Send"}
+          disabled={empty && !running}
+          {...oneClick}
+          onClick={() => void (stops ? actions.stop() : send())}
+          className={cn("rounded-card", empty && !running && "bg-track disabled:opacity-100")}
+        >
+          <span className="turn grid place-items-center">
+            <ArrowUp data-off={stops || undefined} className={cn("size-4", empty && !running && "text-ink-3")} aria-hidden="true" />
+            <Square data-off={!stops || undefined} className="size-3 fill-current" aria-hidden="true" />
+          </span>
+        </Button>
       </div>
     </div>
   );

@@ -26,6 +26,9 @@ runs.recovered.catch(() => {}).then(() => {
   });
 });
 
+// A slip in one run must not end the work of all the others.
+process.on("unhandledRejection", (why) => console.error("[fleet-ide] a failure nobody waited for:", why));
+
 let closing = false;
 async function shutdown(signal: string): Promise<void> {
   if (closing) return;

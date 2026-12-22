@@ -14,7 +14,7 @@ const MODES = [
 ];
 export const MODEL_MENU = "model-menu";
 
-const TRIGGER = "inline-flex h-8 min-w-0 items-center gap-1 rounded-control px-2 text-meta text-ink-2 transition-colors duration-150 hover:bg-track hover:text-ink aria-expanded:bg-track pointer-coarse:h-11";
+const TRIGGER = "inline-flex h-8 min-w-0 items-center gap-1 rounded-control px-2 text-meta text-ink-2 transition-colors duration-(--press) hover:bg-track hover:text-ink aria-expanded:bg-track pointer-coarse:h-11";
 
 function Choice({ on, name, what, onPick }: { on: boolean; name: string; what?: string; onPick: () => void }) {
   return (
@@ -50,7 +50,7 @@ export function Pickers({ session, options, connections }: { session: SessionRec
       <Menu id={MODEL_MENU} label={"Model: " + (now.name || "none")} triggerClass={TRIGGER} onOpen={() => { setQuery(""); void connections.load(); }} trigger={<Label text={now.name || "Model"} />}>
         {(close) => (
           <div className="w-68">
-            <input className="field mb-1" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search models" aria-label="Search models" />
+            <input className="field sticky top-0 z-1 mb-1" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search models" aria-label="Search models" />
             {groups.map((c) => (
               <div key={c.id} role="group" aria-label={c.name} className="pt-2">
                 <p className="px-2.5 py-1 text-xs text-ink-3">{c.name}</p>

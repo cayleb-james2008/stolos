@@ -90,11 +90,16 @@
   --backdrop: rgba(5, 6, 8, 0.6);
 }
 
+/* The one set of timings. What answers his hand is quick, what arrives takes a little longer, what goes is gone
+   sooner than it came. Something that travels does so on a spring: stiffness 450, damping 35, mass 0.7. */
 :root {
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --press: 150ms;
+  --leave: 150ms;
   --reveal: 180ms;
-  --enter: 240ms;
+  --enter: 220ms;
+  --travel: 340ms;
+  --glide: linear(0, .084, .25, .424, .576, .696, .787, .854, .901, .934, .956, .971, .981, .988, .992, .995, .997, .998, 1);
 }
 
 @theme {

@@ -4,12 +4,45 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.12.0] — 2026-12-22
 
 ### Added
 
+- **Your Claude models, on your Claude plan.** With Claude Code installed and signed in, Opus, Fable, Sonnet and Haiku are
+  in the model list, and Settings shows how much of the plan is used. Stolos starts your own Claude Code in its box and
+  never sees the sign-in. Cards, checks, helpers, Undo, Stop and new words in the middle of the work are the same as with
+  every other model. An API key is never used.
+- **A run can change over to any model, whichever program runs it.** The new one is told what was said and done so far.
+  The same happens when a saved conversation is lost; until now it started with an empty head.
 - `npm run copy -- DIR` starts a second app to try things in, with its own port, data and notes and a
   free model. The way described before used the notes folder of the installed app.
+
+### Changed
+
+- **The screen answers at once, and glides.** Your message stands in the chat the moment you press Enter;
+  before, it waited for the server. If it cannot be sent, the words are back in the message box. A reply
+  flows in evenly instead of jumping line by line, and never shows a bare `**` or half a table row. The
+  side panel, menus, dialogs and everything that unfolds come and go softly, and the rows around them are
+  pushed, not thrown. Search and everything done by key stay instant. With reduced motion nothing moves.
+- Stop, Undo and "Check now" say at once that they were heard. Stop could take seconds to show anything.
+- **Nothing you say gets lost.** When you stop the work before a message reached the agent, or the agent, the model
+  service or Stolos itself goes down in the middle of it, your words go along with your next message; until now the
+  agent never heard of them. What you type just as the work ends begins the next piece of work instead of coming back as
+  an error.
+
+### Fixed
+
+- "Check now" shows that the check runs, and it can be stopped. Until now nothing on the screen said so.
+- Closing what you opened leaves the line you clicked under the pointer. It used to jump.
+- Changing to another run no longer shows an empty screen for a moment.
+- A double or triple click counts once on Send, Undo and the answers of a card. The further clicks used to hit what had
+  taken the button's place: the yes to Undo, or a card you had not read.
+- When the connection breaks just as you send something, it is not done twice.
+- A key that a model service turns down is named as the reason, with the way to Settings.
+- `__some_name__` and `***both***` are drawn as they are everywhere else, marks inside marks too, and `2 * 3 * 4` is no
+  longer in italics.
+- By keyboard you keep your place. After you answered a card, pressed "Check now" or went to the newest message, the
+  cursor was nowhere on the page.
 
 ## [0.11.3] — 2026-12-22
 

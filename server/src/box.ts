@@ -4,6 +4,7 @@ import { execFile, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import type { ClaudeFolders } from "./box-claude.ts";
 import { gitMounts, inside } from "./box-git.ts";
 import { canScratch, Scratch } from "./box-scratch.ts";
 import { viewArgs } from "./box-view.ts";
@@ -17,7 +18,8 @@ export type BoxSpec = {
   reads?: string[]; // his other folders the box should see besides the usual ones; pass to prepareBox too
   projectMode?: "write" | "throwaway";
   tmp: string;
-  engine?: boolean;
+  engine?: boolean; // fx is in it
+  claude?: ClaudeFolders; // his own Claude Code is in it
   scratch?: boolean; // for checks: writes outside the project succeed and are thrown away
   hostPort?: number | { inside: number; outside: number } | null;
   control?: string | null;
@@ -120,9 +122,10 @@ function network(spec: BoxSpec): { pasta: string[]; mounts: string[] } {
   return { pasta, mounts };
 }
 
-function cleanEnv(extra: Record<string, string> = {}): string[] {
+/** All a command in the box finds in its environment. */
+export function boxEnv(): Record<string, string> {
   const host = process.env;
-  const env: Record<string, string> = {
+  return {
     HOME: homedir(),
     USER: host.USER ?? "user",
     LOGNAME: host.LOGNAME ?? host.USER ?? "user",
@@ -131,9 +134,7 @@ function cleanEnv(extra: Record<string, string> = {}): string[] {
     PATH: host.PATH ?? "/usr/bin",
     TERM: "dumb",
     XDG_RUNTIME_DIR: "/run",
-    ...extra,
   };
-  return Object.entries(env).map(([name, value]) => `${name}=${value}`);
 }
 
 /** `isStale()` turns true once the project has something to hide that this box does not cover: open a new one. */
@@ -153,7 +154,7 @@ export function boxCommand(given: BoxSpec, argv: string[]): { command: string; a
     command: which("setpriv")!,
     args: [
       "--pdeathsig", "KILL", "--", ...(spec.low ? [which("nice")!, "-n", "10"] : []),
-      ENV, "-i", ...cleanEnv(spec.env), which("pasta")!, ...net.pasta, "--",
+      ENV, "-i", ...Object.entries({ ...boxEnv(), ...spec.env }).map(([name, value]) => `${name}=${value}`), which("pasta")!, ...net.pasta, "--",
       ...(layer?.prefix() ?? []), which("bwrap")!,
       "--unshare-user", "--uid", String(process.getuid!()), "--gid", String(process.getgid!()),
       "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--hostname", "stolos",

@@ -1,7 +1,7 @@
 // One run at a time works in a folder, unless he says otherwise: results, checks and undo are all read from its files.
 import fs from "node:fs";
 import { inside } from "../box-git.ts";
-import type { AskCard } from "./asks.ts";
+import type { AskCard, Asks } from "./asks.ts";
 
 /** Who has a folder, for the sentence another run is told. */
 export type About = () => { title: string; asking: boolean };
@@ -11,7 +11,7 @@ export type Release = (() => void) & { others: Set<string>; seal: () => void };
 type Claim = { folder: string; about: About; grant: () => void; others: Set<string>; sealed?: true };
 
 /** What he is asked while a run waits. */
-export const waitCard = (other: ReturnType<About>): AskCard => ({
+const waitCard = (other: ReturnType<About>): AskCard => ({
   kind: "question",
   from: "main",
   title: "\"" + other.title + "\" " + (other.asking ? "has this folder and needs your answer" : "is working in this folder"),
@@ -76,6 +76,17 @@ export class Folders {
       this.line.push(claim);
       this.next();
     });
+  }
+
+  /** He often has several runs in one project, so one that would have to wait offers not to. */
+  async takeOrAsk(folder: string, about: About, signal: AbortSignal, asks: Asks): Promise<Release | null> {
+    const other = this.blocker(folder);
+    if (!other) return this.take(folder, about, signal);
+    const [now, over] = [new AbortController(), new AbortController()];
+    void asks.ask(waitCard(other), over.signal).then((a) => a.choice === "now" && now.abort());
+    const release = await this.take(folder, about, signal, now.signal);
+    over.abort();
+    return release;
   }
 
   private next(): void {

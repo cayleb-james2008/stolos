@@ -112,6 +112,7 @@ test("a killed turn's three files are listed and all come back after restart", {
   execFileSync("git", ["init", "-q"], { cwd: projectDir });
 
   let d = await startDaemon(dataDir, dir);
+  t.after(() => d.child.kill("SIGKILL"));
   const project = await api<{ project: { id: string } }>(d, "POST", "/api/projects", { path: projectDir });
   const created = await api<{ session: { id: string } }>(d, "POST", "/api/sessions", { projectId: project.project.id });
   const sessionId = created.session.id;
@@ -150,8 +151,7 @@ test("a killed turn's three files are listed and all come back after restart", {
   const result = page.events.findLast((e) => e.type === "result" && e.data.turnId === turnId)!;
   assert.equal(result.data.word, "STOPPED");
   assert.equal(result.data.undo.ready, true);
-  assert.match(result.data.line, /restarted/);
-  assert.match(result.data.line, /3 files changed/);
+  assert.match(result.data.reason, /restarted before this finished\. Undo takes back what it had changed\. Your next message carries on/);
 
   const undone = await api<{ ok: boolean; restored: string[]; kept: unknown[] }>(d, "POST", `/api/sessions/${sessionId}/undo`, { turnId });
   assert.equal(undone.ok, true);

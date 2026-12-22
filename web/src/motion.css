@@ -1,0 +1,108 @@
+/* Everything that moves. A movement has a cause: he pressed it, it changed while he watched, or it is under way.
+   What was there when the app or a run opened stands still, and so does what he does by keyboard a hundred times a
+   day. Timings are in tokens.css; what CSS cannot do alone is in lib/motion.ts and app/useFollow.ts. */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A dialog and a menu come from where they belong, and leave the same way, sooner. */
+  dialog.sheet, dialog.sheet::backdrop, .menu { opacity: 0; transition: opacity var(--leave) var(--ease), translate var(--leave) var(--ease), overlay var(--leave) allow-discrete, display var(--leave) allow-discrete; }
+  dialog.sheet { translate: 0 6px; }
+  dialog.sheet[data-side="left"] { translate: -20px 0; }
+  dialog.sheet[data-side="right"] { translate: 20px 0; }
+  .menu { translate: 0 4px; }
+  .menu[data-below] { translate: 0 -4px; }
+  dialog.sheet[open], dialog.sheet[open]::backdrop { opacity: 1; translate: none; transition-duration: var(--enter); }
+  .menu:popover-open { opacity: 1; translate: none; transition-duration: var(--reveal); }
+  dialog.sheet[data-instant], dialog.sheet[data-instant]::backdrop { transition: none; }
+
+  /* The side panel pushes the chat aside, and lets it back. */
+  .beside { transition: margin var(--enter) var(--ease), opacity var(--enter) var(--ease); }
+  .beside[data-how="leaving"] { margin-left: 0; margin-right: calc(var(--spacing) * -95); opacity: 0; transition-duration: var(--leave); }
+
+  /* What opens under a line takes its room little by little, so the rows below are pushed and not thrown. */
+  .fold, details::details-content { overflow: clip; interpolate-size: allow-keywords; transition: height var(--enter) var(--ease), opacity var(--enter) var(--ease), content-visibility var(--enter) allow-discrete; }
+  .fold { overflow-clip-margin: 4px; }
+  .fold[data-how="leaving"] { height: 0; opacity: 0; transition-duration: var(--leave); }
+  details::details-content { height: 0; opacity: 0; }
+  details[open]::details-content { height: auto; opacity: 1; }
+
+  /* A small thing over the page: the way to the newest words, a line that says what went wrong. */
+  .comes { transition: translate var(--reveal) var(--ease), opacity var(--reveal) var(--ease); }
+  .comes[data-how="leaving"] { opacity: 0; translate: 0 6px; transition-duration: var(--leave); }
+
+  /* What appears in the chat while he watches rises a little into its place. */
+  [data-live] .enter { transition: translate var(--enter) var(--ease), opacity var(--enter) var(--ease); }
+  /* His first words fly to their place, and only then somebody thinks about them. */
+  [data-live="began"] [data-now] { transition-delay: var(--leave); }
+  .swap { transition: translate var(--reveal) var(--ease), opacity var(--reveal) var(--ease); }
+  /* Good news is signed: the tick is drawn once the card stands. */
+  [data-live] .enter .tick path { stroke-dasharray: 9; transition: stroke-dashoffset var(--enter) var(--ease) var(--leave); }
+
+  /* The mark under the chosen one glides to where he clicked. By arrow key it is just there. */
+  .pill { transition: translate var(--travel) var(--glide); }
+  .pills:has(:focus-visible) > .pill { transition: none; }
+
+  /* One button, two jobs: the arrow gives way to the square. */
+  .turn > * { transition: opacity var(--press) var(--ease), scale var(--press) var(--ease); }
+  .turn > [data-off] { scale: 0.6; }
+
+  @starting-style {
+    dialog.sheet[open], dialog.sheet[open]::backdrop, .menu:popover-open { opacity: 0; }
+    dialog.sheet[open] { translate: 0 6px; }
+    dialog.sheet[open][data-side="left"] { translate: -20px 0; }
+    dialog.sheet[open][data-side="right"] { translate: 20px 0; }
+    .menu:popover-open { translate: 0 4px; }
+    .menu[data-below]:popover-open { translate: 0 -4px; }
+    .beside[data-how="here"] { opacity: 0; margin-left: 0; margin-right: calc(var(--spacing) * -95); }
+    .fold[data-how="here"] { height: 0; opacity: 0; }
+    .comes[data-how="here"] { opacity: 0; translate: 0 6px; }
+    [data-live] .enter { opacity: 0; translate: 0 6px; }
+    [data-live] .swap { opacity: 0; translate: 0 5px; }
+    [data-live] .enter .tick path { stroke-dashoffset: 9; }
+  }
+
+  /* Light and dark change over as one picture, not piece by piece. */
+  :root:active-view-transition * { transition: none !important; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--enter); animation-timing-function: var(--ease); }
+
+  /* A chart's marks grow once from where they start. */
+  .grow-up { transform-origin: bottom; animation: grow-y var(--enter) var(--ease) backwards; }
+  .grow-down { transform-origin: top; animation: grow-y var(--enter) var(--ease) backwards; }
+  .grow-right { transform-origin: left; animation: grow-x var(--enter) var(--ease) backwards; }
+  .grow-left { transform-origin: right; animation: grow-x var(--enter) var(--ease) backwards; }
+  .reveal { animation: reveal var(--enter) var(--ease) backwards; }
+}
+@keyframes grow-y { from { transform: scaleY(0); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes reveal { from { clip-path: inset(-8px 100% -8px -8px); } to { clip-path: inset(-8px -8px -8px -8px); } }
+
+/* The newest words are still wet: lib/ink.ts says which they are. */
+::highlight(ink-wet) { color: color-mix(in srgb, var(--ink) 22%, transparent); }
+::highlight(ink-damp) { color: color-mix(in srgb, var(--ink) 48%, transparent); }
+::highlight(ink-drying) { color: color-mix(in srgb, var(--ink) 74%, transparent); }
+
+/* Four pixels taking turns: the one sign for "under way". */
+.chase { display: inline-grid; flex-shrink: 0; grid-template-columns: 4px 4px; gap: 2px; }
+.chase i { width: 4px; height: 4px; border-radius: 1px; background: currentColor; opacity: 0.25; animation: chase 1s steps(1) infinite; }
+.chase i:nth-child(2) { animation-delay: 250ms; }
+.chase i:nth-child(4) { animation-delay: 500ms; }
+.chase i:nth-child(3) { animation-delay: 750ms; }
+@keyframes chase { 0% { opacity: 1; } 25% { opacity: 0.6; } 50% { opacity: 0.25; } }
+/* The block of a plan's step that is being done. */
+.at-turn { opacity: 0.4; animation: at-turn 1s steps(1) infinite; }
+@keyframes at-turn { 50% { opacity: 0.8; } }
+/* A member of the crew at work: one pixel up, one pixel down. */
+.at-work { animation: at-work 900ms steps(1) infinite; }
+@keyframes at-work { 50% { transform: translateY(-1px); } }
+.spin { animation: spin 1s linear infinite; transform-origin: center; }
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .scroll-edge { animation: scroll-edge linear both; animation-timeline: scroll(nearest); animation-range: 0 32px; }
+  }
+}
+@keyframes scroll-edge { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .chase i:nth-child(1), .chase i:nth-child(4) { opacity: 1; }
+  *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

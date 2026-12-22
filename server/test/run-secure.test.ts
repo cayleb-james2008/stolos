@@ -4,7 +4,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { listSkills } from "../src/fleet.ts";
-import { Engine } from "../src/run/engine.ts";
+import { FxEngine } from "../src/run/engine.ts";
 import { fixture, skip } from "./run-harness.ts";
 
 const HOUR = 3600_000;
@@ -117,10 +117,10 @@ test("an fx that goes away between turns says nothing", { skip }, async (t) => {
 
 /** What makes a box fall behind is the box's own test; here it just says so, once. */
 function fallsBehind(t: TestContext): () => void {
-  const real = Object.getOwnPropertyDescriptor(Engine.prototype, "stale")!;
+  const real = Object.getOwnPropertyDescriptor(FxEngine.prototype, "stale")!;
   let stale = false;
-  Object.defineProperty(Engine.prototype, "stale", { configurable: true, get: () => stale && !(stale = false) });
-  t.after(() => Object.defineProperty(Engine.prototype, "stale", real));
+  Object.defineProperty(FxEngine.prototype, "stale", { configurable: true, get: () => stale && !(stale = false) });
+  t.after(() => Object.defineProperty(FxEngine.prototype, "stale", real));
   return () => void (stale = true);
 }
 

@@ -1,21 +1,24 @@
 // The model services Stolos can use and the settings fx gets for them. Keys stay in this process:
 // the box only ever sees the address of our own proxy and its run token.
-import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { DAY, EFFORTS, bundled, codexModels, goModels, ownSettings, metadata, openRouterModels, preferredFirst, wireFor } from './model-catalog.ts';
+import { ClaudeAccount } from './claude/account.ts';
+import { KEY_SHAPE, KeyStore } from './key-store.ts';
+import { DAY, bundled, codexModels, goModels, ownSettings, metadata, openRouterModels, preferredFirst, wireFor } from './model-catalog.ts';
 import type { Json, Model, ModelInfo } from './model-catalog.ts';
 import { allowedPath, bearerIs, forward, refuse } from './model-proxy.ts';
 import type { Series } from './model-proxy.ts';
 
 export type { ModelInfo } from './model-catalog.ts';
 
-type Id = 'chatgpt' | 'opencode-go' | 'openrouter';
-type KeyId = Exclude<Id, 'chatgpt'>;
+type KeyId = 'opencode-go' | 'openrouter';
+/** The services Stolos keeps a list of models for; Claude Code brings its own. */
+type Listed = 'chatgpt' | KeyId;
+type Id = 'claude' | Listed;
+const IDS: Id[] = ['claude', 'chatgpt', 'opencode-go', 'openrouter'];
 type Usage = { label: string; percent: number; resetsAt: string };
 export type ConnectionInfo = { id: Id; name: string; state: 'ready' | 'needs-key' | 'signed-out' | 'error'; note?: string; models: ModelInfo[]; usage?: Usage[] };
 
@@ -32,62 +35,47 @@ const SERVICES = {
     list: 'https://openrouter.ai/api/v1/models', check: 'https://openrouter.ai/api/v1/key',
   },
 };
-const KEY_SHAPE = /^[\x21-\x7e]{8,512}$/;
-
-/** secret-tool with one second to answer; a missing or locked keyring counts as no. */
-function secretTool(args: string[], input = ''): Promise<{ ok: boolean; out: string }> {
-  return new Promise((done) => {
-    const child = spawn('secret-tool', args, { stdio: ['pipe', 'pipe', 'ignore'], timeout: 1000, killSignal: 'SIGKILL' });
-    let out = '';
-    child.stdout.on('data', (chunk) => { out += chunk; });
-    child.stdin.on('error', () => {});
-    child.on('error', () => done({ ok: false, out: '' }));
-    child.on('close', (code) => done({ ok: code === 0, out: out.trim() }));
-    child.stdin.end(input);
-  });
-}
-
 export class Connections {
   #dataDir: string;
-  #keyStore: string;
+  #keys: KeyStore;
   #version: string;
   #fetch: typeof fetch;
-  #keys = new Map<KeyId, { key: string | null; until: number }>();
-  #catalogs = new Map<Id, { at: number; models: Model[] }>();
-  #refreshing = new Map<Id, Promise<void>>();
+  /** His Claude plan, through his own Claude Code. */
+  readonly claude: ClaudeAccount;
+  #catalogs = new Map<Listed, { at: number; models: Model[] }>();
+  #refreshing = new Map<Listed, Promise<void>>();
   #usage = new Map<KeyId, { at: number; usage?: Usage[]; problem?: string }>();
 
   #limited = new Map<string, Series>();
 
   constructor(opts: { dataDir: string; version: string; fetch?: typeof fetch; keyStore?: string }) {
     this.#dataDir = opts.dataDir;
-    this.#keyStore = opts.keyStore || opts.dataDir;
+    this.#keys = new KeyStore(opts.dataDir, opts.keyStore || opts.dataDir);
+    this.claude = new ClaudeAccount(opts.dataDir);
     this.#version = opts.version;
     this.#fetch = opts.fetch ?? fetch;
   }
 
   list(): Promise<ConnectionInfo[]> {
-    return Promise.all((['chatgpt', 'opencode-go', 'openrouter'] as const).map((id) => this.#info(id)));
+    return Promise.all(IDS.map((id) => this.#info(id)));
   }
 
   async saveKey(id: string, key: string): Promise<ConnectionInfo> {
-    if (id === 'chatgpt') return { ...(await this.#info(id)), note: 'ChatGPT uses your sign-in, not a key.' };
+    if (id === 'chatgpt' || id === 'claude') return { ...(await this.#info(id)), note: 'This uses your sign-in, not a key.' };
     const service = this.#keyed(id);
     const trimmed = key.trim();
     const problem = KEY_SHAPE.test(trimmed) ? await this.#check(service, trimmed) : 'That does not look like a key.';
     if (problem) return { ...(await this.#info(service)), state: 'error', note: problem };
-    await this.#store(service, trimmed);
+    await this.#keys.set(service, SERVICES[service].name, trimmed);
     this.#usage.delete(service);
     await this.#refresh(service);
     return this.#info(service);
   }
 
   async forget(id: string): Promise<void> {
-    if (id === 'chatgpt') return;
+    if (id === 'chatgpt' || id === 'claude') return;
     const service = this.#keyed(id);
-    await rm(this.#keyFile(service), { force: true });
-    await secretTool(['clear', ...this.#attributes(service)]);
-    this.#keys.delete(service);
+    await this.#keys.forget(service);
     this.#usage.delete(service);
   }
 
@@ -98,7 +86,7 @@ export class Connections {
     const providers: Json = {};
     const models: Record<string, string> = chatgpt ? { codex: chatgpt } : {};
     for (const service of ['opencode-go', 'openrouter'] as const) {
-      if (!(await this.#key(service))) continue;
+      if (!(await this.#keys.get(service))) continue;
       for (const model of await this.#catalog(service)) {
         const name = wireFor(service, model);
         const responses = model.responses;
@@ -122,6 +110,7 @@ export class Connections {
 
   fxModel(connection: string, model: string): { provider: string; model: string } {
     if (connection === 'chatgpt') return { provider: 'codex', model };
+    if (connection === 'claude') return { provider: 'claude', model };
     const service = this.#keyed(connection);
     const list = this.#load(service)?.models;
     return { provider: wireFor(service, (list?.length ? list : bundled(service)).find((m) => m.id === model)), model };
@@ -134,7 +123,7 @@ export class Connections {
     const service = at.connection as KeyId;
     const path = allowedPath(req, res, at.rest);
     if (!path) return;
-    const key = await this.#key(service);
+    const key = await this.#keys.get(service);
     if (!key) return refuse(res, 401, `No key for ${SERVICES[service].name}. Add it in Stolos.`);
     const headers: Record<string, string> = { 'user-agent': `stolos/${this.#version}` };
     if (service === 'opencode-go') headers['x-opencode-session'] = at.runId.replace(/[^\x21-\x7e]/g, '-').slice(0, 200);
@@ -151,13 +140,17 @@ export class Connections {
 
   async #info(id: Id): Promise<ConnectionInfo> {
     const models = (list: Model[]) => list.map(({ output: _, responses: __, ...shown }) => shown);
+    if (id === 'claude') {
+      const plan = await this.claude.plan();
+      return { id, name: 'Claude', ...plan, models: models(plan.models) };
+    }
     if (id === 'chatgpt') {
       const signedIn = this.#signedIn();
       return { id, name: 'ChatGPT', state: signedIn ? 'ready' : 'signed-out',
         note: signedIn ? undefined : 'Sign in to ChatGPT in fx.', models: models(await this.#catalog(id)) };
     }
     const info = { id, name: SERVICES[id].name, models: models(await this.#catalog(id)) };
-    const key = await this.#key(id);
+    const key = await this.#keys.get(id);
     if (!key) return { ...info, state: 'needs-key' };
     if (id !== 'opencode-go') return { ...info, state: 'ready' };
     const { usage, problem } = await this.#meters(key);
@@ -167,12 +160,12 @@ export class Connections {
   }
 
   // "v2": the list's shape changed; an older file is not read.
-  #listFile(id: Id): string {
+  #listFile(id: Listed): string {
     return join(this.#dataDir, `models-v2-${id}.json`);
   }
 
   /** The last list from the service, from memory or from disk. */
-  #load(id: Id): { at: number; models: Model[] } | undefined {
+  #load(id: Listed): { at: number; models: Model[] } | undefined {
     let cached = this.#catalogs.get(id);
     if (!cached) {
       try { cached = JSON.parse(readFileSync(this.#listFile(id), 'utf8')); } catch { /* none yet */ }
@@ -182,7 +175,7 @@ export class Connections {
   }
 
   /** Never waits for the network: the saved or bundled list now, a newer one next time. */
-  async #catalog(id: Id): Promise<Model[]> {
+  async #catalog(id: Listed): Promise<Model[]> {
     const cached = this.#load(id);
     const stale = !cached || Date.now() - cached.at > DAY;
     if (id === 'chatgpt') {
@@ -193,11 +186,11 @@ export class Connections {
       const chosen = listed.find((m) => m.id === saved) ?? { id: saved, name: saved, efforts: [], context: null, output: null, pictures: true, responses: false, free: false };
       return [chosen, ...listed.filter((m) => m.id !== saved)];
     }
-    if (stale && (await this.#key(id))) void this.#refresh(id);
+    if (stale && (await this.#keys.get(id))) void this.#refresh(id);
     return cached?.models.length ? cached.models : bundled(id);
   }
 
-  #refresh(id: Id): Promise<void> {
+  #refresh(id: Listed): Promise<void> {
     let running = this.#refreshing.get(id);
     if (running) return running;
     running = (async () => {
@@ -262,42 +255,5 @@ export class Connections {
     } catch { /* usage is extra; the connection stays ready */ }
     this.#usage.set('opencode-go', fresh);
     return fresh;
-  }
-
-  #keyFile(service: KeyId): string {
-    return join(this.#dataDir, 'keys', service);
-  }
-
-  // The data folder is part of the name, so a test or a second copy never touches his stored key.
-  #attributes(service: KeyId): string[] {
-    return ['app', 'stolos', 'connection', service, 'store', createHash('sha256').update(this.#keyStore).digest('hex').slice(0, 16)];
-  }
-
-  async #key(service: KeyId): Promise<string | null> {
-    const known = this.#keys.get(service);
-    if (known && Date.now() < known.until) return known.key;
-    // A file exists only when the keyring did not take the latest key, so it wins.
-    let key = await readFile(this.#keyFile(service), 'utf8').catch(() => '');
-    if (!key) key = (await secretTool(['lookup', ...this.#attributes(service)])).out;
-    const found = KEY_SHAPE.test(key) ? key : null;
-    this.#keys.set(service, { key: found, until: found ? Infinity : Date.now() + 30_000 });
-    return found;
-  }
-
-  async #store(service: KeyId, key: string): Promise<void> {
-    const attributes = this.#attributes(service);
-    const stored = (await secretTool(['store', `--label=Stolos ${SERVICES[service].name} key`, ...attributes], key)).ok
-      && (await secretTool(['lookup', ...attributes])).out === key;
-    const file = this.#keyFile(service);
-    if (stored) await rm(file, { force: true });
-    else {
-      const folder = join(this.#dataDir, 'keys');
-      await mkdir(folder, { recursive: true, mode: 0o700 });
-      await chmod(folder, 0o700);
-      await rm(`${file}.new`, { force: true });
-      await writeFile(`${file}.new`, key, { mode: 0o600, flag: 'wx' });
-      await rename(`${file}.new`, file);
-    }
-    this.#keys.set(service, { key, until: Infinity });
   }
 }

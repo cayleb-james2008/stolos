@@ -47,6 +47,22 @@ Starters on an empty run come only from real earlier runs.
 - Text is 12 px or more with 4.5:1 contrast. Focus is visible, everything works by keyboard, and
   reduced motion is respected. Touch targets grow on coarse pointers.
 
+## Motion
+
+- Every movement has a cause: you pressed something, something changed while you watched, or work is
+  under way. Nothing moves when the app or a run opens.
+- In the chat, what is on the screen only ever moves up, and it glides. When something at the end goes,
+  its room stays free until the next words fill it. What you open or close stays under the pointer.
+- What you do is answered at once. Your message stands in the chat before the server has it, and Stop,
+  Undo and Check now say that they were heard. What did not work is taken back and said.
+- Keys, and what is done a hundred times a day, do not animate: search, arrow keys on the tabs, the
+  pointer over a list, another run.
+- One cause, one movement. The only things that repeat are the signs for work under way.
+- One set of timings, in `web/src/tokens.css`. The movements are in `web/src/motion.css`; what CSS
+  cannot do alone is in `lib/motion.ts` and in `useFollow`, `useFlow`, `useStart` and `useReorder`.
+- `translate`, `opacity` and colours change, nothing else. Two exceptions, where the rest has to make
+  room: the margin of the side panel, and the height of what unfolds under a line.
+- Who asks the computer for less movement gets none. `npm run flows` fails if anything still moves.
 ## What an agent draws
 
 A fenced `ui` block in a reply holds one JSON object: stats, chart, table, steps, compare, flow, images,

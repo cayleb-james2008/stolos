@@ -1,7 +1,7 @@
 import type http from "node:http";
 import type { Store } from "../store.ts";
 import type { Runs } from "../run/runs.ts";
-import { decodeParam, readJson, sendJson } from "../http-io.ts";
+import { decodeParam, readJson, sendJson, type Sendable } from "../http-io.ts";
 import { pagingMeta, parseSessionPageQuery, sendSessionEventsPage } from "../session-paging-http.ts";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value.trim() : undefined);
@@ -31,7 +31,7 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
       sendJson(res, 400, { error });
       return true;
     };
-    const ok = (value: unknown) => {
+    const ok = <T>(value: Sendable<T>) => {
       sendJson(res, 200, value);
       return true;
     };
@@ -47,7 +47,7 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
         }
       }
       case "steer":
-        return typeof body.text === "string" ? ok(runs.steer(id, body.text)) : bad("Missing text");
+        return typeof body.text === "string" ? ok(await runs.steer(id, body.text)) : bad("Missing text");
       case "cancel":
         return ok(runs.cancel(id));
       case "answer":

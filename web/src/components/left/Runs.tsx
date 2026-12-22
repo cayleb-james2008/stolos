@@ -1,10 +1,12 @@
 // Left part: the crown, New run, his projects with their runs, Settings.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronRight, Ellipsis, FolderPlus, Plus, Search, Settings } from "lucide-react";
 import { Crown } from "@/components/brand/Crown";
+import { Fold } from "@/components/ui/Fold";
 import { Menu, MENU_ITEM } from "@/components/ui/Menu";
 import { Chase, Dot } from "@/components/ui/Mark";
 import { useUi } from "@/app/ui";
+import { useReorder } from "@/app/useReorder";
 import { useNow, useStored } from "@/lib/hooks";
 import { runTitle, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -30,7 +32,7 @@ function RunRow({ run, open, now, onOpen, onEdit }: { run: SessionRec; open: boo
   const { actions } = useUi();
   const title = runTitle(run.title);
   return (
-    <li className={cn("row group relative gap-0", open && "bg-surface shadow-sheet hover:bg-surface")}>
+    <li data-id={run.id} className={cn("row group relative gap-0", open && "bg-surface shadow-sheet hover:bg-surface")}>
       <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className="flex h-8 min-w-0 flex-1 items-center rounded-control pr-10 pl-2 text-left pointer-coarse:h-11 pointer-coarse:pr-21">
         <span className="grid w-6 shrink-0 place-items-start"><RunMark status={run.status} /></span>
         <span className={cn("min-w-0 flex-1 truncate", open ? "text-ink" : "text-ink-2")}>{title}</span>
@@ -51,6 +53,24 @@ function RunRow({ run, open, now, onOpen, onEdit }: { run: SessionRec; open: boo
   );
 }
 
+function RunList({ runs, openId, now, onOpen, onEdit }: { runs: SessionRec[]; openId: string | null; now: number; onOpen: (id: string) => void; onEdit: (edit: Edit) => void }) {
+  const [all, setAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const shown = all ? runs : runs.filter((r, i) => i < FEW || r.id === openId || r.status === "running" || r.status === "attention");
+  useReorder(list, shown.map((r) => r.id));
+  return (
+    <ul ref={list} className="relative space-y-0.5">
+      {shown.map((r) => <RunRow key={r.id} run={r} open={r.id === openId} now={now} onOpen={onOpen} onEdit={onEdit} />)}
+      {!runs.length && <li className="py-1.5 pl-8 text-meta text-ink-3">No runs yet</li>}
+      {runs.length > shown.length || (all && runs.length > FEW) ? (
+        <li>
+          <button type="button" onClick={() => setAll(!all)} className="row h-8 pl-8 text-meta text-ink-3 hover:text-ink">{all ? "Show fewer" : "Show all " + runs.length}</button>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
 function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun, onEdit }: {
   project: ProjectRec;
   runs: SessionRec[];
@@ -62,14 +82,12 @@ function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun,
   onNewRun: (projectId: string) => void;
   onEdit: (edit: Edit) => void;
 }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? runs : runs.filter((r, i) => i < FEW || r.id === openId || r.status === "running" || r.status === "attention");
   const waiting = runs.some((r) => r.status === "attention");
   return (
     <section aria-label={project.name}>
       <div className="row group gap-0">
         <button type="button" aria-expanded={!folded} onClick={onFold} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-meta font-medium pointer-coarse:h-11">
-          <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-150", !folded && "rotate-90")} aria-hidden="true" />
+          <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", !folded && "rotate-90")} aria-hidden="true" />
           <span className="truncate">{project.name}</span>
           {folded && waiting && <Dot tone="warn" label="Needs you" />}
         </button>
@@ -82,17 +100,7 @@ function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun,
           )}
         </Menu>
       </div>
-      {!folded && (
-        <ul className="space-y-0.5">
-          {shown.map((r) => <RunRow key={r.id} run={r} open={r.id === openId} now={now} onOpen={onOpen} onEdit={onEdit} />)}
-          {!runs.length && <li className="py-1.5 pl-8 text-meta text-ink-3">No runs yet</li>}
-          {runs.length > shown.length || (all && runs.length > FEW) ? (
-            <li>
-              <button type="button" onClick={() => setAll(!all)} className="row h-8 pl-8 text-meta text-ink-3 hover:text-ink">{all ? "Show fewer" : "Show all " + runs.length}</button>
-            </li>
-          ) : null}
-        </ul>
-      )}
+      <Fold open={!folded}>{() => <RunList {...{ runs, openId, now, onOpen, onEdit }} />}</Fold>
     </section>
   );
 }

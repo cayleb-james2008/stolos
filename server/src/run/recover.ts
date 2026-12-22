@@ -3,9 +3,12 @@ import path from "node:path";
 import type { FleetEvent, ToolState } from "../types.ts";
 import type { Store } from "../store.ts";
 import type { Events } from "./events.ts";
-import type { Snapshots, FileChange } from "../snapshots.ts";
+import type { FileChange, Snapshots } from "../snapshots.ts";
+import { canUndo } from "./changes.ts";
+import { cutOff } from "./heard.ts";
 import { changedTurns, openTurn, turnStart } from "./history.ts";
 import { reopenHold, sweep } from "../attic.ts";
+import { sweepFolders } from "../claude/folder.ts";
 
 const RESTARTED = "Stolos restarted before this finished.";
 const KEPT_TURNS = 200;
@@ -38,37 +41,32 @@ function closeCards(events: Events, sessionId: string, log: FleetEvent[]): strin
   return turn;
 }
 
-function finishTurn(events: Events, sessionId: string, turnId: string, files: FileChange[]): void {
-  const n = files.length;
-  const tail = n
-    ? ` ${n} ${n === 1 ? "file" : "files"} changed since it began; Undo puts ${n === 1 ? "it" : "them"} back.`
-    : " Anything it had already changed is still in your files.";
-  const line = RESTARTED + tail;
-  const reason = line + " Send your message again to carry on.";
-  events.emit(sessionId, "result", { turnId, word: "STOPPED", line, reason, source: "ts", seconds: 0, undo: { ready: n > 0 } });
-  events.emit(sessionId, "turn.ended", { turnId, stopReason: "connection_lost", usage: null, recovered: true });
-}
+/** A turn that was under way when the process died. */
+type Open = { session: { id: string; projectId: string; updatedAt: number }; turnId: string; start: string | null; unheard: string[] };
+type Found = { from: string; to: string; files: FileChange[] };
 
-type Open = { session: { id: string; projectId: string; updatedAt: number }; turnId: string; start: string | null };
-
-/** Undo what an open turn had changed before the process died. */
-async function recoverOpen(store: Store, events: Events, snapshots: Snapshots, open: Open): Promise<{ projectId: string; from: string; to: string; files: FileChange[] } | null> {
-  const { session, turnId, start } = open;
+/** What it had changed until then; null when the files cannot be compared. */
+async function changedBy({ session, turnId, start }: Open, store: Store, snapshots: Snapshots): Promise<Found | null> {
   const project = store.getProject(session.projectId);
   if (!start || !project || !fs.existsSync(project.path)) return null;
   try {
-    const end = (await snapshots.take(project.path)).tree;
-    let files = end !== start ? await snapshots.changes(project.path, start, end).catch(() => []) : [];
+    const { tree } = await snapshots.take(project.path);
+    const files = tree !== start ? await snapshots.changes(project.path, start, tree).catch(() => []) : [];
     const hold = reopenHold(store.dir, project.path, turnId);
-    if (hold) files = await hold.settle(files, start);
-    if (end !== start || files.length) events.emit(session.id, "changes", { turnId, from: start, to: end, files });
-    finishTurn(events, session.id, turnId, files);
-    return { projectId: session.projectId, from: start, to: end, files };
+    return { from: start, to: tree, files: hold ? await hold.settle(files, start) : files };
   } catch {
-    // The files cannot be read now: the turn still ends honestly, without Undo.
-    finishTurn(events, session.id, turnId, []);
     return null;
   }
+}
+
+/** It always ends, and says what it left behind. */
+function endTurn({ session, turnId, unheard }: Open, found: Found | null, events: Events): void {
+  const files = found?.files ?? [];
+  if (found && (found.from !== found.to || files.length)) events.emit(session.id, "changes", { turnId, ...found });
+  const undo = canUndo(files, false);
+  const left = undo ? "Undo takes back what it had changed." : "Anything it had already changed is still in your files.";
+  events.emit(session.id, "result", { turnId, word: "STOPPED", line: RESTARTED, reason: RESTARTED + " " + left + " Your next message carries on from there.", source: "ts", seconds: 0, undo: { ready: undo } });
+  events.emit(session.id, "turn.ended", { turnId, stopReason: "connection_lost", usage: null, recovered: true, unheard });
 }
 
 /** `pinned`: snapshots of a project that must be kept whatever their age. */
@@ -87,24 +85,24 @@ export async function recover(store: Store, events: Events, snapshots: Snapshots
       if (t.files?.some((f) => f.kept)) copied.add(t.turnId);
     }
     kept.set(session.projectId, list);
-    if (turn) opens.push({ session, turnId: turn, start: turnStart(log, turn) });
+    if (turn) opens.push({ session, turnId: turn, start: turnStart(log, turn), unheard: cutOff(log) });
     else if (session.status === "running" || session.status === "attention") {
       const updated = store.updateSession(session.id, { status: "idle", updatedAt: Date.now() });
       if (updated) events.emit(session.id, "session.updated", { session: updated });
     }
   }
   for (const open of opens) {
-    const recovered = await recoverOpen(store, events, snapshots, open);
-    if (recovered) {
-      const list = kept.get(recovered.projectId) ?? [];
-      list.push({ at: open.session.updatedAt, from: recovered.from, to: recovered.to });
-      kept.set(recovered.projectId, list);
-      if (recovered.files.some((f) => f.kept)) copied.add(open.turnId);
+    const found = await changedBy(open, store, snapshots);
+    endTurn(open, found, events);
+    if (found) {
+      kept.get(open.session.projectId)!.push({ at: open.session.updatedAt, from: found.from, to: found.to });
+      if (found.files.some((f) => f.kept)) copied.add(open.turnId);
     }
     const updated = store.updateSession(open.session.id, { status: "idle", updatedAt: Date.now(), lastStopReason: "connection_lost" });
     if (updated) events.emit(open.session.id, "session.updated", { session: updated });
   }
   sweep(store.dir, copied);
+  sweepFolders(store.dir, (runId) => Boolean(store.getSession(runId)));
   // Undo keeps the last 200 turns of each project; older snapshots are dropped.
   for (const [projectId, turns] of kept) {
     const project = store.getProject(projectId);

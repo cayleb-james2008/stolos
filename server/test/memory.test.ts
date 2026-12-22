@@ -21,7 +21,7 @@ const write = (file: string, text: string) => {
   fs.writeFileSync(file, text);
 };
 const script = (name: string, body: string) => write(path.join(fleet, "scripts", name), body);
-const start = (over: Partial<Parameters<typeof startingMemory>[0]> = {}) => startingMemory({ project, vault, recentRuns: "", boxed: true, ...over });
+const start = (over: Partial<Parameters<typeof startingMemory>[0]> = {}) => startingMemory({ project, vault, recentRuns: "", given: true, ...over });
 
 beforeEach(() => {
   fs.rmSync(home, { recursive: true, force: true });
@@ -66,9 +66,9 @@ test("an agent starts with what Fleet says about this folder, and the screen lis
 
 test("outside the box the rules are quoted, and a rule file of fx's own is left to fx", async () => {
   write(path.join(home, ".agents", "AGENTS.md"), "# Rules\nBe kind.\n");
-  assert.match((await start({ boxed: false })).text, /Be kind/);
+  assert.match((await start({ given: false })).text, /Be kind/);
   write(path.join(home, ".fx", "AGENTS.md"), "Other rules.\n");
-  const own = await start({ boxed: false });
+  const own = await start({ given: false });
   assert.doesNotMatch(own.text, /Be kind/);
   assert.match(own.text, /~\/\.fx\/AGENTS\.md/);
 });

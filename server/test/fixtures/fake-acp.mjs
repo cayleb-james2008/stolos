@@ -275,16 +275,16 @@ async function handle(msg) {
   }
   if (method === "session/close") return reply({});
   if (method === "session/prompt") {
-    const prompt = (params.prompt || []).find((b) => b.type === "text")?.text ?? "";
+    const texts = (params.prompt || []).filter((b) => b.type === "text").map((b) => b.text);
+    const prompt = texts.find((text) => !text.startsWith("[Stolos")) ?? texts[0] ?? "";
     if (params._meta?.fx?.steer) {
       note("steer", { text: prompt });
       if (!turn || flag("refuse-steer")) return refuse("No turn is running");
       turn.steers.push(prompt);
       return reply({ stopReason: "end_turn", _meta: { fx: { steering: "absorbed" } } });
     }
-    note("prompt", { text: prompt, images: params.prompt.filter((b) => b.type === "image").length, blocks: params.prompt.filter((b) => b.type === "text").map((b) => b.text) });
-    const blocks = params.prompt.filter((b) => b.type === "text").map((b) => b.text);
-    const mine = (turn = { steers: [], cancelled: false, reply, child: null, blocks });
+    note("prompt", { text: prompt, images: params.prompt.length - texts.length, blocks: texts });
+    const mine = (turn = { steers: [], cancelled: false, reply, child: null, blocks: texts });
     try {
       await run(prompt);
     } catch (err) {

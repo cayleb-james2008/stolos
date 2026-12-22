@@ -46,13 +46,16 @@ function tailLines(file: string, max: number): any[] {
   }
 }
 
-function plain(tool: string, argsJson: unknown): string {
-  let args: Record<string, unknown> = {};
+function argsOf(json: unknown): Record<string, unknown> {
   try {
-    args = JSON.parse(String(argsJson));
+    return JSON.parse(String(json));
   } catch {
-    // the name alone still says something
+    return {}; // the name alone still says something
   }
+}
+
+/** What a helper does right now, in words. */
+export function stepText(tool: string, args: Record<string, unknown>): string {
   const file = String(args.path ?? args.file_path ?? args.pattern ?? "");
   if (tool === "shell") return "Running " + oneLine(String(args.command ?? "a command"), 80);
   if (tool === "read_file") return "Reading " + file;
@@ -69,7 +72,7 @@ function stepsFrom(lines: any[]): HelperStep[] {
     const d = line.data || {};
     if (seen.has(d.call_id)) continue;
     seen.add(d.call_id);
-    out.push({ tool: String(d.tool_name), text: plain(String(d.tool_name), d.arguments_json) });
+    out.push({ tool: String(d.tool_name), text: stepText(String(d.tool_name), argsOf(d.arguments_json)) });
   }
   return out.slice(-200);
 }
@@ -82,10 +85,12 @@ export type HelperOptions = {
   watching: () => boolean;
 };
 
-/** fx subagents, seen through the parent's tool calls and, for "doing now", their logs. */
+/** The helpers of a run, seen through the main agent's tool calls. What they do right now comes from fx's logs, or from
+ *  the engine itself when it says so. */
 export class Helpers {
   private list = new Map<string, Helper>();
   private children = new Map<string, string>();
+  private told = new Map<string, HelperStep[]>();
   private timer: NodeJS.Timeout | null = null;
   private opts: HelperOptions;
 
@@ -132,6 +137,16 @@ export class Helpers {
     }
   }
 
+  /** A step the engine reported. */
+  tell(name: string, step: HelperStep): void {
+    this.told.set(name, [...(this.told.get(name) ?? []), step].slice(-200));
+    const helper = this.list.get(name);
+    if (helper?.state !== "working") return;
+    helper.doing = step.text;
+    helper.steps++;
+    this.put(helper);
+  }
+
   private put(helper: Helper): void {
     this.list.set(helper.name, helper);
     this.opts.emit({ ...helper });
@@ -173,6 +188,8 @@ export class Helpers {
 
   /** That helper's own steps, oldest first. */
   steps(name: string): HelperStep[] {
+    const told = this.told.get(name);
+    if (told) return told;
     const child = this.childOf(name);
     return child && /^[\w-]+$/.test(child) ? stepsFrom(tailLines(this.logOf(child), 2 * 1024 * 1024)) : [];
   }

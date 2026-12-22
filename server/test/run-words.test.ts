@@ -82,4 +82,7 @@ test("a key or plan that is refused reads the same way, without the limit mark",
   const { result } = await f.go({ do: [{ refusal: "API access denied · HTTP 403 · AuthError: That key has no active plan." }] });
   assert.equal(result.line, "That key has no active plan.");
   assert.equal(result.limit, undefined);
+  const refused = await f.go({ do: [{ refusal: "configured provider authentication failed · HTTP 401" }] });
+  assert.equal(refused.result.reason, "This model service did not accept the key. Look at it in Settings.");
+  assert.deepEqual(f.of("message.delta"), []);
 });

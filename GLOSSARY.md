@@ -7,7 +7,8 @@
 - **Turn**: one thing you asked and all the work it caused, including checks and repairs.
 - **Main agent** (coordinator): the agent you talk to. It does the job and may hand parts out.
 - **Helper**: a subagent working on one part. Its roles are scout, builder and reviewer.
-- **Engine**: `fx`, the program that runs the model and its tools.
+- **Engine**: the program that runs the model and its tools: `fx`, or your own Claude Code on a Claude model.
+- **Handover**: what a new engine is told when it takes over a run: what was said and done so far.
 - **Box**: the sealed workspace made with bubblewrap and pasta.
 - **Outside**: the rest of your computer, as seen from the box.
 - **Ask**: one card waiting for your answer.

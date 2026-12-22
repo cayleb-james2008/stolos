@@ -2,6 +2,7 @@
 import { existsSync, lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { claudeMounts } from "./box-claude.ts";
 import { isGitConfig } from "./box-cover.ts";
 import { fxHome, fxLogin, fxMounts } from "./box-fx.ts";
 import { committedUnchanged, inside, redactions } from "./box-git.ts";
@@ -165,6 +166,7 @@ export function viewArgs(spec: BoxSpec, network: string[], git: string[], scratc
   if (scratch) args.push(...limit, "--tmpfs", "/dev/shm", "--bind", scratch.varTmp, "/var/tmp");
   const extra = spec.extraReadOnly ?? [];
   if (spec.engine) args.push(...fxMounts(extra, spec.ownSessions));
+  if (spec.claude) args.push(...claudeMounts(spec.claude));
   const thrown = ["--overlay-src", project, "--tmp-overlay", project];
   if (mode === "throwaway") {
     if (!canOverlay(project)) {

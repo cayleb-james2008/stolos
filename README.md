@@ -61,8 +61,10 @@ fleet-ide
 `fleet-ide stop` do what they say. The long version, also for a coding agent that installs it for
 you, is in [INSTALL.md](INSTALL.md).
 
-Then connect a model in Settings: ChatGPT through your `fx` sign-in, or a key for OpenCode Go or
-OpenRouter. The key goes to your system keyring and never enters the box.
+Then pick a model. With [Claude Code](https://claude.com/claude-code) installed and signed in, your
+Claude models are already there and run on your Claude plan. ChatGPT works through your `fx` sign-in.
+For OpenCode Go or OpenRouter paste a key in Settings; it goes to your system keyring and never enters
+the box.
 
 ## Use
 

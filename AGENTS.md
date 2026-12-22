@@ -14,8 +14,9 @@ Read [README.md](README.md), [docs/architecture.md](docs/architecture.md) and
 Something that blocked, misled or slowed a real job, or an open item in `.factory/WORK.md` (on the
 owner's computer only). `npm run work` lists the first kind from the app's own log. If there is
 nothing, stop: no audits, no features nobody asked for, no rewording of proof or approval text.
-Deleting code that is in the way counts as a fix. To work through the list on your own, use the
-`project-factory` skill.
+Deleting code that is in the way counts as a fix. To work through the list, use the `project-factory`
+skill. To send the work out to other chats and check it, read its
+[COORDINATOR.md](.agents/skills/project-factory/COORDINATOR.md).
 
 ## Rules that are easy to break
 
@@ -38,11 +39,7 @@ Deleting code that is in the way counts as a fix. To work through the list on yo
 ## The live app and your copy
 
 The owner's app runs on `127.0.0.1:4780` with its data in `~/.local/share/fleet-ide/`. Never test
-there. Run your own copy with its own port and data folder:
-
-```sh
-FLEET_IDE_PORT=4797 FLEET_IDE_DATA=/some/scratch/data node server/src/main.ts
-```
+there. `npm run copy -- DIR` starts your own copy with its own port, data and notes.
 
 After a release, bring the live app up to date with `./scripts/update-live.sh`, but not while a run
 is working in it. Stop only processes you started, by their PID.

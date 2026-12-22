@@ -41,7 +41,8 @@ function tryAgain(limit: Limit, why: string): boolean {
   return true;
 }
 
-function resetText(at: number | null): string {
+/** When a used-up allowance is there again, as the end of a sentence about it. */
+export function resetText(at: number | null): string {
   if (!at) return '';
   const date = new Date(at);
   const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });

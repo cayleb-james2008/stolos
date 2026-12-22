@@ -1,5 +1,21 @@
+/** Not a no: what was asked for may have been done all the same. */
+export class NoAnswer extends Error {
+  constructor() {
+    super("Stolos does not answer.");
+  }
+}
+
+const ASK_AGAIN_MS = 1000;
+
+/** Asks the server. A request whose answer got lost is asked once more under the same name, so it is done only once. */
 export async function api<T = any>(url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const name = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const init = body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json", "x-request-id": name }, body: JSON.stringify(body) };
+  const ask = () => fetch(url, init);
+  const again = () => new Promise((done) => setTimeout(done, ASK_AGAIN_MS)).then(ask);
+  const res = await (init ? ask().catch(again) : ask()).catch(() => {
+    throw new NoAnswer();
+  });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error || res.statusText || "HTTP " + res.status);
   return data as T;

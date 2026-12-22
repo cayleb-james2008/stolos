@@ -28,7 +28,7 @@ export function Blocks({ plan, over }: { plan: PlanStep[]; over: boolean }) {
         <span
           key={i}
           className={cn(
-            "h-1.5 min-w-1 flex-1 rounded-[2px] transition-colors duration-200",
+            "h-1.5 min-w-1 flex-1 rounded-[2px] transition-colors duration-(--reveal)",
             step.state === "done" ? (all ? "bg-dot-green" : "bg-accent") : step.state === "doing" && !over ? "at-turn bg-accent" : "bg-track",
           )}
         />

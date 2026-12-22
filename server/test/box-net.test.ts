@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import test from "node:test";
-import { AcpConn } from "../src/acp.ts";
+import { LineProcess } from "../src/lines.ts";
 import { boxCommand, which } from "../src/box.ts";
 import { forgetPorts, openPort, serving } from "../src/box-port.ts";
 import { home, make, node, run, serve, skip, until } from "./box-kit.ts";
@@ -51,7 +51,7 @@ for (const how of ["closing the engine", "SIGKILL to its group", "the end of pas
     const mark = marker();
     t.after(reap(mark));
     const { command, args } = boxCommand(spec, ["bash", "-c", stubborn(mark)]);
-    const engine = new AcpConn({ command, args, cwd: spec.project });
+    const engine = new LineProcess("the box", { command, args, cwd: spec.project });
     assert.ok(await until(() => living(mark).length === 2));
     if (how.startsWith("closing")) await engine.close();
     else process.kill(how.startsWith("SIGKILL") ? -engine.proc.pid! : engine.proc.pid!, "SIGKILL");
@@ -124,7 +124,7 @@ test("a port opened for one run is never taken for another's, nor for what comes
     const control = join(home, "Work", name + ".sock");
     const script = `console.log("up"); setInterval(() => {}, 1000);${says ? ` require("node:http").createServer((q, r) => r.end("${says}")).listen(${port}, "127.0.0.1");` : ""}`;
     const { command, args } = boxCommand({ ...spec, control, extraReadOnly: [node] }, [process.execPath, "-e", script]);
-    const engine = new AcpConn({ command, args, cwd: spec.project });
+    const engine = new LineProcess("the box", { command, args, cwd: spec.project });
     t.after(() => engine.close());
     let up = false;
     engine.proc.stdout.on("data", () => (up = true));

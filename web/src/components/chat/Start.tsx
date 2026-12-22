@@ -27,7 +27,7 @@ function startersFrom(prev: SessionRec | null, events: FleetEvent[], next: strin
 
 export function Hello({ project }: { project: string }) {
   return (
-    <div className="flex flex-col items-center gap-5 px-5 pb-7 text-center">
+    <div data-start className="flex flex-col items-center gap-5 px-5 pb-7 text-center">
       <Crown size={56} />
       <h2 className="text-title font-medium">What should we do{project ? " in " + project : ""}?</h2>
     </div>
@@ -59,7 +59,7 @@ export function Starters({ previous, projectId, onWrite, onOpen }: { previous: S
   }, [previous?.id, projectId]);
 
   return (
-    <ul aria-label="Ways to begin" className="mx-auto w-full max-w-190 px-5 pt-4">
+    <ul data-start aria-label="Ways to begin" className="mx-auto w-full max-w-190 px-5 pt-4">
       {starters.map(({ icon: Icon, label, what, note, text, openId }) => (
         <li key={label + ":" + what}>
           <button type="button" onClick={() => (openId ? onOpen(openId) : onWrite(text!))} className="row min-h-10 px-3">

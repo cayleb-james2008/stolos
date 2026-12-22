@@ -11,8 +11,8 @@ what is kept from it and where the protection stops. Read the gaps before you ru
 - **Previews** of project files and of HTML in a reply are sandboxed pages: they cannot use the app's API, and hidden
   and secret-named files are not served. A built page can load from the internet, but it cannot open windows or reach
   another plain-http service on your computer. HTML in a reply can load nothing.
-- **The agent** (`fx`), its commands and the checks run in a sealed box: bubblewrap, with a private network from
-  pasta. "Whole computer" mode and a computer where no box can start are the exceptions.
+- **The agent** (`fx`, or your own Claude Code on a Claude model), its commands and the checks run in a sealed box:
+  bubblewrap, with a private network from pasta. "Whole computer" mode and a computer where no box can start are the exceptions.
 - **Model keys** you add stay outside the box, in your keyring or in a private file under
   `~/.local/share/fleet-ide/`. The box gets a token for one run, which works only for the model service that run is
   using. While the run is open, the token can be seen in the computer's process list.
@@ -41,6 +41,25 @@ what is kept from it and where the protection stops. Read the gaps before you ru
 - **Network:** the internet and your local network, so **anything the box can read, it can send away.** Of the
   services that listen only on your own computer it reaches just Stolos. A server started in the box opens in your
   browser when you ask.
+
+## On a Claude model
+
+Stolos starts the Claude Code you have installed and signed in to. It has no sign-in of its own for it, and never
+reads, stores or passes on yours.
+
+- **Your sign-in** is in your real `~/.claude`, and Claude Code renews it there, so that folder is in its box and
+  writable. Your sessions, settings and history in it are hidden when the run starts.
+- **Each command** Claude runs gets one more box around it. In there `~/.claude` is empty but for your skills, and
+  Claude's settings and the token of the run do not exist.
+- **Claude's own file tools** run beside those commands. Claude Code itself refuses them everything in `~/.claude` but
+  your skills, also what another program puts there later, and any change in it, also through links. A link swapped at
+  the very moment of reading could get past that.
+- **What you or the project set up for Claude Code** takes no part: hooks, plugins, permissions, MCP servers, and the
+  hooks and inline commands of skills. In "Ask first" a skill cannot allow itself a tool either.
+- **Never the paid API:** keys and addresses for Anthropic in your environment are not handed on, and a Claude Code that
+  is signed in without a Claude plan is not used. When your plan is
+  used up and you have switched on extra usage there, Stolos says so as soon as it costs money.
+- In "Whole computer" there is no box, and a command can read the sign-in like any other file of yours.
 
 ## Practice runs
 

@@ -8,6 +8,7 @@ import { APP_VERSION } from "../version.ts";
 import { boxStatus } from "../box.ts";
 import { openPort } from "../box-port.ts";
 import { Snapshots } from "../snapshots.ts";
+import { forgetFolder } from "../claude/folder.ts";
 import type { Connections } from "../connections.ts";
 import { normalizePromptImages } from "../tools.ts";
 import { listSkills } from "../fleet.ts";
@@ -173,7 +174,9 @@ export class Runs {
     return this.run(id).prompt(String(text ?? ""), normalizePromptImages(rawImages));
   }
 
-  steer(id: string, text: string) {
+  async steer(id: string, text: string) {
+    // In the order he sent them.
+    await this.recovered;
     this.onAsked();
     return this.run(id).steer(text);
   }
@@ -265,6 +268,7 @@ export class Runs {
     const hidden = this.store.getSession(id)?.hidden;
     await run?.close(true);
     this.runs.delete(id);
+    forgetFolder(this.store.dir, id);
     const ok = this.store.removeSession(id);
     if (ok && !hidden) this.learned.dropSession(id);
     if (ok && !hidden) this.events.broadcast("session.removed", { id }, id);

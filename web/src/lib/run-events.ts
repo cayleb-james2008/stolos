@@ -16,6 +16,10 @@ function lastIndex(items: Item[], id: string): number {
   return -1;
 }
 
+/** Where his message stands that the server does not have yet, or -1. */
+const onItsWay = (s: RunState): number => s.items.findLastIndex((i) => i.kind === "you" && i.sent);
+const checking = (s: RunState): boolean => s.checks.some((c) => c.state === "running");
+
 const IMAGE = /^image\/(png|jpeg|webp|gif)$/;
 const images = (raw: unknown): PromptImage[] =>
   Array.isArray(raw)
@@ -24,10 +28,19 @@ const images = (raw: unknown): PromptImage[] =>
 
 function said(s: RunState, ev: FleetEvent, text: unknown, raw: unknown, steered: boolean): void {
   if (typeof text !== "string") return;
-  const steer = steered || (s.running && s.heard);
+  const pics = images(raw);
+  const at = steered ? -1 : onItsWay(s);
+  const mine = s.items[at];
+  if (mine?.kind === "you" && mine.text === text) {
+    // It stands there since he sent it; now the server has it too.
+    s.aside = null;
+    s.items[at] = { kind: "you", id: mine.id, text, ...(pics.length ? { images: pics } : {}) };
+    return;
+  }
+  // With one of his on its way, this one began the work: it comes from another window of his.
+  const steer = steered || (s.running && s.heard && !mine);
   if (!steer) s.plan = [];
   s.heard = true;
-  const pics = images(raw);
   push(s, { kind: "you", id: "u" + ev.seq, text, ...(pics.length ? { images: pics } : {}), ...(steer ? { steer: true } : {}) });
 }
 
@@ -51,18 +64,37 @@ function putHelper(s: RunState, h: Helper): void {
 /** The turn is over: nothing may still look busy or waiting. */
 function closeTurn(s: RunState, at: number): void {
   s.running = false;
+  s.stopping = false;
   for (const [id, ask] of Object.entries(s.asks)) if (!ask.done) delete s.asks[id];
   for (const h of Object.values(s.helpers)) if (h.state === "working") putHelper(s, { ...h, state: "stopped", endedAt: at });
   s.checks = s.checks.map((c) => (c.state === "running" ? { ...c, state: "failed", line: "Did not finish" } : c));
 }
 
 const handlers: Record<string, Handler> = {
+  // These three are the screen's own: his message the moment he sends it, taken back when it could not be sent, and his Stop.
+  sent: (s, ev, d) => {
+    s.aside = { plan: s.plan, heard: s.heard, stopped: s.stopped, running: s.running, turnStartedAt: s.turnStartedAt };
+    Object.assign(s, { plan: [], heard: true, running: true, stopped: false, turnStartedAt: ev.at });
+    const pics = images(d.images);
+    push(s, { kind: "you", id: "s" + ev.at, text: d.text, sent: true, ...(pics.length ? { images: pics } : {}) });
+  },
+  unsent: (s) => {
+    const mine = onItsWay(s);
+    if (mine < 0) return;
+    s.items.splice(mine, 1);
+    // Unless other work has begun since, all is as it was before he sent it.
+    Object.assign(s, s.aside, { aside: null });
+  },
+  stopping: (s, _ev, d) => {
+    s.stopping = Boolean(d.on) && (s.running || checking(s));
+  },
   "user.message": (s, ev, d) => said(s, ev, d.text, d.images, false),
   "turn.steered": (s, ev, d) => said(s, ev, d.text, null, true),
 
   "turn.started": (s, ev, d) => {
     s.running = true;
     s.stopped = false;
+    s.aside = null;
     s.turnId = String(d.turnId || ev.seq);
     s.turnStartedAt = ev.at;
     s.turns += 1;
@@ -142,6 +174,7 @@ const handlers: Record<string, Handler> = {
     const i = s.checks.findIndex((c) => c.id === d.id);
     if (i >= 0) s.checks[i] = { ...s.checks[i], ...d };
     else s.checks.push({ at: ev.at, ...d });
+    if (!s.running && !checking(s)) s.stopping = false;
   },
   changes: (s, _ev, d) => {
     s.changes[d.turnId] = { ...d, files: Array.isArray(d.files) ? d.files : [] };
@@ -160,14 +193,7 @@ const handlers: Record<string, Handler> = {
     if (Array.isArray(d.configOptions)) s.configOptions = d.configOptions;
   },
   "session.created": (s, _ev, d) => {
-    if (d.session?.title) s.title = d.session.title;
     if (Array.isArray(d.configOptions) && !s.configOptions.length) s.configOptions = d.configOptions;
-  },
-  "session.updated": (s, _ev, d) => {
-    if (d.session?.title) s.title = d.session.title;
-  },
-  "session.info": (s, _ev, d) => {
-    if (typeof d.title === "string" && d.title) s.title = d.title;
   },
 
   gate: applyOldGate,
