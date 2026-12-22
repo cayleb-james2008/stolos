@@ -12,9 +12,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The rules of the main branch ask for these two job names, so they stay as they are.
 jobs:
   verify:
-    name: test, typecheck, build
+    name: test, typecheck, build, roles
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -49,7 +50,7 @@ jobs:
   # The Rattle compiler is a local artifact, not in git, so results here come from the
   # TypeScript backup rules and are labelled so. No model is called: fx is a scripted stand-in.
   e2e:
-    name: browser end-to-end (stand-in engine)
+    name: browser end-to-end (fake fx)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -30,7 +30,7 @@ for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
    ```sh
    git push -u origin fix/NAME && gh pr create     # fill in the template
    gh pr checks --watch                            # all green, or fix it and push again
-   gh pr merge --squash                            # GitHub deletes its branch itself
+   gh pr merge --merge                             # GitHub deletes its branch itself
    ```
    Then from the main checkout: `git worktree remove ~/Work/scratch/stolos-NAME && git branch -D fix/NAME`.
 8. In the main checkout: `./scripts/update-live.sh`. It refuses while a run is working; then try again after the
