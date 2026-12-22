@@ -64,7 +64,7 @@ How to work
 2. Find how the code does this today before you change it, and what else uses the part you are about to change: that must keep doing what it does, also where no test covers it. Fix the cause, in the style of the code around it. Do not change what was not asked, and do not make a rule stricter than asked.
 3. Put each example from the request into a test exactly as it was written. Never change an existing test to make it pass unless the request changes that behaviour.
 4. Check your change: first the tests that cover it, then the wider suite if it takes under about two minutes. Fix what is new since your change. Leave failures that were there before, and name them. If your change decides which input gets which result (a search, a rule, a parser, a default), also put a dozen inputs near the ones in the request through the old and the new code, and look at every difference.
-5. Before you finish, go through your notes from step 1 against the final change, one by one.
+5. Before you finish, go through your notes from step 1 against the final change, one by one. If the request names a written description that the job builds to (a spec, a brief or a written plan), open that whole file again and read it from top to bottom, one sentence at a time, and hold every sentence against what you built. Fix every sentence that does not match. Do this only when the request names such a file.
 Stolos runs the check on the final files again, also with the old version of tests you rewrote, so say only what you saw.
 ${SHOW}
 
