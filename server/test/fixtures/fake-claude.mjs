@@ -123,9 +123,9 @@ function write(name, content) {
   });
 }
 
-const door = (name, args) =>
-  tool("mcp__stolos__" + name, args, async () => {
-    const { url, headers } = JSON.parse(given("--mcp-config")).mcpServers.stolos;
+const door = (name, args, server = "stolos") =>
+  tool("mcp__" + server + "__" + name, args, async () => {
+    const { url, headers } = JSON.parse(given("--mcp-config")).mcpServers[server];
     const Authorization = headers.Authorization.replace("${STOLOS_RUN_TOKEN}", process.env.STOLOS_RUN_TOKEN);
     const res = await fetch(url, { method: "POST", headers: { Authorization, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
     const text = res.ok ? (await res.json()).result?.content?.[0]?.text ?? "" : "HTTP " + res.status;
@@ -254,7 +254,7 @@ if (given("--resume") && !fs.existsSync(talk)) {
   process.stderr.write("No conversation found with session ID: " + sessionId + "\n");
   process.exit(1);
 }
-note("start", { argv, resumed: Boolean(given("--resume")), vars: Object.keys(process.env), home: fs.readdirSync(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR) });
+note("start", { argv, resumed: Boolean(given("--resume")), vars: Object.keys(process.env), home: fs.readdirSync(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR), toolSearch: process.env.ENABLE_TOOL_SEARCH });
 
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const msg = JSON.parse(line);

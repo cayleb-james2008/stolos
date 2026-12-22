@@ -117,7 +117,7 @@ export class Agent {
     const about = practice && this.shared.store.getProject(practice.memoryOf);
     // Built first so an unreadable vault fails before anything is started.
     const kind = engineOf(rec);
-    const servers = kind === "fx" ? await this.handlers.serverTools.offered() : [];
+    const servers = await this.handlers.serverTools.offered();
     const system = await systemPrompt({ boxed, given: kind === "claude", project, notesOf: about, sessionId: rec.id, store: this.shared.store, vaultPath: this.shared.store.getVaultPath(), servers });
     const skills = skillAccess(project.path);
     this.memory = { ...system.memory.loaded, skills: skills.names.size };

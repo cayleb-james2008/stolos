@@ -12,7 +12,7 @@ import { NOT_HERE } from "./account.ts";
 import { findClaude, plainEnv } from "./program.ts";
 import { forClaude, projectRules } from "./prompt.ts";
 
-const TOOLS = "Bash,Read,Edit,Write,Agent,WebSearch,WebFetch,Skill";
+const TOOLS = "Bash,Read,Edit,Write,Agent,WebSearch,WebFetch,Skill,ToolSearch";
 export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 const DAY_MS = String(24 * 3600_000);
@@ -21,7 +21,7 @@ const SETTINGS: Record<string, string> = {
   // Only the traffic the work needs, and the same tools at every start.
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
   DISABLE_AUTOUPDATER: "1",
-  ENABLE_TOOL_SEARCH: "false",
+  ENABLE_TOOL_SEARCH: "true",
   // Stolos has its own ways for these.
   CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
   CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1",
@@ -42,7 +42,7 @@ const SETTINGS: Record<string, string> = {
 
 /** What Claude Code is started with. Outside the box a proxy of his network may not come between it and Stolos. */
 export async function claudeEngine(shared: Shared, setup: EngineSetup): Promise<ClaudeEngine> {
-  const { rec, project, boxed, skills, token, on } = setup;
+  const { rec, project, boxed, skills, token, on, servers } = setup;
   const program = findClaude();
   if (!program) throw new Error(NOT_HERE);
   const port = await shared.listener.ready();
@@ -62,15 +62,21 @@ export async function claudeEngine(shared: Shared, setup: EngineSetup): Promise<
     skills: skills.names,
     prompt: [forClaude(setup.prompt), projectRules(project)].filter(Boolean).join("\n\n"),
     env: Object.keys(env),
+    servers,
   });
   // The token is named, not written: other programs can read a command line.
   const door = { type: "http", url: `http://127.0.0.1:${boxed ? INSIDE_PORT : port}/door/${rec.id}`, headers: { Authorization: "Bearer ${STOLOS_RUN_TOKEN}" } };
+  const headers = door.headers;
+  const mcpServers = {
+    stolos: { ...door, alwaysLoad: true },
+    ...Object.fromEntries(servers.map((name) => [name, { type: "http", url: door.url + "/" + name, headers }])),
+  };
   const effort = CLAUDE_EFFORTS.includes(rec.effort ?? "") ? ["--effort", rec.effort!] : [];
   const args = [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
     "--permission-prompt-tool", "stdio", "--permission-mode", setup.permission === "ask" ? "default" : "bypassPermissions",
     // Nothing from the project's own Claude settings: they can hold commands that run at once.
-    "--setting-sources", "user", "--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { stolos: door } }),
+    "--setting-sources", "user", "--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers }),
     "--tools", TOOLS, "--append-system-prompt-file", path.join(folder.run, "prompt.md"),
     "--thinking-display", "summarized", "--forward-subagent-text", "--model", rec.model!, ...effort,
   ];

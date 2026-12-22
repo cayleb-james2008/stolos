@@ -94,7 +94,7 @@ const NOT_SKILLS = [...[...SKILLS].flatMap((letter, at) => [SKILLS.slice(0, at),
 
 /** What a run may do is decided by Stolos, so all that Claude Code would add of its own is off: the hooks and inline
  *  commands of skills too, which would run beside the wrapper. */
-function settings({ login, own }: ClaudeFolder): string {
+function settings({ login, own }: ClaudeFolder, servers: string[]): string {
   return JSON.stringify({
     syncClaudeAiSkills: false,
     syncClaudeAiPlugins: false,
@@ -105,7 +105,7 @@ function settings({ login, own }: ClaudeFolder): string {
     cleanupPeriodDays: 36_500,
     autoCompactWindow: WINDOW,
     permissions: {
-      allow: ["Read(//**)", "WebSearch", "WebFetch", "Skill", "mcp__stolos"],
+      allow: ["Read(//**)", "WebSearch", "WebFetch", "Skill", "mcp__stolos", ...servers.map((name) => "mcp__" + name)],
       deny: [".*", ...NOT_SKILLS].map((name) => `Read(/${login}/${name})`).concat(`Edit(/${login}/**)`, `Edit(/${own}/**)`),
     },
   });
@@ -113,7 +113,7 @@ function settings({ login, own }: ClaudeFolder): string {
 
 const READERS = "Read, Bash";
 
-export function fillFolder(folder: ClaudeFolder, given: { boxed: boolean; ask: boolean; rules: string | null; skills: Map<string, string>; prompt: string; env: string[] }): void {
+export function fillFolder(folder: ClaudeFolder, given: { boxed: boolean; ask: boolean; rules: string | null; skills: Map<string, string>; prompt: string; env: string[]; servers?: string[] }): void {
   const { config, run } = folder;
   for (const dir of [folder.own, config, run]) ensurePrivateDir(dir);
   // Made anew each time: a skill or role he dropped is gone here too.
@@ -132,7 +132,7 @@ export function fillFolder(folder: ClaudeFolder, given: { boxed: boolean; ask: b
   rmSync(rules, { force: true });
   if (given.rules) copyFileSync(given.rules, rules);
   else writePrivateFileSync(rules, "");
-  writePrivateFileSync(join(config, "settings.json"), settings(folder));
+  writePrivateFileSync(join(config, "settings.json"), settings(folder, given.servers ?? []));
   writePrivateFileSync(join(run, "prompt.md"), given.prompt);
   writePrivateFileSync(join(run, "shell"), wrapper(folder, given.boxed, given.env));
   chmodSync(join(run, "shell"), 0o700);
