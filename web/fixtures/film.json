@@ -1,0 +1,9 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Cut the trailer","status":"done","events":[
+ ["user.message",{"text":"Cut the first six seconds of the trailer and give me the finished film."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"s1","kind":"execute","title":"ffmpeg","rawInput":{"command":"ffmpeg -i trailer.mov -t 6 -c:v libx264 -crf 14 film.mp4"},"status":"completed"}}],
+ ["message.delta",{"role":"agent","messageId":"m2","text":"The first six seconds are in `film.mp4`: 1920 × 1080, 39 MB."}],
+ ["changes",{"turnId":"t1","from":"a1","to":"b2","files":[{"path":"film.mp4","status":"added","added":0,"removed":0,"binary":true,"size":38912970,"kept":false,"note":"New. Undo leaves it where it is."},{"path":"art/poster.png","status":"changed","added":0,"removed":0,"binary":true,"size":812}]}],
+ ["result",{"turnId":"t1","word":"UNCHECKED","line":"2 files changed and nothing checked them.","reason":"No code changed, so there was nothing to check.","noCode":true,"source":"rattle","seconds":58,"undo":{"ready":true}}],
+ ["turn.ended",{"stopReason":"end_turn"}]
+]}

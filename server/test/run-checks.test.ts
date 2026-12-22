@@ -69,13 +69,13 @@ test("a check he said no to is not run by Stolos either, under any name", { skip
   assert.deepEqual(brief(f.of("check")), ["stolos:npm test:passed"]);
 });
 
-test("for documents alone Stolos starts no test suite, but a check the agent chose counts", { skip }, async (t) => {
+test("for documents, pictures and films alone Stolos starts no test suite, but a check the agent chose counts", { skip }, async (t) => {
   const f = await fixture(t);
   f.put("lint.sh", "grep -q good README.md");
-  const { result } = await f.go({ do: [{ write: ["README.md", "# good\n"] }] });
-  assert.deepEqual([result.word, result.reason, f.of("check")], ["UNCHECKED", "Not checked: only documents changed.", []]);
+  const { result } = await f.go({ do: [{ write: ["README.md", "# good\n"] }, { write: ["shot.PNG", "png"] }, { write: ["film.mp4", "mp4"] }] });
+  assert.deepEqual([result.word, result.noCode, result.reason, f.of("check")], ["UNCHECKED", true, "No code changed, so there was nothing to check.", []]);
   const both = await f.go({ do: [{ write: ["README.md", "# good code\n"] }, goodEdit] });
-  assert.equal(both.result.word, "VERIFIED", both.result.line);
+  assert.deepEqual([both.result.word, both.result.noCode], ["VERIFIED", undefined], both.result.line);
   const linted = await f.go({ do: [{ write: ["README.md", "# good, and longer\n"] }, { sh: "bash lint.sh | tail -2" }] });
   assert.equal(linted.result.word, "VERIFIED", linted.result.line);
   assert.deepEqual(brief(f.of("check")), ["stolos:npm test:passed", "stolos:bash lint.sh:passed"]);

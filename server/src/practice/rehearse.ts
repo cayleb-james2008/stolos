@@ -27,7 +27,7 @@ export async function withCopy<T>(runs: Runs, source: Source, tree: string, sign
     real = fs.realpathSync(dir);
     return await work({ dir: real, source });
   } finally {
-    runs.snapshots.forget(real);
+    await runs.snapshots.forget(real);
     forgetProject(real);
     removeFolder(folder);
   }

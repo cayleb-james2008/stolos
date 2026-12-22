@@ -119,24 +119,6 @@ test("undo never deletes a file that was ignored before the turn", async (t) => 
   assert.equal(read(dir, "local.db"), "years of data\n");
 });
 
-test("files over 20 MB are listed as skipped and never deleted by undo", async (t) => {
-  const { dir, snaps } = setup(t);
-  const big = Buffer.alloc(20 * 1024 * 1024 + 1, 1);
-  put(dir, "shrinks.bin", big);
-  put(dir, "grows.bin", "small\n");
-  const start = await snaps.take(dir);
-  assert.deepEqual(start.skipped, ["shrinks.bin"]);
-  put(dir, "shrinks.bin", "now small\n");
-  put(dir, "grows.bin", big);
-  const end = await snaps.take(dir);
-  assert.deepEqual(end.skipped, ["grows.bin"]);
-  assert.deepEqual((await snaps.changes(dir, start.tree, end.tree)).map((c) => [c.path, c.status]), [["grows.bin", "changed"], ["shrinks.bin", "changed"]]);
-  const undone = await snaps.restore(dir, end.tree, start.tree);
-  assert.deepEqual(undone.kept.map((k) => k.path).sort(), ["grows.bin", "shrinks.bin"]);
-  assert.equal(read(dir, "shrinks.bin"), "now small\n");
-  assert.equal(fs.statSync(path.join(dir, "grows.bin")).size, big.length);
-});
-
 test("a file the owner cannot read is skipped, not fatal", { skip: process.getuid?.() === 0 && "running as root, everything is readable" }, async (t) => {
   const { dir, snaps } = setup(t);
   put(dir, "ok.txt", "ok\n");

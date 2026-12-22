@@ -7,6 +7,7 @@ import { age, fingerprint, put, read, repo, run, scratch, setup } from "./snapsh
 import "./snapshots-undo-cases.ts";
 import "./snapshots-secret-cases.ts";
 import "./snapshots-time-cases.ts";
+import "./snapshots-big-cases.ts";
 
 test("changes, diff and file between two snapshots, with awkward names", async (t) => {
   const { dir, snaps } = setup(t);

@@ -95,6 +95,21 @@ test("beside another run, a big file that the other one rewrote is not put back"
   assert.equal(fs.readFileSync(path.join(f.project, "big.bin")).subarray(0, 2).toString(), "BB");
 });
 
+test("Check now does not forget that another run worked here too", { skip }, async (t) => {
+  const { f, other, ended, free } = await held(t);
+  const b = await other();
+  await f.runs.prompt(b, f.script({ do: [{ write: ["b.txt", "from b\n"] }, { write: ["value.js", 'export const value = "good"; // by b\n'] }] }));
+  f.runs.answer(b, (await f.until(() => waits(f, b)[0], "card")).id, "now");
+  const { turnId } = await ended(b);
+  free();
+  await ended(f.id);
+  await f.runs.check(b);
+  const result = of(f, b, "result").at(-1);
+  assert.deepEqual([result.shared?.length, result.undo.ready], [1, false]);
+  await assert.rejects(f.runs.undo(b, turnId), /at the same time/);
+  assert.equal(f.read("b.txt"), "from b\n");
+});
+
 test("started just as the first one ends, neither result names the other", { skip }, async (t) => {
   const f = await fixture(t);
   const b = (await f.runs.create(f.projectId)).session.id;

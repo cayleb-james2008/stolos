@@ -1,5 +1,6 @@
 import { verdict } from "../verdict.ts";
 import { withLost } from "../attic.ts";
+import { canUndo } from "./changes.ts";
 import { reasonFor } from "./reason.ts";
 import { checkCandidates, runOnCurrent, type CheckFact, type ProofContext } from "./proof.ts";
 import { changedTurns, lastResult } from "./history.ts";
@@ -30,5 +31,6 @@ export async function checkNow(ctx: ProofContext, events: FleetEvent[], command:
   const why = reasonFor(result.word, result.line, { stopped: null, missing: "", checkable: true, check: run });
   // It says something about the files as they are, and he should know that they are not the agent's any more.
   const reason = turn.to === end ? why : (why ?? run.line + ".") + " The files have changed since that answer; this is about how they are now.";
-  ctx.emit("result", { turnId, ...result, ...(reason ? { reason } : {}), seconds: (Date.now() - started) / 1000, undo: { ready: true } });
+  const shared = last?.shared ? { shared: last.shared } : {};
+  ctx.emit("result", { turnId, ...result, ...shared, ...(reason ? { reason } : {}), seconds: (Date.now() - started) / 1000, undo: { ready: canUndo(turn.files, "shared" in shared) } });
 }

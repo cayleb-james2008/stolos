@@ -31,6 +31,9 @@ export async function diff(at: Trees, turn: string, file: string) {
   return at.snapshots.diff(at.project, trees.from, trees.to, file);
 }
 
+/** Whether Undo could do anything. Beside another run only a lost file comes back: the rest may be the other one's work. */
+export const canUndo = (files: FileChange[], shared: boolean): boolean => files.some((f) => f.kept || (!shared && !f.note));
+
 /** Put back what a turn changed. Files he changed since are kept and named. */
 export async function undo(at: Trees, turnId: string, file?: string) {
   const trees = turnId === "all" ? null : span(at, turnId);

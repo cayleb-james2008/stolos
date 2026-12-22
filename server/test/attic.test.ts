@@ -107,8 +107,7 @@ test("a too big file without a copy is shown and Undo says why it cannot", { ski
   const f = await fixture(t);
   ignore(f, "*.bin");
   for (const name of ["gone.bin", "big.dat"]) fs.writeFileSync(at(f, name), Buffer.alloc(21 * 1024 * 1024, 1));
-  const { turnId, result } = await f.go({ do: [{ sh: "rm gone.bin; echo more >> big.dat" }] });
-  assert.equal(result.word, "UNCHECKED", result.line);
+  const { turnId } = await f.go({ do: [{ sh: "rm gone.bin; echo more >> big.dat" }] });
   const files = f.of("changes")[0].files.sort((a: any, b: any) => a.path.localeCompare(b.path));
   assert.deepEqual(files.map((x: any) => [x.path, x.status]), [["big.dat", "changed"], ["gone.bin", "deleted"]]);
   const done = await f.runs.undo(f.id, turnId);
@@ -131,6 +130,33 @@ test("a too big file changed again after the turn is not put back", { skip }, as
   const done = await f.runs.undo(f.id, turnId);
   assert.equal(done.ok, false);
   assert.equal(fs.statSync(at(f, "big.dat")).size, size);
+});
+
+test("a film it made is a changed file, and Undo says it leaves it", { skip }, async (t) => {
+  const f = await fixture(t);
+  const { result, turnId } = await f.go({ do: [{ sh: "head -c 21000000 /dev/zero > film.mp4" }] });
+  assert.equal(result.word, "UNCHECKED", result.line);
+  assert.match(result.line, /^1 file changed/);
+  const [file] = f.of("changes")[0].files;
+  assert.deepEqual([file.path, file.status, file.size, file.kept], ["film.mp4", "added", 21_000_000, false]);
+  assert.match(file.note, /^New/);
+  assert.equal(result.undo.ready, false, "there is nothing Undo could do");
+  const done = await f.runs.undo(f.id, turnId);
+  assert.deepEqual([done.restored, done.kept.length, /not removed/.test(done.kept[0]!.why)], [[], 1, true]);
+  assert.equal(fs.statSync(at(f, "film.mp4")).size, 21_000_000);
+});
+
+test("in a folder with too much in it, a picture that was left out comes back as well", { skip }, async (t) => {
+  const f = await fixture(t);
+  Object.assign(f.runs.snapshots.limits, { text: 100, total: 100 });
+  for (const name of ["changed.png", "gone.png", "same.png"]) f.put(name, name.padEnd(400, "."));
+  const { turnId } = await f.go({ do: [{ sh: "echo other > changed.png; rm gone.png; echo x > new.txt" }] });
+  const files = f.of("changes")[0].files.sort((a: any, b: any) => a.path.localeCompare(b.path));
+  assert.deepEqual(files.map((x: any) => [x.path, x.status, x.kept]), [["changed.png", "changed", true], ["gone.png", "deleted", true], ["new.txt", "added", undefined]]);
+  assert.ok(files.slice(0, 2).every((x: any) => /Undo/.test(x.note)));
+  const done = await f.runs.undo(f.id, turnId);
+  assert.deepEqual([done.kept, done.restored.sort()], [[], ["changed.png", "gone.png", "new.txt"]]);
+  assert.deepEqual(["changed.png", "gone.png"].map((name) => f.read(name).slice(0, name.length)), ["changed.png", "gone.png"]);
 });
 
 test("secret-looking, dependency and linked files are never copied", { skip }, async (t) => {

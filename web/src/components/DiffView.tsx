@@ -22,9 +22,11 @@ export function DiffView({ diff, tall }: { diff: DiffPreview; tall?: boolean }) 
 }
 
 export function Counts({ added, removed }: { added: number; removed: number }) {
+  // A picture or a film has no lines to count.
+  if (!added && !removed) return null;
   return (
     <span className="nums shrink-0 font-normal">
-      {(added > 0 || !removed) && <span className="text-good">+{added}</span>}
+      {added > 0 && <span className="text-good">+{added}</span>}
       {added > 0 && removed > 0 && " "}
       {removed > 0 && <span className="text-bad">−{removed}</span>}
     </span>

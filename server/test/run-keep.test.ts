@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { which } from "../src/box.ts";
 import { Snapshots } from "../src/snapshots.ts";
 import { fixture, skip, goodEdit } from "./run-harness.ts";
+import { removeProject } from "../src/run/projects.ts";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
@@ -74,7 +75,7 @@ test("removing a run or a project drops its log and closes fx", { skip }, async 
   assert.deepEqual(f.store.readEvents(f.id, 0), []);
   assert.equal(f.events.at(-1)!.type, "session.removed");
   const next = await f.runs.create(f.projectId);
-  assert.equal(await f.runs.removeProject(f.projectId), true);
+  assert.equal(await removeProject(f.runs, f.projectId), true);
   assert.ok(!f.store.getSession(next.session.id));
 });
 

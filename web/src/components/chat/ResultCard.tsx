@@ -32,12 +32,12 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
   const [evidence, setEvidence] = useState(false);
   const [confirm, setConfirm] = useState(false);
   // A saved run may hold a word that is no longer used.
-  const tone = result.limit ? "warn" : (TONES[result.word] ?? "warn");
-  const headline = HEADLINES[result.word] ?? "Finished";
-  const Icon = ICONS[tone];
+  const tone = result.limit ? "warn" : result.noCode ? "quiet" : (TONES[result.word] ?? "warn");
+  const headline = result.noCode ? "Done" : (HEADLINES[result.word] ?? "Finished");
+  const Icon = result.noCode ? CircleCheck : ICONS[tone];
   const files = changes?.files ?? [];
-  // Beside another run only lost files come back: the rest may be the other one's work.
-  const undoable = result.shared ? files.filter((f) => f.kept) : files;
+  // Beside another run only lost files come back: the rest may be the other one's work. A file with a note and no copy never does.
+  const undoable = files.filter((f) => f.kept || (!result.shared && !f.note));
   const done = result.undo.done;
   // When the only check could not run, that is why nothing was checked.
   const notRun = result.word === "UNCHECKED" && !after ? missing?.line : undefined;
@@ -71,7 +71,7 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
       )}
       <div className="flex flex-wrap items-center gap-2 px-4 pb-4 pl-4 empty:hidden sm:pl-12">
         {result.limit && <Button variant="primary" onClick={openModels}>Pick another model</Button>}
-        {result.word === "UNCHECKED" && latest && !done && <Button variant="primary" onClick={() => void actions.check()}>Check now</Button>}
+        {result.word === "UNCHECKED" && !result.noCode && latest && !done && <Button variant="primary" onClick={() => void actions.check()}>Check now</Button>}
         {files.length > 0 && (
           <Button onClick={() => showDiff(result.turnId)}>
             <FileDiff className="size-4 text-icon" aria-hidden="true" />

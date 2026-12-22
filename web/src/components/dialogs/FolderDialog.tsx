@@ -28,6 +28,7 @@ function Browser({ onPick }: { onPick: (path: string) => Promise<void> }) {
 
   const pick = async (path: string) => {
     setBusy(true);
+    setProblem("");
     try {
       await onPick(path);
     } catch (e) {
@@ -67,7 +68,7 @@ function Browser({ onPick }: { onPick: (path: string) => Promise<void> }) {
         <input className="field font-mono" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Folder path" placeholder="~/Work/my-app" />
         <Button size="md" type="submit" disabled={!typed.trim() || busy}>Open path</Button>
       </form>
-      <Button size="md" variant="primary" className="self-end" disabled={!data || busy} onClick={() => void pick(data!.path)}>Open this folder</Button>
+      <Button size="md" variant="primary" className="self-end" disabled={!data || busy} onClick={() => void pick(data!.path)}>{busy ? "Looking through it" : "Open this folder"}</Button>
     </div>
   );
 }

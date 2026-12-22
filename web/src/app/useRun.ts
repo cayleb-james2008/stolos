@@ -33,7 +33,6 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
     setOpenId(id);
     if (prev !== id) setRun(emptyRun());
     setHasEarlier(false);
-    if (prev && prev !== id) api(sessionUrl(prev, "close"), { onlyIfIdle: true }).catch(() => {});
     if (!id) return;
     setLoading(true);
     try {

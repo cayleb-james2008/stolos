@@ -120,7 +120,7 @@ export function gitMounts(project: string, mode: "write" | "throwaway", scratch 
 // They cannot be locked in advance without creating them, and a `commondir` file that merely
 // exists makes other tools (gitoxide, so starship) read the repository as a linked worktree.
 
-type Watched = { users: number; names: string[]; had: Set<string>; config: string; watcher: FSWatcher | null };
+type Watched = { users: number; names: string[]; had: Set<string>; config: string; watcher: FSWatcher | null; again?: NodeJS.Timeout };
 const watched = new Map<string, Watched>();
 
 const present = (path: string) => {
@@ -132,7 +132,9 @@ const present = (path: string) => {
   }
 };
 
-function sweep(dir: string, state: Watched): void {
+/** Removes what was planted. True when something is still there. */
+function sweep(dir: string, state: Watched): boolean {
+  let left = false;
   for (const name of state.names) {
     const path = join(dir, name);
     if (state.had.has(name) || !present(path)) continue;
@@ -140,7 +142,16 @@ function sweep(dir: string, state: Watched): void {
     try {
       rmSync(path, { recursive: true, force: true });
     } catch {}
+    left ||= present(path);
   }
+  return left;
+}
+
+/** Looks again until it is gone: a folder that is being filled fails to go, and no event tells when it could. */
+function keepClear(dir: string, state: Watched): void {
+  if (watched.get(dir) !== state) return;
+  clearTimeout(state.again);
+  if (sweep(dir, state) || !state.watcher) state.again = setTimeout(() => keepClear(dir, state), state.watcher ? 50 : 500).unref();
 }
 
 process.on("exit", () => {
@@ -152,10 +163,15 @@ function hold(dir: string, names: string[], config: string): () => void {
   let state = watched.get(dir);
   if (!state) {
     const made: Watched = { users: 0, names, had: new Set(names.filter((name) => present(join(dir, name)))), config, watcher: null };
-    try {
-      made.watcher = watch(dir, { persistent: false }, () => sweep(dir, made)).on("error", () => {});
-    } catch {} // the look at the end still happens
     watched.set(dir, made);
+    try {
+      made.watcher = watch(dir, { persistent: false }, () => keepClear(dir, made)).on("error", () => {
+        made.watcher = null;
+        keepClear(dir, made);
+      });
+    } catch {
+      keepClear(dir, made); // no watcher to be had: look now and then
+    }
     state = made;
   }
   const held = state;
@@ -163,6 +179,7 @@ function hold(dir: string, names: string[], config: string): () => void {
   return () => {
     sweep(dir, held);
     if (--held.users > 0) return;
+    clearTimeout(held.again);
     held.watcher?.close();
     watched.delete(dir);
   };

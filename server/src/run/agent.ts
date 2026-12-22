@@ -151,7 +151,8 @@ export class Agent {
     this.shared.store.updateSession(rec.id, { fxSessionId: started.sessionId });
     if (this.launchKey() !== key) return this.start();
     this.launched = key;
-    if (started.resumeLost && rec.turns > 0) {
+    // Its first turn is under way: nothing was said to it yet that could be lost.
+    if (started.resumeLost && rec.lastStopReason) {
       this.handlers.emit("notice", { text: "The engine could not resume the previous context; started a fresh context for this run.", tone: "warn" });
     }
     this.setOptions(started.configOptions);

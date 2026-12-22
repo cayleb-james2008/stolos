@@ -45,8 +45,8 @@ the key for OpenCode Go or OpenRouter. The MCP server has five tools:
    outside the box becomes a card; one yes runs that exact command once.
 3. A second snapshot shows what changed. If nothing did and no check ran, the result is
    `ANSWERED` and the screen shows no card.
-4. A check must have seen exactly the final files. When only documents changed, Stolos starts none
-   itself. The agent's own run counts when it did;
+4. A check must have seen exactly the final files. When only documents, pictures, sound or video
+   changed, Stolos starts none itself. The agent's own run counts when it did;
    otherwise Stolos runs one in a box, with a limit of 3 minutes.
 5. If the check fails, it is run again on the files from before, in a box that keeps nothing. The
    failures are compared by name. One that your change caused goes back to the agent, at most twice.
@@ -56,15 +56,21 @@ the key for OpenCode Go or OpenRouter. The MCP server has five tools:
 7. The [Rattle core](rattle.md) turns the facts into a word and a sentence. The result line offers
    the changes, the check output and Undo, which keeps any file you have edited since.
 
-A snapshot holds no file that Git ignores and none over 20 MB, so `attic.ts` keeps those apart.
-Before the agent gets your message, each is copied into a private folder next to the shadow
-repository (a copy that shares its blocks where the disk can, else only files up to 1 MB and 50 MB
-in all). After the turn, one that is gone, or a too big one that is not ignored and changed, is
-listed with the changes and Undo puts it back where nothing else now is. The other copies are thrown
-away; the last 20 turns with losses in each project keep theirs. Not covered: dependency, build and
-cache folders, anything past 5,000 files or about 0.3 seconds, secret-looking files (never copied),
-big files where the disk cannot share blocks (named, not restored), an ignored file that was
-rewritten rather than deleted, links that Git ignores, and a turn cut off by a restart.
+A snapshot holds no file that Git ignores. Code and text up to 1 MB are always stored. Of everything
+else the smallest come first, up to 500 MB and 5,000 files at once, and none over 20 MB. What stays out
+has a stand-in in the tree, made from its size, time and inode, so it still shows when it is made,
+changed or deleted (`snapshots-standins.ts`). A folder with more than 250,000 files, or one that takes
+longer than 15 seconds to list, is refused. The first snapshot is taken when a project is added.
+
+So that losing a file no snapshot holds can be undone, `attic.ts` copies each into a private folder next
+to the shadow repository before the agent gets your message (a copy that shares its blocks where the
+disk can, else only files up to 1 MB and 50 MB in all). After the turn, one that is gone, or one that
+was only left out for its size and changed, is listed with the changes and Undo puts it back where
+nothing else now is. The other copies are thrown away; the last 20 turns with losses in each project
+keep theirs. Not covered: a new file over 20 MB (listed, and Undo leaves it), dependency, build and
+cache folders, anything past 5,000 files or about 0.3 seconds, secret-looking files (never copied), big
+files where the disk cannot share blocks (named, not restored), an ignored file that was rewritten
+rather than deleted, links that Git ignores, and a turn cut off by a restart.
 
 Stop works in every phase. While the agent works, what you type steers the same turn. A second run
 in the same folder waits for the first and asks whether to start anyway. If you say so, both work in

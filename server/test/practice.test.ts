@@ -7,6 +7,7 @@ import { skip } from "./run-harness.ts";
 import { searchRuns } from "../src/run-search.ts";
 import { recentProjectRuns } from "../src/project-memory.ts";
 import { answer, COACH, corrected, FIX, JUDGE, MUST, right, RULE, ruleNamed, WITH_RULE, WITHOUT, wrong } from "./practice-kit.ts";
+import { removeProject } from "../src/run/projects.ts";
 
 const slow = { skip, timeout: 240_000 };
 /** What came with the last message sent in a project. */
@@ -82,7 +83,7 @@ test("a rule meant for everywhere stays in its project until he says so", slow, 
   assert.equal(practice.state().rules[0]!.everywhere, undefined);
   assert.equal(practice.state().rules[0]!.from.projectId, f.projectId);
   assert.match(await say("hello again"), new RegExp(RULE));
-  await f.runs.removeProject(f.projectId);
+  await removeProject(f.runs, f.projectId);
   assert.deepEqual(f.runs.learned.textFor("another"), [RULE], "it outlives the project it came from");
 });
 

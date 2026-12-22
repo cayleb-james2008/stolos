@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { bareCheck, isMissing, looksLikeCheck, type CheckRun } from "../checks.ts";
+import { isMedia } from "../secret-files.ts";
 import { whyFailed } from "../util.ts";
 import { answerFor, brokenNow } from "./compare.ts";
 import { commandFor, isTestFile, outdated, rewrittenTests, type OldTests } from "./old-tests.ts";
-import { folderGone } from "./reason.ts";
+import { folderGone, NO_CODE } from "./reason.ts";
 import { agentFact, checkCandidates, checkState, missingLine, onlyAdded, runOnCurrent, runOnStart, CHECK_TIMEOUT_MS, SHOWN_NAMES, type CheckFact, type ProofContext } from "./proof.ts";
 
 /** How long the agent waits for a check it asked for: past this a suite is more likely stuck than slow. */
@@ -178,11 +179,11 @@ export class Evidence {
       this.why = "you said no to `" + no + "`";
       return null;
     }
-    // A whole test suite says nothing about a document. A check the agent chose for it does.
+    // A whole test suite says nothing about a document or a picture. A check the agent chose for it does.
     if (!this.commands.length && this.start) {
       const files = await this.host.snapshots.changes(this.host.project, this.start, end);
-      if (files.length && files.every((f) => DOCUMENT.test(f.path))) {
-        this.why = "only documents changed";
+      if (files.length && files.every((f) => DOCUMENT.test(f.path) || isMedia(f.path))) {
+        this.why = NO_CODE;
         return null;
       }
     }

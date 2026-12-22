@@ -8,6 +8,7 @@ import { request, boot } from "./server-kit.ts";
 
 test("loopback host, origin and content-type guards", async () => {
   const { runs, server, port } = await boot();
+  const small = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-small-"));
   try {
     const ok = await request(port, "GET", "/api/health", { headers: { host: "127.0.0.1:" + port } });
     assert.equal(ok.status, 200);
@@ -43,7 +44,7 @@ test("loopback host, origin and content-type guards", async () => {
 
     const sameOrigin = await request(port, "POST", "/api/projects", {
       headers: { host: "127.0.0.1:" + port, origin: "http://127.0.0.1:" + port, "content-type": "application/json" },
-      body: JSON.stringify({ path: "/tmp" }),
+      body: JSON.stringify({ path: small }),
     });
     assert.equal(sameOrigin.status, 201);
     const projectId = JSON.parse(sameOrigin.text).project.id;
@@ -55,6 +56,36 @@ test("loopback host, origin and content-type guards", async () => {
   } finally {
     runs.dispose();
     server.close();
+    fs.rmSync(small, { recursive: true, force: true });
+  }
+});
+
+test("adding a project takes its first snapshot, removing it frees the space, and a folder with too many files is refused", async () => {
+  const { runs, store, server, port, dir } = await boot();
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-add-"));
+  for (let i = 0; i < 4; i++) fs.writeFileSync(path.join(base, i + ".txt"), "x");
+  const post = (to: string, body: unknown) => request(port, "POST", to, { headers: { host: "127.0.0.1:" + port, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const shadow = path.join(dir, "data", "shadow");
+  const shadows = () => fs.readdirSync(shadow).filter((name) => fs.existsSync(path.join(shadow, name, "index")));
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 200 && !done(); i++) await new Promise((next) => setTimeout(next, 20));
+    assert.ok(done());
+  };
+  try {
+    runs.snapshots.limits.names = 3;
+    const refused = await post("/api/projects", { path: base });
+    assert.deepEqual([refused.status, store.listProjects().length], [400, 0]);
+    assert.match(JSON.parse(refused.text).error, /too many of them/);
+    runs.snapshots.limits.names = 100;
+    const added = await post("/api/projects", { path: base });
+    assert.equal(added.status, 201);
+    await until(() => shadows().length === 1);
+    assert.equal((await post("/api/projects/" + JSON.parse(added.text).project.id + "/remove", {})).status, 200);
+    await until(() => shadows().length === 0);
+  } finally {
+    runs.dispose();
+    server.close();
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });
 

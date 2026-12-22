@@ -79,9 +79,6 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
         return ok(runs.warm(id));
       case "attach":
         return ok(await runs.attach(id));
-      case "close":
-        await runs.close(id, body.onlyIfIdle === true);
-        return ok({ ok: true });
       case "remove": {
         const removed = await runs.remove(id);
         sendJson(res, removed ? 200 : 404, { ok: removed });

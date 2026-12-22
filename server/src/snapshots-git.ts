@@ -22,6 +22,8 @@ const CONFIG = [
   "core.hooksPath=/dev/null", "core.fsmonitor=false", "core.autocrlf=false", "core.safecrlf=false",
   "core.attributesFile=/dev/null", "core.filemode=true", "core.symlinks=true", "core.trustctime=true",
   "core.ignorecase=false", "core.compression=1", "core.fsync=none", "core.quotePath=false", "gc.auto=0",
+  // Four times as fast, and pictures would not get smaller anyway. The rare repack does compress.
+  "core.looseCompression=0",
 ];
 
 /** Without these, git would convert line endings or run filters that the project's attributes ask for. */
@@ -29,7 +31,14 @@ const ATTRIBUTES = "* -text -ident -filter !eol !working-tree-encoding !diff\n";
 /** Lowest priority: a project's own ignore file can bring any of these back. */
 const DEFAULT_EXCLUDES = "node_modules/\n.venv/\n__pycache__/\n";
 
-export type GitOptions = { workTree?: string; index?: string; input?: string };
+export type GitOptions = { workTree?: string; index?: string; input?: string; timeout?: number; signal?: AbortSignal };
+
+/** A folder with more files than a snapshot can follow, or a listing that took too long for the same reason. */
+export class TooMany extends Error {
+  constructor() {
+    super("there are too many of them. Open a folder inside it instead");
+  }
+}
 
 export function git(repo: Repo, args: string[], options: GitOptions = {}): Promise<{ out: Buffer; err: string }> {
   const env: NodeJS.ProcessEnv = { ...BASE_ENV, GIT_DIR: repo.shadow };
@@ -40,10 +49,11 @@ export function git(repo: Repo, args: string[], options: GitOptions = {}): Promi
     const child = execFile(
       "git",
       [...config.flatMap((c) => ["-c", c]), ...args],
-      { env, cwd: options.workTree ?? repo.shadow, encoding: "buffer", maxBuffer: 512 * 1024 * 1024 },
+      { env, cwd: options.workTree ?? repo.shadow, encoding: "buffer", maxBuffer: 512 * 1024 * 1024, timeout: options.timeout, signal: options.signal },
       (error, out, err) => {
         const text = err.toString("utf8");
-        if (error) reject(new Error("git " + args[0] + " failed: " + (text.trim() || error.message)));
+        if (options.timeout && error?.killed) reject(new TooMany());
+        else if (error) reject(new Error("git " + args[0] + " failed: " + (text.trim() || error.message)));
         else resolve({ out, err: text });
       },
     );
