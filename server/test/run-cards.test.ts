@@ -148,7 +148,6 @@ test("steering reaches the turn", { skip }, async (t) => {
   await f.until(() => f.of("turn.ended").length, "end");
   assert.equal(f.of("turn.steered")[0].text, "make it blue");
   assert.ok(f.of("message.delta").some((m) => m.text === "steered: make it blue"));
-  assert.throws(() => f.runs.steer(f.id, "late"), /No running turn/);
 });
 
 test("a steer fx refuses goes out as the next prompt of the same turn", { skip }, async (t) => {
@@ -164,7 +163,7 @@ test("a steer fx refuses goes out as the next prompt of the same turn", { skip }
 test("a second prompt while one runs is refused", { skip }, async (t) => {
   const f = await fixture(t);
   await f.runs.prompt(f.id, f.script({ do: [{ hang: true }] }));
-  await assert.rejects(f.runs.prompt(f.id, "two"), /already running/);
+  await assert.rejects(f.runs.prompt(f.id, "two"), /already working/);
   await assert.rejects(f.runs.compact(f.id), /busy/);
 });
 

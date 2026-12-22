@@ -11,11 +11,13 @@ export function withoutTools(text: string): string | null {
   if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/.test(head)) return null;
   const kept: string[] = [];
   let dropping = false;
+  // Set in as a whole, the keys themselves would look like the value of one.
+  if (/^(?:[ \t]*(?:#.*)?\n)*[ \t]+\S/.test(head)) return null;
   for (const line of head.split("\n")) {
     const key = /^([A-Za-z][\w-]*):(?:\s|$)/.exec(line)?.[1];
     if (key) dropping = /tools/i.test(key);
-    // The rest of the value above it, a remark or nothing.
-    else if (!/^(?:\s|-\s|#|$)/.test(line)) return null;
+    // The rest of the value above it, a remark or nothing. An invisible sign in front of a key is none of these.
+    else if (!/^(?:[ \t]|-\s|#|$)/.test(line)) return null;
     if (!dropping) kept.push(line);
   }
   return "---\n" + kept.join("\n") + "\n---" + (body ?? "\n");

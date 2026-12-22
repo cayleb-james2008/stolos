@@ -69,7 +69,7 @@ test("Stop ends the command and drops what was still waiting", { skip }, async (
   assert.equal(end.stopReason, "cancelled", result.line);
   assert.equal(f.notes("interrupt")[0].cancel_queued, true);
   assert.equal(f.cards()[0].content[0].content.text, "Stopped before it finished.");
-  assert.match(f.of("notice").at(-1).text, /dropped because the work was stopped/);
+  assert.deepEqual(end.unheard, ["Wait for this."]);
   const next = await f.go({ do: [{ say: "Still here." }] });
   assert.equal(next.end.stopReason, "end_turn");
   assert.equal(f.notes("start").length, 1, "the same Claude goes on");
@@ -106,6 +106,52 @@ test("fx and Claude take over from each other", { skip }, async (t) => {
   await f.go("Go on.");
   assert.match(told(f), /fig[\s\S]*The colour is red\./);
   assert.deepEqual(f.notes().filter((n) => /^(start|session\/)/.test(n.kind)).map((n) => n.kind), ["session/new", "start", "session/new"]);
+});
+
+test("what a new engine has to be told is not forgotten when the app restarts or he stops before it left", { skip }, async (t) => {
+  const f = await claudeRun(t);
+  await f.go({ do: [{ say: "The word is fig." }] });
+  f.store.updateSession(f.id, { connection: undefined, model: undefined });
+  // He begins to type, so fx starts and has a conversation of its own; then the app goes away.
+  await f.runs.warm(f.id);
+  await f.until(() => f.notes("session/new").length, "the other engine");
+  await f.runs.dispose();
+  const { runs } = f.make();
+  await runs.warm(f.id);
+  const agent = (runs as any).runs.get(f.id).agent;
+  const login = agent.login;
+  agent.login = () => new Promise((done) => setTimeout(done, 400));
+  await runs.prompt(f.id, "First.");
+  setTimeout(() => runs.cancel(f.id), 200);
+  await (runs as any).runs.get(f.id).finished;
+  assert.equal(f.notes("prompt").length, 1, "stopped before anything left");
+  agent.login = login;
+  for (const text of ["Second.", "Third."]) {
+    await runs.prompt(f.id, text);
+    await (runs as any).runs.get(f.id).finished;
+  }
+  const [, second, third] = f.notes("prompt");
+  assert.match(second.blocks.join("\n"), /going on without you[\s\S]*The word is fig\./);
+  assert.doesNotMatch(third.blocks.join("\n"), /fig/, "told once");
+});
+
+test("Claude Code goes away: words it had not taken yet go along with the next message", { skip }, async (t) => {
+  const f = await claudeRun(t);
+  const done = f.go({ do: [{ sleep: 400 }, { exit: true }] });
+  await f.until(() => f.notes("prompt").length, "the start");
+  f.runs.steer(f.id, "And the door.");
+  const { end } = await done;
+  assert.equal(end.stopReason, "connection_lost");
+  assert.deepEqual(end.unheard, ["And the door."]);
+  await f.go("Go on.");
+  assert.match(told(f), /ended before it reached you:\n\nAnd the door\.\nGo on\./);
+});
+
+test("a sign-in that is billed by use starts nothing", { skip }, async (t) => {
+  const f = await claudeRun(t);
+  fs.writeFileSync(path.join(f.login, ".how"), "paid-key");
+  await assert.rejects(f.runs.prompt(f.id, "Hello."), /billed by use/);
+  assert.equal(f.notes("prompt").length, 0);
 });
 
 test("a used-up plan goes on with another model, which hears what was done", { skip }, async (t) => {

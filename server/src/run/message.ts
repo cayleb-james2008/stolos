@@ -14,8 +14,14 @@ function beside(shared: Shared, { projectId, practice }: SessionRec, message: st
   return [...(message ? [REMINDER] : []), ...(rules ? [rules] : [])];
 }
 
-export function messageBlocks(shared: Shared, agent: Agent, rec: SessionRec, message: string, images: PromptImage[]): Block[] {
-  const story = agent.story(false);
+/** His message for a later one to bring along: a picture stays behind. */
+export const retold = (message: string, images: PromptImage[]): string => message + (images.length ? "\n(There was a picture with it. Ask for it again if you need it.)" : "");
+
+const UNHEARD = "[Stolos, not the user] Before this the user also wrote what follows. The work ended before it reached you:";
+
+/** `unheard`: what he said before and no engine has had. The story, when one is told, has it too. */
+export function messageBlocks(shared: Shared, agent: Agent, rec: SessionRec, message: string, images: PromptImage[], unheard: string[]): Block[] {
+  const story = agent.story(false) ?? (unheard.length ? [UNHEARD, ...unheard].join("\n\n") : null);
   const files = message ? preloadPromptFiles(agent.project().path, message) : null;
   const texts = [story, message && agent.typed(message), files, ...beside(shared, rec, message)];
   return [

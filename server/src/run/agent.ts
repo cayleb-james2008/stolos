@@ -34,8 +34,6 @@ export class Agent {
   /** His note on this project, where the agent may add a line. */
   note: string | null = null;
   private skills = new Map<string, string>();
-  /** The running engine knows nothing of what was said before: its conversation was lost, or another engine had it. */
-  private fresh = false;
   private starting: Promise<Engine> | null = null;
   private launched = "";
   private token = "";
@@ -144,7 +142,8 @@ export class Agent {
     const saved = (rec.savedBy ?? "fx") === kind ? rec.fxSessionId : null;
     const started = await engine.start(saved);
     this.shared.store.updateSession(rec.id, { fxSessionId: started.sessionId, savedBy: kind === "claude" ? "claude" : undefined });
-    if (started.resumeLost || (rec.fxSessionId && !saved)) this.fresh = true;
+    // Its conversation was lost, or another engine had it. Kept with the run: the app may go away before he sends anything.
+    if (started.resumeLost || (rec.fxSessionId && !saved)) this.shared.store.updateSession(rec.id, { untold: true });
     if (this.launchKey() !== key) return this.start();
     this.launched = key;
     // Its first turn is under way: nothing was said to it yet that could be lost.
@@ -158,13 +157,17 @@ export class Agent {
     return engine;
   }
 
-  /** For an engine that knows nothing of this run yet: what was said and done, once. `all`: also in the turn that runs
-   *  now; otherwise that request follows by itself. */
+  /** For an engine that knows nothing of this run yet: what was said and done. `all`: also in the turn that runs now;
+   *  otherwise that request follows by itself. */
   story(all: boolean): string | null {
-    if (!this.fresh) return null;
-    this.fresh = false;
+    if (!this.rec().untold) return null;
     const log = this.shared.events.eventsFor(this.sessionId);
     return handover(all ? log : log.slice(0, Math.max(0, log.findLastIndex((e) => e.type === "user.message"))));
+  }
+
+  /** The engine has had a message, and the story with it. */
+  told(): void {
+    if (this.shared.store.getSession(this.sessionId)?.untold) this.shared.store.updateSession(this.sessionId, { untold: undefined });
   }
 
   /** His message as the engine wants it: to fx a skill is `$name`, Claude Code takes `/name` as he types it. */
@@ -278,5 +281,6 @@ export class Agent {
     this.token = "";
     await engine?.close(forget);
     forgetPorts(this.control);
+    if (engine) fs.rmSync(this.control, { force: true });
   }
 }

@@ -4,10 +4,10 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUpRight, TriangleAlert } from "lucide-react";
 import { RankAvatar } from "@/components/avatar/RankAvatar";
 import { OptionRows } from "@/components/pieces/Choices";
-import { Button } from "@/components/ui/Button";
+import { Button, oneClick } from "@/components/ui/Button";
 import { DiffView } from "@/components/DiffView";
 import { useUi } from "@/app/ui";
-import { useMediaQuery } from "@/lib/hooks";
+import { toMessageBox, useMediaQuery } from "@/lib/hooks";
 import { Markdown } from "@/lib/markdown";
 import { fadeOut } from "@/lib/motion";
 import { askerName, crewName } from "@/lib/people";
@@ -25,7 +25,12 @@ export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) 
   const card = useRef<HTMLElement>(null);
   const answered = useRef(false);
   // The card he answered fades; one that is gone because he opened another run is just gone.
-  useLayoutEffect(() => () => void (answered.current && fadeOut(card.current!)), []);
+  // The keyboard goes on in the message box.
+  useLayoutEffect(() => () => {
+    if (!answered.current) return;
+    fadeOut(card.current!);
+    if (document.activeElement === document.body || card.current!.contains(document.activeElement)) toMessageBox();
+  }, []);
   const deletes = DELETES.test(ask.command ?? "");
   const outside = ask.kind === "outside";
   const full = !compact;
@@ -43,7 +48,7 @@ export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) 
   const who = askerName(ask.from);
   const grave = [outside && (full ? "Runs on your computer, outside the project" : "Outside the project"), deletes && "Deletes things"].filter(Boolean).join(". ");
   return (
-    <section ref={card} aria-label={crewName(who) + " asks: " + ask.title} data-ask={full ? ask.id : undefined} className="ask card space-y-3 p-4">
+    <section ref={card} {...oneClick} aria-label={crewName(who) + " asks: " + ask.title} data-ask={full ? ask.id : undefined} className="ask card space-y-3 p-4">
       <div className="flex items-start gap-3">
         <RankAvatar name={who} role={who === "coordinator" ? "coordinator" : undefined} className="mt-0.5" />
         <div className="min-w-0 flex-1">

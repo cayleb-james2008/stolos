@@ -1,7 +1,7 @@
 // The one box he types into. While the agent works it steers; with nothing typed its button stops.
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button, oneClick } from "@/components/ui/Button";
 import { useUi } from "@/app/ui";
 import { MAX_IMAGES, readImage } from "@/lib/images";
 import { errText } from "@/lib/api";
@@ -124,6 +124,7 @@ export function Composer({ session, running, options, connections, draft, setDra
           size="icon"
           aria-label={stops ? "Stop" : "Send"}
           disabled={empty && !running}
+          {...oneClick}
           onClick={() => void (stops ? actions.stop() : send())}
           className={cn("rounded-card", empty && !running && "bg-track disabled:opacity-100")}
         >

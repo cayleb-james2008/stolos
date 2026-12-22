@@ -86,6 +86,12 @@ function wrapper(folder: ClaudeFolder, boxed: boolean, own: string[]): string {
   return "#!/bin/sh\nexec " + words.map(quote).join(" ") + ' "$1"\n';
 }
 
+const SKILLS = "skills";
+/** Patterns for every name but `skills` that begins as those of his Claude programs do, letter by letter: what they put into
+ *  that folder while a run is open is covered by nothing else. A rule cannot make an exception, and [!s] is "! or s" to
+ *  Claude Code. */
+const NOT_SKILLS = [...[...SKILLS].flatMap((letter, at) => [SKILLS.slice(0, at), SKILLS.slice(0, at) + "[" + "abcdefghijklmnopqrstuvwxyz0123456789._-".replace(letter, "") + "]*"]).slice(1), SKILLS + "?*"];
+
 /** What a run may do is decided by Stolos, so all that Claude Code would add of its own is off: the hooks and inline
  *  commands of skills too, which would run beside the wrapper. */
 function settings({ login, own }: ClaudeFolder): string {
@@ -100,7 +106,7 @@ function settings({ login, own }: ClaudeFolder): string {
     autoCompactWindow: WINDOW,
     permissions: {
       allow: ["Read(//**)", "WebSearch", "WebFetch", "Skill", "mcp__stolos"],
-      deny: [`Read(/${login}/.*)`, `Edit(/${login}/**)`, `Edit(/${own}/**)`],
+      deny: [".*", ...NOT_SKILLS].map((name) => `Read(/${login}/${name})`).concat(`Edit(/${login}/**)`, `Edit(/${own}/**)`),
     },
   });
 }

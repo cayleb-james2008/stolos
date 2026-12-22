@@ -1,9 +1,10 @@
 // How much of a reply that is still being written can be shown: whole words, and never a mark without its meaning. A bold
 // phrase is bold from its first word on; a link, a table row and a lone "-" wait until it is clear what they are.
-const MARK = /(`+)(?!`)[^\n]*?[^`]\1(?!`)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|(?<![\w*])\*[^*\s][^*\n]*\*|(?<!\w)_[^_\s][^_\n]*_(?!\w)|!?\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>]+/g;
-const BEGUN = /(?:^|[\s("'])(\*\*|~~|`|\*|_)(?=[^\s*_`~])[^\n]*$/;
+// Between two underscores, one inside a word is part of the word. md-inline.tsx draws by the same rule.
+const MARK = /(`+)(?!`)[^\n]*?[^`]\1(?!`)|\*\*[^*\n]+\*\*|(?<!\w)__(?:[^_\n]|(?<=[^\W_])_(?=[^\W_]))+__(?!\w)|~~[^~\n]+~~|(?<![\w*])\*[^*\s][^*\n]*\*|(?<!\w)_(?=[^_\s])(?:[^_\n]|(?<=[^\W_])_(?=[^\W_]))+_(?!\w)|!?\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>]+/g;
+const BEGUN = /(?:^|[\s("'])(\*\*|__|~~|`|\*|_)(?=[^\s*_`~])[^\n]*$/;
 const LINK_BEGUN = /!?\[[^\]\n]*(\](\([^)\n]*)?)?$/;
-const ONLY_A_MARK = /^\s*(#{1,6}|[-*+]|\d+[.)]?|>|`{1,2}|-{2,}|\*{2,})\s*$/;
+const ONLY_A_MARK = /^\s*(#{1,6}|[-*+]|\d+[.)]?|>|`{1,2}|-{2,}|\*{2,}|_{2,})\s*$/;
 const ROW = /^\s*\|/;
 
 /** The end of the last whole word at or before a place. A long run without spaces is cut where it is. */
@@ -40,9 +41,12 @@ export function written(text: string, place: number): string {
 
   /** Cut inside a marked stretch: what is there of it, with its end put to it. */
   const inside = (start: number, token: string): string => {
-    const mark = /^(`+|\*\*|~~|\*|_)/.exec(token)?.[0];
+    const mark = /^(`+|\*\*|__|~~|\*|_)/.exec(token)?.[0];
     const words = mark && line.slice(start + mark.length, here).trimEnd();
-    return words ? upTo(start) + mark + words + mark : upTo(start);
+    if (!words) return upTo(start);
+    // Code that began in the middle of it has its end put to it too.
+    const code = !mark.startsWith("`") && words.split("`").length % 2 === 0 ? "`" : "";
+    return upTo(start) + mark + words + code + mark;
   };
   let after = 0;
   for (const m of line.matchAll(MARK)) {

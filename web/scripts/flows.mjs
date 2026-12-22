@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { box, done, flow, focused, panel, sent, server, url } from "./flow-kit.mjs";
 import { feel } from "./flows-feel.mjs";
+import { sending } from "./flows-send.mjs";
 
 try {
+  await sending();
   await feel();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {

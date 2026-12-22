@@ -15,6 +15,8 @@ export type SessionRec = {
   /** The engine's own saved conversation, and which engine saved it when that was not fx. */
   fxSessionId: string | null;
   savedBy?: "claude";
+  /** That engine has not been told yet what was said here before it took over. */
+  untold?: true;
   title: string;
   /** He gave the title himself; fx's never replaces it. */
   titleLocked?: true;

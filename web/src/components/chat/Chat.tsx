@@ -1,5 +1,5 @@
 // The conversation with the main agent: only the newest rows are kept in the page.
-import { memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import { RankAvatar } from "@/components/avatar/RankAvatar";
 import { PieceContext } from "@/components/pieces/context";
@@ -50,7 +50,8 @@ function Row({ item, run }: { item: Exclude<Item, { kind: "agent" }>; run: RunSt
       const result = run.results[item.turnId];
       if (!result) return null;
       const { after, before, missing } = turnChecks(run, item.turnId);
-      return <ResultCard result={result} after={after} before={before} missing={missing} changes={run.changes[item.turnId]} latest={item.turnId === run.turnId || !run.turnId} />;
+      const checking = !run.running && run.checks.some((c) => c.turnId === item.turnId && c.state === "running");
+      return <ResultCard result={result} after={after} before={before} missing={missing} changes={run.changes[item.turnId]} latest={item.turnId === run.turnId || !run.turnId} checking={checking} stopping={checking && run.stopping} />;
     }
   }
 }
@@ -68,6 +69,14 @@ export function Chat({ run, hasEarlier, loadEarlier }: { run: RunState; hasEarli
     const frame = requestAnimationFrame(() => setWatching(true));
     return () => cancelAnimationFrame(frame);
   }, []);
+
+  // What he sends is what he wants to see now, wherever he had scrolled to.
+  const mine = run.items.findLast((i) => i.kind === "you");
+  const said = useRef(mine?.id);
+  useLayoutEffect(() => {
+    if (mine && mine.id !== said.current && (mine.sent || mine.steer)) toEnd();
+    said.current = mine?.id;
+  }, [mine?.id]);
 
   const items = run.items.slice(-shown);
   const asks = pendingAsks(run);
@@ -113,7 +122,7 @@ export function Chat({ run, hasEarlier, loadEarlier }: { run: RunState; hasEarli
       </div>
       {way && (
         <div className="comes pointer-events-none absolute inset-x-0 bottom-3 flex justify-center" data-how={way}>
-          <Button size="icon" aria-label="Go to the newest" onClick={toEnd} className="pointer-events-auto rounded-full border-transparent shadow-float">
+          <Button size="icon" aria-label="Go to the newest" onClick={() => { toEnd(); view.current!.focus({ preventScroll: true }); }} className="pointer-events-auto rounded-full border-transparent shadow-float">
             <ArrowDown className="size-4" aria-hidden="true" />
           </Button>
         </div>

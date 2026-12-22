@@ -48,14 +48,16 @@ Stolos starts the Claude Code you have installed and signed in to. It has no sig
 reads, stores or passes on yours.
 
 - **Your sign-in** is in your real `~/.claude`, and Claude Code renews it there, so that folder is in its box and
-  writable. Everything in it whose name does not start with a dot is hidden: your sessions, settings and history.
+  writable. Your sessions, settings and history in it are hidden when the run starts.
 - **Each command** Claude runs gets one more box around it. In there `~/.claude` is empty but for your skills, and
   Claude's settings and the token of the run do not exist.
-- **Claude's own file tools** run beside those commands. Claude Code itself refuses them the sign-in and any change in
-  `~/.claude`, also through links. A link swapped at the very moment of reading could get past that.
+- **Claude's own file tools** run beside those commands. Claude Code itself refuses them everything in `~/.claude` but
+  your skills, also what another program puts there later, and any change in it, also through links. A link swapped at
+  the very moment of reading could get past that.
 - **What you or the project set up for Claude Code** takes no part: hooks, plugins, permissions, MCP servers, and the
   hooks and inline commands of skills. In "Ask first" a skill cannot allow itself a tool either.
-- **Never the paid API:** keys and addresses for Anthropic in your environment are not handed on. When your plan is
+- **Never the paid API:** keys and addresses for Anthropic in your environment are not handed on, and a Claude Code that
+  is signed in without a Claude plan is not used. When your plan is
   used up and you have switched on extra usage there, Stolos says so as soon as it costs money.
 - In "Whole computer" there is no box, and a command can read the sign-in like any other file of yours.
 

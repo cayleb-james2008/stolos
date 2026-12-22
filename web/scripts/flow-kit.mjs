@@ -20,6 +20,8 @@ export async function flow(name, fixture, run, { still = false, expected = /$^/ 
   server.use(fixture);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
+  // Each begins with its own run, whichever one was open last.
+  await page.addInitScript(() => sessionStorage.length || (localStorage.removeItem("stolos.run"), sessionStorage.setItem("begun", "yes")));
   if (still) await page.emulateMedia({ reducedMotion: "reduce" });
   const errors = [];
   page.on("console", (m) => m.type() === "error" && !expected.test(m.text()) && errors.push(m.text()));
@@ -36,11 +38,15 @@ export async function flow(name, fixture, run, { still = false, expected = /$^/ 
     failed++;
     console.log("FAIL " + name + ": " + e.message.split("\n").slice(0, 3).join(" "));
   }
+  // A request a flow left unanswered must not hold up the rest.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.close();
 }
 
 export const sent = (calls, end) => calls.find(([p]) => p.endsWith(end))?.[1];
 export const box = (page) => page.getByRole("textbox", { name: "Message" });
+/** Opens a run from the list on the left. */
+export const go = (page, title) => page.getByRole("navigation").getByRole("button", { name: new RegExp("(?<!Options for )" + title) }).click();
 export const focused = (page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
 /** How far the chat's scroll position moved in each frame while something happened, and how long that frame took. */
 export const steps = async (page, what, during) => {

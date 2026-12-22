@@ -86,7 +86,9 @@ cache folders, anything past 5,000 files or about 0.3 seconds, secret-looking fi
 files where the disk cannot share blocks (named, not restored), an ignored file that was rewritten
 rather than deleted, links that Git ignores, and a turn cut off by a restart.
 
-Stop works in every phase. While the agent works, what you type steers the same turn. A second run
+Stop works in every phase. While the agent works, what you type steers the same turn; once the work is
+over it begins the next one. What you said and the agent never had, because you stopped it or it failed
+first, is kept with the end of the turn (`unheard`) and goes along with your next message. A second run
 in the same folder waits for the first and asks whether to start anyway. If you say so, both work in
 it at once: both results name the other run (`shared`), Undo is left out except for lost files that no
 snapshot holds, neither repairs a check that broke, and practice leaves such turns out. If the daemon dies in the middle of a turn, the

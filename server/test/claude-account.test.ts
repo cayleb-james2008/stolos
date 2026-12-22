@@ -47,6 +47,12 @@ test("signed out, missing or broken: one sentence says what to do", async (t) =>
   assert.match(missing.note!, /^Claude Code is not on this computer/);
 });
 
+test("signed in with a key that is billed by use: that is not a plan, and it is never used", async (t) => {
+  const plan = await new ClaudeAccount(world(t, { FAKE_CLAUDE: "paid-key" })).plan();
+  assert.deepEqual([plan.state, plan.models.length], ["signed-out", 0]);
+  assert.match(plan.note!, /billed by use/);
+});
+
 test("whoever has just signed in sees it at the next look", async (t) => {
   const account = new ClaudeAccount(world(t, { FAKE_CLAUDE: "signed-out" }));
   assert.equal((await account.plan()).state, "signed-out");

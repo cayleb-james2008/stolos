@@ -18,7 +18,9 @@ import { otherService } from "./launch.ts";
 import { waitCard } from "./folders.ts";
 import { Delivery } from "./delivery.ts";
 import { switchFallback, workedThisTurn } from "./fallback.ts";
-import { messageBlocks } from "./message.ts";
+import { messageBlocks, retold } from "./message.ts";
+
+const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
 export class Run extends Session {
   protected agent: Agent;
@@ -29,6 +31,8 @@ export class Run extends Session {
   private outside: Outside | null = null;
   private turn: Turn | null = null;
   private done: Promise<void> = Promise.resolve();
+  /** While the engine starts for a message of his. */
+  private starting: Promise<unknown> | null = null;
   private grant: TurnGrant = { all: false };
   private delivery: Delivery;
 
@@ -93,7 +97,7 @@ export class Run extends Session {
 
   private async permission(params: unknown): Promise<unknown> {
     if (!this.turn || this.turn.signal.aborted) return { outcome: { outcome: "cancelled" } };
-    return askPermission(params, this.asks, this.cardsNow(), this.agent.project().path, this.grant, (words) => this.steer(words));
+    return askPermission(params, this.asks, this.cardsNow(), this.agent.project().path, this.grant, (words) => void this.steer(words).catch(() => {}));
   }
 
   // ---- the turn ----
@@ -102,18 +106,20 @@ export class Run extends Session {
     const message = text.trim();
     if (!message && !images.length) throw Object.assign(new Error("Empty prompt"), { status: 400 });
     if (message.length > 256 * 1024) throw Object.assign(new Error("Prompt text too large (max 256 KB)"), { status: 400 });
-    if (this.phase !== "idle") throw conflict("A turn is already running. Steer or cancel it.");
+    if (this.closed) throw conflict("The run was closed.");
+    if (this.phase !== "idle") throw conflict(this.manual ? "The check is still running. Stop it, or send this when it is done." : "This run is already working. Send it again to add it to that work.");
     if (this.busy) throw conflict("The run is busy; try again in a moment.");
     this.clearIdle();
     this.agent.project(); // says so when the folder is gone
-    const turn = new Turn(this.host(), message);
+    const unheard = this.unheard().filter((words) => words !== message);
+    const turn = new Turn(this.host(), message, [...unheard, retold(message, images)]);
     this.turn = turn;
     // In a practice run there is nobody to ask, so no card may open; the box holds it in.
     this.grant = { all: Boolean(this.rec().practice) };
     this.delivery.newTurn();
     this.move("working");
     try {
-      await this.agent.ensure();
+      await (this.starting = this.agent.ensure().finally(() => (this.starting = null)));
     } catch (err) {
       this.turn = null;
       this.move("idle");
@@ -132,14 +138,19 @@ export class Run extends Session {
     const first = !rec.turns; // the record is updated in place
     this.syncStatus({ turns: (rec.turns || 0) + 1, ...title });
     if (first && this.agent.memory) this.emit("memory", this.agent.memory);
-    this.done = this.finish(turn, () => this.blocks(message, images));
+    this.done = this.finish(turn, () => this.blocks(message, images, unheard));
     return { turnId: turn.id };
   }
 
-  private async blocks(message: string, images: PromptImage[]): Promise<Block[]> {
+  /** What he said up to the end of the last turn and no engine has had. */
+  private unheard(): string[] {
+    return (this.shared.events.eventsFor(this.id).findLast((e) => e.type === "turn.ended")?.data.unheard ?? []) as string[];
+  }
+
+  private async blocks(message: string, images: PromptImage[], unheard: string[]): Promise<Block[]> {
     // Starts the engine again when the mode or the files that must be covered changed during a wait.
     await this.agent.ensure();
-    return messageBlocks(this.shared, this.agent, this.rec(), message, images);
+    return messageBlocks(this.shared, this.agent, this.rec(), message, images, unheard);
   }
 
   private host(): TurnHost {
@@ -156,7 +167,7 @@ export class Run extends Session {
       },
       timeoutMs: this.shared.checkTimeoutMs,
       phase: (phase) => this.move(phase),
-      send: (blocks, signal) => this.delivery.send(blocks, signal),
+      send: (blocks, signal, left) => this.delivery.send(blocks, signal, left),
       cancel: () => this.cancelFx(),
       outsideCount: () => this.outside?.count ?? 0,
       earlierChecks: () => pastChecks(this.shared.events.eventsFor(this.id)),
@@ -182,9 +193,12 @@ export class Run extends Session {
 
   private async finish(turn: Turn, first: () => Promise<Block[]>): Promise<void> {
     const outcome = await turn.run(first).catch((err: Error) => ({ stopReason: "error", usage: null, error: String(err.message || err) }));
-    this.emit("turn.ended", { turnId: turn.id, ...outcome });
+    await this.delivery.steered();
+    const { unheard } = turn;
+    // After Stop or a failure he writes again anyway; here he would wait for something nobody does.
+    if (unheard.length && outcome.stopReason === "end_turn") this.emit("notice", { text: LATE, tone: "warn" });
+    this.emit("turn.ended", { turnId: turn.id, ...outcome, ...(unheard.length ? { unheard } : {}) });
     this.turn = null;
-    this.delivery.steers = [];
     this.move("closing");
     this.move("idle");
     const failed = outcome.stopReason === "error" || outcome.stopReason === "connection_lost";
@@ -219,12 +233,16 @@ export class Run extends Session {
     this.cards = null;
   }
 
-  steer(text: string): { ok: boolean } {
+  /** More words while it works. If the work is over by the time they come, they are his next message. */
+  async steer(text: string): Promise<{ ok: boolean }> {
     const message = text.trim();
     if (!message) throw Object.assign(new Error("Empty steer"), { status: 400 });
     if (message.length > 64 * 1024) throw Object.assign(new Error("Steer message too large"), { status: 400 });
+    // His message comes first in the log, then what he adds to it.
+    if (this.starting) await this.starting.catch(() => {});
     const turn = this.turn;
-    if (!turn || turn.signal.aborted || this.phase === "closing") throw conflict("No running turn to steer");
+    if (!turn) return this.prompt(message, []).then(() => ({ ok: true }));
+    if (turn.signal.aborted || this.phase === "closing") return this.done.then(() => this.steer(message));
     turn.words.push(message);
     this.emit("turn.steered", { text: message, turnId: turn.id });
     const engine = this.agent.engine;
@@ -234,14 +252,9 @@ export class Run extends Session {
     } else {
       this.delivery.steers.push(
         engine.steer(sent, 0).then(
-          (how) => {
-            if (how === "dropped") this.emit("notice", { text: "Your message was dropped because the work was stopped.", tone: "warn" });
-          },
-          // fx's turn ended before it took the message: it goes out as the next prompt.
-          () => {
-            if (this.turn === turn && this.phase !== "closing") turn.queue(sent);
-            else if (!turn.signal.aborted) this.emit("notice", { text: "Your message did not reach the work before it ended. Send it again.", tone: "warn" });
-          },
+          (how) => void (how === "dropped" && turn.queue(sent)),
+          // The engine's turn ended before it took the message: it goes out as the next prompt.
+          () => turn.queue(sent),
         ),
       );
     }

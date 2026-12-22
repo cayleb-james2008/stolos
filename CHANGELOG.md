@@ -25,12 +25,21 @@ All notable changes to this project are documented here. The format follows
   side panel, menus, dialogs and everything that unfolds come and go softly, and the rows around them are
   pushed, not thrown. Search and everything done by key stay instant. With reduced motion nothing moves.
 - Stop, Undo and "Check now" say at once that they were heard. Stop could take seconds to show anything.
+- **Nothing you say gets lost.** When you stop the work before a message reached the agent, it goes along with your next
+  one; until now the agent never heard of it. What you type just as the work ends begins the next piece of work instead
+  of coming back as an error.
 
 ### Fixed
 
 - "Check now" shows that the check runs, and it can be stopped. Until now nothing on the screen said so.
 - Closing what you opened leaves the line you clicked under the pointer. It used to jump.
 - Changing to another run no longer shows an empty screen for a moment.
+- A double click counts once on Send, Undo and the answers of a card. The second click used to hit what had taken the
+  button's place: the yes to Undo, or a card you had not read.
+- `__some_name__` is bold, as it is everywhere else.
+- By keyboard you keep your place. After you answered a card, pressed "Check now" or went to the newest message, the
+  cursor was nowhere on the page.
+
 ## [0.11.3] — 2026-12-22
 
 ### Fixed

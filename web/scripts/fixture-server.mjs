@@ -127,7 +127,7 @@ export function fixtureServer() {
     const url = new URL(req.url, "http://127.0.0.1");
     if (url.pathname === "/api/events") {
       res.writeHead(200, { "content-type": "text/event-stream" });
-      res.write("event: hello\ndata: {}\n\n");
+      res.write("retry: 100\nevent: hello\ndata: {}\n\n");
       clients.add(res);
       req.on("close", () => clients.delete(res));
       return;
@@ -153,6 +153,11 @@ export function fixtureServer() {
   return {
     use,
     emit,
+    /** The connection is gone; what happens before the page is back it only finds in the log. */
+    drop: () => {
+      for (const res of clients) res.destroy();
+      clients.clear();
+    },
     listen: (port = 0) => new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve("http://127.0.0.1:" + server.address().port + "/"))),
     close: () => {
       server.closeAllConnections();

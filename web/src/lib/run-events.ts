@@ -16,6 +16,10 @@ function lastIndex(items: Item[], id: string): number {
   return -1;
 }
 
+/** Where his message stands that the server does not have yet, or -1. */
+const onItsWay = (s: RunState): number => s.items.findLastIndex((i) => i.kind === "you" && i.sent);
+const checking = (s: RunState): boolean => s.checks.some((c) => c.state === "running");
+
 const IMAGE = /^image\/(png|jpeg|webp|gif)$/;
 const images = (raw: unknown): PromptImage[] =>
   Array.isArray(raw)
@@ -25,13 +29,16 @@ const images = (raw: unknown): PromptImage[] =>
 function said(s: RunState, ev: FleetEvent, text: unknown, raw: unknown, steered: boolean): void {
   if (typeof text !== "string") return;
   const pics = images(raw);
-  const mine = steered ? -1 : s.items.findLastIndex((i) => i.kind === "you" && i.sent);
-  if (mine >= 0) {
+  const at = steered ? -1 : onItsWay(s);
+  const mine = s.items[at];
+  if (mine?.kind === "you" && mine.text === text) {
     // It stands there since he sent it; now the server has it too.
-    s.items[mine] = { kind: "you", id: s.items[mine]!.id, text, ...(pics.length ? { images: pics } : {}) };
+    s.aside = null;
+    s.items[at] = { kind: "you", id: mine.id, text, ...(pics.length ? { images: pics } : {}) };
     return;
   }
-  const steer = steered || (s.running && s.heard);
+  // With one of his on its way, this one began the work: it comes from another window of his.
+  const steer = steered || (s.running && s.heard && !mine);
   if (!steer) s.plan = [];
   s.heard = true;
   push(s, { kind: "you", id: "u" + ev.seq, text, ...(pics.length ? { images: pics } : {}), ...(steer ? { steer: true } : {}) });
@@ -66,16 +73,20 @@ function closeTurn(s: RunState, at: number): void {
 const handlers: Record<string, Handler> = {
   // These three are the screen's own: his message the moment he sends it, taken back when it could not be sent, and his Stop.
   sent: (s, ev, d) => {
+    s.aside = { plan: s.plan, heard: s.heard, stopped: s.stopped, running: s.running, turnStartedAt: s.turnStartedAt };
     Object.assign(s, { plan: [], heard: true, running: true, stopped: false, turnStartedAt: ev.at });
     const pics = images(d.images);
     push(s, { kind: "you", id: "s" + ev.at, text: d.text, sent: true, ...(pics.length ? { images: pics } : {}) });
   },
   unsent: (s) => {
-    s.running = false;
-    s.items = s.items.filter((i) => i.kind !== "you" || !i.sent);
+    const mine = onItsWay(s);
+    if (mine < 0) return;
+    s.items.splice(mine, 1);
+    // Unless other work has begun since, all is as it was before he sent it.
+    Object.assign(s, s.aside, { aside: null });
   },
   stopping: (s, _ev, d) => {
-    s.stopping = s.running && Boolean(d.on);
+    s.stopping = Boolean(d.on) && (s.running || checking(s));
   },
   "user.message": (s, ev, d) => said(s, ev, d.text, d.images, false),
   "turn.steered": (s, ev, d) => said(s, ev, d.text, null, true),
@@ -83,6 +94,7 @@ const handlers: Record<string, Handler> = {
   "turn.started": (s, ev, d) => {
     s.running = true;
     s.stopped = false;
+    s.aside = null;
     s.turnId = String(d.turnId || ev.seq);
     s.turnStartedAt = ev.at;
     s.turns += 1;
@@ -162,6 +174,7 @@ const handlers: Record<string, Handler> = {
     const i = s.checks.findIndex((c) => c.id === d.id);
     if (i >= 0) s.checks[i] = { ...s.checks[i], ...d };
     else s.checks.push({ at: ev.at, ...d });
+    if (!s.running && !checking(s)) s.stopping = false;
   },
   changes: (s, _ev, d) => {
     s.changes[d.turnId] = { ...d, files: Array.isArray(d.files) ? d.files : [] };

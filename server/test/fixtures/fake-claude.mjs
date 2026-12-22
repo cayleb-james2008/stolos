@@ -19,6 +19,9 @@ const talk = path.join(config, "projects", "fake", sessionId + ".jsonl");
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const out = (msg) => process.stdout.write(JSON.stringify({ ...msg, session_id: sessionId, uuid: randomUUID() }) + "\n");
 const flag = (name) => fs.existsSync(path.join(notes, name));
+/** How the sign-in is: from the environment, or in the box, which clears that, from a file beside it. */
+const signIn = path.join(process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR, ".how");
+const how = process.env.FAKE_CLAUDE ?? (fs.existsSync(signIn) ? fs.readFileSync(signIn, "utf8") : "");
 
 /** Test-only record, in a folder the project ignores. */
 function note(kind, data = {}) {
@@ -32,6 +35,7 @@ const MODELS = [
   { value: "opus[1m]", resolvedModel: "claude-opus-5-6", displayName: "Opus (1M)", overflow: true },
 ];
 const USAGE = { subscription_type: "max", rate_limits: { five_hour: null, seven_day: { utilization: 67, resets_at: "2026-12-28T06:00:00Z" } } };
+const ACCOUNTS = { "signed-out": { tokenSource: "none" }, "paid-key": { apiKeySource: "/login managed key", apiProvider: "firstParty" } };
 const LONG = 30_000;
 
 let seq = 0;
@@ -234,7 +238,7 @@ function interrupt({ cancel_queued }) {
 
 function control({ request_id, request: r }) {
   const answer = (response) => out({ type: "control_response", response: { subtype: "success", request_id, response } });
-  if (r.subtype === "initialize") return answer({ models: MODELS, account: process.env.FAKE_CLAUDE === "signed-out" ? { tokenSource: "none" } : { subscriptionType: "Claude Max" } });
+  if (r.subtype === "initialize") return answer({ models: MODELS, account: ACCOUNTS[how] ?? { subscriptionType: "Claude Max" } });
   if (r.subtype === "get_usage") return answer(USAGE);
   if (r.subtype === "get_context_usage") return answer({ autoCompactThreshold: 160_000, maxTokens: 200_000 });
   if (r.subtype === "generate_session_title") return answer({ title: "Title for " + r.description.slice(0, 20) });
@@ -242,7 +246,7 @@ function control({ request_id, request: r }) {
   answer(r.subtype === "interrupt" ? interrupt(r) : {});
 }
 
-if (process.env.FAKE_CLAUDE === "broken") {
+if (how === "broken") {
   process.stderr.write("This is not going to work\n");
   process.exit(1);
 }

@@ -1,5 +1,5 @@
 // The four looks and three sizes the screen uses.
-import type { ComponentProps } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 import { cn } from "@/lib/utils";
 
 const VARIANTS = {
@@ -14,12 +14,15 @@ const SIZES = {
   icon: "size-8 pointer-coarse:size-11",
 };
 
+/** For buttons that take each other's place: the second click of a double click was meant for the one before. */
+export const oneClick = { onClickCapture: (e: MouseEvent) => void (e.detail === 2 && e.stopPropagation()) };
+
 export function Button({ variant = "outline", size = "sm", className, ...props }: ComponentProps<"button"> & { variant?: keyof typeof VARIANTS; size?: keyof typeof SIZES }) {
   return (
     <button
       type="button"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,scale] duration-(--press) active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,scale] duration-(--press) active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
         VARIANTS[variant],
         SIZES[size],
         className,

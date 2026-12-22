@@ -6,6 +6,10 @@ import { applyEvents, emptyRun, reduceEvents, type RunState } from "@/lib/run-st
 import type { ConfigOption, FleetEvent, PromptImage, SessionRec } from "@/lib/types";
 import type { Listener } from "./useAppState.ts";
 
+/** A message on its way. `after` is the last event known when he sent it. */
+type Mine = { ev: FleetEvent; after: number };
+const isIn = (events: FleetEvent[], { ev, after }: Mine) => events.some((e) => e.seq > after && e.type === "user.message" && e.data.text === ev.data.text);
+
 type Page = { session: SessionRec; preview?: string; events: FleetEvent[]; metaEvents?: FleetEvent[]; paging?: { hasEarlier?: boolean } };
 
 export function useRun(listener: MutableRefObject<Listener>, putSession: (s: SessionRec) => void, onError: (text: string) => void) {
@@ -23,6 +27,17 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
   const timer = useRef(0);
   /** The run whose events go straight to the screen. */
   const onScreen = useRef<string | null>(null);
+  /** His messages on their way to the server, by run: a run shows its own again when he comes back to it. */
+  const onTheWay = useRef(new Map<string, Mine>()).current;
+
+  /** Everything known about the open run, as the screen draws it. */
+  const drawn = useCallback((id: string): RunState => {
+    const mine = onTheWay.get(id);
+    const { events } = log.current;
+    const there = mine && isIn(events, mine);
+    if (there) onTheWay.delete(id);
+    return applyEvents(reduceEvents(events), mine && !there ? [mine.ev] : []);
+  }, []);
 
   const flush = useCallback(() => {
     timer.current = 0;
@@ -50,7 +65,7 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
       // Events that arrived while the page was loading are already in the log.
       log.current.events = merge(page.metaEvents ?? [], withLive(page.events, log.current.events));
       queue.current = [];
-      show(id, reduceEvents(log.current.events), Boolean(page.paging?.hasEarlier), page.preview ?? null);
+      show(id, drawn(id), Boolean(page.paging?.hasEarlier), page.preview ?? null);
       putSession(page.session);
       api<{ configOptions?: ConfigOption[] }>(sessionUrl(id, "attach"), {})
         .then((r) => {
@@ -76,7 +91,7 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
       log.current.events = merge(page.events, log.current.events);
       queue.current = [];
       setRun((s) => {
-        const next = reduceEvents(log.current.events);
+        const next = drawn(id);
         return { ...next, configOptions: next.configOptions.length ? next.configOptions : s.configOptions };
       });
       setHasEarlier(Boolean(page.paging?.hasEarlier));
@@ -88,6 +103,8 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
   useEffect(() => {
     listener.current = {
       event: (ev) => {
+        const mine = onTheWay.get(ev.sessionId!);
+        if (mine && isIn([ev], mine)) onTheWay.delete(ev.sessionId!);
         if (!ev.sessionId || ev.sessionId !== log.current.id) return;
         log.current.events.push(ev);
         // While its first page is on the way the screen still shows another run.
@@ -103,13 +120,27 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
   }, [listener, open, flush]);
 
   const setConfig = useCallback((configOptions: ConfigOption[]) => setRun((s) => ({ ...s, configOptions })), []);
-  /** What the screen itself knows before the server says it. */
-  const own = useCallback((type: string, data: object = {}) => setRun((s) => applyEvents(s, [{ seq: 0, at: Date.now(), type, data }])), []);
-  /** Puts his message on the screen before the server has it. Returns the way to take it back. */
-  const say = useCallback((text: string, images: PromptImage[]) => {
-    own("sent", { text, images });
-    return () => own("unsent");
+  /** What the screen itself knows about a run before the server says it. */
+  const own = useCallback((id: string, type: string, data: object = {}): FleetEvent => {
+    const ev = { seq: 0, at: Date.now(), type, data };
+    if (onScreen.current === id) setRun((s) => applyEvents(s, [ev]));
+    return ev;
+  }, []);
+  /** Puts his message on the screen before the server has it. What it returns is called with how the sending went, null
+   *  when no answer came, and says whether the server has the message. If not, it is off the screen again. */
+  const say = useCallback((id: string, text: string, images: PromptImage[]) => {
+    const { events } = log.current;
+    const mine = { ev: own(id, "sent", { text, images }), after: log.current.id === id ? events.at(-1)?.seq ?? 0 : Infinity };
+    onTheWay.set(id, mine);
+    return async (sent: boolean | null): Promise<boolean> => {
+      // The run itself says whether the message is there.
+      if (sent === null) sent = await api<Page>(sessionUrl(id)).then((page) => isIn(page.events, mine), () => false);
+      if (onTheWay.get(id) !== mine) return true;
+      onTheWay.delete(id);
+      if (!sent) own(id, "unsent");
+      return sent;
+    };
   }, [own]);
-  const stopping = useCallback((on: boolean) => own("stopping", { on }), [own]);
+  const stopping = useCallback((id: string, on: boolean) => void own(id, "stopping", { on }), [own]);
   return { openId, wanted, run, files, hasEarlier, loading, open, loadEarlier, setConfig, say, stopping };
 }

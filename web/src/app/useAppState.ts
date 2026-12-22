@@ -70,12 +70,14 @@ export function useAppState() {
   /** A run he has just written to works from that moment on, in the list too. Returns the way to take that back. */
   const begin = useCallback((id: string, text: string) => {
     let before: SessionRec | undefined;
+    let begun: SessionRec | undefined;
     const put = (change: (s: SessionRec) => SessionRec) => setState((prev) => prev && { ...prev, sessions: prev.sessions.map((s) => (s.id === id ? change(s) : s)) });
     put((s) => {
       before ??= s;
-      return { ...s, status: "running", updatedAt: Date.now(), title: !s.title || s.title === UNTITLED ? firstWords(text) : s.title };
+      return (begun ??= { ...s, status: "running", updatedAt: Date.now(), title: !s.title || s.title === UNTITLED ? firstWords(text) : s.title });
     });
-    return () => put((s) => before ?? s);
+    // What the server has said about the run since then is newer.
+    return () => put((s) => (s === begun ? before! : s));
   }, []);
   return { state, setState, bootError, offline, listener, refresh, putSession, begin };
 }

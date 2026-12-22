@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
@@ -21,6 +21,21 @@ export function useNow(active: boolean, every = 1000): number {
     return () => clearInterval(t);
   }, [active, every]);
   return now;
+}
+
+/** When the button he pressed goes away, the one that takes its place (`data-next`), or else the first, has the keyboard. */
+export function useFocusKept(part: RefObject<HTMLElement | null>): void {
+  const had = Boolean(part.current?.contains(document.activeElement));
+  useLayoutEffect(() => {
+    const el = part.current;
+    if (had && el && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>("[data-next]") ?? el.querySelector("button"))?.focus({ preventScroll: true });
+  });
+}
+
+/** Puts the cursor into the message box; on a phone only into the chat, where no keyboard comes up. */
+export function toMessageBox(): void {
+  const box = window.matchMedia("(pointer: fine)").matches ? "textarea[aria-label=Message]" : "[aria-label=Conversation]";
+  document.querySelector<HTMLElement>(box)?.focus({ preventScroll: true });
 }
 
 /** A value kept in this browser across reloads. */

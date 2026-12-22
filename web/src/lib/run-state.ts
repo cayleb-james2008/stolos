@@ -38,6 +38,8 @@ export type RunState = {
   heard: boolean;
   turns: number;
   stopped: boolean;
+  /** What his message put aside when he sent it: it is back should the message not get there. */
+  aside: Pick<RunState, "plan" | "heard" | "stopped" | "running" | "turnStartedAt"> | null;
   /** He pressed Stop, and the work has not ended yet. */
   stopping: boolean;
   configOptions: ConfigOption[];
@@ -48,7 +50,7 @@ export function emptyRun(): RunState {
   return {
     items: [], toolAt: {}, asks: {}, helpers: {}, checks: [], changes: {},
     results: {}, plan: [], skills: [], memory: null, noted: [], running: false, turnId: "", turnStartedAt: 0, heard: false, turns: 0,
-    stopped: false, stopping: false, configOptions: [], seq: 0,
+    stopped: false, aside: null, stopping: false, configOptions: [], seq: 0,
   };
 }
 

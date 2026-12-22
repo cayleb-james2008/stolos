@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { findClaude } from "../src/claude/program.ts";
+import { fillFolder, folderOf } from "../src/claude/folder.ts";
 import { forClaude, projectRules } from "../src/claude/prompt.ts";
 import { withoutTools } from "../src/claude/skills.ts";
 import { ClaudeStream } from "../src/claude/stream.ts";
@@ -26,8 +27,23 @@ test("a skill loses the tools it allows itself, however they are written", () =>
   assert.equal(skill("name: a\ndescription: >\n  two\n  lines"), "---\nname: a\ndescription: >\n  two\n  lines\n---\nDo it.\n");
   assert.equal(withoutTools("No head at all."), "No head at all.");
   // Anything that is not plain keys and their values could hide one, so the skill is left out.
-  for (const head of ['"allowed\\u002dtools": Bash', "{name: a, allowed-tools: Bash}", "? allowed-tools\n: Bash", "name: a\u0085allowed-tools: Bash"]) assert.equal(skill(head), null, head);
+  for (const head of ['"allowed\\u002dtools": Bash', "{name: a, allowed-tools: Bash}", "? allowed-tools\n: Bash", "name: a\u0085allowed-tools: Bash", "  name: a\n  allowed-tools: Bash", "\n# a\n name: a\n allowed-tools: Bash", "\uFEFFallowed-tools: Bash", "name: a\n\u00a0allowed-tools: Bash"]) assert.equal(skill(head), null, head);
+  assert.match(skill("name: a\ndescription: 10\u00a0km")!, /10\u00a0km/);
   assert.equal(withoutTools("---\nallowed-tools: Bash\n--- x\n"), null);
+});
+
+test("Claude's own tools may read nothing in his Claude folder but the skills, also what appears there later", (t) => {
+  const dir = folder(t);
+  useClaude(t, { CLAUDE_CONFIG_DIR: dir });
+  const at = folderOf(path.join(dir, "data"), "run");
+  fillFolder(at, { boxed: false, ask: false, rules: null, skills: new Map(), prompt: "", env: [] });
+  const { deny } = JSON.parse(fs.readFileSync(path.join(at.config, "settings.json"), "utf8")).permissions;
+  const start = "Read(/" + at.login + "/";
+  const patterns: string[] = deny.filter((rule: string) => rule.startsWith(start)).map((rule: string) => rule.slice(start.length, -1));
+  // Claude Code does not tell capitals apart.
+  const denied = (name: string) => patterns.some((pattern) => path.matchesGlob(name.toLowerCase(), pattern));
+  for (const name of ["settings.json", "settings.json.tmp", "history.jsonl", ".signed-in", "projects", "sessions", "s", "skill", "skills2", "skills.bak", "CLAUDE.md"]) assert.ok(denied(name), name);
+  assert.ok(!denied("skills"));
 });
 
 test("only the program itself is started, not a script of that name", (t) => {

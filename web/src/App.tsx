@@ -26,7 +26,7 @@ import { ErrorNote } from "@/components/ErrorNote";
 import { Palette, type Command } from "@/components/Palette";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import { useMediaQuery, useStored } from "@/lib/hooks";
+import { toMessageBox, useMediaQuery, useStored } from "@/lib/hooks";
 import { runTitle } from "@/lib/format";
 import { pendingAsks } from "@/lib/run-view";
 import type { PromptImage } from "@/lib/types";
@@ -43,11 +43,12 @@ export default function App() {
   running.current = run.running;
   const { dock, leaving } = useStart();
   // All that shows a message is on its way happens in one moment: the chat, the list and the box.
-  const sayFrom = useCallback((text: string, images: PromptImage[]) => {
+  const sayFrom = useCallback((id: string, text: string, images: PromptImage[]) => {
     leaving();
-    const back = [say(text, images), app.begin(openId!, text)];
-    return () => back.forEach((undo) => undo());
-  }, [leaving, say, app.begin, openId]);
+    const settle = say(id, text, images);
+    const takeBack = app.begin(id, text);
+    return async (sent: boolean | null) => (await settle(sent)) || (takeBack(), false);
+  }, [leaving, say, app.begin]);
   const actions = useActions({ openId, running, open, putSession: app.putSession, setState: app.setState, refresh: app.refresh, setConfig, say: sayFrom, stopping, onError });
   const connections = useConnections();
   const { theme, setTheme } = useTheme();
@@ -162,7 +163,7 @@ export default function App() {
   const addProject = async (path: string) => {
     await actions.addProject(path);
     flushSync(() => setAdding(false));
-    if (window.matchMedia("(pointer: fine)").matches) messageBox()?.focus();
+    toMessageBox();
   };
 
   // A run nothing was asked in yet is the new run: no second blank one in a project.

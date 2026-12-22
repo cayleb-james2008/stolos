@@ -1,25 +1,46 @@
 // How it feels: what he does is answered at once, nothing jumps, and who asks for less movement gets none.
 import assert from "node:assert/strict";
-import { box, flow, server, steps } from "./flow-kit.mjs";
+import { box, flow, go, server, steps } from "./flow-kit.mjs";
 
 export async function feel() {
-  await flow("his words stand in the chat before the server answers, and come back when they could not be sent", "fix-verified", async (page) => {
+  await flow("a check goes on while he looks at another run, and says that it is being stopped", "unchecked", async (page) => {
     let answer;
-    await page.route("**/prompt", (route) => { answer = route; });
-    await box(page).fill("And the monthly one?");
-    await box(page).press("Enter");
-    await page.locator('[data-row="you"]').getByText("And the monthly one?").waitFor({ timeout: 400 });
-    await page.getByText("Thinking", { exact: true }).first().waitFor({ timeout: 400 });
-    assert.equal(await box(page).inputValue(), "");
-    assert.ok(answer, "the request is under way");
-    await box(page).fill("Use March");
-    await answer.fulfill({ status: 409, json: { error: "The run is busy" } });
-    await page.getByRole("alert").getByText("Could not send: The run is busy").waitFor();
-    assert.equal(await box(page).inputValue(), "And the monthly one?\nUse March");
-    assert.equal(await page.locator('[data-row="you"]').getByText("And the monthly one?").count(), 0);
-    await page.getByRole("button", { name: "Dismiss" }).click();
-    await page.getByRole("alert").waitFor({ state: "detached" });
-  }, { expected: /409/ });
+    await page.route("**/cancel", (route) => { answer = route; });
+    const check = (state, line) => server.emit("check", { id: "now", turnId: "t1", by: "stolos", when: "after", command: "npm test", state, line });
+    check("running", "");
+    await page.getByRole("button", { name: "Checking" }).waitFor();
+    await go(page, "Why the PDF is cut off");
+    await page.getByRole("button", { name: "Checking" }).waitFor({ state: "detached" });
+    await go(page, "Reword the empty states");
+    await page.getByRole("button", { name: "Checking" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Stopping" }).waitFor({ timeout: 400 });
+    await answer.fulfill({ json: { ok: true } });
+    check("failed", "Stopped");
+    await page.getByRole("button", { name: "Check now" }).waitFor();
+  });
+
+  await flow("by keyboard he never loses his place when the button he pressed goes away", "unchecked", async (page) => {
+    const at = () => page.evaluate(() => document.activeElement?.closest("[data-result]") ? "card: " + document.activeElement.textContent : document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
+    await page.getByRole("button", { name: "Check now" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Checking" }).waitFor();
+    assert.match(await at(), /^card: Checking/);
+    await page.getByRole("heading", { name: "Done and checked" }).waitFor();
+    await page.waitForTimeout(300);
+    assert.match(await at(), /^card: /);
+    await page.getByRole("button", { name: "Undo", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    assert.match(await at(), /^card: Keep them/, "the careful answer");
+    await page.keyboard.press("Enter");
+    assert.match(await at(), /^card: Undo$/);
+    server.emit("ask", { id: "q9", kind: "question", from: "main", title: "Which day?", options: [{ id: "mon", label: "Monday" }] });
+    await page.getByRole("button", { name: "Monday" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByText(/You answered/).waitFor();
+    await page.waitForTimeout(100);
+    assert.equal(await at(), "Message");
+  });
 
   await flow("Stop, Undo and Check now say at once that they were heard", "unchecked", async (page, calls) => {
     let answer;

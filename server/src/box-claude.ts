@@ -1,4 +1,5 @@
-// What a box with his own Claude Code in it sees of his Claude folder: the sign-in, and nothing else he has there.
+// What a box with his own Claude Code in it sees of his Claude folder: the sign-in, and nothing else that is there when it
+// starts. What another program puts there later is refused by the rules in claude/folder.ts.
 // Claude Code renews the sign-in itself, with a lock and a new file beside the old one, so the folder has to be the
 // real one and writable. The commands Claude runs see none of it: claude/folder.ts puts each in a box of its own.
 import { existsSync, readdirSync } from "node:fs";

@@ -17,7 +17,8 @@ export type TurnHost = EvidenceHost & {
   /** Take the project's folder; waits while another run has it. Null when stopped first. */
   folder: (signal: AbortSignal) => Promise<Release | null>;
   phase: (phase: Phase) => void;
-  send: (blocks: Block[], signal: AbortSignal) => Promise<{ stopReason?: string; usage?: unknown }>;
+  /** `left` is called once the message is with the engine. */
+  send: (blocks: Block[], signal: AbortSignal, left: () => void) => Promise<{ stopReason?: string; usage?: unknown }>;
   /** Ask fx to stop; closes it when it does not answer in time. */
   cancel: () => Promise<void>;
   outsideCount: () => number;
@@ -38,6 +39,8 @@ export class Turn {
   /** What was checked, and on which files. */
   readonly evidence: Evidence;
   private queued: string[] = [];
+  /** His words in the message that goes out next, until it has left. */
+  private going: string[];
   /** True once the first message has left, so fx has something to steer. */
   begun = false;
   /** Lines the agent has added to his note. */
@@ -47,9 +50,11 @@ export class Turn {
   private host: TurnHost;
   private release: Release | null = null;
 
-  constructor(host: TurnHost, words: string) {
+  /** `going`: all of his that the first message carries. */
+  constructor(host: TurnHost, words: string, going = [words]) {
     this.host = host;
     this.words = [words];
+    this.going = going;
     this.evidence = new Evidence(host, this.id, this.signal);
   }
 
@@ -66,6 +71,11 @@ export class Turn {
   /** His steering that fx did not take; it goes out as the next prompt of this turn. */
   queue(text: string): void {
     this.queued.push(text);
+  }
+
+  /** What he said and no engine has had. */
+  get unheard(): string[] {
+    return [...this.going, ...this.queued].filter(Boolean);
   }
 
   /** `first` is asked once the folder is ours: another run may have changed files or the mode. */
@@ -158,12 +168,14 @@ export class Turn {
   }
 
   private waiting(): Block[] | null {
-    return this.queued.length ? this.queued.splice(0).map(textBlock) : null;
+    const words = this.queued.splice(0);
+    this.going.push(...words);
+    return words.length ? words.map(textBlock) : null;
   }
 
   /** The prompt, but a stop must end the wait even when fx does not answer. */
   private async send(blocks: Block[]) {
-    const sent = this.host.send(blocks, this.signal);
+    const sent = this.host.send(blocks, this.signal, () => (this.going = []));
     sent.catch(() => {});
     let onAbort = () => {};
     const stopped = new Promise<null>((resolve) => {

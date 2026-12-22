@@ -1,6 +1,6 @@
 // Everything he can ask the server to do. A failure is said once, in plain words.
 import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { api, errText, sessionUrl } from "@/lib/api";
+import { api, errText, NoAnswer, sessionUrl } from "@/lib/api";
 import type { AppState, ConfigOption, ConnectionId, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 
 type Deps = {
@@ -11,9 +11,10 @@ type Deps = {
   setState: Dispatch<SetStateAction<AppState | null>>;
   refresh: () => Promise<void>;
   setConfig: (c: ConfigOption[]) => void;
-  /** Shows his message at once; what it returns takes it back. */
-  say: (text: string, images: PromptImage[]) => () => void;
-  stopping: (on: boolean) => void;
+  /** Shows his message at once. What it returns is told how the sending went, null when no answer came, and says whether
+   *  the server has it. */
+  say: (id: string, text: string, images: PromptImage[]) => (sent: boolean | null) => Promise<boolean>;
+  stopping: (id: string, on: boolean) => void;
   onError: (text: string) => void;
 };
 
@@ -47,17 +48,24 @@ export function useActions({ openId, running, open, putSession, setState, refres
         const rename = /^\/rename\s+(.+)$/.exec(clean);
         if (rename) return post("Could not rename", "rename", { title: rename[1] });
         if (running.current) return post("Could not send", "steer", { text: clean });
-        const takeBack = say(clean, images);
-        const ok = await post("Could not send", "prompt", { text: clean, ...(images.length ? { images } : {}) });
-        if (!ok) takeBack();
-        return ok;
+        if (!openId) return false;
+        const settle = say(openId, clean, images);
+        try {
+          await api(sessionUrl(openId, "prompt"), { text: clean, ...(images.length ? { images } : {}) });
+          return await settle(true);
+        } catch (e) {
+          if (await settle(e instanceof NoAnswer ? null : false)) return true;
+          onError("Could not send: " + errText(e));
+          return false;
+        }
       },
       /** The engine needs most of a second to start, so it starts while he types. */
       warm: () => void (openId && !running.current && api(sessionUrl(openId, "warm"), {}).catch(() => {})),
       // A step that is under way may take seconds to end, so the screen says at once that he was heard.
       async stop(): Promise<void> {
-        stopping(true);
-        if (!(await post("Could not stop", "cancel"))) stopping(false);
+        if (!openId) return;
+        stopping(openId, true);
+        if (!(await post("Could not stop", "cancel"))) stopping(openId, false);
       },
       // Words of his own are the choice "reply".
       answer: (id: string, choice: string, text?: string) => post("Could not answer", "answer", { id, choice, ...(text ? { text } : {}) }),

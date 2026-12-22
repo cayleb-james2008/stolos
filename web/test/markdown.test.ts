@@ -58,8 +58,8 @@ test("an address ends where the sentence goes on", () => {
 });
 
 test("a name with underscores keeps them", () => {
-  const html = render("set MAX_RETRY_COUNT in my_long_name.py, _really_ and __now__");
-  assert.ok(html.includes("MAX_RETRY_COUNT in my_long_name.py, <em>really</em> and <strong>now</strong>"), html);
+  const html = render("set MAX_RETRY_COUNT in my_long_name.py, _really_ and __now__, __snake_case__ too");
+  assert.ok(html.includes("MAX_RETRY_COUNT in my_long_name.py, <em>really</em> and <strong>now</strong>, <strong>snake_case</strong> too"), html);
 });
 
 test("a preview has the words without the marks", () => {

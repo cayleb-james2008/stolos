@@ -5,10 +5,11 @@ import path from "node:path";
 import { boxCommand, guardGit, prepareBox, type BoxSpec } from "../box.ts";
 import type { Engine, Started } from "../run/engine.ts";
 import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "../util.ts";
+import { notOnPlan } from "./account.ts";
 import { hasTalk, longOutput, type ClaudeFolder } from "./folder.ts";
 import { ClaudeStream } from "./stream.ts";
 import { callUpdate, textOf } from "./tools.ts";
-import { ClaudeWire, type Content } from "./wire.ts";
+import { ClaudeWire, toContent } from "./wire.ts";
 
 export type ClaudeOptions = {
   program: string;
@@ -29,16 +30,13 @@ export type ClaudeOptions = {
   onSpent: () => void;
 };
 
-type Message = { state: "sent" | "queued" | "taken" | "done"; took?: (how: "absorbed" | "dropped") => void };
+type Message = { state: "sent" | "queued" | "taken" | "done"; took?: (how: "absorbed" | "dropped") => void; lost?: () => void };
 type Turn = { resolve: (value: { stopReason: string; usage: unknown }) => void; reject: (err: Error) => void; messages: Map<string, Message>; result: any; stopping: boolean; last?: NodeJS.Timeout };
 
 const COMPACT_MS = 180_000;
 /** How long a message may go unanswered once Claude rests. */
 const LAST_MS = 3000;
 const STOPS: Record<string, string> = { max_tokens: "max_tokens", refusal: "refusal" };
-
-const toContent = (blocks: any[]): Content[] =>
-  blocks.map((b) => (b.type === "image" ? { type: "image", source: { type: "base64", media_type: b.mimeType, data: b.data } } : { type: "text", text: String(b.text) }));
 
 export class ClaudeEngine implements Engine {
   private opts: ClaudeOptions;
@@ -110,12 +108,14 @@ export class ClaudeEngine implements Engine {
     wire.onExit = () => {
       if (this.wire !== wire) return;
       this.unguard();
-      this.turn?.reject(new Error("Claude Code stopped unexpectedly"));
-      this.turn = null;
+      const turn = this.end();
+      for (const m of turn?.messages.values() ?? []) if (m.state === "sent" || m.state === "queued") m.lost?.();
+      turn?.reject(new Error("Claude Code stopped unexpectedly"));
       if (!this.closed && this.sessionId) o.onExit();
     };
     try {
-      await wire.ask({ subtype: "initialize" });
+      const why = notOnPlan((await wire.ask({ subtype: "initialize" })).account);
+      if (why) throw new Error(why);
     } catch (err) {
       await wire.close();
       this.unguard();
@@ -245,7 +245,7 @@ export class ClaudeEngine implements Engine {
     const turn = this.turn;
     if (!this.wire || !turn || turn.stopping) return Promise.reject(new Error("Nothing is running"));
     const id = randomUUID();
-    const taken = new Promise<string>((resolve) => turn.messages.set(id, { state: "sent", took: resolve }));
+    const taken = new Promise<string>((resolve, reject) => turn.messages.set(id, { state: "sent", took: resolve, lost: () => reject(new Error("Claude Code was gone before it took the message")) }));
     // Alone in a message, "/clear" would be a command to Claude Code.
     const beside = text.startsWith("/") ? [{ type: "text", text: "[Stolos, not the user: this came in while you were working.]" }] : [];
     this.wire.say(id, [{ type: "text", text }, ...beside], "next");

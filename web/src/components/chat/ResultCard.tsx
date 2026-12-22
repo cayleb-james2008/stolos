@@ -1,20 +1,31 @@
 // The end of a turn: how it went in one line, and the facts behind it as things to open.
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { ChevronRight, CircleAlert, CircleCheck, CircleStop, CircleX, FileDiff, Terminal, Undo2 } from "lucide-react";
 import { Counts } from "@/components/DiffView";
-import { Button } from "@/components/ui/Button";
+import { Button, oneClick } from "@/components/ui/Button";
 import { Fold } from "@/components/ui/Fold";
 import { useUi } from "@/app/ui";
 import { HEADLINES, TONES } from "@/lib/run-view";
 import type { Changes, Check, Result } from "@/lib/types";
 import { clock } from "@/lib/format";
+import { useFocusKept } from "@/lib/hooks";
 import { duration, plural } from "@/lib/tool-text";
 import { cn } from "@/lib/utils";
 
 const ICONS = { good: CircleCheck, warn: CircleAlert, bad: CircleX, quiet: CircleStop };
 const COLORS = { good: "text-good", warn: "text-warn", bad: "text-bad", quiet: "text-icon" };
 
-type Props = { result: Result; after: Check | null; before: Check | null; missing: Check | null; changes?: Changes; latest: boolean };
+type Props = {
+  result: Result;
+  after: Check | null;
+  before: Check | null;
+  missing: Check | null;
+  changes?: Changes;
+  latest: boolean;
+  /** A check he asked for after the work runs, and he has pressed Stop. */
+  checking: boolean;
+  stopping: boolean;
+};
 
 /** Whose word it is: the check's own output, who ran it and when. */
 function Evidence({ check }: { check: Check }) {
@@ -28,12 +39,15 @@ function Evidence({ check }: { check: Check }) {
   );
 }
 
-export const ResultCard = memo(function ResultCard({ result, after, before, missing, changes, latest }: Props) {
+export const ResultCard = memo(function ResultCard({ result, after, before, missing, changes, latest, checking, stopping }: Props) {
   const { actions, showDiff, openModels } = useUi();
   const [evidence, setEvidence] = useState(false);
   const [confirm, setConfirm] = useState(false);
   // What he pressed and what is not done yet.
-  const [busy, setBusy] = useState<"undo" | "check" | null>(null);
+  const [pressed, setBusy] = useState<"undo" | "check" | null>(null);
+  const busy = pressed ?? (checking ? "check" : null);
+  const card = useRef<HTMLElement>(null);
+  useFocusKept(card);
   const during = (what: "undo" | "check", work: Promise<boolean>) => {
     setBusy(what);
     // The new result is drawn a moment after the answer. Until then the button must not offer itself again.
@@ -60,7 +74,7 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
     );
   }
   return (
-    <section aria-label="Result" data-result={result.word} className="card">
+    <section ref={card} aria-label="Result" data-result={result.word} className="card">
       <div className="flex items-start gap-3 p-4">
         <Icon className={cn("mt-0.5 size-5 shrink-0", COLORS[tone], tone === "good" && "tick")} aria-hidden="true" />
         <div className="min-w-0 flex-1">
@@ -77,10 +91,10 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
           {done!.kept.map((k) => <p key={k.path} className="break-words text-warn">Kept {k.path}: {k.why}</p>)}
         </div>
       )}</Fold>
-      <div className="flex flex-wrap items-center gap-2 px-4 pb-4 pl-4 empty:hidden sm:pl-12">
+      <div {...oneClick} className="flex flex-wrap items-center gap-2 px-4 pb-4 pl-4 empty:hidden sm:pl-12">
         {result.limit && <Button variant="primary" onClick={openModels}>Pick another model</Button>}
-        {result.word === "UNCHECKED" && !result.noCode && latest && !done && <Button variant="primary" disabled={busy !== null} onClick={() => during("check", actions.check())}>{busy === "check" ? "Checking" : "Check now"}</Button>}
-        {busy === "check" && <Button variant="ghost" onClick={() => void actions.stop()}>Stop</Button>}
+        {result.word === "UNCHECKED" && !result.noCode && latest && !done && <Button variant="primary" aria-disabled={busy !== null} onClick={() => !busy && during("check", actions.check())}>{busy === "check" ? "Checking" : "Check now"}</Button>}
+        {busy === "check" && <Button variant="ghost" aria-disabled={stopping} onClick={() => !stopping && void actions.stop()}>{stopping ? "Stopping" : "Stop"}</Button>}
         {files.length > 0 && (
           <Button onClick={() => showDiff(result.turnId)}>
             <FileDiff className="size-4 text-icon" aria-hidden="true" />
@@ -98,7 +112,7 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
           </Button>
         )}
         {result.undo.ready && undoable.length > 0 && !done && !confirm && (
-          <Button variant="ghost" disabled={busy !== null} onClick={() => setConfirm(true)}>
+          <Button variant="ghost" data-next aria-disabled={busy !== null} onClick={() => !busy && setConfirm(true)}>
             <Undo2 className="size-4" aria-hidden="true" />
             {busy === "undo" ? "Undoing" : "Undo"}
           </Button>
@@ -106,7 +120,7 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
         {confirm && !done && (
           <>
             <Button variant="danger" onClick={() => { setConfirm(false); during("undo", actions.undo(result.turnId)); }}>Undo {plural(undoable.length, "file")}</Button>
-            <Button variant="ghost" onClick={() => setConfirm(false)}>Keep them</Button>
+            <Button variant="ghost" data-next onClick={() => setConfirm(false)}>Keep them</Button>
           </>
         )}
       </div>

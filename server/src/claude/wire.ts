@@ -2,7 +2,11 @@
 import { randomUUID } from "node:crypto";
 import { LineProcess, type Program } from "../lines.ts";
 
-export type Content = { type: string; [key: string]: unknown };
+type Content = { type: string; [key: string]: unknown };
+
+/** Stolos' own blocks as Claude takes them. */
+export const toContent = (blocks: any[]): Content[] =>
+  blocks.map((b) => (b.type === "image" ? { type: "image", source: { type: "base64", media_type: b.mimeType, data: b.data } } : { type: "text", text: String(b.text) }));
 
 export class ClaudeWire {
   private lines: LineProcess;

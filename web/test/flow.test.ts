@@ -10,7 +10,7 @@ const REPLY = [
   "| Day | Before | After |\n| --- | --- | --- |\n| Sunday | 1 | **7** |\n| Monday | 2 | 1 |",
   "```ts\nconst back = (day + 6) % 7; // **not bold**\n```",
   "> Nothing else reads `week.ts`, so no other page changes.",
-  "It ends here.",
+  "It __really ends__ here, in _one_ line.",
 ].join("\n\n");
 
 /** What a reader sees of it: the marks that shape words are no words. */
@@ -29,7 +29,7 @@ test("at every place: no mark without its end, no half link, no half table row, 
     const shown = written(REPLY, place);
     const text = outsideCode(shown);
     const where = "at " + place + ": " + JSON.stringify(shown.slice(-60));
-    for (const mark of ["**", "~~", "`"]) assert.equal((text.split(mark).length - 1) % 2, 0, mark + " " + where);
+    for (const mark of ["**", "~~", "__", "`"]) assert.equal((text.split(mark).length - 1) % 2, 0, mark + " " + where);
     assert.doesNotMatch(text, /\[[^\]]*$|\]\([^)]*$/, "link " + where);
     for (const row of text.split("\n").filter((l) => l.startsWith("|"))) assert.match(row, /\|$/, "row " + where);
     assert.doesNotMatch(shown, /(^|\n)\s*(#{1,6}|[-*>]|\d+\.?)$/, "a lone mark " + where);
@@ -45,6 +45,18 @@ test("a bold phrase is bold from its first word on, even while its end is still 
   assert.equal(written("Now **the one place", 11), "Now **the**");
   assert.equal(written("Now **the one place** is", 11), "Now **the**");
   assert.equal(written("Now **the", 5), "Now ");
+  assert.equal(written("Now __the one place", 11), "Now __the__");
+  assert.equal(written("**Run `npm test` first**", 11), "**Run `npm`**", "code in it is code from its first word on, too");
+});
+
+test("underscores inside a word are part of it", () => {
+  for (const text of ["the __snake_case__ value", "__a_b__ done", "__Run `npm_config` first__ then", "_one_name here_ and on", "a __dunder_method__."]) {
+    for (let place = 0; place <= text.length; place++) {
+      const shown = written(text, place);
+      const marks = shown.replace(/(?<=[a-z])_(?=[a-z])/g, "").match(/_+/g) ?? [];
+      assert.ok(marks.length % 2 === 0 && marks.every((m) => m.length <= 2), JSON.stringify(shown));
+    }
+  }
 });
 
 test("a table shows whole rows, and none before the line under its head", () => {

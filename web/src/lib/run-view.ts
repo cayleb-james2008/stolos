@@ -40,8 +40,8 @@ export function liveLine(s: RunState): string | null {
   const check = runningCheck(s);
   const checking = check?.by === "stolos" ? { after: "Checking: ", before: "Trying the same check without the change: ", "old-tests": "Trying the tests as they were before: " }[check.when] + check.command : null;
   // "Check now" runs when the turn is long over.
-  if (!s.running) return checking;
   if (s.stopping) return "Stopping";
+  if (!s.running) return checking;
   if (pendingAsks(s).length) return "Waiting for your answer";
   if (checking) return checking;
   const last = s.items[s.items.length - 1];
@@ -51,15 +51,6 @@ export function liveLine(s: RunState): string | null {
   }
   if (workingHelpers(s).length) return WAITING;
   return last?.kind === "agent" ? "Writing" : "Thinking";
-}
-
-export type Phase = "Working" | "Checking" | "Needs you" | "Done" | "Stopped" | null;
-
-export function phase(s: RunState): Phase {
-  const status = statusWord(s);
-  if (status !== "Working") return status;
-  if (runningCheck(s)?.by === "stolos") return "Checking";
-  return "Working";
 }
 
 export function goal(s: RunState): string {
