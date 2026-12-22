@@ -32,6 +32,7 @@ export class AcpConn {
       cwd: opts.cwd,
       env: opts.env || process.env,
       stdio: ["pipe", "pipe", "pipe"],
+      detached: true, // its own process group: Ubuntu does not let pasta end what it started, the app can
     });
     this.proc.stdout.on("data", (chunk: Buffer) => {
       if (this.exited) return;
@@ -194,22 +195,20 @@ export class AcpConn {
       };
       this.proc.once("exit", finish);
       this.proc.once("error", finish);
-      try {
-        this.proc.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
+      this.signal("SIGTERM");
       // Keep the kill timer referenced while a caller waits for child exit (daemon shutdown).
       timer = setTimeout(() => {
-        if (!this.exited) {
-          try {
-            this.proc.kill("SIGKILL");
-          } catch {
-            // ignore
-          }
-        }
+        if (!this.exited) this.signal("SIGKILL");
       }, CLOSE_KILL_GRACE_MS);
     });
     return this.closePromise;
+  }
+
+  private signal(name: "SIGTERM" | "SIGKILL"): void {
+    try {
+      if (this.proc.pid) process.kill(-this.proc.pid, name);
+    } catch {
+      // already gone
+    }
   }
 }

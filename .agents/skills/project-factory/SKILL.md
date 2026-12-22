@@ -9,15 +9,15 @@ What the owner wants, in his words: "the simplest user experience, backed by the
 efficient system ready to proactively adapt and adjust". On the screen: "the fleet plugin side bar +
 main agent coordinator in chat."
 
-`.factory/WORK.md` is the list. It is on this computer only, not in git. `AGENTS.md` has the rules of
-the code; read it once.
+`.factory/WORK.md` is the list. It is not in git: read and write the one in the main checkout, never look
+for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
 
 ## One item
 
 1. Run `npm run work`. A real run that went wrong since the last finished item comes before the list.
    Otherwise take the first open item of `.factory/WORK.md`.
-2. `git fetch origin`, then a new worktree: `git worktree add -b fix/NAME ~/Work/scratch/stolos-NAME origin/main`.
-   In it: `npm --prefix web ci`.
+2. From the main checkout: `git fetch origin && git worktree add -b fix/NAME ~/Work/scratch/stolos-NAME origin/main`.
+   Work in that folder. First there: `npm --prefix web ci`.
 3. **See the problem first.** Write the test that fails, or make it happen in a test copy (below).
    If you cannot make it happen, write that under the item, mark it `stuck` and go on.
 4. Fix the cause. The smallest change that does it. Deleting code is good. Files stay under about 300 lines.
@@ -26,8 +26,15 @@ the code; read it once.
    screen also `npm run shots`, and look at the pictures.
 6. Give the diff and the item, nothing else, to a fresh helper and ask what is wrong with it. Fix what
    you can reproduce.
-7. Pull request, CI green, merge, delete the branch and the worktree.
-8. `./scripts/update-live.sh`. It refuses while a run is working; then try again after the next item.
+7. Publish it:
+   ```sh
+   git push -u origin fix/NAME && gh pr create     # fill in the template
+   gh pr checks --watch                            # all green, or fix it and push again
+   gh pr merge --squash                            # GitHub deletes its branch itself
+   ```
+   Then from the main checkout: `git worktree remove ~/Work/scratch/stolos-NAME && git branch -D fix/NAME`.
+8. In the main checkout: `./scripts/update-live.sh`. It refuses while a run is working; then try again after the
+   next item.
 9. Move the item to Done in `WORK.md` with the date and one line: what you saw before and after. Next item.
 
 ## When to stop

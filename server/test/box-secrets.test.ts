@@ -135,8 +135,8 @@ test("outside the project, what a name says is a key is hidden and near misses a
   const readable = async () => (await run(spec, 'grep -rhs PLANTED "$HOME/Work" "$HOME/Work/other/passwords/"')).out.split("\n").filter(Boolean).sort();
   assert.ok(await until(async () => (await readable()).length > 0));
   assert.deepEqual(await readable(), near.map((file) => "PLANTED " + file).sort());
-  const listed = await run(spec, KEY_FOLDERS.map((folder) => `ls -A "$HOME/Work/other/${folder}" && echo empty`).join("; "));
-  assert.equal(listed.out, "empty\n".repeat(KEY_FOLDERS.length), "a key folder shows as an empty folder");
+  const listed = await run(spec, KEY_FOLDERS.map((folder) => `cd "$HOME/Work/other/${folder}" && find .`).join("; "));
+  assert.equal(listed.out, ".\n".repeat(KEY_FOLDERS.length), "a key folder shows as an empty folder");
   // A key folder made, or moved in, after the scan.
   put(join(fresh, "Work/late/app/secrets/deep/x.txt"), "PLANTED late");
   put(join(fresh, "Projects/elsewhere/keys/x.txt"), "PLANTED moved");

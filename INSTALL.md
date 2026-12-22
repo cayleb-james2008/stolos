@@ -47,6 +47,9 @@ fleet-ide           # opens the window
 If `fx.ready` is `false` in the health text, `fx` was not found. If `box.ready` is `false`, it says
 what is missing for the sealed box.
 
+On Ubuntu, a program in a box may live on when Stolos itself is killed: AppArmor does not let `pasta`
+end it. Stopping a run or closing Stolos ends it as everywhere.
+
 ## 4. Connect a model
 
 Open Settings, then Models. Either sign in to ChatGPT through `fx` (`fx login codex` in a terminal), or
