@@ -22,7 +22,8 @@ const NOT_THAT = "HTTP 400 · invalid_prompt: That was flagged.";
 async function screen(t: { after: (fn: () => unknown) => void }, f: Any) {
   const server = createHttpServer({ runs: f.runs, store: f.store, staticDir: f.root, port: 1 });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  t.after(() => (server.closeAllConnections(), server.close()));
+  t.after(() => (console.error("closing the server"), server.closeAllConnections(), server.close()));
+  setTimeout(() => console.error("open: " + process.getActiveResourcesInfo().join(" ")), 20_000).unref();
   const { port } = server.address() as { port: number };
   return async (action: string, body: object, headers = {}) => {
     const res = await request(port, "POST", "/api/sessions/" + f.id + "/" + action, { headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -32,15 +33,25 @@ async function screen(t: { after: (fn: () => unknown) => void }, f: Any) {
 
 test("words that cannot be added are refused, and every run lives on", { skip }, async (t) => {
   const f = await claudeRun(t);
+  console.error("step 1 " + Date.now());
   const post = await screen(t, f);
+  console.error("step 2 " + Date.now());
   assert.equal((await post("prompt", { text: f.script({ do: [{ say: "working" }, { sleep: 60_000 }] }) })).status, 200);
+  console.error("step 3 " + Date.now());
   await f.until(() => f.said(), "the work");
+  console.error("step 4 " + Date.now());
   const long = await post("steer", { text: "x".repeat(70_000) });
+  console.error("step 5 " + Date.now());
   assert.deepEqual([long.status, long.error], [400, "Steer message too large"]);
+  console.error("step 6 " + Date.now());
   assert.deepEqual((await post("steer", { text: "In blue." })), { status: 200, ok: true });
+  console.error("step 7 " + Date.now());
   await post("cancel", {});
+  console.error("step 8 " + Date.now());
   const [late] = await Promise.all([post("steer", { text: "And this." }), post("remove", {})]);
+  console.error("step 9 " + Date.now());
   assert.ok(late.status >= 400, "the run is gone, so nothing took them");
+  console.error("step 10 " + Date.now());
 });
 
 test("words added to a start that fails are refused with it", { skip }, async (t) => {
