@@ -60,6 +60,7 @@ is working in it. Stop only processes you started, by their PID.
 | `npm run e2e` | One whole job through the real server with a stand-in for `fx`. |
 | `npm run shots` | Pictures of every screen state; fails on layout faults. |
 | `npm run smoke` | One small job with a real model. Never in CI. |
+| `npm run copy -- DIR` | A second app to try things in: own port, data and notes, a free model. |
 | `npm run work` | What went wrong in real runs lately. |
 
 ## Publishing

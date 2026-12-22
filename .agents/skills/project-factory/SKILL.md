@@ -17,7 +17,8 @@ for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
 1. Run `npm run work`. A real run that went wrong since the last finished item comes before the list.
    Otherwise take the first open item of `.factory/WORK.md`.
 2. From the main checkout: `git fetch origin && git worktree add -b fix/NAME ~/Work/scratch/stolos-NAME origin/main`.
-   Work in that folder. First there: `npm --prefix web ci`.
+   Work in that folder. First there: `npm --prefix web ci`. When the item names a folder with work already
+   in it, go on there instead.
 3. **See the problem first.** Write the test that fails, or make it happen in a test copy (below).
    If you cannot make it happen, write that under the item, mark it `stuck` and go on.
 4. Fix the cause. The smallest change that does it. Deleting code is good. Files stay under about 300 lines.
@@ -53,12 +54,15 @@ the list. Something you notice on the way is one line at the end of the list, wi
 npm run smoke -- --project DIR --ask "words"     # one real request on the free model, prints the answer
 ```
 
-`DIR` is a folder you made for it. To click through the screen yourself:
+`DIR` is a folder you made for it. To click through the screen yourself, or to kill the app and start it again:
 
 ```sh
 npm run build
-FLEET_IDE_PORT=4797 FLEET_IDE_DATA=~/Work/scratch/stolos-NAME-data FLEET_IDE_PRACTICE_MS=0 node server/src/main.ts
+npm run copy -- ~/Work/scratch/stolos-NAME-copy  # the whole app on port 4797: own data, own notes, the free model
 ```
+
+It prints its address and process id. The same folder again goes on with what is in it. Never start the app
+in another way for a try: it would write into the owner's own notes.
 
 ## Limits
 

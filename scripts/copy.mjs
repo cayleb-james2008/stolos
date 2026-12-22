@@ -1,0 +1,32 @@
+// The whole app a second time, to click through, kill and start again. It never touches the installed one:
+// its own data, notes and port, the free model, no practising.
+//   npm run copy -- DIR     the same DIR again goes on with what is in it; Ctrl-C ends it
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { bundled } from "../server/src/model-catalog.ts";
+
+const dir = process.argv[2] && path.resolve(process.argv[2]);
+const model = bundled("opencode-go").find((m) => m.free)?.id;
+if (!dir || !model) {
+  console.error(dir ? "No free model is known." : "Name a folder for it: npm run copy -- DIR");
+  process.exit(1);
+}
+const data = path.join(dir, "data");
+const notes = path.join(dir, "notes");
+fs.mkdirSync(data, { recursive: true, mode: 0o700 });
+fs.mkdirSync(notes, { recursive: true });
+const state = path.join(data, "state.json");
+// The notes folder is in the settings as well, so the launcher starts this copy just as safely.
+if (!fs.existsSync(state)) fs.writeFileSync(state, JSON.stringify({ version: 1, projects: [], sessions: [], settings: { vaultPath: notes, model: { connection: "opencode-go", model } } }));
+
+const port = process.env.FLEET_IDE_PORT || "4797";
+const app = spawn(process.execPath, [path.join(import.meta.dirname, "../server/src/main.ts")], {
+  // His key is looked up as the installed app saved it; the app reads it, this script never does.
+  env: { FLEET_IDE_KEY_STORE: path.join(os.homedir(), ".local/share/fleet-ide"), ...process.env, FLEET_IDE_PORT: port, FLEET_IDE_DATA: data, FLEET_IDE_VAULT: notes, FLEET_IDE_PRACTICE_MS: "0" },
+  stdio: "inherit",
+});
+console.log("Process " + app.pid + ", http://127.0.0.1:" + port + "/ (run npm run build first to see the newest screen)");
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => app.kill("SIGTERM"));
+app.on("exit", (code, signal) => process.exit(signal ? 1 : (code ?? 1)));
