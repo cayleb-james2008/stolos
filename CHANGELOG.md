@@ -21,6 +21,11 @@ All notable changes to this project are documented here. The format follows
   message carries one line that says the order still holds and where its text is, so it survives a summary. Another order
   replaces it; "normal mode" or "stop NAME" ends it.
 
+### Changed
+
+- When a request names a written description that the job builds to, such as a spec or a brief, the agent reads
+  that file once more at the end and checks every sentence of it against what it built.
+
 ### Fixed
 
 - After a crash or a restart of the computer, Stolos comes back by itself: the systemd unit restarts on failure, so a
