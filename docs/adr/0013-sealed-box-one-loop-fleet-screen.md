@@ -49,7 +49,7 @@ read-only list, the two earlier Rattle kernels and the two earlier visual system
 - A passing check is only as good as the tests.
 - The box has internet access, and on a ChatGPT run its throwaway copy of `~/.fx` includes the
   ChatGPT sign-in. A hostile instruction in a project could use both.
-- If the daemon dies in the middle of a turn, what the agent had changed stays, without an Undo.
+- If the daemon dies in the middle of a turn, the turn does not go on by itself; the next start lists what changed and Undo takes it back.
 - Read-only folders are still readable. The secret list goes by file names.
 - "Check now" does not run the old files, so it cannot tell an old failure from a new one.
 - The replay that found the failures has not been repeated here as proof that they are gone.

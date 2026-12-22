@@ -76,6 +76,8 @@ export type FileChange = {
   /** Set on a file no snapshot holds: whether Undo has a copy, and what to say about it. */
   kept?: boolean;
   note?: string;
+  /** Changed after Stolos had stopped: his own edit, which Undo leaves. */
+  later?: true;
 };
 
 export type ToolState = {

@@ -84,7 +84,9 @@ nothing else now is. The other copies are thrown away; the last 20 turns with lo
 keep theirs. Not covered: a new file over 20 MB (listed, and Undo leaves it), dependency, build and
 cache folders, anything past 5,000 files or about 0.3 seconds, secret-looking files (never copied), big
 files where the disk cannot share blocks (named, not restored), an ignored file that was rewritten
-rather than deleted, links that Git ignores, and a turn cut off by a restart.
+rather than deleted, and links that Git ignores. A turn cut off by a restart is recovered at the next
+start: its changes since the turn began are listed and Undo works, while a file you changed after
+Stolos had stopped is listed as "Changed after Stolos had stopped" and Undo leaves it alone.
 
 Stop works in every phase. While the agent works, what you type steers the same turn; once the work is
 over it begins the next one.
@@ -94,8 +96,8 @@ Your words count as heard once an engine that had them ended its part alive and 
 along with your next message, which says that they may not have arrived: better twice than never. The
 one exception is a message the model service turned down twice for what is in it. That one stays behind,
 or it would block the run for good. When the daemon dies in the middle of a turn, the next start marks
-the turn as stopped and keeps everything you said in it; what the agent had already changed stays in
-your files, without an Undo.
+the turn as stopped, keeps everything you said in it, lists what changed since the turn began and
+offers Undo for it. A file you changed after Stolos had stopped stays yours.
 
 Every request of the screen that changes something carries a name (`x-request-id`). When its answer gets
 lost, the screen asks once more under the same name and gets the first answer; it is not done twice

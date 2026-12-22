@@ -8,9 +8,11 @@ import { canUndo } from "./changes.ts";
 import { cutOff } from "./heard.ts";
 import { changedTurns, openTurn, turnStart } from "./history.ts";
 import { reopenHold, sweep } from "../attic.ts";
+import { lastBeat } from "./alive.ts";
 import { sweepFolders } from "../claude/folder.ts";
 
 const RESTARTED = "Stolos restarted before this finished.";
+const STOPPED = "Changed after Stolos had stopped";
 const KEPT_TURNS = 200;
 
 /** A restart loses every live turn, card and helper: close the cards and helpers it left open. */
@@ -42,18 +44,31 @@ function closeCards(events: Events, sessionId: string, log: FleetEvent[]): strin
 }
 
 /** A turn that was under way when the process died. */
-type Open = { session: { id: string; projectId: string; updatedAt: number }; turnId: string; start: string | null; unheard: string[] };
+type Open = { session: { id: string; projectId: string; updatedAt: number }; turnId: string; start: string | null; unheard: string[]; alive: number };
 type Found = { from: string; to: string; files: FileChange[] };
 
+/** A file changed later than the last sign of life is his: Undo must leave it. A file that is gone counts as the agent's. */
+function markLater(root: string, alive: number, file: FileChange): FileChange {
+  if (file.status === "deleted") return file;
+  try {
+    const stat = fs.lstatSync(path.join(root, file.path));
+    if (stat.isFile() && stat.mtimeMs > alive) return { ...file, kept: false, later: true, note: STOPPED };
+  } catch {
+    // gone: putting it back loses nothing
+  }
+  return file;
+}
+
 /** What it had changed until then; null when the files cannot be compared. */
-async function changedBy({ session, turnId, start }: Open, store: Store, snapshots: Snapshots): Promise<Found | null> {
+async function changedBy({ session, turnId, start, alive }: Open, store: Store, snapshots: Snapshots): Promise<Found | null> {
   const project = store.getProject(session.projectId);
   if (!start || !project || !fs.existsSync(project.path)) return null;
   try {
     const { tree } = await snapshots.take(project.path);
-    const files = tree !== start ? await snapshots.changes(project.path, start, tree).catch(() => []) : [];
+    let files = tree !== start ? await snapshots.changes(project.path, start, tree).catch(() => []) : [];
     const hold = reopenHold(store.dir, project.path, turnId);
-    return { from: start, to: tree, files: hold ? await hold.settle(files, start) : files };
+    if (hold) files = await hold.settle(files, start);
+    return { from: start, to: tree, files: files.map((file) => markLater(project.path, alive, file)) };
   } catch {
     return null;
   }
@@ -76,6 +91,7 @@ export async function recover(store: Store, events: Events, snapshots: Snapshots
   const kept = new Map<string, { at: number; from: string; to: string }[]>();
   const copied = new Set<string>();
   const opens: Open[] = [];
+  const beat = lastBeat(store.dir) ?? 0;
   for (const session of store.listSessions()) {
     const log = store.readEvents(session.id, 0);
     const turn = closeCards(events, session.id, log);
@@ -85,7 +101,7 @@ export async function recover(store: Store, events: Events, snapshots: Snapshots
       if (t.files?.some((f) => f.kept)) copied.add(t.turnId);
     }
     kept.set(session.projectId, list);
-    if (turn) opens.push({ session, turnId: turn, start: turnStart(log, turn), unheard: cutOff(log) });
+    if (turn) opens.push({ session, turnId: turn, start: turnStart(log, turn), unheard: cutOff(log), alive: Math.max(beat, log.at(-1)?.at ?? 0) });
     else if (session.status === "running" || session.status === "attention") {
       const updated = store.updateSession(session.id, { status: "idle", updatedAt: Date.now() });
       if (updated) events.emit(session.id, "session.updated", { session: updated });
