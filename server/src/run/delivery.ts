@@ -63,8 +63,11 @@ export class Delivery {
       const line = this.refused.line;
       if (await this.limit.switchModel(this.tried, line)) {
         this.refused = null;
-        const next = this.limit.worked() ? [{ type: "text", text: "The model was changed. Go on where you stopped." }] : blocks;
-        return this.send(next, stop);
+        const worked = this.limit.worked();
+        // Another engine has not seen any of it, not even the request.
+        const story = this.agent.story(worked);
+        const next = worked ? [{ type: "text", text: "The model was changed. Go on where you stopped." }] : blocks;
+        return this.send(story ? [{ type: "text", text: story }, ...next] : next, stop);
       }
     }
     if (failed) throw failed;

@@ -1,6 +1,5 @@
 import { oneLine } from "../util.ts";
 import type { PromptImage } from "../types.ts";
-import { preloadPromptFiles } from "../preload.ts";
 import { Agent } from "./agent.ts";
 import { agentTools } from "./agent-tools.ts";
 import { Asks } from "./asks.ts";
@@ -15,12 +14,11 @@ import { looksLikeCheck } from "../checks.ts";
 import { pastChecks, refusedCommands } from "./history.ts";
 import type { Shared } from "./shared.ts";
 import { Session, conflict } from "./session.ts";
-import { asSkills } from "./skills.ts";
 import { otherService } from "./launch.ts";
 import { waitCard } from "./folders.ts";
 import { Delivery } from "./delivery.ts";
 import { switchFallback, workedThisTurn } from "./fallback.ts";
-import { learnedPart, REMINDER } from "./prompt.ts";
+import { messageBlocks } from "./message.ts";
 
 export class Run extends Session {
   protected agent: Agent;
@@ -50,6 +48,7 @@ export class Run extends Session {
       cards: () => this.cardsNow(),
       onCard: (change) => this.onCard(change),
       onConfig: (options) => this.agent.setOptions(options),
+      onHelperStep: (name, step) => this.helpers.tell(name, step),
       onRefused: (line, limit) => {
         this.delivery.refused = { line, limit };
       },
@@ -106,7 +105,7 @@ export class Run extends Session {
     if (this.phase !== "idle") throw conflict("A turn is already running. Steer or cancel it.");
     if (this.busy) throw conflict("The run is busy; try again in a moment.");
     this.clearIdle();
-    const project = this.agent.project();
+    this.agent.project(); // says so when the folder is gone
     const turn = new Turn(this.host(), message);
     this.turn = turn;
     // In a practice run there is nobody to ask, so no card may open; the box holds it in.
@@ -133,28 +132,14 @@ export class Run extends Session {
     const first = !rec.turns; // the record is updated in place
     this.syncStatus({ turns: (rec.turns || 0) + 1, ...title });
     if (first && this.agent.memory) this.emit("memory", this.agent.memory);
-    this.done = this.finish(turn, () => this.blocks(project.path, message, images));
+    this.done = this.finish(turn, () => this.blocks(message, images));
     return { turnId: turn.id };
   }
 
-  private async blocks(project: string, message: string, images: PromptImage[]): Promise<Block[]> {
-    // Starts fx again when the mode or the files that must be covered changed during a wait.
+  private async blocks(message: string, images: PromptImage[]): Promise<Block[]> {
+    // Starts the engine again when the mode or the files that must be covered changed during a wait.
     await this.agent.ensure();
-    const blocks: Block[] = message ? [{ type: "text", text: asSkills(message, this.agent.skills) }] : [];
-    const preloaded = message ? preloadPromptFiles(project, message) : null;
-    if (preloaded) blocks.push({ type: "text", text: preloaded });
-    for (const text of this.beside(message)) blocks.push({ type: "text", text });
-    for (const image of images) blocks.push({ type: "image", data: image.data, mimeType: image.mimeType });
-    return blocks;
-  }
-
-  /** What goes out next to each message: the reminder and the rules as they are now, so a forgotten one is gone
-   *  at once. A practice run gets exactly the rules being tried; a coach or a judge gets neither. */
-  private beside(message: string): string[] {
-    const { projectId, practice } = this.rec();
-    if (practice?.bare) return [];
-    const rules = learnedPart(practice ? practice.rules : this.shared.learned.textFor(projectId));
-    return [...(message ? [REMINDER] : []), ...(rules ? [rules] : [])];
+    return messageBlocks(this.shared, this.agent, this.rec(), message, images);
   }
 
   private host(): TurnHost {
@@ -243,7 +228,7 @@ export class Run extends Session {
     turn.words.push(message);
     this.emit("turn.steered", { text: message, turnId: turn.id });
     const engine = this.agent.engine;
-    const sent = asSkills(message, this.agent.skills);
+    const sent = this.agent.typed(message);
     if (!turn.begun || this.phase !== "working" || !engine?.alive || !engine.steering) {
       turn.queue(sent);
     } else {

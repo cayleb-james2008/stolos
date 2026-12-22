@@ -52,8 +52,15 @@ end it. Stopping a run or closing Stolos ends it as everywhere.
 
 ## 4. Connect a model
 
-Open Settings, then Models. Either sign in to ChatGPT through `fx` (`fx login codex` in a terminal), or
-paste a key for OpenCode Go or OpenRouter. The key is stored in your system keyring; without one it is
+Open Settings, then Models.
+
+- **Claude:** install Claude Code, run `claude` in a terminal and sign in there. Stolos starts that program and never
+  sees the sign-in. The program itself has to be found on your `PATH` or where its installer puts it; a script named
+  `claude` is not used.
+- **ChatGPT:** sign in through `fx` (`fx login codex` in a terminal).
+- **OpenCode Go or OpenRouter:** paste a key.
+
+A key is stored in your system keyring; without one it is
 kept in a file only you can read, under `~/.local/share/fleet-ide/`.
 
 To see the whole path work once with a real model, run `npm run smoke`. It does one small job in a

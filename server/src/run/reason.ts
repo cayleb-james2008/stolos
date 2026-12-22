@@ -14,6 +14,7 @@ const WHY: Record<string, string> = {
   connection_lost: "The engine stopped unexpectedly. Your next message starts it again.",
   max_tokens: "The model reached its length limit. Ask it to carry on.",
   max_turn_requests: "The agent reached its step limit. Ask it to carry on.",
+  refusal: "The model would not answer this. Say it another way, or pick another model.",
 };
 
 const sentence = (text: string): string => {

@@ -12,7 +12,9 @@ export type SessionStatus = "idle" | "running" | "attention" | "done" | "error";
 export type SessionRec = {
   id: string;
   projectId: string;
+  /** The engine's own saved conversation, and which engine saved it when that was not fx. */
   fxSessionId: string | null;
+  savedBy?: "claude";
   title: string;
   /** He gave the title himself; fx's never replaces it. */
   titleLocked?: true;

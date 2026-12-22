@@ -6,6 +6,7 @@ import type { Events } from "./events.ts";
 import type { Snapshots } from "../snapshots.ts";
 import { changedTurns, openTurn } from "./history.ts";
 import { sweep } from "../attic.ts";
+import { sweepFolders } from "../claude/folder.ts";
 
 const RESTARTED = "Stolos restarted before this finished.";
 const KEPT_TURNS = 200;
@@ -63,6 +64,7 @@ export function recover(store: Store, events: Events, snapshots: Snapshots, pinn
     kept.set(session.projectId, list);
   }
   sweep(store.dir, copied);
+  sweepFolders(store.dir, (runId) => Boolean(store.getSession(runId)));
   // Undo keeps the last 200 turns of each project; older snapshots are dropped.
   for (const [projectId, turns] of kept) {
     const project = store.getProject(projectId);

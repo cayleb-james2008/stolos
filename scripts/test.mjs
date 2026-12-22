@@ -10,6 +10,6 @@ const files = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(p
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-test-"));
 process.on("exit", () => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
 
-const tests = spawn(process.execPath, ["--test", ...files], { cwd: root, stdio: "inherit", env: { ...process.env, TMPDIR: folder } });
+const tests = spawn(process.execPath, ["--test", ...files], { cwd: root, stdio: "inherit", env: { ...process.env, TMPDIR: folder, STOLOS_CLAUDE: "" } }); // never his own Claude Code
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => tests.kill(signal));
 tests.on("exit", (code) => process.exit(code ?? 1));

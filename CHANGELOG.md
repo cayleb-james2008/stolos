@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Your Claude models, on your Claude plan.** With Claude Code installed and signed in, Opus, Fable, Sonnet and Haiku are
+  in the model list, and Settings shows how much of the plan is used. Stolos starts your own Claude Code in its box and
+  never sees the sign-in. Cards, checks, helpers, Undo, Stop and new words in the middle of the work are the same as with
+  every other model. An API key is never used.
+- **A run can change over to any model, whichever program runs it.** The new one is told what was said and done so far.
+  The same happens when a saved conversation is lost; until now it started with an empty head.
 - `npm run copy -- DIR` starts a second app to try things in, with its own port, data and notes and a
   free model. The way described before used the notes folder of the installed app.
 

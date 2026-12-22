@@ -3,7 +3,7 @@
 Stolos is a local app with its own window. You pick a folder, say what you want, and one main
 agent does it inside a sealed box where that folder is the only project it can change. It does not
 host a model. The agent runs in [`fx`](https://github.com/vercel-labs/fx), driven over ACP
-(JSON-RPC on standard input and output).
+(JSON-RPC on standard input and output), or on a Claude model in your own Claude Code.
 
 ## Processes
 
@@ -11,15 +11,15 @@ host a model. The agent runs in [`fx`](https://github.com/vercel-labs/fx), drive
 flowchart LR
     W["Window<br>Chromium app or a tab"] <-->|"HTTP and SSE, 127.0.0.1:4780"| D["Stolos daemon<br>Node 26"]
     subgraph box["Sealed box: pasta + bubblewrap"]
-      FX["fx: main agent and helpers"]
+      FX["fx or Claude Code: main agent and helpers"]
     end
-    D <-->|"ACP over stdio"| FX
+    D <-->|"JSON over stdio"| FX
     FX -->|"one loopback port, one token per process"| D
     D -->|"git"| S["Private snapshots"]
     D -->|"facts file"| C["stolos-core (Rattle)"]
 ```
 
-`bin/fleet-ide` starts the daemon if needed and opens the window. Each run has its own `fx`
+`bin/fleet-ide` starts the daemon if needed and opens the window. Each run has its own engine
 process. It starts when you begin to type and closes after 10 idle minutes. Reading an old run starts
 nothing. Checks get boxes of their own.
 
@@ -37,6 +37,20 @@ the key for OpenCode Go or OpenRouter. The MCP server has five tools:
 | `ask_him` | Puts a question that only you can answer on a card, and waits. |
 | `plan` | Shows the steps of a big job. |
 | `note` | Adds one dated line to the project's note in your notes folder. |
+
+## Two engines
+
+`run/engine.ts` says what an engine has to do: start or resume, take a message, take words in the middle of the work,
+stop, sum up. `fx` does it over ACP. On a Claude model `claude/engine.ts` does it with the `claude` program you have
+installed, over its JSON streams, and tells everything on in the words of `fx` (`claude/tools.ts`), so the rest of
+Stolos need not know which of the two is at work.
+
+Claude Code gets a folder per run (`claude/folder.ts`): your rule file, your skills, the three helper roles, its settings
+and the conversation. Its commands go through a wrapper in there, which puts one more box around each. The project's
+`AGENTS.md` and `CLAUDE.md` are handed to it as text, because with the project's own Claude settings would come hooks.
+
+When a run changes from one engine to the other, or a saved conversation is lost, `run/handover.ts` writes down what was
+said and done so far, from the event log, and that goes out with your next message.
 
 ## One message, from Enter to the result line
 
@@ -96,7 +110,7 @@ A kept rule goes next to every later message of runs on that project, like the r
 holds everywhere, it stays in its project until you say so.
 
 Practice runs are normal runs in boxes without internet and at low priority, so it only uses OpenCode Go, or a free
-OpenRouter model. A model whose name ends in `free` is used whatever your plan's usage is; another is left alone when
+OpenRouter model, never your ChatGPT or Claude plan. A model whose name ends in `free` is used whatever your plan's usage is; another is left alone when
 more than 60% of a usage window is gone. It practises at most 3 sessions a day, and each run may take twice as long as
 your first one did (10 to 40 minutes). Anything you send, typing in a run, or the `practice` setting stops it. What was
 already measured is kept, and it goes on from there later. A copy has a git history of one commit, not yours.
@@ -122,8 +136,13 @@ All paths are under `server/src/`.
 | `run/turn.ts`, `run/evidence.ts`, `run/proof.ts` | The turn loop and what counts as proof. |
 | `run/compare.ts`, `run/old-tests.ts`, `run/manual.ts` | New or old failure, old tests, "Check now". |
 | `run/folders.ts` | One run at a time in a folder, unless you let two. |
-| `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `acp.ts` | The `fx` process, its box and ACP. |
-| `run/delivery.ts`, `run/login.ts` | Messages on their way to `fx`; the ChatGPT sign-in. |
+| `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `acp.ts`, `lines.ts` | The engine of a run, its box, `fx` over ACP. |
+| `claude/engine.ts`, `claude/launch.ts`, `claude/wire.ts` | Your Claude Code as the engine. |
+| `claude/stream.ts`, `claude/tools.ts` | What it reports, in the words of `fx`. |
+| `claude/folder.ts`, `claude/skills.ts`, `claude/prompt.ts`, `box-claude.ts` | What it gets and what it sees. |
+| `claude/account.ts`, `claude/program.ts` | Its models and your plan's usage; where it is installed. |
+| `run/message.ts`, `run/delivery.ts`, `run/login.ts` | A message, its way to the engine; the ChatGPT sign-in. |
+| `run/handover.ts`, `run/fallback.ts` | What a new engine is told; the next model when a plan is used up. |
 | `run/listener.ts`, `run/door.ts`, `run/agent-tools.ts`, `run/outside.ts` | The agent's tools, and approved commands. |
 | `run/asks.ts`, `run/permission.ts` | Cards waiting for your answer. |
 | `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts` | Events, tool steps, helpers. |
@@ -135,7 +154,7 @@ All paths are under `server/src/`.
 | `attic.ts`, `attic-restore.ts` | Copies of files a snapshot leaves out, and their undo. |
 | `checks.ts`, `check-words.ts`, `check-project.ts`, `check-output.ts` | Spot, run and read checks. |
 | `verdict.ts` | Asks the Rattle core; holds the TypeScript mirror. |
-| `connections.ts`, `model-proxy.ts`, `model-catalog.ts` | Model services, keys and lists. |
+| `connections.ts`, `key-store.ts`, `model-proxy.ts`, `model-catalog.ts` | Model services, keys and lists. |
 | `practice/practice.ts`, `practice/lesson.ts` | When to practise, and from a correction to a kept rule. |
 | `practice/find.ts`, `practice/coach.ts`, `practice/judge.ts` | Spot a correction, ask for the rule, judge an answer. |
 | `practice/stage.ts`, `practice/rehearse.ts`, `practice/leftovers.ts`, `practice/worktrees.ts` | The copy, the hidden run in it, what it must not see, and throwing it away. |
@@ -178,7 +197,7 @@ POST bodies must be `application/json`.
 
 - The data folder is `~/.local/share/fleet-ide/` (`FLEET_IDE_DATA` moves it): `state.json`,
   `sessions/` (event logs, with your pictures), `logs/`, `shadow/` (snapshots), `agents/`,
-  model lists, `learned.json` and `exams/` (the rules and what their answers must meet), and `tmp/`, `runs/`, `c/` and
+  `claude/` (Claude Code's folder for each run, gone with the run), model lists, `learned.json` and `exams/` (the rules and what their answers must meet), and `tmp/`, `runs/`, `c/` and
   `copies/` (project copies), which are cleared at start. Folders are 0700.
 - A broken `state.json` is moved aside. One that cannot be read stops startup.
 - Your notes folder (default `~/Work/vault`) is read at the start of a run. Stolos writes there only

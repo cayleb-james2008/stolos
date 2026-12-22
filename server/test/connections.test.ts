@@ -58,8 +58,8 @@ test('without keys: bundled models, his order first, nothing in the box', async 
   const { data } = await world(t);
   const seen: string[] = [];
   const connections = make(data, services(seen));
-  const [chatgpt, go, router] = await connections.list();
-  assert.deepEqual([chatgpt!.state, go!.state, router!.state], ['signed-out', 'needs-key', 'needs-key']);
+  const [claude, chatgpt, go, router] = await connections.list();
+  assert.deepEqual([claude!.state, chatgpt!.state, go!.state, router!.state], ['signed-out', 'signed-out', 'needs-key', 'needs-key']);
   assert.deepEqual(go!.models.slice(0, 6).map((m) => m.id),
     ['deepseek-v4.1-flash', 'muse-ember-1.1', 'gpt-6-luna', 'claude-haiku-5-5', 'glm-5.4', 'kimi-k3.1-pro']);
   assert.deepEqual(go!.models.filter((m) => m.free).map((m) => m.id), ['subq-savant-1.4-free']);

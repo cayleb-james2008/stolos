@@ -4,6 +4,7 @@ import { oneLine } from "../util.ts";
 import { brokenSkillLinksNotice, parseSkillDiscoveryWarning } from "../skill-warnings.ts";
 import { loadSeenSkillLinks, saveSeenSkillLinks } from "../store-skill-warnings.ts";
 import type { Cards, CardChange } from "./cards.ts";
+import type { HelperStep } from "./helpers.ts";
 
 export type UpdateOptions = {
   store: Store;
@@ -13,6 +14,7 @@ export type UpdateOptions = {
   onCard: (change: CardChange) => void;
   onConfig: (options: any[]) => void;
   onRefused: (line: string, limit: boolean) => void;
+  onHelperStep: (helper: string, step: HelperStep) => void;
   /** What he typed for the turn that runs now. */
   said: () => string;
 };
@@ -28,7 +30,7 @@ function sameStart(a: string, b: string): boolean {
 
 const PLAN_STATE: Record<string, string> = { completed: "done", in_progress: "doing" };
 
-/** fx's session updates, turned into Stolos events. */
+/** The engine's session updates, turned into Stolos events. fx sends them; claude/stream.ts makes the same ones. */
 export class Updates {
   private opts: UpdateOptions;
   private unknown = new Set<string>();
@@ -48,6 +50,10 @@ export class Updates {
         if (text && !this.skillWarning(text)) emit("message.delta", { messageId: String(u.messageId || ""), role: "agent", text });
         return;
       }
+      case "refused":
+        return this.opts.onRefused(String(u.text), u.limit === true);
+      case "helper_step":
+        return this.opts.onHelperStep(String(u.agent), { tool: String(u.tool), text: String(u.text) });
       case "agent_thought_chunk":
         if (text) emit("thought.delta", { messageId: String(u.messageId || ""), role: "thought", text });
         return;

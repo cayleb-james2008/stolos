@@ -174,7 +174,7 @@ export type Result = {
 };
 
 export type ModelInfo = { id: string; name: string; efforts: string[]; context: number | null; pictures: boolean; free: boolean };
-export type ConnectionId = "chatgpt" | "opencode-go" | "openrouter";
+export type ConnectionId = "claude" | "chatgpt" | "opencode-go" | "openrouter";
 export type ConnectionInfo = {
   id: ConnectionId;
   name: string;
