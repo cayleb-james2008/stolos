@@ -26,6 +26,7 @@ import { resolveFxPath, fxReady, fxVersion } from "./fx.ts";
 import { changes, diff, undo, type Trees } from "./changes.ts";
 import { recover } from "./recover.ts";
 import { Learned } from "../practice/learned.ts";
+import { ToolServers } from "../tool-servers/servers.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
 
@@ -49,7 +50,6 @@ const setting = (given: number | undefined, env: string, fallback: number): numb
 };
 
 const notFound = (message: string) => Object.assign(new Error(message), { status: 404 });
-
 /** Everything the HTTP server can ask about runs. */
 export class Runs {
   readonly store: Store;
@@ -77,6 +77,7 @@ export class Runs {
     this.learned = new Learned(this.store.dir);
     this.shared = {
       learned: this.learned,
+      servers: new ToolServers(this.store),
       store: this.store,
       events: this.events,
       snapshots: new Snapshots(this.store.dir),

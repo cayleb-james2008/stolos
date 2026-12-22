@@ -33,6 +33,7 @@ export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) 
   }, []);
   const deletes = DELETES.test(ask.command ?? "");
   const outside = ask.kind === "outside";
+  const tool = ask.kind === "tool";
   const full = !compact;
   // A choice that needs a reason is a row of its own; a plain yes or no stays a button.
   const rows = full && ask.kind === "question" && ask.options.some((o) => o.text || o.pick);
@@ -46,7 +47,7 @@ export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) 
     if (text.trim()) void answer("reply", text.trim());
   };
   const who = askerName(ask.from);
-  const grave = [outside && (full ? "Runs on your computer, outside the project" : "Outside the project"), deletes && "Deletes things"].filter(Boolean).join(". ");
+  const grave = [(outside || tool) && (full ? (tool ? "Works on your computer, outside the box" : "Runs on your computer, outside the project") : "Outside the project"), deletes && "Deletes things"].filter(Boolean).join(". ");
   return (
     <section ref={card} {...oneClick} aria-label={crewName(who) + " asks: " + ask.title} data-ask={full ? ask.id : undefined} className="ask card space-y-3 p-4">
       <div className="flex items-start gap-3">
