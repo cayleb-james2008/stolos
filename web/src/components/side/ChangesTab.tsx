@@ -69,6 +69,9 @@ export function ChangesTab({ run }: { run: RunState }) {
   // Only what belongs to his last request: an earlier tick would look like this one's.
   const files = run.changes[run.turnId]?.files ?? [];
   const earlier = Object.values(run.changes).some((c) => c.turnId !== run.turnId && c.files.length > 0);
+  const nothing = run.results[run.turnId]?.old
+    ? "This run is from before version 0.11. Its changes are not listed here."
+    : "Your last request changed no files.";
   const checks = run.checks.filter((c) => c.turnId === run.turnId).slice(-5).reverse();
 
   return (
@@ -79,7 +82,7 @@ export function ChangesTab({ run }: { run: RunState }) {
           <ul className="px-1.5">{files.map((f) => <li key={f.path}><FileRow file={f} onClick={() => showDiff(run.turnId, f.path)} /></li>)}</ul>
         </section>
       ) : (
-        <p className="px-2 pt-2 text-ink-2">{run.running ? "Files show here when the work is done." : "Your last request changed no files."}</p>
+        <p className="px-2 pt-2 text-ink-2">{run.running ? "Files show here when the work is done." : nothing}</p>
       )}
       {checks.length > 0 && (
         <section aria-label="Checks" className="card pb-1.5">

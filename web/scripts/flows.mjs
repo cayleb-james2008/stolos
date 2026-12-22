@@ -159,12 +159,19 @@ try {
   await flow("a project note's next point fills the box and sends nothing", "next-note", async (page, calls) => {
     await page.getByRole("list", { name: "Ways to begin" }).waitFor();
     const buttons = page.getByRole("list", { name: "Ways to begin" }).getByRole("button");
-    await page.getByRole("button", { name: /Add invoice totals/ }).waitFor();
+    // Shown as plain words, written into the box as it stands in the note.
+    await page.getByRole("button", { name: "Next Add invoice totals, see the plan" }).waitFor();
     assert.equal(await buttons.count(), 3);
     await page.getByRole("button", { name: /Add invoice totals/ }).click();
-    assert.equal(await box(page).inputValue(), "Add invoice totals");
+    assert.equal(await box(page).inputValue(), "**Add** invoice totals, see [the plan](docs/plan.md)");
     await page.waitForTimeout(150);
     assert.ok(!calls.some(([p]) => p.endsWith("/prompt")));
+  });
+
+  await flow("a run from before 0.11 does not claim that nothing changed", "old-log", async (page) => {
+    await panel(page);
+    await page.getByRole("tab", { name: /Changes/ }).click();
+    await page.getByText("This run is from before version 0.11. Its changes are not listed here.").waitFor();
   });
 
   await flow("the used-up plan opens the model picker", "plan-used-up", async (page, calls) => {

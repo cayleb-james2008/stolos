@@ -24,7 +24,7 @@ export function maskHome(p: string, home?: string | null): string {
 
 /** An agent's text as plain lines, for a short preview. */
 export const withoutMarks = (text: string): string =>
-  text.replace(/\*\*|`+/g, "").replace(/^\s*(#{1,6}|[-*])\s+/gm, "").replace(/\n\s*\n/g, "\n").trim();
+  text.replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1").replace(/\*\*|`+/g, "").replace(/^\s*(#{1,6}|[-*])\s+/gm, "").replace(/\n\s*\n/g, "\n").trim();
 
 const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 /** 1234567 as "1.2M": how big, not how many exactly. */

@@ -63,6 +63,7 @@ test("a name with underscores keeps them", () => {
 });
 
 test("a preview has the words without the marks", () => {
+  assert.equal(withoutMarks("Apply the **UI bar** ([playbook/ui](file:///x/INDEX.md)) in `Snipe`"), "Apply the UI bar (playbook/ui) in Snipe");
   assert.equal(withoutMarks("Done.\n\n**Exported API** (`src/a_b_c.js`):\n- `one(x)` first\n## Next\n* two"), "Done.\nExported API (src/a_b_c.js):\none(x) first\nNext\ntwo");
 });
 
