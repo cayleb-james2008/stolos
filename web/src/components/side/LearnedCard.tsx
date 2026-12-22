@@ -1,0 +1,73 @@
+// What Stolos learned from his corrections: each rule, what was measured, and the way to take it back.
+import { useState } from "react";
+import { Globe, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Chase } from "@/components/ui/Mark";
+import { api, errText } from "@/lib/api";
+import { rightLine } from "@/lib/run-view";
+import type { Learned, Rule } from "@/lib/types";
+
+function RuleRow({ rule, onOpenRun, onProblem }: { rule: Rule; onOpenRun?: (id: string) => void; onProblem: (text: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const act = async (what: "forget" | "everywhere") => {
+    setBusy(true);
+    try {
+      await api("/api/learned/" + encodeURIComponent(rule.id) + "/" + what, {});
+      onProblem("");
+    } catch (e) {
+      onProblem(errText(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <li className="space-y-1.5 border-t border-hairline pt-3 first:border-0 first:pt-0">
+      <p className="break-words">{rule.text}</p>
+      <p className="text-meta break-words text-ink-3">
+        {rightLine(rule)}
+        {!rule.projectId && " Holds in every project."}
+        {rule.from.said && <>{" "}You had said: <q>{rule.from.said}</q></>}
+      </p>
+      <div className="flex flex-wrap gap-x-1 gap-y-1 -ml-2">
+        {rule.everywhere === "suggested" && (
+          <Button variant="ghost" disabled={busy} onClick={() => void act("everywhere")}>
+            <Globe className="size-4 text-icon" aria-hidden="true" />Use in every project
+          </Button>
+        )}
+        {onOpenRun && <Button variant="ghost" onClick={() => onOpenRun(rule.from.sessionId)}>Open the run</Button>}
+        <Button variant="ghost" disabled={busy} onClick={() => void act("forget")} aria-label={"Forget: " + rule.text}>
+          <Trash2 className="size-4 text-icon" aria-hidden="true" />Forget
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+export function LearnedCard({ learned, projectId, sessions, onOpenRun }: {
+  learned: Learned;
+  projectId: string | null;
+  /** The runs that still exist: only those can be opened. */
+  sessions: Set<string>;
+  onOpenRun: (id: string) => void;
+}) {
+  const [problem, setProblem] = useState("");
+  const rules = learned.rules.filter((r) => !r.projectId || r.projectId === projectId);
+  return (
+    <section aria-label="Learned from your corrections" className="card p-4">
+      <h3 className="mb-2.5 font-medium">Learned from your corrections</h3>
+      {rules.length > 0 ? (
+        <ul className="space-y-3">
+          {rules.map((rule) => <RuleRow key={rule.id} rule={rule} onProblem={setProblem} onOpenRun={sessions.has(rule.from.sessionId) ? onOpenRun : undefined} />)}
+        </ul>
+      ) : (
+        <p className="text-ink-2">When you correct a run, Stolos practises that request later, while nothing else runs. The rule that makes it right the first time is kept here.</p>
+      )}
+      {learned.practising && (
+        <p className="mt-3 flex items-start gap-2 border-t border-hairline pt-3 text-meta text-ink-2">
+          <Chase className="mt-1" />
+          <span className="min-w-0 break-words">Practising “{learned.practising.title}”. It stops when you send something.</span>
+        </p>
+      )}
+      {problem && <p role="alert" className="mt-2 break-words text-bad">{problem}</p>}
+    </section>
+  );
+}

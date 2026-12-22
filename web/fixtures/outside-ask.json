@@ -1,0 +1,7 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Ship the fix","status":"attention","events":[
+ ["user.message",{"text":"Push it when the tests pass."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"x1","kind":"execute","rawInput":{"command":"npm test"},"status":"completed","rawOutput":{"output":"▶ weekStart\n  ✔ Monday stays Monday (0.6ms)\n  ✔ Sunday belongs to the week before (0.2ms)\n✔ weekStart (1.4ms)\nℹ tests 26\nℹ pass 26\nℹ fail 0\nℹ duration_ms 412"}}}],
+ ["message.delta",{"role":"agent","messageId":"m1","text":"All 26 tests pass. Pushing goes outside the project, so it's your call."}],
+ ["ask",{"id":"q1","kind":"outside","from":"main","title":"Push the fix to GitHub?","detail":"You asked me to push once the tests pass. This sends two commits from branch fix-week-start to your repository.","command":"git push --set-upstream origin fix-week-start","options":[{"id":"yes","label":"Yes, push","tone":"primary"},{"id":"no","label":"No","tone":"plain"}],"freeText":true}]
+]}

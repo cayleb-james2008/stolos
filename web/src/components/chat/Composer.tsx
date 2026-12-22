@@ -1,0 +1,132 @@
+// The one box he types into. While the agent works it steers; with nothing typed its button stops.
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
+import { ArrowUp, Paperclip, Square, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { useUi } from "@/app/ui";
+import { MAX_IMAGES, readImage } from "@/lib/images";
+import { errText } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { Pickers } from "./Pickers.tsx";
+import { useSlash } from "./useSlash.tsx";
+import type { Connections } from "@/app/useConnections";
+import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
+
+export type Draft = { text: string; images: PromptImage[] };
+
+export function Composer({ session, running, options, connections, draft, setDraft, onError }: {
+  session: SessionRec;
+  running: boolean;
+  options: ConfigOption[];
+  connections: Connections;
+  draft: Draft;
+  setDraft: (d: Draft) => void;
+  onError: (text: string) => void;
+}) {
+  const { actions } = useUi();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const { text, images } = draft;
+  const empty = !text.trim() && !images.length;
+  const slash = useSlash(text, (next) => setDraft({ text: next, images }));
+
+  // The cursor is in the box when a run opens (not on a phone, where it would raise the keyboard).
+  useEffect(() => {
+    if (window.matchMedia("(pointer: fine)").matches) box.current?.focus();
+  }, [session.id]);
+
+  const send = async () => {
+    if (empty || busy) return;
+    if (running && images.length) return onError("Pictures can be sent once this work is finished.");
+    setBusy(true);
+    if (await actions.send(text, images)) setDraft({ text: "", images: [] });
+    setBusy(false);
+    box.current?.focus();
+  };
+
+  const add = async (files: File[]) => {
+    if (!files.length) return;
+    try {
+      const next = await Promise.all(files.slice(0, MAX_IMAGES - images.length).map(readImage));
+      if (files.length > MAX_IMAGES - images.length) onError("At most " + MAX_IMAGES + " pictures at once.");
+      setDraft({ text, images: [...images, ...next] });
+    } catch (e) {
+      onError(errText(e));
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (slash.onKeyDown(e)) return;
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      void send();
+    }
+  };
+  const onPaste = (e: ClipboardEvent) => {
+    const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+    if (files.length) {
+      e.preventDefault();
+      void add(files);
+    }
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    void add([...e.dataTransfer.files]);
+  };
+
+  return (
+    <div
+      className={cn("composer", dragging && "border-accent bg-accent-soft")}
+      onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={onDrop}
+    >
+      {slash.list}
+      {images.length > 0 && (
+        <ul className="flex flex-wrap gap-2.5 px-2 pt-2">
+          {images.map((img, i) => (
+            <li key={i} className="relative">
+              <img src={"data:" + img.mimeType + ";base64," + img.data} alt={img.name || "Picture " + (i + 1)} className="size-16 rounded-control border border-hairline object-cover" />
+              <button type="button" aria-label={"Remove " + (img.name || "picture " + (i + 1))} onClick={() => setDraft({ text, images: images.filter((_, x) => x !== i) })} className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-hairline-strong bg-surface text-ink-2 hover:text-ink">
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <textarea
+        ref={box}
+        rows={1}
+        value={text}
+        onChange={(e) => {
+          if (empty) actions.warm();
+          setDraft({ text: e.target.value, images });
+        }}
+        onKeyDown={onKeyDown}
+        {...slash.field}
+        onPaste={onPaste}
+        aria-label="Message"
+        placeholder={running ? "Add something while it works" : "Say what you want done"}
+        className="block max-h-56 min-h-12 w-full resize-none bg-transparent px-3 pt-3 pb-2 text-[15px] leading-6 outline-none [field-sizing:content] pointer-coarse:text-base"
+      />
+      <div className="flex items-center gap-0.5">
+        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        <Button variant="ghost" size="icon" aria-label="Add a picture" disabled={running} onClick={() => file.current?.click()}>
+          <Paperclip className="size-4" aria-hidden="true" />
+        </Button>
+        <Pickers session={session} options={options} connections={connections} />
+        {running && empty ? (
+          <Button variant="primary" size="icon" aria-label="Stop" onClick={() => void actions.stop()} className="rounded-card">
+            <Square className="size-3 fill-current" aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button variant={empty ? "ghost" : "primary"} size="icon" aria-label="Send" disabled={empty || busy} onClick={() => void send()} className={cn("rounded-card", empty && "bg-track disabled:opacity-100")}>
+            <ArrowUp className={cn("size-4", empty && "text-ink-3")} aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

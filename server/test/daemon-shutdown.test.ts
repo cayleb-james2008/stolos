@@ -5,11 +5,11 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { probeFxVersion } from "../src/engine-fx.ts";
+import { fxVersion } from "../src/run/fx.ts";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..");
 const MAIN = path.join(REPO, "server", "src", "main.ts");
-const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-fx.mjs");
+const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-acp.mjs");
 
 function tempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -62,24 +62,22 @@ async function waitFor(check: () => boolean, timeoutMs: number, label: string): 
   throw new Error("timed out waiting for " + label);
 }
 
-function readPids(file: string): number[] {
-  try {
-    if (!fs.existsSync(file)) return [];
-    return fs
-      .readFileSync(file, "utf8")
-      .split(/\s+/)
-      .map((s) => Number(s))
-      .filter((n) => Number.isInteger(n) && n > 0);
-  } catch {
-    return [];
-  }
+/** Every process whose command line names this folder: pasta and bwrap carry the project path. */
+function running(folder: string): number[] {
+  return fs.readdirSync("/proc").map(Number).filter((pid) => {
+    if (!Number.isInteger(pid) || pid === process.pid) return false;
+    try {
+      return fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").includes(folder);
+    } catch {
+      return false;
+    }
+  });
 }
 
 type Daemon = {
   child: ChildProcess;
   port: number;
   workspaceDir: string;
-  pidFile: string;
   dir: string;
   logs: () => string;
 };
@@ -93,21 +91,18 @@ async function waitHealthy(d: Daemon, timeoutMs: number): Promise<void> {
     try {
       const res = await fetch(`http://127.0.0.1:${d.port}/api/health`);
       if (res.ok) return;
-    } catch {
-      // not listening yet
-    }
+    } catch {} // not listening yet
     await sleep(25);
   }
   throw new Error("timed out waiting for daemon health: " + d.logs());
 }
 
-function stubbornFxSource(pidFile: string): string {
+function stubbornFxSource(): string {
   return (
     "#!/usr/bin/env node\n" +
     'import fs from "node:fs";\n' +
     'import readline from "node:readline";\n' +
     'if (process.argv.includes("--version")) { process.stdout.write("0.0.1-stubborn\\n"); process.exit(0); }\n' +
-    `fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid) + "\\n");\n` +
     'process.on("SIGTERM", () => {});\n' +
     "setInterval(() => {}, 1000);\n" +
     "const out = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');\n" +
@@ -128,12 +123,11 @@ async function startDaemon(opts: { ignoreTerm: boolean }): Promise<Daemon> {
   const workspaceDir = path.join(dir, "workspace");
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(workspaceDir, { recursive: true });
-  const pidFile = path.join(dir, "fx.pids");
   const port = await freePort();
   let fxPath = FAKE_FX;
   if (opts.ignoreTerm) {
-    fxPath = path.join(dir, "stubborn-fx.mjs");
-    fs.writeFileSync(fxPath, stubbornFxSource(pidFile), { mode: 0o755 });
+    fxPath = path.join(workspaceDir, "stubborn-fx.mjs");
+    fs.writeFileSync(fxPath, stubbornFxSource(), { mode: 0o755 });
   }
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -142,8 +136,8 @@ async function startDaemon(opts: { ignoreTerm: boolean }): Promise<Daemon> {
     FLEET_IDE_FX: fxPath,
     FLEET_IDE_FX_VERSION: "",
     FLEET_IDE_IDLE_MS: "0",
-    FAKE_FX_PIDFILE: pidFile,
-    FAKE_FX_IGNORE_TERM: "",
+    // No real fx on the path: the model list must not be asked for from a test.
+    PATH: (process.env.PATH || "").split(":").filter((d) => !d.endsWith("/.local/bin")).join(":"),
   };
   const child = spawn(process.execPath, [MAIN], {
     cwd: REPO,
@@ -157,17 +151,16 @@ async function startDaemon(opts: { ignoreTerm: boolean }): Promise<Daemon> {
   child.stderr?.on("data", (d: Buffer) => {
     logs += d.toString();
   });
-  const daemon: Daemon = { child, port, workspaceDir, pidFile, dir, logs: () => logs };
+  const daemon: Daemon = { child, port, workspaceDir, dir, logs: () => logs };
   try {
-    await waitHealthy(daemon, 6000);
+    await waitHealthy(daemon, 10_000);
   } catch (err) {
     cleanupDaemon(daemon);
     throw err;
   }
   return daemon;
 }
-
-async function startFxSession(d: Daemon): Promise<number> {
+async function startFxSession(d: Daemon): Promise<void> {
   const headers = { "content-type": "application/json" };
   const projectRes = await fetch(`http://127.0.0.1:${d.port}/api/projects`, {
     method: "POST",
@@ -186,10 +179,10 @@ async function startFxSession(d: Daemon): Promise<number> {
   assert.ok(sessionRes.ok, "create session failed: " + sessionText + "\n" + d.logs());
   const body = JSON.parse(sessionText) as { session?: { id?: string } };
   assert.ok(body.session?.id, "session id missing: " + sessionText);
-  await waitFor(() => readPids(d.pidFile).length > 0, 5000, "fx child pidfile");
-  const pid = readPids(d.pidFile)[0];
-  assert.ok(pid > 0, "fx child pid missing");
-  return pid;
+  const sent = await fetch(`http://127.0.0.1:${d.port}/api/sessions/${body.session!.id}/prompt`, { method: "POST", headers, body: JSON.stringify({ text: "hello" }) });
+  assert.ok(sent.ok, "prompt failed: " + sent.status + " " + (await sent.text()));
+  await waitFor(() => running(d.workspaceDir).length > 0, 5000, "no fx process for the run");
+  await sleep(600);
 }
 
 function waitExit(child: ChildProcess, timeoutMs: number): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
@@ -222,7 +215,7 @@ function cleanupDaemon(d: Daemon): void {
       // already gone
     }
   }
-  for (const pid of readPids(d.pidFile)) {
+  for (const pid of running(d.workspaceDir)) {
     try {
       process.kill(pid, "SIGKILL");
     } catch {
@@ -239,14 +232,14 @@ function cleanupDaemon(d: Daemon): void {
 test("daemon SIGTERM waits for a SIGTERM-ignoring fx child to exit", async () => {
   const d = await startDaemon({ ignoreTerm: true });
   try {
-    const fxPid = await startFxSession(d);
+    await startFxSession(d);
     const started = Date.now();
     assert.equal(d.child.kill("SIGTERM"), true);
     const exit = await waitExit(d.child, 5000);
     const elapsed = Date.now() - started;
     assert.equal(exit.code, 0, "daemon exits cleanly: " + d.logs());
     assert.ok(elapsed < 5000, "daemon shutdown is bounded, took " + elapsed + " ms");
-    assert.equal(await waitDead(fxPid, 1000), true, "fx child must be gone after daemon exit");
+    await waitFor(() => running(d.workspaceDir).length === 0, 1000, "fx child must be gone after daemon exit");
   } finally {
     cleanupDaemon(d);
   }
@@ -255,20 +248,20 @@ test("daemon SIGTERM waits for a SIGTERM-ignoring fx child to exit", async () =>
 test("daemon SIGTERM stops promptly with a normal fx child", async () => {
   const d = await startDaemon({ ignoreTerm: false });
   try {
-    const fxPid = await startFxSession(d);
+    await startFxSession(d);
     const started = Date.now();
     assert.equal(d.child.kill("SIGTERM"), true);
     const exit = await waitExit(d.child, 3000);
     const elapsed = Date.now() - started;
     assert.equal(exit.code, 0, "daemon exits cleanly: " + d.logs());
     assert.ok(elapsed < 1200, "normal stop should be prompt, took " + elapsed + " ms");
-    assert.equal(await waitDead(fxPid, 1000), true, "normal fx child must be gone after daemon exit");
+    await waitFor(() => running(d.workspaceDir).length === 0, 1000, "normal fx child must be gone after daemon exit");
   } finally {
     cleanupDaemon(d);
   }
 });
 
-test("probeFxVersion escalates to SIGKILL for a SIGTERM-ignoring executable", async () => {
+test("the version check escalates to SIGKILL for a SIGTERM-ignoring executable", async () => {
   const dir = tempDir("fleet-probe-");
   const pidFile = path.join(dir, "probe.pid");
   const script = path.join(dir, "stubborn-fx.mjs");
@@ -284,7 +277,7 @@ test("probeFxVersion escalates to SIGKILL for a SIGTERM-ignoring executable", as
   let pid = 0;
   try {
     const started = Date.now();
-    probeFxVersion(script, () => {});
+    void fxVersion(script);
     await waitFor(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim().length > 0, 3000, "probe pidfile");
     pid = Number(fs.readFileSync(pidFile, "utf8").trim());
     assert.ok(pid > 0, "probe child pid missing");
@@ -302,13 +295,6 @@ test("probeFxVersion escalates to SIGKILL for a SIGTERM-ignoring executable", as
   }
 });
 
-test("probeFxVersion still reports the fake fx version", async () => {
-  const version = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("probe version timed out")), 3000);
-    probeFxVersion(FAKE_FX, (v) => {
-      clearTimeout(timer);
-      resolve(v);
-    });
-  });
-  assert.equal(version, "0.0.21-fake");
+test("the version check still reports what fx says", async () => {
+  assert.equal(await fxVersion(FAKE_FX), "0.0.99-fake");
 });

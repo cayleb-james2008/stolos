@@ -1,98 +1,72 @@
-# Stolos (Fleet IDE) — agent notes
+# Stolos: notes for agents
 
-Stolos is a local-first agentic IDE: a loopback daemon (`127.0.0.1:4780`) drives the `fx acp`
-agent engine over stdio, and a React screen shows one workspace, its runs, approvals and a proof
-of every turn. Owner: Cayleb. Repo: `cayleb-james2008/stolos`. Read `README.md`, `GLOSSARY.md`,
-`CODING_STANDARDS.md`, `CONTRIBUTING.md`, `web/JOB.md`, `web/ROLE-COVERAGE.md`, `docs/adr/` and
-`.factory/` before changing anything. Global owner rules live in `~/.agents/AGENTS.md`.
+Stolos (the app also calls itself Fleet IDE) is a local coding app with its own window. The owner
+is Cayleb; the repository is `cayleb-james2008/stolos`. What it should feel like, in his words:
+"the frontend complexity of this app should feel like me using the fleet plugin side bar + main
+agent coordinator in chat."
 
-## Stack contract
+Read [README.md](README.md), [docs/architecture.md](docs/architecture.md) and
+[CODING_STANDARDS.md](CODING_STANDARDS.md) before you change anything. Words are in
+[GLOSSARY.md](GLOSSARY.md), decisions in [docs/adr/](docs/adr/).
 
-- **Rattle (`.rt`) owns pure backend and domain logic where it is supported** — today
-  `fleet-gate` (`core/rattle/src/main.rt`) and the `fleet-policy` v1/v2 permission and door-class kernel
-  (`core/rattle/policy/policy.rt`). Rattle is a research preview, never production-ready, x86-64
-  Linux only, not maintained or security audited. Keep the proved/unproved wording honest, keep
-  a TypeScript mirror and parity table, label `source: "rattle"` only when the binary actually
-  ran, and never silently swap Rattle out. Plan and waits: `docs/rattle-backend-plan.md`,
-  ADR 0009, `core/rattle/README.md`.
-- **Front end is TypeScript + React + Vite (strict)**, Tailwind 4, quiet neutral Night Press /
-  Day Press workbench (ADR 0011, superseding ADR 0010). Keep the quiet flat look unless the owner asks.
-- **Daemon is Node 26 erasable TypeScript** (`.ts` directly, `import type`, explicit `.ts`
-  extensions). No database; state stays in `~/.local/share/fleet-ide/`. Loopback Host/Origin
-  and JSON content-type guards stay. The owner's assistant and the factory may rebuild and
-  restart the live daemon on `:4780` when asked, and it must be brought to current `main` after
-  each release and must not be left on an older version; still do not touch the in-app git
-  commit/status workflow or delete the old demo run without the owner asking.
+## What work is
+
+Something that blocked, misled or slowed a real job, or an open item in `.factory/WORK.md` (on the
+owner's computer only). `npm run work` lists the first kind from the app's own log. If there is
+nothing, stop: no audits, no features nobody asked for, no rewording of proof or approval text.
+Deleting code that is in the way counts as a fix. To work through the list on your own, use the
+`project-factory` skill.
+
+## Rules that are easy to break
+
+- **Never guess from the text of a command** whether it is safe or what it changed. The box limits
+  what it can touch, and snapshots show what it did.
+- **A result rests on facts.** Only a check that saw exactly the final files counts. Anything
+  unknown ends as "not checked".
+- **The look is settled:** graphite and paper, the crown without a box, colour only for state. Change
+  it only when he asks. Colours come from `web/src/tokens.css`, the rules are in
+  [docs/DESIGN.md](docs/DESIGN.md).
+- **What the agent must do every time goes next to the message** (`REMINDER` in
+  `server/src/run/prompt.ts`), not into the long instructions: small models follow it there.
+- **Rattle decides, TypeScript mirrors.** `core/rattle/src/main.rt` and `server/src/verdict.ts`
+  change together. Say "proved" only for a binary built by `npm run core:prove`. Never commit one.
+- **Security:** the app listens on `127.0.0.1` only. Keys never enter the box, a log, an event or
+  an error. Secret-looking names come from `server/src/secret-files.ts`. Read
+  [SECURITY.md](SECURITY.md) before you touch `server/src/box*.ts`.
+- Every source file stays at about 300 lines or less.
+
+## The live app and your copy
+
+The owner's app runs on `127.0.0.1:4780` with its data in `~/.local/share/fleet-ide/`. Never test
+there. Run your own copy with its own port and data folder:
+
+```sh
+FLEET_IDE_PORT=4797 FLEET_IDE_DATA=/some/scratch/data node server/src/main.ts
+```
+
+After a release, bring the live app up to date with `./scripts/update-live.sh`, but not while a run
+is working in it. Stop only processes you started, by their PID.
 
 ## Commands
 
-- `npm --prefix web ci` — install web dependencies (server has none)
-- `npm test` — node:test suite (Rattle parity skips honestly when binaries are absent)
-- `npm run design:check` / `npm run design:label-check` — dev-only Impeccable baseline report and 390px policy-label check (not CI gates; see `docs/DESIGN.md`)
-- `npm run typecheck` — web + server strict TypeScript
-- `npm run build` — Vite build to `web/dist`
-- `npm run roles` — house library role coverage
-- `npm run e2e` — build + isolated fake-fx daemon + Chromium full user path
-- `npm run smoke:fx` — optional local real-fx smoke (isolated daemon, temp workspace under `~/Work/scratch`, never run in CI, skips cleanly when `fx` is missing)
-- seeded render-check — isolated daemon on a free port + `/compact`, then `node web/scripts/render-check.mjs` with `FLEET_IDE_BASE`; `npm run gate` uses seeded `:4780`
-- `npm run core:prove` — build + install the Bazel-proved Rattle gate and policy kernels (needs Rattle source, bootstrapped compiler/AnTT, Bazel 9)
-- `npm run core:build` — unproved CLI build of both kernels (labelled unproved)
-- `./scripts/update-live.sh` — bring the live daemon to `main`: fast-forward pull, web build, `npm run core:prove` rebuild of the proved gate and policy binaries before restart, health check and binary hashes
-- `npm run seed`, `./scripts/install-local.sh`, `npm --prefix web audit` — demo seed, launcher install, dependency audit
+| Command | What it does |
+| --- | --- |
+| `npm --prefix web ci` | Web dependencies. The server has none. |
+| `npm test` | Server tests, in a temporary folder that is removed. |
+| `npm run test:web` | Screen logic. |
+| `npm run typecheck` | Web and server. |
+| `npm run build` | The screen, into `web/dist`. |
+| `npm run flows` | The built screen, used like a person would. |
+| `npm run e2e` | One whole job through the real server with a stand-in for `fx`. |
+| `npm run shots` | Pictures of every screen state; fails on layout faults. |
+| `npm run smoke` | One small job with a real model. Never in CI. |
+| `npm run work` | What went wrong in real runs lately. |
 
-## Docs and records
+## Publishing
 
-- Product/contract: `README.md`, `INSTALL.md`, `GLOSSARY.md`, `CONTRIBUTING.md`,
-  `CODING_STANDARDS.md`, `SECURITY.md`, `CHANGELOG.md`.
-- Decisions: `docs/adr/0001`–`0012`; Rattle plan `docs/rattle-backend-plan.md`.
-- UI: `web/JOB.md`, `web/ROLE-COVERAGE.md`, `web/STACK.lock.md`, `web/src/tokens.css`,
-  `web/src/motion.ts`.
-- Factory: `.factory/CONTROL.md` (control and boundaries), `.factory/EXECUTION_STATE.json` (short
-  state), `.factory/BACKLOG.md` (open items only) and `.factory/LOG.md` (short log); iteration
-  skill at `.agents/skills/project-factory/SKILL.md`.
-- Outside plugin: OpenCode Fleet sidebar lives in `cayleb-james2008/fleet` (`opencode-plugin/`,
-  tabs **Fleet** `:18430` and **IDE** `:4780`); build there, don't restart desktop apps.
-
-## Key rules
-
-- **Screen:** three-column IDE layout; flat neutral surfaces (Day Press paper / Night Press graphite),
-  no glass/blur/shine/glows/grid, monochrome ink primary buttons, one restrained teal accent,
-  sentence-case labels; colours from `web/src/tokens.css` (no hardcoded hex), motion from
-  `web/src/motion.ts`, text ≥12px, body contrast ≥4.5:1, reduced motion honest; flat `bg-scrim`
-  overlays; `web/JOB.md` questions stay in the first fold at 1440x900 and 390x844. Register new
-  library roles in `web/ROLE-COVERAGE.md`. For every UI change, critique the changed screen at
-  390x844 and 1440x900 in light and dark (hover, press, focus, contrast), keep render-check
-  green, and add no new primitive or component library without an owner decision.
-- **Server/security:** paths go through `resolveWithin` / `expandHome`; secret files and hidden
-  folder rules stay; no credentials in code, fixtures, state, logs or UI; unfinished tool steps
-  become `failed` with a truthful reason; receipts/verdicts unchanged by recovery. Workspace file
-  reads open non-blocking and reject non-regular files such as FIFOs before reading; writes use a
-  same-directory temp file, preserve mode, check the same inode and rename atomically; snapshots
-  come from bytes freshly read at execution, not previews, and never exist for denied or no-op
-  edits. Never relax a test, guard, contrast token or threshold to make a check pass.
-- **Gate/policy:** `server/src/gate.ts` and `server/src/policy.ts` are executable mirrors; a
-  change to `.rt` updates the mirror, parity table and docs. `core/build/` binaries are
-  git-ignored local artifacts; never commit them or claim an unproved build is proved. Gate
-  check must pass after the last edit for `VERIFIED`. Gate evaluation and emission serialize per
-  session in turn finish order, so a slow gate cannot overtake a later turn's proof. Escape every
-  receipt field to one safe token, validate/sanitize ACP tool kind and name, scan pipeline/`||`
-  segments for mutations without counting them as checks, and count only known verifiers (not
-  arbitrary scripts or inline interpreter bodies).
-- **Rattle additions:** bounded versioned interface, TS mirror + parity table, fallback test,
-  honest source label, proved/unproved build path documented, plan/ADR updated; keep policy
-  fallbacks fail-closed and secrets off argv.
-
-## Publish
-
-Work on a branch in a worktree under `~/Work/scratch/<task>` (never build in the live checkout
-when it can avoid it). Open a PR, get an independent read-only review, run the full checks
-(tests, typecheck, build, roles, e2e, seeded render-check) plus any relevant targeted check,
-merge when CI is green, then delete the merged branch. Use Conventional Commit titles. Bump the
-version in `package.json`, `web/package.json`/lock, `server/src/version.ts` and `CHANGELOG.md`,
-then tag and create a GitHub release once the merged tree is green. Never force-push `main` or
-rewrite shared history. Keep one version everywhere. Routine dependency bumps (patch/minor
-updates and lockfile refreshes) are the factory's job under Cayleb's name; Dependabot stays
-enabled only for security alerts and security updates. Do not commit `node_modules`, build
-output, logs, caches, scratch, captures, audit dumps, internal experiment notes or secrets. Keep
-the README true today and update it with any change that makes it wrong. `~/.agents/AGENTS.md`
-is the only global rule file.
+Work on a branch in a worktree under `~/Work/scratch/`. One pull request solves one problem and
+updates the documents it makes wrong. Run the tests, typecheck, build, flows and e2e. Have someone
+who did not write it read the change. Merge when CI is green, then delete the branch and the
+worktree. For a release, bump the version in `package.json`, `web/package.json` with its lock file
+and `server/src/version.ts`, add it to `CHANGELOG.md`, and tag it. Never force-push. Commit no
+build output, logs, pictures of real work, private paths or secrets.

@@ -1,7 +1,7 @@
 # ADR 0005 — Attachments, search, undo snapshots, log compaction and the Bazel-proved core
 
 - Date: 2026-12-19
-- Status: accepted
+- Status: Partly superseded by 0013: snapshot undo, its routes and the old gate binary are replaced; attachments, run search and log compaction stay
 
 ## Context
 

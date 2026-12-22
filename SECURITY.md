@@ -1,12 +1,95 @@
-# Security policy
+# Security
 
-## Scope
+Stolos (also called Fleet IDE) runs an AI agent on your own computer. This page says what the agent can touch,
+what is kept from it and where the protection stops. Read the gaps before you run it.
 
-Fleet IDE (Stolos) is a local-first app: its daemon binds to `127.0.0.1` only, serves no remote
-assets, and stores everything under `~/.local/share/fleet-ide/`. It has no accounts and no
-credentials of its own — engine login belongs to `fx`. Reports about path confinement, secret-file
-refusal, the loopback/mutation guards, or the proof gate are in scope. Reports that need a
-non-loopback bind or a weakened guard are not: those guards are deliberate (see `AGENTS.md`).
+## What runs where
+
+- **The app** listens on `127.0.0.1` only, refuses other host names, origins and cross-site requests, and takes
+  changes only as JSON. It has no login: any program on your computer that can reach the port can drive it, and can
+  answer its questions for you.
+- **Previews** of project files and of HTML in a reply are sandboxed pages: they cannot use the app's API, and hidden
+  and secret-named files are not served. A built page can load from the internet, but it cannot open windows or reach
+  another plain-http service on your computer. HTML in a reply can load nothing.
+- **The agent** (`fx`), its commands and the checks run in a sealed box: bubblewrap, with a private network from
+  pasta. "Whole computer" mode and a computer where no box can start are the exceptions.
+- **Model keys** you add stay outside the box, in your keyring or in a private file under
+  `~/.local/share/fleet-ide/`. The box gets a token for one run, which works only for the model service that run is
+  using. While the run is open, the token can be seen in the computer's process list.
+- **Leaving the box:** the agent can ask to run one command outside. It runs once, after your yes to that exact
+  text, with your full rights. A script that command calls may have been written by the agent.
+
+| Mode | Box | Asks you |
+|---|---|---|
+| Auto | yes | only to leave the box |
+| Ask first | yes | before edits and commands |
+| Whole computer | no | only for a command it asks to run outside; it can change anything you can |
+
+## Inside the box
+
+- **Reads:** the system, your tool folders and git settings, and, read-only, Desktop, Documents, Downloads, Music,
+  Pictures, Videos, your notes folder and the folders holding your other projects. The rest of your home folder is
+  not there.
+- **Writes:** the project folder (your real disk) and a `/tmp` of the run's own. Git hooks and git settings are
+  locked. The agent's other writes fail or are thrown away.
+- **Checks** run without asking. So that tests behave as they normally do, they may write anywhere outside the
+  project; up to 2 GB is kept until the check ends, then thrown away. If that cannot be set up, those writes fail.
+- **`~/.fx`** is a throwaway copy. Saved sessions are the real ones, so a command can read and change them. It can
+  also read the rest, including the ChatGPT sign-in when the run uses ChatGPT.
+- **Renewing the ChatGPT sign-in** is blocked by name inside the box, so a renewal cannot get lost. That stops
+  accidents, not a command that is set on reaching the service another way.
+- **Network:** the internet and your local network, so **anything the box can read, it can send away.** Of the
+  services that listen only on your own computer it reaches just Stolos. A server started in the box opens in your
+  browser when you ask.
+
+## Practice runs
+
+While nothing else runs, Stolos repeats corrected requests on a copy of the project (see
+[architecture](docs/architecture.md#practice)). The `practice` setting turns this off.
+
+- The copy is kept in the data folder and removed after use. Secret-named files and git folders are never copied.
+- Its boxes have no internet and no local network, only the model connection. The real project and its other git
+  checkouts are hidden in them. fx's saved sessions are empty there, and a practice run leaves none behind. Nobody is
+  asked anything, and nothing can be run outside.
+- They can still read what any box can read, including your other folders and notes, so a practice run could come
+  across the corrected work in a copy you keep elsewhere.
+- **A kept rule is written by a model** from your correction and what is in the project, and it goes to later agents
+  with every message. A project that carries instructions for models could shape it. It stays in that project until you
+  make it hold everywhere. Each rule is shown with its evidence and can be forgotten.
+- **The judge is a model too.** It has to tell your corrected answer from the one before, but it can still be wrong.
+
+## What is hidden
+
+Hiding goes by **names**, never by contents.
+
+- In the project: env files (not templates), private keys and certificates, credential files, keystores, password
+  databases, saved cookies, and anything but source code in a folder named like a key store. A committed file that
+  has not changed stays readable, except env files. Logins are cut from git remote addresses.
+- In your other folders: the same, plus names with words such as secret, wallet or password (source code and media
+  excepted). Key folders are empty. Git settings show only `[core]` and `[extensions]`.
+- A folder is shown only once it has been searched to the end (up to 10 minutes each). A folder with a drive mounted
+  inside is covered file by file; if that takes more than 600 covers, it is not shown.
+- A new secret in the project reopens the agent's box at your next message.
+
+## What is NOT protected
+
+- **Secrets not named as such:** in an ordinary text or settings file, in a run-together name, or inside
+  `node_modules`, `target`, `dist` or a Python environment (elsewhere also `build`, `.next`, `__pycache__`).
+- **Git history**, in any repository: whatever was committed can be read.
+- **Tokens** in bare repositories, worktree settings of another repository, files a git setting includes, the query
+  part of an address, and the settings of tools such as git and fx.
+- **Timing:** a secret that appears or is replaced during a turn can be read until the box reopens. Deep inside your
+  other folders, a new one waits for the next search (up to 30 minutes).
+- **Drives mounted into your folders** later than the last search: secrets deep inside can be read until the next one.
+- **What the agent leaves in your project** (scripts, `package.json`, the hooks of a new repository) can run later
+  outside the box. Look before you run it.
+- A project with more than 2,500 files that look like secrets is refused.
+
+## When the box cannot start
+
+It needs bubblewrap, pasta (package `passt`), `setpriv` (util-linux) and permission for a normal user to create
+namespaces. Stolos says what is missing. Auto then runs **with no box** and asks before each edit and command;
+nothing is hidden, and no check runs.
 
 ## Reporting a vulnerability
 

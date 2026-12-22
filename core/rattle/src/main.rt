@@ -1,19 +1,56 @@
-// Fleet gate core, written in Rattle (Rust dialect). Keeps the verdict contract of
-// the TypeScript mirror in server/src/gate.ts: receipt path as argv[1], verdict on stdout
-// line 1, summary after it; exit 0 on a decision.
+// Stolos core: plain facts in, a word and one sentence out. It never reads shell text.
+// Two questions, chosen by the first line of the file at argv[1]:
+//   stolos-facts 1   how did the turn end?
+//   stolos-door 1    may this approved command run?
+// server/src/verdict.ts holds the TypeScript mirror; server/test/core.test.ts keeps them equal.
 #![dialect(Rust)]
 
 use std::env;
 use std::fs;
 
-fn parse_u64(token: &[u8]) -> Option<u64> {
-    if token.is_empty() {
+fn line_end(data: &[u8], from: usize) -> usize {
+    let mut i = from;
+    while i < data.len() && data[i] != b'\n' {
+        i += 1;
+    }
+    i
+}
+
+// Fields are separated by exactly one space, so an empty field means a malformed line.
+fn fields(line: &[u8]) -> Vec<&[u8]> {
+    let mut out: Vec<&[u8]> = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i < line.len() {
+        if line[i] == b' ' {
+            out.push(&line[start..i]);
+            start = i + 1;
+        }
+        i += 1;
+    }
+    out.push(&line[start..line.len()]);
+    out
+}
+
+fn printable(t: &[u8]) -> bool {
+    let mut i = 0;
+    while i < t.len() {
+        if t[i] < 33 || t[i] > 126 {
+            return false;
+        }
+        i += 1;
+    }
+    t.len() > 0
+}
+
+fn number(t: &[u8]) -> Option<u64> {
+    if t.len() == 0 || t.len() > 9 {
         return None;
     }
     let mut value: u64 = 0;
     let mut i = 0;
-    while i < token.len() {
-        let b = token[i];
+    while i < t.len() {
+        let b = t[i];
         if b < b'0' || b > b'9' {
             return None;
         }
@@ -24,42 +61,18 @@ fn parse_u64(token: &[u8]) -> Option<u64> {
     Some(value)
 }
 
-fn parse_i64(token: &[u8]) -> Option<i64> {
-    if token.is_empty() {
-        return None;
-    }
-    let negative = token[0] == b'-';
-    let mut i = 0;
-    if negative {
-        i = 1;
-    }
-    if i >= token.len() {
-        return None;
-    }
-    let mut value: i64 = 0;
-    while i < token.len() {
-        let b = token[i];
-        if b < b'0' || b > b'9' {
-            return None;
-        }
-        value = value.checked_mul(10)?;
-        value = value.checked_add((b - b'0') as i64)?;
-        i += 1;
-    }
-    if negative {
-        Some(-value)
-    } else {
-        Some(value)
-    }
+fn exit_code(t: &[u8]) -> bool {
+    t == b"-" || number(t).is_some()
 }
 
-fn starts_with_token(token: &[u8], prefix: &[u8]) -> bool {
-    if token.len() < prefix.len() {
+fn hash(t: &[u8]) -> bool {
+    if t.len() != 64 {
         return false;
     }
     let mut i = 0;
-    while i < prefix.len() {
-        if token[i] != prefix[i] {
+    while i < t.len() {
+        let b = t[i];
+        if !((b >= b'0' && b <= b'9') || (b >= b'a' && b <= b'f')) {
             return false;
         }
         i += 1;
@@ -67,1225 +80,213 @@ fn starts_with_token(token: &[u8], prefix: &[u8]) -> bool {
     true
 }
 
-fn hex_digit(b: u8) -> u8 {
-    if b >= b'0' && b <= b'9' {
-        b - b'0'
-    } else if b >= b'a' && b <= b'f' {
-        b - b'a' + 10
-    } else if b >= b'A' && b <= b'F' {
-        b - b'A' + 10
-    } else {
-        255
-    }
-}
-
-fn append_shell_command(token: &[u8], out: &mut Vec<u8>) {
-    let mut i = 0;
-    let mut truncated = false;
-    while i < token.len() {
-        let mut b = token[i];
-        let mut step: usize = 1;
-        if b == b'%' && i + 2 < token.len() {
-            let hi = hex_digit(token[i + 1]);
-            let lo = hex_digit(token[i + 2]);
-            if hi != 255 && lo != 255 {
-                b = (hi << 4) | lo;
-                step = 3;
+// A yes is for one exact command, once: RUN only while yeses outnumber uses.
+fn door(data: &[u8], from: usize) -> u8 {
+    let mut command: Option<&[u8]> = None;
+    let mut yes: u64 = 0;
+    let mut used: u64 = 0;
+    let mut bad = false;
+    let mut pos = from;
+    while pos < data.len() {
+        let end = line_end(data, pos);
+        if end > pos {
+            let f = fields(&data[pos..end]);
+            if f.len() != 2 || !hash(f[1]) {
+                bad = true;
+            } else {
+                match command {
+                    None => {
+                        if f[0] == b"command" {
+                            command = Some(f[1]);
+                        } else {
+                            bad = true;
+                        }
+                    }
+                    Some(wanted) => {
+                        if f[0] == b"yes" {
+                            if f[1] == wanted && yes < 1000000000 {
+                                yes += 1;
+                            }
+                        } else if f[0] == b"used" {
+                            if f[1] == wanted && used < 1000000000 {
+                                used += 1;
+                            }
+                        } else {
+                            bad = true;
+                        }
+                    }
+                }
             }
         }
-        i += step;
-        if b == b'\n' || b == b'\r' || b == b'\t' {
-            b = b' ';
-        }
-        if b < 32 || b > 126 {
-            b = b'?';
-        }
-        if out.len() < 80 {
-            out.push(b);
-        } else {
-            truncated = true;
-            break;
-        }
+        pos = end + 1;
     }
-    if truncated {
-        out.push(b'.');
-        out.push(b'.');
-        out.push(b'.');
-    }
-}
-
-fn bytes_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-fn bytes_contains(haystack: &[u8], needle: &[u8]) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    let mut i = 0;
-    while i + needle.len() <= haystack.len() {
-        if bytes_eq(&haystack[i..i + needle.len()], needle) {
-            return true;
-        }
-        i += 1;
-    }
-    false
-}
-
-fn short_flag_has(word: &[u8], ch: u8) -> bool {
-    if word.len() < 2 || word[0] != b'-' || word[1] == b'-' {
-        return false;
-    }
-    let mut i = 1;
-    while i < word.len() {
-        let b = word[i];
-        if b == ch {
-            return true;
-        }
-        if !((b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z')) {
-            return false;
-        }
-        i += 1;
-    }
-    false
-}
-
-fn short_flag_ending(word: &[u8], ch: u8) -> bool {
-    if word.len() < 2 || word[0] != b'-' || word[1] == b'-' {
-        return false;
-    }
-    if word[word.len() - 1] != ch {
-        return false;
-    }
-    let mut i = 1;
-    while i + 1 < word.len() {
-        let b = word[i];
-        if !((b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z')) {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-fn token_base(word: &[u8]) -> &[u8] {
-    let mut i = word.len();
-    while i > 0 {
-        if word[i - 1] == b'/' {
-            return &word[i..word.len()];
-        }
-        i -= 1;
-    }
-    word
-}
-
-fn is_cmd_sep(b: u8) -> bool {
-    b == b' ' || b == b'\t' || b == b'\n' || b == b'\r' || b == b';' || b == b'|' || b == b'&' || b == b'(' || b == b')' || b == b'<' || b == b'>'
-}
-
-fn encoded_sep_len(c: &[u8], p: usize) -> usize {
-    if p + 2 < c.len() && c[p] == b'%' && c[p + 1] == b'0' {
-        let k = c[p + 2];
-        if k == b'A' || k == b'a' || k == b'D' || k == b'd' || k == b'9' {
-            return 3;
-        }
+    if !bad && command.is_some() && yes > used {
+        println!("RUN");
+        println!("You said yes to this exact command, and it may run once.");
+    } else {
+        println!("HOLD");
+        println!("There is no unused yes for this exact command.");
     }
     0
 }
 
-fn is_redirect_target_sep(b: u8) -> bool {
-    b == b' ' || b == b'\t' || b == b'\n' || b == b'\r' || b == b';' || b == b'|' || b == b'&' || b == b'<' || b == b'>' || b == b'(' || b == b')'
+fn unreadable() -> u8 {
+    println!("BAD_FACTS");
+    println!("The record of this turn could not be read, so nothing is confirmed.");
+    0
 }
 
-fn has_heredoc_write(c: &[u8]) -> bool {
-    let mut i = 0;
-    while i + 1 < c.len() {
-        if c[i] == b'<' && c[i + 1] == b'<' {
-            let mut j = i + 2;
-            if j < c.len() && c[j] == b'-' {
-                j += 1;
+// Ends the sentence, naming anything that ran outside the box.
+fn finish(outside: u64) -> u8 {
+    if outside == 1 {
+        print!("; 1 command you approved ran outside the box");
+    } else if outside > 1 {
+        print!("; {} commands you approved ran outside the box", outside);
+    }
+    println!(".");
+    0
+}
+
+fn say(word: &str, sentence: &str, outside: u64) -> u8 {
+    println!("{}", word);
+    print!("{}", sentence);
+    finish(outside)
+}
+
+fn unchecked(files: Option<u64>, outside: u64) -> u8 {
+    println!("UNCHECKED");
+    match files {
+        Some(n) => {
+            if n == 1 {
+                print!("1 file changed and no check has run on it yet");
+            } else {
+                print!("{} files changed and no check has run on them yet", n);
             }
-            while j < c.len() && (c[j] == b' ' || c[j] == b'\t') {
-                j += 1;
-            }
-            if j < c.len() && (c[j] == b'\'' || c[j] == b'"') {
-                j += 1;
-            }
-            if j < c.len() {
-                let b = c[j];
-                if (b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z') || b == b'_' || b == b'\\' {
-                    return true;
+        }
+        None => print!("Files changed and no check has run on them yet"),
+    }
+    finish(outside)
+}
+
+fn facts(data: &[u8], from: usize) -> u8 {
+    let mut start: Option<&[u8]> = None;
+    let mut end_tree: Option<&[u8]> = None;
+    let mut files: Option<u64> = None;
+    let mut outside: Option<u64> = None;
+    let mut before: Option<&[u8]> = None;
+    let mut stopped = false;
+    // (tree the check left behind, exit was 0)
+    let mut checks: Vec<(&[u8], bool)> = Vec::new();
+    let mut bad = false;
+    let mut pos = from;
+    while pos < data.len() {
+        let end = line_end(data, pos);
+        if end > pos {
+            let f = fields(&data[pos..end]);
+            let n = f.len();
+            let mut i = 0;
+            while i < n {
+                if !printable(f[i]) {
+                    bad = true;
                 }
+                i += 1;
             }
+            let key = f[0];
+            if key == b"check" && n == 6 {
+                if exit_code(f[3]) && (f[4] == b"agent" || f[4] == b"stolos") {
+                    checks.push((f[2], f[3] == b"0"));
+                } else {
+                    bad = true;
+                }
+            } else if n != 2 {
+                bad = true;
+            } else if key == b"start" && start.is_none() {
+                start = Some(f[1]);
+            } else if key == b"end" && end_tree.is_none() {
+                end_tree = Some(f[1]);
+            } else if key == b"files" && files.is_none() {
+                files = number(f[1]);
+                bad = bad || files.is_none();
+            } else if key == b"outside" && outside.is_none() {
+                outside = number(f[1]);
+                bad = bad || outside.is_none();
+            } else if key == b"before" && before.is_none() && exit_code(f[1]) {
+                before = Some(f[1]);
+            } else if key == b"stopped" && !stopped {
+                stopped = true;
+            } else {
+                bad = true;
+            }
+        }
+        pos = end + 1;
+    }
+    if bad || start.is_none() || end_tree.is_none() {
+        return unreadable();
+    }
+    let mut out: u64 = 0;
+    if let Some(n) = outside {
+        out = n;
+    }
+    if stopped {
+        return say("STOPPED", "This was stopped before it finished, so nothing is confirmed", out);
+    }
+
+    // Only a check that left exactly the final files says anything about them.
+    let mut result: Option<bool> = None;
+    let mut i = 0;
+    while i < checks.len() {
+        if Some(checks[i].0) == end_tree {
+            result = Some(checks[i].1);
         }
         i += 1;
     }
-    false
-}
-
-fn has_redirect_write(c: &[u8]) -> bool {
-    let mut i = 0;
-    let mut quote: u8 = 0;
-    while i < c.len() {
-        let ch = c[i];
-        if quote != 0 {
-            if ch == b'\\' && quote == b'"' && i + 1 < c.len() {
-                i += 2;
-                continue;
+    let same = start == end_tree;
+    let passed = match result {
+        Some(p) => p,
+        None => {
+            if same {
+                return say("ANSWERED", "Answered without changing any files", out);
             }
-            if ch == quote {
-                quote = 0;
-            }
-            i += 1;
-            continue;
+            return unchecked(files, out);
         }
-        if ch == b'\'' || ch == b'"' {
-            quote = ch;
-            i += 1;
-            continue;
+    };
+    if same {
+        if passed {
+            return say("CHECKED", "No files changed, and the check passed", out);
         }
-        if ch == b'\\' && i + 1 < c.len() {
-            i += 2;
-            continue;
-        }
-        if ch == b'>' {
-            let mut j = i + 1;
-            if j < c.len() && (c[j] == b'>' || c[j] == b'|') {
-                j += 1;
-            }
-            if j < c.len() && c[j] == b'&' {
-                i = j + 1;
-                continue;
-            }
-            while j < c.len() && (c[j] == b' ' || c[j] == b'\t') {
-                j += 1;
-            }
-            let start = j;
-            while j < c.len() && !is_redirect_target_sep(c[j]) {
-                j += 1;
-            }
-            let mut target = &c[start..j];
-            if target.len() >= 2 {
-                let first = target[0];
-                let last = target[target.len() - 1];
-                if (first == b'\'' && last == b'\'') || (first == b'"' && last == b'"') {
-                    target = &target[1..target.len() - 1];
-                }
-            }
-            if target.len() > 0
-                && !bytes_eq(target, b"-")
-                && !bytes_eq(target, b"/dev/null")
-                && !bytes_eq(target, b"/dev/stdout")
-                && !bytes_eq(target, b"/dev/stderr")
-                && !bytes_eq(target, b"/dev/tty")
-            {
-                return true;
-            }
-            i = j;
-            continue;
-        }
-        i += 1;
+        return say("CHECK_FAILED", "No files changed, and the check did not pass", out);
     }
-    false
-}
-
-fn is_gate_file_writer(t: &[u8]) -> bool {
-    bytes_eq(t, b"rm") || bytes_eq(t, b"rmdir") || bytes_eq(t, b"unlink") || bytes_eq(t, b"shred")
-        || bytes_eq(t, b"mv") || bytes_eq(t, b"cp") || bytes_eq(t, b"ln") || bytes_eq(t, b"touch")
-        || bytes_eq(t, b"truncate") || bytes_eq(t, b"tee") || bytes_eq(t, b"chmod") || bytes_eq(t, b"chown")
-        || bytes_eq(t, b"install") || bytes_eq(t, b"mkdir") || bytes_eq(t, b"dd") || bytes_eq(t, b"patch")
-}
-
-fn is_gate_inline_writer(t: &[u8]) -> bool {
-    bytes_eq(t, b"python") || bytes_eq(t, b"python3") || bytes_eq(t, b"node") || bytes_eq(t, b"nodejs")
-        || bytes_eq(t, b"perl") || bytes_eq(t, b"ruby") || bytes_eq(t, b"php") || bytes_eq(t, b"deno") || bytes_eq(t, b"bun")
-}
-
-fn is_gate_shell(t: &[u8]) -> bool {
-    bytes_eq(t, b"bash") || bytes_eq(t, b"sh") || bytes_eq(t, b"zsh") || bytes_eq(t, b"dash")
-        || bytes_eq(t, b"fish") || bytes_eq(t, b"ksh")
-}
-
-fn is_gate_find_flag(t: &[u8]) -> bool {
-    bytes_eq(t, b"-delete") || bytes_eq(t, b"-exec") || bytes_eq(t, b"-execdir") || bytes_eq(t, b"-ok")
-        || bytes_eq(t, b"-okdir") || bytes_eq(t, b"-fprint") || bytes_eq(t, b"-fprint0")
-        || bytes_eq(t, b"-fprintf") || bytes_eq(t, b"-fls")
-}
-
-fn is_gate_inline_flag(a: &[u8]) -> bool {
-    bytes_eq(a, b"-")
-        || bytes_eq(a, b"-c")
-        || bytes_eq(a, b"-e")
-        || bytes_eq(a, b"--eval")
-        || bytes_eq(a, b"--print")
-        || starts_with_token(a, b"--eval=")
-        || starts_with_token(a, b"--print=")
-        || short_flag_ending(a, b'c')
-        || short_flag_ending(a, b'e')
-}
-
-fn is_gate_write_script(t: &[u8]) -> bool {
-    bytes_eq(t, b"build") || bytes_eq(t, b"prebuild") || bytes_eq(t, b"postbuild") || bytes_eq(t, b"dev")
-        || bytes_eq(t, b"start") || bytes_eq(t, b"prepare") || bytes_eq(t, b"prepublish")
-        || bytes_eq(t, b"prepublishOnly") || bytes_eq(t, b"install") || bytes_eq(t, b"postinstall")
-        || bytes_eq(t, b"codegen") || bytes_eq(t, b"generate") || bytes_eq(t, b"migrate")
-        || bytes_eq(t, b"fix") || bytes_eq(t, b"format") || bytes_eq(t, b"lint:fix")
-        || bytes_eq(t, b"update") || bytes_eq(t, b"release") || bytes_eq(t, b"deploy")
-}
-
-fn is_gate_git_writer(t: &[u8]) -> bool {
-    bytes_eq(t, b"checkout") || bytes_eq(t, b"switch") || bytes_eq(t, b"restore") || bytes_eq(t, b"reset")
-        || bytes_eq(t, b"clean") || bytes_eq(t, b"rm") || bytes_eq(t, b"mv") || bytes_eq(t, b"apply")
-        || bytes_eq(t, b"am") || bytes_eq(t, b"cherry-pick") || bytes_eq(t, b"rebase")
-        || bytes_eq(t, b"merge") || bytes_eq(t, b"stash") || bytes_eq(t, b"pull") || bytes_eq(t, b"clone")
-        || bytes_eq(t, b"init") || bytes_eq(t, b"commit") || bytes_eq(t, b"add") || bytes_eq(t, b"tag")
-        || bytes_eq(t, b"branch") || bytes_eq(t, b"config") || bytes_eq(t, b"gc") || bytes_eq(t, b"prune")
-        || bytes_eq(t, b"worktree")
-}
-
-fn is_gate_package_dirty(t: &[u8]) -> bool {
-    bytes_eq(t, b"install") || bytes_eq(t, b"i") || bytes_eq(t, b"ci") || bytes_eq(t, b"add")
-        || bytes_eq(t, b"remove") || bytes_eq(t, b"uninstall") || bytes_eq(t, b"update")
-        || bytes_eq(t, b"upgrade") || bytes_eq(t, b"dedupe") || bytes_eq(t, b"prune")
-        || bytes_eq(t, b"publish") || bytes_eq(t, b"pack") || bytes_eq(t, b"init") || bytes_eq(t, b"version")
-}
-
-fn gate_strip_quotes(word: &[u8]) -> &[u8] {
-    if word.len() >= 2 {
-        let first = word[0];
-        let last = word[word.len() - 1];
-        if (first == b'\'' && last == b'\'') || (first == b'"' && last == b'"') {
-            return &word[1..word.len() - 1];
+    if passed {
+        return say("VERIFIED", "The changes were checked and the check passed", out);
+    }
+    if let Some(code) = before {
+        if !(code == b"0") {
+            return say("FAILED_BEFORE", "The check did not pass, and it was not passing before this turn either", out);
         }
     }
-    word
-}
-
-fn gate_token_base(word: &[u8]) -> &[u8] {
-    token_base(gate_strip_quotes(word))
-}
-
-fn is_gate_stop_base(t: &[u8]) -> bool {
-    is_gate_file_writer(t) || is_gate_inline_writer(t) || is_gate_shell(t)
-        || bytes_eq(t, b"sed") || bytes_eq(t, b"awk") || bytes_eq(t, b"gawk") || bytes_eq(t, b"mawk")
-        || bytes_eq(t, b"nawk") || bytes_eq(t, b"find") || bytes_eq(t, b"npm") || bytes_eq(t, b"yarn")
-        || bytes_eq(t, b"pnpm") || bytes_eq(t, b"bun") || bytes_eq(t, b"make") || bytes_eq(t, b"gmake")
-        || bytes_eq(t, b"git") || bytes_eq(t, b"eval") || bytes_eq(t, b"curl") || bytes_eq(t, b"wget")
-}
-
-fn check_command_may_write(cmd: &[u8]) -> bool {
-    if cmd.is_empty() {
-        return false;
-    }
-    if has_heredoc_write(cmd) {
-        return true;
-    }
-    if has_redirect_write(cmd) {
-        return true;
-    }
-    let mut tokens: Vec<&[u8]> = Vec::new();
-    let mut p = 0;
-    while p < cmd.len() {
-        let es = encoded_sep_len(cmd, p);
-        if is_cmd_sep(cmd[p]) {
-            p += 1;
-            continue;
-        }
-        if es > 0 {
-            p += es;
-            continue;
-        }
-        let start = p;
-        while p < cmd.len() && !is_cmd_sep(cmd[p]) && encoded_sep_len(cmd, p) == 0 {
-            p += 1;
-        }
-        tokens.push(&cmd[start..p]);
-    }
-    let mut i = 0;
-    while i < tokens.len() {
-        let base = gate_token_base(tokens[i]);
-        if is_gate_file_writer(base) {
-            return true;
-        }
-        if bytes_eq(base, b"sed") {
-            let mut j = i + 1;
-            while j < tokens.len() {
-                let raw = tokens[j];
-                let nb = gate_token_base(raw);
-                if !bytes_eq(nb, b"sed") && is_gate_stop_base(nb) {
-                    break;
-                }
-                if short_flag_has(raw, b'i') || starts_with_token(raw, b"--in-place") {
-                    return true;
-                }
-                j += 1;
-            }
-        }
-        if bytes_eq(base, b"find") {
-            let mut j = i + 1;
-            while j < tokens.len() {
-                if is_gate_find_flag(tokens[j]) {
-                    return true;
-                }
-                if is_gate_stop_base(gate_token_base(tokens[j])) {
-                    break;
-                }
-                j += 1;
-            }
-        }
-        if is_gate_inline_writer(base) {
-            let mut j = i + 1;
-            while j < tokens.len() {
-                let raw = tokens[j];
-                if raw.len() > 0 && raw[0] != b'-' && is_gate_stop_base(gate_token_base(raw)) {
-                    break;
-                }
-                if is_gate_inline_flag(raw) {
-                    return true;
-                }
-                j += 1;
-            }
-        }
-        if is_gate_shell(base) {
-            let mut j = i + 1;
-            while j < tokens.len() {
-                let raw = tokens[j];
-                if raw.len() > 0 && raw[0] != b'-' && is_gate_stop_base(gate_token_base(raw)) {
-                    break;
-                }
-                if bytes_eq(raw, b"-c") || short_flag_ending(raw, b'c') {
-                    return true;
-                }
-                j += 1;
-            }
-        }
-        if bytes_eq(base, b"make") || bytes_eq(base, b"gmake") {
-            return true;
-        }
-        if bytes_eq(base, b"git") {
-            let mut j = i + 1;
-            while j < tokens.len() {
-                let raw = tokens[j];
-                if raw.len() > 0 && raw[0] == b'-' {
-                    j += 1;
-                    continue;
-                }
-                if is_gate_git_writer(raw) {
-                    return true;
-                }
-                break;
-            }
-        }
-        if bytes_eq(base, b"npm") || bytes_eq(base, b"pnpm") || bytes_eq(base, b"yarn") || bytes_eq(base, b"bun") {
-            let mut j = i + 1;
-            while j < tokens.len() && tokens[j].len() > 0 && tokens[j][0] == b'-' {
-                let f = tokens[j];
-                if bytes_eq(f, b"-C") || bytes_eq(f, b"--prefix") || bytes_eq(f, b"--cwd") || bytes_eq(f, b"-c") || bytes_eq(f, b"--dir") {
-                    j += 1;
-                }
-                j += 1;
-            }
-            if j < tokens.len() {
-                let sub = tokens[j];
-                if is_gate_package_dirty(sub) {
-                    return true;
-                }
-                if bytes_eq(sub, b"run") || bytes_eq(sub, b"run-script") {
-                    if j + 1 < tokens.len() && is_gate_write_script(tokens[j + 1]) {
-                        return true;
-                    }
-                } else if (bytes_eq(base, b"yarn") || bytes_eq(base, b"pnpm")) && is_gate_write_script(sub) {
-                    return true;
-                }
-            }
-        }
-        i += 1;
-    }
-    false
+    say("FAILED", "The check did not pass on the changed files", out)
 }
 
 fn main() -> u8 {
     let path = match env::args().nth(1) {
         Some(it) => it,
-        None => {
-            println!("FAILED");
-            println!("No receipt path was given.");
-            return 0;
-        }
+        None => return unreadable(),
     };
     let data = match fs::read(&path) {
         Ok(it) => it,
         Err(_) => return 1,
     };
-
-    let mut edit_count: u64 = 0;
-    let mut has_edit = false;
-    let mut first_edit: u64 = 0;
-    let mut last_edit: u64 = 0;
-    let mut check_count: u64 = 0;
-    let mut checks: Vec<(u64, bool, Option<i64>)> = Vec::new();
-    let mut check_commands: Vec<Vec<u8>> = Vec::new();
-    let mut has_contract = false;
-    let mut contract_invalid = false;
-    let mut contract_late = false;
-    let mut check_available = false;
-    let mut any_check_failed = false;
-    let mut malformed_criterion = false;
-    let mut shell_failed = false;
-    let mut any_shell_failed = false;
-    let mut shell_failed_cmd: Option<&[u8]> = None;
-    let mut shell_unknown = false;
-    let mut one_way_delete_indices: Vec<u64> = Vec::new();
-    let mut one_way_indices: Vec<u64> = Vec::new();
-    let mut evidence_active = false;
-    let mut evidence_malformed: u64 = 0;
-    let mut evidence_bad_id: u64 = 0;
-    let mut evidence_bad_has_id = false;
-    let mut evidence_session: Option<&[u8]> = None;
-    let mut evidence_turn: Option<&[u8]> = None;
-    let mut evidence_events: Vec<(u64, &[u8], &[u8])> = Vec::new();
-    // (role: 1 edit, 2 check, 3 other, index, seq)
-    let mut evidence_refs: Vec<(u64, u64, u64)> = Vec::new();
-    // (baseline_state_ok, baseline_has_at, baseline_at, result_code, result_has_at, result_at)
-    let mut criteria: Vec<(bool, bool, u64, u64, bool, u64)> = Vec::new();
-
-    let mut line_start = 0;
-    while line_start < data.len() {
-        let mut line_end = line_start;
-        while line_end < data.len() && data[line_end] != b'\n' {
-            line_end += 1;
-        }
-        let mut start = line_start;
-        let mut end = line_end;
-        while start < end && (data[start] == b' ' || data[start] == b'\t' || data[start] == b'\r') {
-            start += 1;
-        }
-        while end > start && (data[end - 1] == b' ' || data[end - 1] == b'\t' || data[end - 1] == b'\r') {
-            end -= 1;
-        }
-        let mut tokens: Vec<&[u8]> = Vec::new();
-        let mut p = start;
-        while p < end {
-            while p < end && (data[p] == b' ' || data[p] == b'\t') {
-                p += 1;
-            }
-            let token_start = p;
-            while p < end && data[p] != b' ' && data[p] != b'\t' {
-                p += 1;
-            }
-            if p > token_start {
-                tokens.push(&data[token_start..p]);
-            }
-        }
-        if tokens.len() >= 1 && tokens[0] == b"evidence_ledger" {
-            evidence_active = true;
-            if (tokens.len() != 2 || tokens[1] != b"v1") && evidence_malformed == 0 {
-                evidence_malformed = 1;
-            }
-        } else if tokens.len() >= 1 && tokens[0] == b"session" {
-            if tokens.len() == 2 {
-                evidence_session = Some(tokens[1]);
-            } else if evidence_malformed == 0 {
-                evidence_malformed = 2;
-            }
-        } else if tokens.len() >= 1 && tokens[0] == b"turn" {
-            if tokens.len() == 2 {
-                evidence_turn = Some(tokens[1]);
-            } else if evidence_malformed == 0 {
-                evidence_malformed = 3;
-            }
-        } else if tokens.len() >= 1 && tokens[0] == b"evidence_event" {
-            let mut id_opt: Option<u64> = None;
-            if tokens.len() >= 2 {
-                id_opt = parse_u64(tokens[1]);
-            }
-            let mut ok = tokens.len() == 5;
-            if let Some(id) = id_opt {
-                if id == 0 || tokens[1][0] == b'0' {
-                    ok = false;
-                }
-            } else {
-                ok = false;
-            }
-            if ok {
-                if let Some(seq) = id_opt {
-                    evidence_events.push((seq, tokens[2], tokens[3]));
-                }
-            } else if evidence_malformed == 0 {
-                if let Some(id) = id_opt {
-                    evidence_malformed = 4;
-                    evidence_bad_id = id;
-                    evidence_bad_has_id = true;
-                } else {
-                    evidence_malformed = 5;
-                }
-            }
-        } else if tokens.len() >= 1 && tokens[0] == b"evidence_ref" {
-            let mut role_code: u64 = 99;
-            if tokens.len() >= 2 {
-                if tokens[1] == b"edit" {
-                    role_code = 1;
-                } else if tokens[1] == b"check" {
-                    role_code = 2;
-                } else if tokens[1] == b"edit_approval" {
-                    role_code = 3;
-                } else if tokens[1] == b"check_approval" {
-                    role_code = 4;
-                } else if tokens[1] == b"baseline" {
-                    role_code = 5;
-                } else if tokens[1] == b"result" {
-                    role_code = 6;
-                }
-            }
-            let mut ok = tokens.len() == 4 && role_code != 99;
-            let mut index: u64 = 0;
-            let mut seq: u64 = 0;
-            if ok {
-                match parse_u64(tokens[2]) {
-                    Some(v) => {
-                        index = v;
-                    }
-                    None => {
-                        ok = false;
-                    }
-                }
-                match parse_u64(tokens[3]) {
-                    Some(v) => {
-                        seq = v;
-                    }
-                    None => {
-                        ok = false;
-                    }
-                }
-                if seq == 0 || tokens[3][0] == b'0' {
-                    ok = false;
-                }
-            }
-            if ok {
-                evidence_refs.push((role_code, index, seq));
-            } else if evidence_malformed == 0 {
-                evidence_malformed = 6;
-            }
-        } else if tokens.len() >= 4 && tokens[0] == b"edit" {
-            if let Some(at) = parse_u64(tokens[1]) {
-                if tokens[3] == b"shell" {
-                    if tokens.len() < 6 {
-                        shell_unknown = true;
-                    } else {
-                        let exit_opt = if tokens[4] == b"-" {
-                            None
-                        } else {
-                            parse_i64(tokens[4])
-                        };
-                        let outcome_ok = tokens[5] == b"ok";
-                        let exit_ok = match exit_opt {
-                            Some(0) => true,
-                            _ => false,
-                        };
-                        if !outcome_ok || !exit_ok {
-                            if tokens[5] == b"failed" || (exit_opt.is_some() && exit_opt != Some(0)) {
-                                shell_failed = true;
-                                any_shell_failed = true;
-                                shell_failed_cmd = if tokens.len() >= 7 && tokens[6] != b"-" { Some(tokens[6]) } else { None };
-                            } else {
-                                shell_unknown = true;
-                            }
-                        } else {
-                            shell_failed = false;
-                            shell_failed_cmd = None;
-                        }
-                    }
-                }
-                edit_count += 1;
-                if !has_edit || at < first_edit {
-                    first_edit = at;
-                }
-                if !has_edit || at > last_edit {
-                    last_edit = at;
-                }
-                has_edit = true;
-            }
-        } else if tokens.len() >= 5 && tokens[0] == b"check" {
-            if let Some(at) = parse_u64(tokens[1]) {
-                check_count += 1;
-                let passed = tokens[2] == b"pass";
-                if !passed {
-                    any_check_failed = true;
-                }
-                let exit_code = if tokens[3] == b"-" {
-                    None
-                } else {
-                    parse_i64(tokens[3])
-                };
-                checks.push((at, passed, exit_code));
-                let mut cmd: Vec<u8> = Vec::new();
-                let mut ti = 4;
-                while ti < tokens.len() {
-                    if ti > 4 {
-                        cmd.push(b' ');
-                    }
-                    let tok = tokens[ti];
-                    let mut tj = 0;
-                    while tj < tok.len() {
-                        cmd.push(tok[tj]);
-                        tj += 1;
-                    }
-                    ti += 1;
-                }
-                check_commands.push(cmd);
-            }
-        } else if tokens.len() >= 6 && tokens[0] == b"approval" && tokens[1] == b"edit" && tokens[4] == b"one-way" {
-            if let Some(idx) = parse_u64(tokens[2]) {
-                if tokens[3] != b"-" && tokens[3].len() > 0 {
-                    let mut seen = false;
-                    let mut j = 0;
-                    while j < one_way_indices.len() {
-                        if one_way_indices[j] == idx {
-                            seen = true;
-                        }
-                        j += 1;
-                    }
-                    if !seen {
-                        one_way_indices.push(idx);
-                    }
-                }
-                if starts_with_token(tokens[5], b"Shell%20delete") || starts_with_token(tokens[5], b"Deletes%20outside") {
-                    let mut seen = false;
-                    let mut j = 0;
-                    while j < one_way_delete_indices.len() {
-                        if one_way_delete_indices[j] == idx {
-                            seen = true;
-                        }
-                        j += 1;
-                    }
-                    if !seen {
-                        one_way_delete_indices.push(idx);
-                    }
-                }
-            }
-        } else if tokens.len() == 2 && tokens[0] == b"check_available" {
-            check_available = tokens[1] == b"yes";
-        } else if tokens.len() >= 2 && tokens[0] == b"contract_request" {
-            has_contract = true;
-        } else if tokens.len() >= 2 && tokens[0] == b"contract_late" {
-            has_contract = true;
-            contract_late = true;
-        } else if tokens.len() >= 2 && tokens[0] == b"contract_invalid" {
-            has_contract = true;
-            contract_invalid = true;
-        } else if tokens.len() >= 1 && tokens[0] == b"criterion" {
-            if tokens.len() != 11 || parse_u64(tokens[1]).is_none() || !has_contract {
-                malformed_criterion = true;
-            } else {
-                let is_artifact = tokens[2] == b"artifact";
-                let baseline_ok = if is_artifact {
-                    tokens[5] == b"exists" || tokens[5] == b"absent"
-                } else {
-                    (tokens[5] == b"pass" || tokens[5] == b"fail")
-                        && tokens[6] != b"-"
-                        && parse_i64(tokens[6]).is_some()
-                };
-                let mut base_has_at = false;
-                let mut base_at: u64 = 0;
-                if let Some(at) = parse_u64(tokens[7]) {
-                    base_has_at = true;
-                    base_at = at;
-                }
-                let result_state_ok = tokens[8] == b"pass"
-                    || tokens[8] == b"fail"
-                    || tokens[8] == b"missing"
-                    || tokens[8] == b"error";
-                let result_exit_ok = is_artifact
-                    || tokens[8] == b"missing"
-                    || tokens[8] == b"error"
-                    || (tokens[9] != b"-" && parse_i64(tokens[9]).is_some());
-                let result_code: u64 = if tokens[8] == b"pass" {
-                    1
-                } else if tokens[8] == b"fail" {
-                    2
-                } else {
-                    0
-                };
-                let mut result_has_at = false;
-                let mut result_at: u64 = 0;
-                if let Some(at) = parse_u64(tokens[10]) {
-                    result_has_at = true;
-                    result_at = at;
-                }
-                if !result_state_ok || !result_exit_ok {
-                    criteria.push((baseline_ok, base_has_at, base_at, 0, result_has_at, result_at));
-                } else {
-                    criteria.push((baseline_ok, base_has_at, base_at, result_code, result_has_at, result_at));
-                }
-            }
-        }
-        line_start = line_end + 1;
+    let end = line_end(&data, 0);
+    let head = &data[0..end];
+    let mut from = end;
+    if end < data.len() {
+        from = end + 1;
     }
-
-    if evidence_active {
-        if evidence_malformed != 0 {
-            println!("INCONCLUSIVE");
-            if evidence_malformed == 1 {
-                println!("Evidence ledger version is unsupported: expected evidence_ledger v1.");
-            } else if evidence_malformed == 2 {
-                println!("Evidence session line is malformed.");
-            } else if evidence_malformed == 3 {
-                println!("Evidence turn line is malformed.");
-            } else if evidence_malformed == 4 && evidence_bad_has_id {
-                println!("Evidence event {} is malformed: expected ID, session, turn and type.", evidence_bad_id);
-            } else if evidence_malformed == 4 || evidence_malformed == 5 {
-                println!("Evidence event line is malformed: expected ID, session, turn and type.");
-            } else {
-                println!("Evidence reference is malformed: expected role, index and ID.");
-            }
-            return 0;
-        }
-        let receipt_session = match evidence_session {
-            Some(v) => v,
-            None => {
-                println!("INCONCLUSIVE");
-                println!("Evidence session is missing: receipt does not name its session.");
-                return 0;
-            }
-        };
-        let receipt_turn = match evidence_turn {
-            Some(v) => v,
-            None => {
-                println!("INCONCLUSIVE");
-                println!("Evidence turn is missing: receipt does not name its turn.");
-                return 0;
-            }
-        };
-        let mut i = 0;
-        while i < evidence_events.len() {
-            let ev = evidence_events[i];
-            let mut j = 0;
-            while j < i {
-                if evidence_events[j].0 == ev.0 {
-                    println!("INCONCLUSIVE");
-                    println!("Evidence event {} is duplicated: two replay events claim this ID.", ev.0);
-                    return 0;
-                }
-                j += 1;
-            }
-            if ev.1 != receipt_session {
-                println!("INCONCLUSIVE");
-                println!("Evidence event {} is foreign: it is not from this session.", ev.0);
-                return 0;
-            }
-            if ev.2 != receipt_turn {
-                println!("INCONCLUSIVE");
-                println!("Evidence event {} is foreign: it is not from this turn.", ev.0);
-                return 0;
-            }
-            i += 1;
-        }
-        i = 0;
-        while i < evidence_refs.len() {
-            let r = evidence_refs[i];
-            let mut found = false;
-            let mut j = 0;
-            while j < evidence_events.len() {
-                if evidence_events[j].0 == r.2 {
-                    found = true;
-                }
-                j += 1;
-            }
-            if !found {
-                println!("INCONCLUSIVE");
-                println!("Evidence event {} is missing: no replay event resolves it.", r.2);
-                return 0;
-            }
-            i += 1;
-        }
-        i = 0;
-        while i < evidence_events.len() {
-            let seq = evidence_events[i].0;
-            let mut used = false;
-            let mut j = 0;
-            while j < evidence_refs.len() {
-                if evidence_refs[j].2 == seq {
-                    used = true;
-                }
-                j += 1;
-            }
-            if !used {
-                println!("INCONCLUSIVE");
-                println!("Evidence event {} is unreferenced: no receipt item points to it.", seq);
-                return 0;
-            }
-            i += 1;
-        }
-        let mut ref_keys: Vec<(u64, u64)> = Vec::new();
-        i = 0;
-        while i < evidence_refs.len() {
-            let r = evidence_refs[i];
-            let in_range = if r.0 == 1 || r.0 == 3 {
-                r.1 < edit_count
-            } else if r.0 == 2 || r.0 == 4 {
-                r.1 < check_count
-            } else {
-                r.1 < (criteria.len() as u64)
-            };
-            if !in_range {
-                println!("INCONCLUSIVE");
-                if r.0 == 1 {
-                    println!("Evidence reference edit {} is out of range.", r.1);
-                } else if r.0 == 2 {
-                    println!("Evidence reference check {} is out of range.", r.1);
-                } else if r.0 == 3 {
-                    println!("Evidence reference edit_approval {} is out of range.", r.1);
-                } else if r.0 == 4 {
-                    println!("Evidence reference check_approval {} is out of range.", r.1);
-                } else if r.0 == 5 {
-                    println!("Evidence reference baseline {} is out of range.", r.1);
-                } else {
-                    println!("Evidence reference result {} is out of range.", r.1);
-                }
-                return 0;
-            }
-            let mut duplicate = false;
-            let mut j = 0;
-            while j < i {
-                if ref_keys[j].0 == r.0 && ref_keys[j].1 == r.1 {
-                    duplicate = true;
-                }
-                j += 1;
-            }
-            if duplicate {
-                println!("INCONCLUSIVE");
-                if r.0 == 1 {
-                    println!("Evidence reference edit {} is duplicated.", r.1);
-                } else if r.0 == 2 {
-                    println!("Evidence reference check {} is duplicated.", r.1);
-                } else if r.0 == 3 {
-                    println!("Evidence reference edit_approval {} is duplicated.", r.1);
-                } else if r.0 == 4 {
-                    println!("Evidence reference check_approval {} is duplicated.", r.1);
-                } else if r.0 == 5 {
-                    println!("Evidence reference baseline {} is duplicated.", r.1);
-                } else {
-                    println!("Evidence reference result {} is duplicated.", r.1);
-                }
-                return 0;
-            }
-            ref_keys.push((r.0, r.1));
-            i += 1;
-        }
-        let mut edit_i: u64 = 0;
-        while edit_i < edit_count {
-            let mut found = false;
-            let mut j = 0;
-            while j < ref_keys.len() {
-                if ref_keys[j].0 == 1 && ref_keys[j].1 == edit_i {
-                    found = true;
-                }
-                j += 1;
-            }
-            if !found {
-                println!("INCONCLUSIVE");
-                println!("Evidence reference edit {} is missing.", edit_i);
-                return 0;
-            }
-            edit_i += 1;
-        }
-        let mut check_i: u64 = 0;
-        while check_i < check_count {
-            let mut found = false;
-            let mut j = 0;
-            while j < ref_keys.len() {
-                if ref_keys[j].0 == 2 && ref_keys[j].1 == check_i {
-                    found = true;
-                }
-                j += 1;
-            }
-            if !found {
-                println!("INCONCLUSIVE");
-                println!("Evidence reference check {} is missing.", check_i);
-                return 0;
-            }
-            check_i += 1;
-        }
-        let mut crit_i: usize = 0;
-        while crit_i < criteria.len() {
-            let c = criteria[crit_i];
-            if c.1 {
-                let mut found = false;
-                let mut j = 0;
-                while j < ref_keys.len() {
-                    if ref_keys[j].0 == 5 && ref_keys[j].1 == (crit_i as u64) {
-                        found = true;
-                    }
-                    j += 1;
-                }
-                if !found {
-                    println!("INCONCLUSIVE");
-                    println!("Evidence reference baseline {} is missing.", crit_i);
-                    return 0;
-                }
-            }
-            if c.4 {
-                let mut found = false;
-                let mut j = 0;
-                while j < ref_keys.len() {
-                    if ref_keys[j].0 == 6 && ref_keys[j].1 == (crit_i as u64) {
-                        found = true;
-                    }
-                    j += 1;
-                }
-                if !found {
-                    println!("INCONCLUSIVE");
-                    println!("Evidence reference result {} is missing.", crit_i);
-                    return 0;
-                }
-            }
-            crit_i += 1;
-        }
+    if head == b"stolos-facts 1" {
+        return facts(&data, from);
     }
-
-    if malformed_criterion {
-        has_contract = true;
-        contract_invalid = true;
+    if head == b"stolos-door 1" {
+        return door(&data, from);
     }
-
-    if has_contract && !contract_invalid {
-        if criteria.len() < 1 || criteria.len() > 3 {
-            println!("INCONCLUSIVE");
-            println!("Done contract must have one to three criteria.");
-            return 0;
-        }
-        let mut inconclusive = false;
-        let mut baseline_after_edit = false;
-        let mut result_missing = false;
-        let mut result_stale = false;
-        let mut any_fail = false;
-        let mut i = 0;
-        while i < criteria.len() {
-            let c = criteria[i];
-            if !contract_late && (!c.0 || !c.1) {
-                inconclusive = true;
-            } else if !contract_late && edit_count > 0 && c.2 >= first_edit {
-                baseline_after_edit = true;
-            } else if edit_count > 0 {
-                if c.3 == 0 || !c.4 {
-                    result_missing = true;
-                } else if c.5 <= last_edit {
-                    result_stale = true;
-                } else if c.3 == 2 {
-                    any_fail = true;
-                }
-            }
-            i += 1;
-        }
-        if inconclusive {
-            println!("INCONCLUSIVE");
-            println!("Missing baseline before the first edit for a done contract criterion.");
-            return 0;
-        }
-        if baseline_after_edit {
-            println!("INCONCLUSIVE");
-            println!("Missing baseline before the first edit for a done contract criterion.");
-            return 0;
-        }
-        if edit_count == 0 {
-            println!("NOT VERIFIED");
-            println!("No file changes to verify against the done contract.");
-            return 0;
-        }
-        if result_missing {
-            println!("INCONCLUSIVE");
-            println!("No post-edit evidence mapped to a done contract criterion.");
-            return 0;
-        }
-        if result_stale {
-            println!("INCONCLUSIVE");
-            println!("Evidence was not recorded after the final edit for a done contract criterion.");
-            return 0;
-        }
-        if any_fail {
-            println!("NOT VERIFIED");
-            println!("Done contract not verified: a criterion failed after the final edit.");
-            return 0;
-        }
-        println!("VERIFIED");
-        println!("Done contract verified: all criteria passed after the final edit.");
-        return 0;
-    }
-
-    if edit_count == 0 {
-        if checks.len() == 0 {
-            println!("NO_CHANGES");
-            println!("No file changes to verify.");
-            return 0;
-        }
-        let mut latest_check_i = 0;
-        let mut i = 0;
-        while i < checks.len() {
-            if i == 0 || checks[i].0 >= checks[latest_check_i].0 {
-                latest_check_i = i;
-            }
-            i += 1;
-        }
-        let c = checks[latest_check_i];
-        let mut cmd_out: Vec<u8> = Vec::new();
-        append_shell_command(&check_commands[latest_check_i], &mut cmd_out);
-        if c.1 {
-            if check_command_may_write(&check_commands[latest_check_i]) {
-                println!("NEEDS_CHECK");
-                println!("The check command can change files; run a check again.");
-                return 0;
-            }
-            println!("CHECK_PASSED");
-            if cmd_out.is_empty() {
-                println!("Check passed.");
-            } else {
-                print!("Check passed: `");
-                let mut ci = 0;
-                while ci < cmd_out.len() {
-                    print!("{}", cmd_out[ci] as char);
-                    ci += 1;
-                }
-                println!("`.");
-            }
-        } else {
-            println!("CHECK_FAILED");
-            if cmd_out.is_empty() {
-                println!("Check failed: the check did not pass.");
-            } else {
-                print!("Check failed: `");
-                let mut ci = 0;
-                while ci < cmd_out.len() {
-                    print!("{}", cmd_out[ci] as char);
-                    ci += 1;
-                }
-                println!("` did not pass.");
-            }
-        }
-        return 0;
-    }
-
-    let mut latest: Option<(u64, bool, Option<i64>)> = None;
-    let mut latest_i = 0;
-    let mut i = 0;
-    while i < checks.len() {
-        let c = checks[i];
-        if c.0 > last_edit {
-            match latest {
-                None => {
-                    latest = Some(c);
-                    latest_i = i;
-                }
-                Some(prev) => {
-                    if c.0 >= prev.0 {
-                        latest = Some(c);
-                        latest_i = i;
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-
-    let mut one_way_delete_count: u64 = 0;
-    let mut i = 0;
-    while i < one_way_delete_indices.len() {
-        if one_way_delete_indices[i] < edit_count {
-            one_way_delete_count += 1;
-        }
-        i += 1;
-    }
-    let all_one_way_delete = edit_count > 0 && one_way_delete_count == edit_count && !shell_unknown && !any_shell_failed && !any_check_failed;
-
-    let mut one_way_named_count: u64 = 0;
-    let mut i = 0;
-    while i < one_way_indices.len() {
-        if one_way_indices[i] < edit_count {
-            one_way_named_count += 1;
-        }
-        i += 1;
-    }
-    let has_one_way_approval = one_way_named_count > 0;
-    let done_ok = all_one_way_delete || (has_one_way_approval && !shell_unknown && !any_shell_failed && !check_available && !any_check_failed);
-
-    match latest {
-        None => {
-            if shell_failed {
-                println!("NOT VERIFIED");
-                let mut printed = false;
-                if let Some(tok) = shell_failed_cmd {
-                    let mut cmd: Vec<u8> = Vec::new();
-                    append_shell_command(tok, &mut cmd);
-                    if !cmd.is_empty() {
-                        print!("The command `");
-                        let mut ci = 0;
-                        while ci < cmd.len() {
-                            print!("{}", cmd[ci] as char);
-                            ci += 1;
-                        }
-                        println!("` failed. The edit is still applied.");
-                        printed = true;
-                    }
-                }
-                if !printed {
-                    println!("A shell command failed. The edit is still applied.");
-                }
-            } else if has_contract && contract_invalid {
-                println!("NEEDS_CHECK");
-                println!("Edit applied. The model's check plan was unusable.");
-            } else if done_ok {
-                println!("DONE");
-                println!("Done and recorded, nothing to check.");
-            } else if check_count == 0 && !any_check_failed && !check_available {
-                println!("UNPROVEN");
-                println!("No check found, so this edit is unproven.");
-            } else {
-                println!("NEEDS_CHECK");
-                if has_one_way_approval && !shell_unknown && !any_shell_failed && !any_check_failed {
-                    println!("One-way change approved; no check ran after the last edit.");
-                } else if check_count > 0 {
-                    println!("Code changed after the last check — run a check again.");
-                } else {
-                    println!("No check ran after the last edit.");
-                }
-            }
-        }
-        Some(c) => {
-            if c.1 {
-                println!("VERIFIED");
-                match c.2 {
-                    None => println!("Last check passed after the final edit."),
-                    Some(code) => println!("Last check passed after the final edit (exit {}).", code),
-                }
-            } else {
-                println!("FAILED");
-                let mut cmd_out: Vec<u8> = Vec::new();
-                append_shell_command(&check_commands[latest_i], &mut cmd_out);
-                if !cmd_out.is_empty() {
-                    print!("The command `");
-                    let mut ci = 0;
-                    while ci < cmd_out.len() {
-                        print!("{}", cmd_out[ci] as char);
-                        ci += 1;
-                    }
-                    println!("` failed.");
-                } else {
-                    match c.2 {
-                        None => println!("A command failed."),
-                        Some(code) => println!("A command failed (exit {}).", code),
-                    }
-                }
-            }
-        }
-    }
-    0
+    unreadable()
 }

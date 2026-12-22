@@ -1,0 +1,225 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { applyEvents, emptyRun, reduceEvents } from "../src/lib/run-state.ts";
+import { goal, helperNow, helperTask, liveLine, pendingAsks, phase, statusWord, turnChecks, workingHelpers } from "../src/lib/run-view.ts";
+import { duration, stepWords, workSummary } from "../src/lib/tool-text.ts";
+import type { FleetEvent } from "../src/lib/types.ts";
+
+let seq = 0;
+const ev = (type: string, data: object = {}, at = 1000 + seq * 100): FleetEvent => ({ seq: ++seq, at, type, data });
+const tool = (id: string, kind: string, rawInput: object, status = "completed") => ({ toolCallId: id, kind, rawInput, status });
+const start = () => [ev("turn.started", { turnId: "t1" }), ev("user.message", { text: "Fix the date bug\nplease" })];
+const result = (word: string, extra: object = {}) => ev("result", { turnId: "t1", word, line: "x", source: "rattle", undo: { ready: true }, ...extra });
+
+test("an empty run has no status and nothing to say", () => {
+  const s = emptyRun();
+  assert.equal(statusWord(s), null);
+  assert.equal(liveLine(s), null);
+  assert.equal(phase(s), null);
+});
+
+test("tool calls between two answers make one work line", () => {
+  const s = reduceEvents([
+    ...start(),
+    ev("tool.call", { tool: tool("a", "read", { path: "src/date.ts" }) }),
+    ev("tool.call", { tool: tool("b", "edit", { path: "src/date.ts" }, "in_progress") }),
+    ev("tool.update", { tool: tool("b", "edit", { path: "src/date.ts" }) }),
+    ev("message.delta", { role: "agent", messageId: "m1", text: "Fixed" }),
+    ev("message.delta", { role: "agent", messageId: "m1", text: " it." }),
+    ev("tool.call", { tool: tool("c", "execute", { command: "npm test" }, "in_progress") }),
+  ]);
+  assert.deepEqual(s.items.map((i) => i.kind), ["you", "work", "agent", "work"]);
+  assert.equal(s.items[1].kind === "work" && s.items[1].steps.length, 2);
+  assert.equal(s.items[2].kind === "agent" && s.items[2].text, "Fixed it.");
+  assert.equal(liveLine(s), "Running npm test");
+  assert.equal(statusWord(s), "Working");
+  assert.equal(goal(s), "Fix the date bug");
+});
+
+test("helpers, plan and hidden tools stay out of the work line", () => {
+  const s = reduceEvents([
+    ...start(),
+    ev("tool.call", { tool: { toolCallId: "s", name: "subagent", status: "in_progress" } }),
+    ev("tool.call", { tool: { toolCallId: "p", name: "mcp__stolos__plan", status: "completed" } }),
+    ev("plan", { steps: [{ text: "Write tests", state: "doing" }] }),
+    ev("helper", { id: "h1", name: "Mara", role: "builder", task: "Write the tests", state: "working" }),
+    ev("helper", { id: "h1", name: "Mara", role: "builder", task: "Write the tests", state: "working", doing: "Running npm test" }),
+  ]);
+  assert.deepEqual(s.items.map((i) => i.kind), ["you", "fleet"]);
+  assert.equal(workingHelpers(s)[0].doing, "Running npm test");
+  assert.equal(goal(s), "Write tests");
+});
+
+test("an ask waits, then settles once and becomes a line", () => {
+  const ask = { id: "q1", kind: "outside", from: "main", title: "Push", command: "git push", options: [{ id: "yes", label: "Yes", tone: "primary" }] };
+  const waiting = reduceEvents([...start(), ev("ask", ask)]);
+  assert.equal(statusWord(waiting), "Needs you");
+  assert.equal(pendingAsks(waiting).length, 1);
+  const done = applyEvents(waiting, [ev("ask.done", { id: "q1", choice: "yes", by: "you" }), ev("ask.done", { id: "q1", choice: "no", by: "you" })]);
+  assert.equal(pendingAsks(done).length, 0);
+  assert.equal(done.asks.q1.done?.choice, "yes");
+  assert.equal(done.items.filter((i) => i.kind === "answered").length, 1);
+  assert.equal(pendingAsks(waiting).length, 1, "the earlier state is untouched");
+});
+
+test("checks and the result belong to their turn", () => {
+  const check = (when: string, state: string) => ev("check", { id: "c-" + when, turnId: "t1", command: "npm test", state, by: "stolos", when });
+  const running = reduceEvents([...start(), check("after", "running")]);
+  assert.equal(phase(running), "Checking");
+  assert.equal(liveLine(running), "Checking: npm test");
+  const done = applyEvents(running, [
+    check("after", "passed"),
+    check("before", "failed"),
+    ev("changes", { turnId: "t1", from: "a", to: "b", files: [{ path: "a.ts", status: "changed", added: 1, removed: 0 }] }),
+    result("VERIFIED"),
+    ev("turn.ended", { stopReason: "end_turn" }),
+  ]);
+  assert.equal(statusWord(done), "Done");
+  assert.equal(turnChecks(done, "t1").after?.state, "passed");
+  assert.equal(turnChecks(done, "t1").before?.state, "failed");
+  assert.equal(done.items.at(-1)?.kind, "result");
+});
+
+test("an answered turn has no card; undo updates the same card", () => {
+  const answered = reduceEvents([...start(), result("ANSWERED"), ev("turn.ended", {})]);
+  assert.ok(!answered.items.some((i) => i.kind === "result"));
+  const undone = reduceEvents([
+    ...start(), result("VERIFIED"), ev("turn.ended", {}),
+    result("VERIFIED", { undo: { ready: false, done: { restored: ["a.ts"], kept: [] } } }),
+  ]);
+  assert.equal(undone.items.filter((i) => i.kind === "result").length, 1);
+  assert.deepEqual(undone.results.t1.undo.done?.restored, ["a.ts"]);
+});
+
+test("a helper's row says what it is for, or what it does right now", () => {
+  const h = { id: "h1", name: "Mara", role: "builder", state: "working" as const, startedAt: 1, steps: 2 };
+  const long = { ...h, task: "Slice: discount codes (10 percent and fixed amount). The user's ask, word for word: \"three new things\"" };
+  assert.equal(helperTask(long), "discount codes (10 percent and fixed amount)");
+  assert.equal(helperNow(long), "discount codes (10 percent and fixed amount), step 2");
+  assert.equal(helperNow({ ...long, doing: "Editing src/discount.js" }), "Editing src/discount.js");
+  assert.equal(helperTask({ ...h, task: "fix v1.2 of cart.js\nand test it" }), "fix v1.2 of cart.js");
+});
+
+test("a turn that a restart ended says so once, on its card", () => {
+  const s = reduceEvents([
+    ...start(),
+    result("STOPPED", { reason: "Stolos restarted before this finished." }),
+    ev("turn.ended", { turnId: "t1", stopReason: "connection_lost" }),
+  ]);
+  assert.deepEqual(s.items.map((i) => i.kind), ["you", "result"]);
+  assert.equal(s.results.t1.reason, "Stolos restarted before this finished.");
+});
+
+test("stopping leaves nothing looking busy", () => {
+  const s = reduceEvents([
+    ...start(),
+    ev("helper", { id: "h1", name: "Mara", role: "builder", task: "x", state: "working" }),
+    ev("ask", { id: "q", kind: "command", from: "main", title: "Run", options: [] }),
+    ev("check", { id: "c", turnId: "t1", command: "npm test", state: "running", by: "stolos", when: "after" }),
+    ev("turn.ended", { stopReason: "cancelled" }),
+  ]);
+  assert.equal(statusWord(s), "Stopped");
+  assert.equal(workingHelpers(s).length, 0);
+  assert.equal(pendingAsks(s).length, 0);
+  assert.equal(s.checks[0].state, "failed");
+});
+
+test("a used-up plan is one result card, not a notice as well", () => {
+  const line = "OpenCode Go has no allowance left for 5 hours. Pick another model to carry on.";
+  const s = reduceEvents([...start(), ev("notice", { text: line, tone: "bad" }), result("STOPPED", { line, limit: true }), ev("turn.ended", { stopReason: "allowance" })]);
+  assert.equal(s.results.t1.limit, true);
+  assert.equal(s.items.filter((i) => i.kind === "result").length, 1);
+  assert.equal(s.items.filter((i) => i.kind === "notice").length, 0);
+});
+
+test("why a turn ended is on its result card, once", () => {
+  const why = "Session could not be saved: the disk is read-only";
+  const later = reduceEvents([...start(), result("STOPPED"), ev("turn.ended", { turnId: "t1", stopReason: "error", error: why })]);
+  assert.equal(later.results.t1.reason, why);
+  assert.equal(later.items.filter((i) => i.kind === "notice").length, 0);
+  const told = reduceEvents([...start(), result("STOPPED", { reason: why }), ev("turn.ended", { turnId: "t1", error: "other" })]);
+  assert.equal(told.results.t1.reason, why);
+  const bare = reduceEvents([...start(), ev("turn.ended", { turnId: "t1", error: why })]);
+  assert.equal(bare.items.filter((i) => i.kind === "notice").length, 1);
+});
+
+test("a check that could not run is never evidence, only the reason", () => {
+  const missing = { id: "m", turnId: "t1", command: "pytest", state: "missing", line: "pytest is not installed here", by: "stolos", when: "after" };
+  const s = reduceEvents([...start(), ev("check", missing), result("UNCHECKED")]);
+  assert.equal(turnChecks(s, "t1").after, null);
+  assert.equal(turnChecks(s, "t1").missing?.line, "pytest is not installed here");
+});
+
+test("unknown events are ignored and old logs still open", () => {
+  const s = reduceEvents([
+    ...start(),
+    ev("done_contract", { done_contract: {} }),
+    ev("autonomy.repair", {}),
+    ev("permission.request", { requestId: "1" }),
+    ev("permission.resolved", { requestId: "1" }),
+    ev("toString", {}),
+    ev("turn.steered", { text: "also tests" }),
+    ev("plan", { entries: [{ content: "Step", status: "completed" }] }),
+    ev("gate", { turnId: "t1", result: { verdict: "CHECK_PASSED", source: "rattle", checks: [{ command: "npm test", passed: true }], summary: "Receipt says ok" } }),
+    ev("turn.ended", { stopReason: "end_turn" }),
+  ]);
+  assert.equal(s.results.t1.word, "CHECKED");
+  assert.equal(s.results.t1.old, true);
+  assert.equal(s.results.t1.oldCommand, "npm test");
+  assert.equal(s.results.t1.undo.ready, false);
+  assert.equal(pendingAsks(s).length, 0);
+  assert.deepEqual(s.plan, [{ text: "Step", state: "done" }]);
+  assert.deepEqual(s.items.map((i) => i.kind), ["you", "you", "result"]);
+});
+
+test("a line written down is said once, and kept later without a second line", () => {
+  const s = reduceEvents([...start(), ev("noted", { text: "Use TZ=UTC.", where: "harbor.md" }), ev("noted", { text: "Use TZ=UTC.", kept: true }), ev("noted", { text: " " })]);
+  assert.deepEqual(s.noted, [{ text: "Use TZ=UTC.", where: "harbor.md", kept: true }]);
+  assert.deepEqual(s.items.filter((i) => i.kind === "notice").map((i) => i.kind === "notice" && i.text), ["Written down in harbor.md for next time: Use TZ=UTC."]);
+});
+
+test("a learned rule is said in its run with what was measured, and nothing more", () => {
+  const s = reduceEvents([ev("learned", { id: "r1", text: "Dates are written 31.12.2026.", right: { with: [2, 3], without: [0, 2] }, general: false })]);
+  assert.deepEqual(s.items.map((i) => i.kind === "notice" && i.text), ["Learned from your correction: Dates are written 31.12.2026. Right 2 of 3 times with it, 0 of 2 without it."]);
+});
+
+test("skills read by the run are listed once", () => {
+  const read = (id: string) => ev("tool.call", { tool: tool(id, "read", { path: "/home/a/.agents/skills/tdd/SKILL.md" }) });
+  assert.deepEqual(reduceEvents([...start(), read("a"), read("b")]).skills, ["tdd"]);
+});
+
+test("replayed events are applied once, unchanged items keep their identity", () => {
+  const events = [...start(), ev("message.delta", { role: "agent", messageId: "a", text: "one" })];
+  const s = reduceEvents(events);
+  assert.equal(applyEvents(s, events).items.length, s.items.length);
+  const next = applyEvents(s, [ev("message.delta", { role: "agent", messageId: "a", text: " two" })]);
+  assert.equal(next.items[0], s.items[0]);
+  assert.notEqual(next.items[1], s.items[1]);
+});
+
+test("5,000 events reduce quickly", () => {
+  const events = [...start()];
+  for (let i = 0; i < 5000; i++) {
+    events.push(i % 50 < 25
+      ? ev("message.delta", { role: "agent", messageId: "m" + Math.floor(i / 50), text: "word " })
+      : ev("tool.call", { tool: tool("x" + i, "read", { path: "f" + i }) }));
+  }
+  const t0 = performance.now();
+  const s = reduceEvents(events);
+  assert.ok(performance.now() - t0 < 150, "took " + (performance.now() - t0));
+  assert.ok(s.items.length > 150);
+});
+
+test("plain words for work", () => {
+  const steps = [
+    tool("1", "read", { path: "a" }), tool("2", "read", { path: "b" }), tool("3", "edit", { path: "a" }),
+    tool("4", "execute", { command: "npm test" }), tool("5", "execute", { command: "ls" }),
+  ];
+  assert.equal(workSummary(steps, 38_000), "Read 2 files, changed 1, ran 2 commands, 38 s");
+  assert.equal(workSummary([steps[2]], 0), "Changed 1 file");
+  assert.equal(duration(405), "0.4 s");
+  assert.equal(duration(20), "0.1 s");
+  assert.equal(duration(1400), "1 s");
+  assert.equal(stepWords(steps[0], true), "Reading a");
+  assert.equal(stepWords(steps[3], false), "Ran npm test");
+});

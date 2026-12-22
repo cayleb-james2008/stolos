@@ -1,0 +1,10 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Update all the icons","status":"idle","events":[
+ ["user.message",{"text":"Swap the old icons for the new set."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"r1","kind":"read","rawInput":{"path":"src/dates.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"r2","kind":"read","rawInput":{"path":"test/dates.test.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"e9","kind":"edit","rawInput":{"path":"src/icons.ts"},"status":"in_progress"}}],
+ ["changes",{"turnId":"t1","from":"a1","to":"b2","files":[{"path":"src/dates.ts","status":"changed","added":3,"removed":1,"binary":false,"size":812}]}],
+ ["result",{"turnId":"t1","word":"STOPPED","line":"You stopped it.","source":"rattle","seconds":41,"undo":{"ready":true}}],
+ ["turn.ended",{"stopReason":"cancelled"}]
+]}

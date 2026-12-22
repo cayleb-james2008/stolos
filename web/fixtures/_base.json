@@ -1,0 +1,404 @@
+{
+  "projects": [
+    {
+      "id": "p1",
+      "name": "invoice-desk",
+      "path": "/home/you/Work/invoice-desk"
+    },
+    {
+      "id": "p2",
+      "name": "weather-board",
+      "path": "/home/you/Work/weather-board"
+    }
+  ],
+  "others": [
+    {
+      "id": "o1",
+      "projectId": "p1",
+      "title": "Why the PDF is cut off",
+      "status": "done",
+      "age": 5400
+    },
+    {
+      "id": "o2",
+      "projectId": "p1",
+      "title": "Dark mode for the reports",
+      "status": "attention",
+      "age": 86400
+    },
+    {
+      "id": "o3",
+      "projectId": "p2",
+      "title": "Hourly forecast chart",
+      "status": "running",
+      "age": 600
+    }
+  ],
+  "settings": {
+    "vaultPath": "/home/you/Work/vault",
+    "defaultVaultPath": "/home/you/Work/vault",
+    "source": "default",
+    "practice": true
+  },
+  "home": "/home/you",
+  "connections": {
+    "default": [
+      {
+        "id": "chatgpt",
+        "name": "ChatGPT",
+        "state": "ready",
+        "models": [
+          {
+            "id": "gpt-6-luna",
+            "name": "GPT-6 Luna",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ],
+            "context": 272000,
+            "pictures": true,
+            "free": false
+          },
+          {
+            "id": "gpt-6-sol",
+            "name": "GPT-6 Sol",
+            "efforts": [
+              "medium",
+              "high",
+              "xhigh"
+            ],
+            "context": 400000,
+            "pictures": true,
+            "free": false
+          }
+        ]
+      },
+      {
+        "id": "opencode-go",
+        "name": "OpenCode Go",
+        "state": "needs-key",
+        "models": []
+      }
+    ],
+    "go-missing": [
+      {
+        "id": "chatgpt",
+        "name": "ChatGPT",
+        "state": "ready",
+        "models": [
+          {
+            "id": "gpt-6-luna",
+            "name": "GPT-6 Luna",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ],
+            "context": 272000,
+            "pictures": true,
+            "free": false
+          },
+          {
+            "id": "gpt-6-sol",
+            "name": "GPT-6 Sol",
+            "efforts": [
+              "medium",
+              "high",
+              "xhigh"
+            ],
+            "context": 400000,
+            "pictures": true,
+            "free": false
+          }
+        ]
+      },
+      {
+        "id": "opencode-go",
+        "name": "OpenCode Go",
+        "state": "needs-key",
+        "models": []
+      }
+    ],
+    "go-ready": [
+      {
+        "id": "chatgpt",
+        "name": "ChatGPT",
+        "state": "ready",
+        "models": [
+          {
+            "id": "gpt-6-luna",
+            "name": "GPT-6 Luna",
+            "efforts": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ],
+            "context": 272000,
+            "pictures": true,
+            "free": false
+          },
+          {
+            "id": "gpt-6-sol",
+            "name": "GPT-6 Sol",
+            "efforts": [
+              "medium",
+              "high",
+              "xhigh"
+            ],
+            "context": 400000,
+            "pictures": true,
+            "free": false
+          }
+        ]
+      },
+      {
+        "id": "opencode-go",
+        "name": "OpenCode Go",
+        "state": "ready",
+        "models": [
+          {
+            "id": "go/glm",
+            "name": "GLM 5.2",
+            "efforts": [
+              "low",
+              "high"
+            ],
+            "context": 200000,
+            "pictures": false,
+            "free": false
+          },
+          {
+            "id": "go/kimi",
+            "name": "Kimi K3",
+            "efforts": [],
+            "context": 256000,
+            "pictures": true,
+            "free": false
+          }
+        ],
+        "usage": [
+          {
+            "label": "5 hour allowance",
+            "percent": 42,
+            "resetsAt": "+9000"
+          },
+          {
+            "label": "This month",
+            "percent": 91,
+            "resetsAt": "+1036800"
+          }
+        ]
+      }
+    ]
+  },
+  "config": [
+    {
+      "id": "model",
+      "name": "Model",
+      "type": "select",
+      "currentValue": "gpt-6-luna",
+      "options": [
+        {
+          "value": "gpt-6-luna",
+          "name": "GPT-6 Luna"
+        },
+        {
+          "value": "gpt-6-sol",
+          "name": "GPT-6 Sol"
+        }
+      ]
+    },
+    {
+      "id": "mode",
+      "name": "Mode",
+      "type": "select",
+      "currentValue": "auto"
+    }
+  ],
+  "diff": {
+    "path": "src/dates.ts",
+    "additions": 3,
+    "deletions": 1,
+    "truncated": false,
+    "lines": [
+      {
+        "t": "hunk",
+        "text": "@@ -12,6 +12,8 @@"
+      },
+      {
+        "t": "ctx",
+        "text": "export function weekStart(date: Date): Date {"
+      },
+      {
+        "t": "del",
+        "text": "  const back = date.getDay() - 1;"
+      },
+      {
+        "t": "add",
+        "text": "  // Sunday is day 0, so it belongs to the week that started six days earlier."
+      },
+      {
+        "t": "add",
+        "text": "  const back = (date.getDay() + 6) % 7;"
+      },
+      {
+        "t": "add",
+        "text": ""
+      },
+      {
+        "t": "ctx",
+        "text": "  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - back);"
+      },
+      {
+        "t": "ctx",
+        "text": "}"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "src/dates.ts",
+      "status": "changed",
+      "added": 3,
+      "removed": 1,
+      "binary": false,
+      "size": 812
+    },
+    {
+      "path": "test/dates.test.ts",
+      "status": "changed",
+      "added": 9,
+      "removed": 0,
+      "binary": false,
+      "size": 1430
+    }
+  ],
+  "helperSteps": {
+    "Mara": [
+      {
+        "tool": "read",
+        "text": "Read report.ts"
+      },
+      {
+        "tool": "edit",
+        "text": "Changed csv.ts"
+      },
+      {
+        "tool": "edit",
+        "text": "Editing csv.ts"
+      }
+    ],
+    "Theo": [
+      {
+        "tool": "search",
+        "text": "Searched for EXPORT_FORMATS"
+      },
+      {
+        "tool": "read",
+        "text": "Read settings.ts"
+      }
+    ],
+    "Iris": [
+      {
+        "tool": "execute",
+        "text": "Running npm run lint"
+      }
+    ]
+  },
+  "skills": [
+    {
+      "name": "fleet",
+      "description": "Run a job through the harness with a team. Shows progress as it goes."
+    },
+    {
+      "name": "the-iter-above-all",
+      "description": "A last, all-in pass over a project."
+    },
+    {
+      "name": "humanizer",
+      "description": ""
+    },
+    {
+      "name": "ponytail",
+      "description": "The smallest change that solves the task."
+    },
+    {
+      "name": "code-review",
+      "description": "Review the changes since a fixed point."
+    }
+  ],
+  "said": [
+    {
+      "sessionId": "o1",
+      "sessionTitle": "Why the PDF is cut off",
+      "seq": 4,
+      "kind": "Fleet",
+      "snippet": "…the report's last page is cut off because the footer overlaps…"
+    },
+    {
+      "sessionId": "s1",
+      "sessionTitle": "Fix Sunday in the weekly report",
+      "seq": 2,
+      "kind": "You",
+      "snippet": "The weekly report puts Sunday in the wrong week."
+    }
+  ],
+  "learned": {
+    "rules": [
+      {
+        "id": "rule1",
+        "text": "Dates people read are written day.month.year, like 31.12.2026. Files and the API keep 2026-12-31.",
+        "projectId": "p1",
+        "from": {
+          "sessionId": "o1",
+          "title": "Why the PDF is cut off",
+          "asked": "add the due date to the PDF",
+          "said": "no, on everything we print dates look like 31.12.2026"
+        },
+        "right": {
+          "with": [
+            2,
+            2
+          ],
+          "without": [
+            0,
+            2
+          ]
+        },
+        "at": 1
+      },
+      {
+        "id": "rule2",
+        "text": "Say in the first line whether it works now, before any detail.",
+        "projectId": "p1",
+        "everywhere": "suggested",
+        "from": {
+          "sessionId": "gone",
+          "title": "Totals per customer",
+          "asked": "add totals per customer",
+          "said": "just tell me if it works, first thing"
+        },
+        "right": {
+          "with": [
+            2,
+            3
+          ],
+          "without": [
+            0,
+            2
+          ]
+        },
+        "at": 0
+      }
+    ],
+    "practising": null,
+    "today": {
+      "sessions": 2,
+      "tokens": 1240000
+    }
+  }
+}

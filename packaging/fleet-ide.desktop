@@ -1,11 +1,13 @@
 [Desktop Entry]
 Type=Application
-Name=Fleet IDE
-GenericName=Agentic IDE
-Comment=Fleet: one harness, every agent, proven to the bytes.
+Name=Stolos
+GenericName=Coding agent
+Comment=Your local coding agent
 Exec=fleet-ide open
 Icon=fleet-ide
 Terminal=false
 Categories=Development;IDE;
-StartupNotify=true
-Keywords=fleet;agent;ai;ide;
+StartupNotify=false
+# The app id Chromium gives the window of http://127.0.0.1/index.html, so docks show this icon.
+StartupWMClass=chrome-127.0.0.1__index.html-Default
+Keywords=fleet;agent;ai;code;

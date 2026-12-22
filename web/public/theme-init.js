@@ -1,8 +1,9 @@
+// Set the look before the first paint.
 (function () {
-  var root = document.documentElement;
-  root.setAttribute("data-world", "fleet");
   var mode = "system";
-  try { mode = localStorage.getItem("fleet-ide-theme") || "system"; } catch (e) {}
-  var dark = mode === "dark" || (mode === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  root.setAttribute("data-theme", dark ? "dark" : "light");
+  try {
+    mode = JSON.parse(localStorage.getItem("stolos.theme")) || "system";
+  } catch (e) {}
+  var dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
 })();

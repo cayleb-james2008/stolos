@@ -175,6 +175,8 @@ function eventTexts(ev: FleetEvent, clip: Clip): EventText[] {
       if (role === "thought") return [{ kind: "Thought", text: String(d.text ?? "") }];
       return [];
     }
+    case "result":
+      return typeof d.line === "string" ? [{ kind: "Proof", text: String(d.word ?? "") + " " + d.line, display: d.line }] : [];
     case "turn.steered":
       return typeof d.text === "string" ? [{ kind: "Steer", text: d.text }] : [];
     case "notice":
@@ -182,21 +184,16 @@ function eventTexts(ev: FleetEvent, clip: Clip): EventText[] {
     case "session.error":
       return [{ kind: "Notice", text: String(d.message ?? "") }];
     case "plan": {
-      const entries = Array.isArray(d.entries) ? d.entries : [];
-      const text = entries
-        .map((entry: any) => (entry && typeof entry.content === "string" ? entry.content : ""))
-        .filter(Boolean)
-        .join(" · ");
+      const entries = Array.isArray(d.steps) ? d.steps : Array.isArray(d.entries) ? d.entries : [];
+      const text = entries.map((entry: any) => String(entry?.text ?? entry?.content ?? "")).filter(Boolean).join(" · ");
       return text ? [{ kind: "Plan", text }] : [];
     }
-    case "tool.call":
-    case "tool.update":
+    case "tool.call": case "tool.update":
       return [{ kind: "Tool", text: toolText(d.tool, clip) }];
     case "gate": {
       const result = d.result && typeof d.result === "object" ? (d.result as Record<string, unknown>) : null;
       if (!result) return [];
-      // Match against the same text as before (verdict, summary and raw receipt), but display
-      // plain prose built from the verdict, summary and structured/parsed edits and checks.
+      // Matched against the raw text, shown as plain prose.
       const text = [result.verdict, result.summary, result.receiptText].filter((v) => typeof v === "string").join(" ");
       if (!text) return [];
       return [{ kind: "Proof", text, display: proofDisplayText(result) }];

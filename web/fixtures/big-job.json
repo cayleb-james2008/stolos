@@ -1,0 +1,15 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Add CSV export to reports","status":"running","events":[
+ ["user.message",{"text":"Add a CSV export to the reports page. It needs a button, the export itself and tests. Keep the PDF one as it is."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"r1","kind":"read","rawInput":{"path":"src/report.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"r2","kind":"read","rawInput":{"path":"src/pages/reports.ts"},"status":"completed"}}],
+ ["message.delta",{"role":"agent","messageId":"m1","text":"This has three separate parts, so I'm giving each to a helper and keeping the wiring for myself."}],
+ ["plan",{"steps":[{"text":"Read how the PDF export works","state":"done"},{"text":"Write the CSV export","state":"doing"},{"text":"Add the button","state":"doing"},{"text":"Write the tests","state":"todo"},{"text":"Run everything together","state":"todo"}]}],
+ ["helper",{"id":"h1","name":"Mara","role":"builder","task":"Write the CSV export","state":"working","doing":"Editing csv.ts","startedAt":-21000}],
+ ["helper",{"id":"h2","name":"Theo","role":"scout","task":"Find every place that lists export formats","state":"done","report":"Two places list the formats: src/report.ts and the settings page. Both read from EXPORT_FORMATS, so adding CSV there covers both.","startedAt":-22000,"endedAt":-9000}],
+ ["helper",{"id":"h3","name":"Iris","role":"reviewer","task":"Check the button works with a keyboard","state":"working","doing":"Running npm run lint","startedAt":-14000}],
+ ["tool.call",{"tool":{"toolCallId":"e1","kind":"edit","rawInput":{"path":"src/pages/reports.ts"},"status":"completed","diff":{"path":"src/pages/reports.ts","additions":3,"deletions":1,"truncated":false,"lines":[{"t":"hunk","text":"@@ -12,6 +12,8 @@"},{"t":"ctx","text":"export function weekStart(date: Date): Date {"},{"t":"del","text":"  const back = date.getDay() - 1;"},{"t":"add","text":"  // Sunday is day 0, so it belongs to the week that started six days earlier."},{"t":"add","text":"  const back = (date.getDay() + 6) % 7;"},{"t":"add","text":""},{"t":"ctx","text":"  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - back);"},{"t":"ctx","text":"}"}]}}}],
+ ["tool.call",{"tool":{"toolCallId":"x1","kind":"execute","rawInput":{"command":"npm run typecheck"},"status":"in_progress"}}],
+ ["changes",{"turnId":"t1","from":"a1","to":"b2","files":[{"path":"src/pages/reports.ts","status":"changed","added":18,"removed":2,"binary":false,"size":3100},{"path":"src/export/csv.ts","status":"added","added":44,"removed":0,"binary":false,"size":1600}]}],
+ ["check",{"id":"c0","turnId":"t1","command":"npm run typecheck","state":"passed","exit":0,"seconds":6,"line":"No type errors","names":[],"tail":"tsc --noEmit\n","by":"agent","when":"after"}]
+]}

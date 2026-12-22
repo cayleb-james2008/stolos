@@ -1,0 +1,93 @@
+// Everything he can ask the server to do. A failure is said once, in plain words.
+import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { api, errText, sessionUrl } from "@/lib/api";
+import type { AppState, ConfigOption, ConnectionId, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
+
+type Deps = {
+  openId: string | null;
+  running: MutableRefObject<boolean>;
+  open: (id: string | null) => Promise<void>;
+  putSession: (s: SessionRec) => void;
+  setState: Dispatch<SetStateAction<AppState | null>>;
+  refresh: () => Promise<void>;
+  setConfig: (c: ConfigOption[]) => void;
+  onError: (text: string) => void;
+};
+
+export function useActions({ openId, running, open, putSession, setState, refresh, setConfig, onError }: Deps) {
+  return useMemo(() => {
+    /** Run a request; true when it worked. */
+    const attempt = async (what: string, work: () => Promise<unknown>): Promise<boolean> => {
+      try {
+        await work();
+        return true;
+      } catch (e) {
+        onError(what + ": " + errText(e));
+        return false;
+      }
+    };
+    const post = (what: string, tail: string, body: unknown = {}, id = openId) =>
+      id ? attempt(what, () => api(sessionUrl(id, tail), body)) : Promise.resolve(false);
+
+    const newRun = async (projectId: string): Promise<boolean> =>
+      attempt("Could not start a run", async () => {
+        const r = await api<{ session: SessionRec }>("/api/sessions", { projectId });
+        putSession(r.session);
+        await open(r.session.id);
+      });
+
+    return {
+      newRun,
+      send(text: string, images: PromptImage[]) {
+        const clean = text.trim();
+        if (clean === "/compact") return post("Could not compact", "compact");
+        const rename = /^\/rename\s+(.+)$/.exec(clean);
+        if (rename) return post("Could not rename", "rename", { title: rename[1] });
+        if (running.current) return post("Could not send", "steer", { text: clean });
+        return post("Could not send", "prompt", { text: clean, ...(images.length ? { images } : {}) });
+      },
+      /** The engine needs most of a second to start, so it starts while he types. */
+      warm: () => void (openId && !running.current && api(sessionUrl(openId, "warm"), {}).catch(() => {})),
+      stop: () => post("Could not stop", "cancel"),
+      // Words of his own are the choice "reply".
+      answer: (id: string, choice: string, text?: string) => post("Could not answer", "answer", { id, choice, ...(text ? { text } : {}) }),
+      undo: (turnId: string) => post("Could not undo", "undo", { turnId }),
+      check: () => post("Could not run the check", "check"),
+      pickModel: (connection: ConnectionId, model: string, effort?: string) =>
+        post("Could not change the model", "model", { connection, model, ...(effort ? { effort } : {}) }).then(async (ok) => {
+          if (ok) await refresh();
+          return ok;
+        }),
+      pickOption: (configId: string, value: string) =>
+        openId
+          ? attempt("Could not change that", async () => {
+              const r = await api<{ configOptions: ConfigOption[] }>(sessionUrl(openId, "config"), { configId, value });
+              if (r?.configOptions) setConfig(r.configOptions);
+              await refresh();
+            })
+          : Promise.resolve(false),
+      rename: (id: string, title: string) => post("Could not rename", "rename", { title }, id).then(() => refresh()),
+      compact: (id: string) => post("Could not compact", "compact", {}, id),
+      remove: (id: string) =>
+        attempt("Could not delete the run", async () => {
+          await api(sessionUrl(id, "remove"), {});
+          if (id === openId) await open(null);
+          await refresh();
+        }),
+      addProject: async (path: string) => {
+        const r = await api<{ project: ProjectRec; state: AppState }>("/api/projects", { path });
+        setState((before) => ({ ...r.state, learned: before?.learned }));
+        const latest = r.state.sessions.filter((s) => s.projectId === r.project.id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        if (latest) await open(latest.id);
+        else await newRun(r.project.id);
+      },
+      removeProject: (projectId: string) =>
+        attempt("Could not remove the project", async () => {
+          await api("/api/projects/" + encodeURIComponent(projectId) + "/remove", {});
+          await refresh();
+        }),
+    };
+  }, [openId, running, open, putSession, setState, refresh, setConfig, onError]);
+}
+
+export type Actions = ReturnType<typeof useActions>;

@@ -1,7 +1,7 @@
 # ADR 0009 — Rattle backend boundaries and the Fleet engine target
 
 - Date: 2026-12-19
-- Status: accepted (roadmap; proof gate and first `fleet-policy` v1 permission slice adopted; other modules wait)
+- Status: Partly superseded by 0013: one small core replaces the gate and policy kernels and the planned backend move; Rattle with a TypeScript mirror stays
 
 ## Context
 

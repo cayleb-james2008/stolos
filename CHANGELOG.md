@@ -6,6 +6,70 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-22
+
+Rebuilt from the inside. The app no longer guesses from the text of a command what it will do: the
+agent works in a sealed box, and Stolos looks at what really changed.
+
+### Added
+
+- **A deleted database is no longer silent.** When a turn removes a file Git ignores or one over
+  20 MB, the turn says so and Undo brings it back from a private copy taken before the turn. Not
+  covered: dependency, build and cache folders, more than 5,000 such files, big files where the disk
+  cannot make free copies (they are named only), and an ignored file that was rewritten rather than
+  deleted.
+- **The sealed box.** In Auto the agent works without a question, because it can only change the
+  folder you picked. Files that look like secrets are hidden from it. When a job needs something
+  outside, you get one card with the exact command, and one yes runs it once.
+- **Helpers you can watch.** The main agent can hand parts of a big job to helpers. The side panel
+  shows the steps, who works on what, and what waits for you.
+- **Drawn answers.** A reply can hold a chart, a table, steps, a comparison, a diagram, pictures, a
+  page from the project running in place, choices, or a form. A click or a sent form is your next
+  message. Pages run sandboxed and can reach only their own project's files and the internet.
+- **Practice.** A request you had to correct is repeated later on a copy of the project, without
+  internet and only while nothing else runs. A judge that does not know which attempt it sees decides
+  what came out right. A rule is kept when that is so with it and not without it, and is then sent
+  with every message in that project. The Memory tab shows
+  each rule with its numbers and can forget it; Settings switches practising off.
+- **Notes.** The agent writes what the next one should know into the project's note in your notes
+  folder, and you can keep a line for every agent.
+- **More model services.** Connect OpenCode Go or OpenRouter with a key in Settings, next to ChatGPT
+  through `fx`. The key stays in your system keyring and never enters the box.
+- **A check that knows what was already broken.** The agent runs tests through Stolos and is told
+  which failures are new since its change and which were there before.
+- **Questions in one place.** When a choice is yours, the agent asks it on a card and waits.
+- `npm run work` lists what went wrong in your real runs, from the app's own log.
+
+### Changed
+
+- **The screen** is a chat with the main agent on a sheet of its own and one side panel (Fleet,
+  Changes, Memory) that comes by itself when a job has a plan or helpers. Graphite and paper, light
+  and dark, with the pixel crew as the one bright thing. The crown stands without a box.
+- **The window** is a Chromium app window. The Python and WebKitGTK window is gone.
+- **One result line per request:** done and checked, not checked, failed, failed before too, stopped
+  or answered. "Done and checked" needs a check that passed on exactly the final files.
+- **A second run in the same folder** waits for the first and asks whether to start anyway. Started
+  anyway, both results say that the other run's changes are in them.
+- **Changes, diffs and Undo** come from private snapshots before and after each request, whatever
+  command made the change. Undo leaves alone what you edited afterwards.
+- The Rattle core decides only the result word and whether an approved command may run (292 lines,
+  was 2,718).
+
+### Removed
+
+- The rules that judged shell commands by their text, and the approval tiers built on them.
+- The file browser and content search of the old screen, and its GTK window.
+- Undo for requests made before this version. Those runs stay readable, with their result lines.
+
+### Fixed
+
+- A failing test suite was read from the end of its output only. With a long list of old failures the
+  agent was sent back to repair tests its change had not touched.
+- An engine that ended while Stolos was writing to it took the whole app down with it.
+- Without internet, or while the model service fails, a run showed "Working" for ever. It says so
+  after a few seconds and ends after a minute and a half with what to do.
+
+
 ## [0.10.0] — 2026-12-21
 
 Faster runs and stricter approval for shell writes.
@@ -387,7 +451,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.11.0
 [0.10.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.10.0
 [0.9.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.9.0
 [0.8.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.8.0

@@ -10,16 +10,14 @@
 
 ## Checks run
 
-- [ ] `npm test` (277 pass with Rattle binaries; 275 pass + 2 parity skips without them)
+- [ ] `npm test` (server; tests that need the sealed box skip where it cannot start)
+- [ ] `npm run test:web`
 - [ ] `npm run typecheck`
 - [ ] `npm run build`
-- [ ] `npm run roles`
-- [ ] `npm run e2e` (64 checks)
-- [ ] Seeded render-check on a free port (fake fx, `/compact`), PASSED
-- [ ] `npm run design:check` (baseline: 2 findings, no new findings)
+- [ ] `npm run flows`
+- [ ] `npm run e2e`
+- [ ] `npm run shots` if the screen changed, and the pictures looked at
 - [ ] Docs and `CHANGELOG.md` updated if behavior or user-visible text changed
-- [ ] Screenshots replaced if UI changed (sanitized, no private paths)
-- [ ] `.factory/` short records updated (state, open backlog, log) in this PR; no copied hashes, PR numbers, CI run ids or counts
 
 ## Could not run
 

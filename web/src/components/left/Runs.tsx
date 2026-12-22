@@ -1,0 +1,169 @@
+// Left part: the crown, New run, his projects with their runs, Settings.
+import { useState } from "react";
+import { ChevronRight, Ellipsis, FolderPlus, Plus, Search, Settings } from "lucide-react";
+import { Crown } from "@/components/brand/Crown";
+import { Menu, MENU_ITEM } from "@/components/ui/Menu";
+import { Chase, Dot } from "@/components/ui/Mark";
+import { useUi } from "@/app/ui";
+import { useNow, useStored } from "@/lib/hooks";
+import { runTitle, timeAgo } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { ProjectRec, SessionRec, SessionStatus } from "@/lib/types";
+import { EditDialog, type Edit } from "./EditDialog.tsx";
+
+export const byAttention = (a: SessionRec, b: SessionRec): number =>
+  Number(b.status === "attention") - Number(a.status === "attention") || b.updatedAt - a.updatedAt;
+
+/** Only what wants his eye gets a mark. A finished run has none. */
+export function RunMark({ status }: { status: SessionStatus }) {
+  if (status === "running") return <Chase label="Working" />;
+  if (status === "attention") return <Dot tone="warn" label="Needs you" />;
+  return status === "error" ? <Dot tone="bad" label="Failed" /> : null;
+}
+
+/** So many runs of a project show at first; what works or waits always does. */
+const FEW = 6;
+const ICON = "size-4 shrink-0 text-icon";
+const MORE = "grid h-8 w-8 shrink-0 place-items-center rounded-control text-icon hover:text-ink pointer-coarse:size-11 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100";
+
+function RunRow({ run, open, now, onOpen, onEdit }: { run: SessionRec; open: boolean; now: number; onOpen: (id: string) => void; onEdit: (edit: Edit) => void }) {
+  const { actions } = useUi();
+  const title = runTitle(run.title);
+  return (
+    <li className={cn("row group relative gap-0", open && "bg-surface shadow-sheet hover:bg-surface")}>
+      <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className="flex h-8 min-w-0 flex-1 items-center rounded-control pr-10 pl-2 text-left pointer-coarse:h-11 pointer-coarse:pr-21">
+        <span className="grid w-6 shrink-0 place-items-start"><RunMark status={run.status} /></span>
+        <span className={cn("min-w-0 flex-1 truncate", open ? "text-ink" : "text-ink-2")}>{title}</span>
+      </button>
+      <span aria-hidden="true" className="pointer-events-none absolute right-2.5 text-xs text-ink-3 tabular-nums group-focus-within:opacity-0 pointer-coarse:right-12 pointer-fine:group-hover:opacity-0">{timeAgo(run.updatedAt, now)}</span>
+      <span className="absolute right-0">
+        <Menu below label={"Options for " + title} triggerClass={MORE} trigger={<Ellipsis className="size-4" aria-hidden="true" />}>
+          {(close) => (
+            <>
+              <button type="button" className={MENU_ITEM} onClick={() => { close(); onEdit({ run, how: "rename" }); }}>Rename</button>
+              <button type="button" className={MENU_ITEM} onClick={() => { close(); void actions.compact(run.id); }}>Free up its memory</button>
+              <button type="button" className={MENU_ITEM + " text-bad"} onClick={() => { close(); onEdit({ run, how: "delete" }); }}>Delete</button>
+            </>
+          )}
+        </Menu>
+      </span>
+    </li>
+  );
+}
+
+function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun, onEdit }: {
+  project: ProjectRec;
+  runs: SessionRec[];
+  openId: string | null;
+  folded: boolean;
+  now: number;
+  onFold: () => void;
+  onOpen: (id: string) => void;
+  onNewRun: (projectId: string) => void;
+  onEdit: (edit: Edit) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? runs : runs.filter((r, i) => i < FEW || r.id === openId || r.status === "running" || r.status === "attention");
+  const waiting = runs.some((r) => r.status === "attention");
+  return (
+    <section aria-label={project.name}>
+      <div className="row group gap-0">
+        <button type="button" aria-expanded={!folded} onClick={onFold} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-meta font-medium pointer-coarse:h-11">
+          <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-150", !folded && "rotate-90")} aria-hidden="true" />
+          <span className="truncate">{project.name}</span>
+          {folded && waiting && <Dot tone="warn" label="Needs you" />}
+        </button>
+        <Menu below label={"Options for " + project.name} triggerClass={MORE} trigger={<Ellipsis className="size-4" aria-hidden="true" />}>
+          {(close) => (
+            <>
+              <button type="button" className={MENU_ITEM} onClick={() => { close(); onNewRun(project.id); }}>New run here</button>
+              <button type="button" className={MENU_ITEM + " text-bad"} onClick={() => { close(); onEdit({ project, how: "remove" }); }}>Remove from Stolos</button>
+            </>
+          )}
+        </Menu>
+      </div>
+      {!folded && (
+        <ul className="space-y-0.5">
+          {shown.map((r) => <RunRow key={r.id} run={r} open={r.id === openId} now={now} onOpen={onOpen} onEdit={onEdit} />)}
+          {!runs.length && <li className="py-1.5 pl-8 text-meta text-ink-3">No runs yet</li>}
+          {runs.length > shown.length || (all && runs.length > FEW) ? (
+            <li>
+              <button type="button" onClick={() => setAll(!all)} className="row h-8 pl-8 text-meta text-ink-3 hover:text-ink">{all ? "Show fewer" : "Show all " + runs.length}</button>
+            </li>
+          ) : null}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function Runs({ projects, sessions, openId, projectId, practising, onOpen, onNewRun, onAddProject, onSearch }: {
+  projects: ProjectRec[];
+  sessions: SessionRec[];
+  openId: string | null;
+  projectId: string | null;
+  /** The request that is being practised while nothing else runs. */
+  practising: string | null;
+  onOpen: (id: string) => void;
+  onNewRun: (projectId: string) => void;
+  onAddProject: () => void;
+  onSearch: () => void;
+}) {
+  const { openSettings } = useUi();
+  const [folded, setFolded] = useStored<string[]>("stolos.closed-projects", []);
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const now = useNow(true, 30_000);
+
+  return (
+    <nav aria-label="Projects and runs" className="flex h-full min-h-0 flex-col pt-2">
+      <div className="flex h-13 shrink-0 items-center gap-2.5 px-5">
+        <Crown size={28} busy={sessions.some((s) => s.status === "running")} />
+        <span className="text-[15px] font-medium">Stolos</span>
+      </div>
+      <div className="space-y-0.5 px-3 pb-4">
+        <button type="button" disabled={!projectId} onClick={() => projectId && onNewRun(projectId)} className="row h-9 px-2 font-medium">
+          <span className="-mx-0.5 grid size-5 shrink-0 place-items-center rounded-chip bg-ink-button text-ink-button-fg"><Plus className="size-3.5" aria-hidden="true" /></span>
+          New run
+        </button>
+        <button type="button" onClick={onSearch} aria-keyshortcuts="Control+K" className="row h-9 px-2 text-ink-2">
+          <Search className={ICON} aria-hidden="true" />
+          <span className="flex-1">Search</span>
+          <kbd className="kbd">Ctrl K</kbd>
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3 pb-4">
+        {projects.map((p) => (
+          <Project
+            key={p.id}
+            project={p}
+            runs={sessions.filter((s) => s.projectId === p.id).sort(byAttention)}
+            openId={openId}
+            folded={folded.includes(p.id)}
+            now={now}
+            onFold={() => setFolded(folded.includes(p.id) ? folded.filter((x) => x !== p.id) : [...folded, p.id])}
+            onOpen={onOpen}
+            onNewRun={onNewRun}
+            onEdit={setEdit}
+          />
+        ))}
+        <button type="button" onClick={onAddProject} className="row h-8 px-2 text-meta text-ink-2">
+          <FolderPlus className={ICON} aria-hidden="true" />
+          Add a project
+        </button>
+      </div>
+      <div className="shrink-0 px-3 pt-1 pb-3">
+        {practising && (
+          <p title={practising} className="flex h-8 items-center gap-2.5 px-2.5 text-meta text-ink-3">
+            <Chase />
+            <span className="min-w-0 truncate">Practising “{practising}”</span>
+          </p>
+        )}
+        <button type="button" onClick={openSettings} className="row h-9 px-2 text-ink-2">
+          <Settings className={ICON} aria-hidden="true" />
+          Settings
+        </button>
+      </div>
+      <EditDialog edit={edit} onClose={() => setEdit(null)} />
+    </nav>
+  );
+}

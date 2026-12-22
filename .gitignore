@@ -5,6 +5,8 @@ web/dist/
 core/build/
 core/rattle-build/
 core/rattle-proved-build/
+# The factory's list: this computer only
+.factory/
 
 .env
 .env.*

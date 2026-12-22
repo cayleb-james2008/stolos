@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { preloadPromptFiles } from "../src/preload.ts";
-import { setupContractEngine, runTurnWithApprovals } from "./contract-harness.ts";
+import { fixture, skip } from "./run-harness.ts";
+import { CONTAINER_NAMES, KEY_FOLDERS } from "./secret-names.ts";
 
 function tempProject(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "fleet-preload-"));
@@ -40,6 +41,21 @@ test("preload skips delete and do-not-read prompts", () => {
   }
 });
 
+test("what the box hides from the agent is not read into the message either", () => {
+  const root = tempProject();
+  try {
+    const names = [...KEY_FOLDERS.filter((n) => !n.includes(" ")).map((n) => n + "/config.json"), ...CONTAINER_NAMES.filter((n) => /\.(json|txt)$/.test(n))];
+    assert.ok(names.length > 5);
+    for (const name of names) {
+      fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+      fs.writeFileSync(path.join(root, name), "PRIVATE\n");
+      assert.equal(preloadPromptFiles(root, "Look at " + name + " please."), null, name);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("preload skips missing, outside, parent, binary and large files", () => {
   const root = tempProject();
   const outside = tempProject();
@@ -69,20 +85,16 @@ test("preload skips missing, outside, parent, binary and large files", () => {
   }
 });
 
-test("startTurn delivers the preload block to the engine prompt", async () => {
-  const h = setupContractEngine();
-  try {
-    fs.mkdirSync(path.join(h.projectDir, "src"), { recursive: true });
-    fs.writeFileSync(path.join(h.projectDir, "src", "greeting.js"), "export const greeting = 'Hi';\n");
-    const { session } = await h.engine.createSession(h.project.id);
-    await runTurnWithApprovals(h, session.id, "/b58-preload src/greeting.js");
-    assert.equal(fs.readFileSync(path.join(h.projectDir, "preload.txt"), "utf8"), "loaded\n");
-    const bare = await h.engine.createSession(h.project.id);
-    await runTurnWithApprovals(h, bare.session.id, "/b58-preload");
-    assert.equal(fs.readFileSync(path.join(h.projectDir, "preload.txt"), "utf8"), "missing\n");
-  } finally {
-    h.cleanup();
-  }
+test("a file named in the prompt is sent along with his words", { skip }, async (t) => {
+  const f = await fixture(t);
+  await f.go("Update value.js.");
+  await f.go("what now?");
+  const [named, bare] = f.notes("prompt");
+  assert.equal(named.blocks.length, 3);
+  assert.match(named.blocks[1], /export const value/);
+  assert.equal(bare.blocks.length, 2);
+  // How to answer on this screen goes next to every message; small models forget it otherwise.
+  for (const { blocks } of [named, bare]) assert.match(blocks.at(-1), /not the user: the reply is drawn on a screen/);
 });
 
 test("preload caps the number of files and total size", () => {

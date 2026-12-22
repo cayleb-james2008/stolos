@@ -1,7 +1,7 @@
 # ADR 0011 — Quiet workbench visual system (full unslop)
 
 - Date: 2026-12-19
-- Status: accepted (supersedes ADR 0010; amends ADR 0002's palette)
+- Status: Superseded by 0013
 
 ## Context
 

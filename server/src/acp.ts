@@ -49,6 +49,8 @@ export class AcpConn {
         this.close();
       }
     });
+    // fx may end before it has read everything. Its exit tells the rest.
+    this.proc.stdin.on("error", () => {});
     this.proc.stderr.on("data", (chunk) => {
       this.onLog?.(String(chunk));
     });
@@ -153,7 +155,10 @@ export class AcpConn {
       const p = this.dropPending(msg.id);
       if (!p) return;
       if (msg.error) {
-        const err = new Error(String(msg.error.message || "JSON-RPC error"));
+        // fx puts the real reason in `data` when the message is only "Internal error".
+        const data = msg.error.data;
+        const why = typeof data === "string" ? data : data?.details ?? data?.message;
+        const err = new Error(String(msg.error.message || "JSON-RPC error") + (typeof why === "string" ? ": " + why : ""));
         (err as any).code = msg.error.code;
         p.reject(err);
       } else p.resolve(msg.result);

@@ -1,0 +1,10 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Reword the empty states","status":"done","events":[
+ ["user.message",{"text":"Make the empty screen messages friendlier."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"e1","kind":"edit","rawInput":{"path":"src/dates.ts"},"status":"completed","diff":{"path":"src/dates.ts","additions":3,"deletions":1,"truncated":false,"lines":[{"t":"hunk","text":"@@ -12,6 +12,8 @@"},{"t":"ctx","text":"export function weekStart(date: Date): Date {"},{"t":"del","text":"  const back = date.getDay() - 1;"},{"t":"add","text":"  // Sunday is day 0, so it belongs to the week that started six days earlier."},{"t":"add","text":"  const back = (date.getDay() + 6) % 7;"},{"t":"add","text":""},{"t":"ctx","text":"  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - back);"},{"t":"ctx","text":"}"}]}}}],
+ ["message.delta",{"role":"agent","messageId":"m2","text":"Reworded three messages."}],
+ ["changes",{"turnId":"t1","from":"a1","to":"b2","files":[{"path":"src/dates.ts","status":"changed","added":3,"removed":1,"binary":false,"size":812},{"path":"test/dates.test.ts","status":"changed","added":9,"removed":0,"binary":false,"size":1430}]}],
+ ["check",{"id":"c1","turnId":"t1","command":"pytest","state":"missing","line":"pytest is not installed here","by":"stolos","when":"after"}],
+ ["result",{"turnId":"t1","word":"UNCHECKED","line":"No check covers these files","source":"rattle","seconds":41,"undo":{"ready":true}}],
+ ["turn.ended",{"stopReason":"end_turn"}]
+]}

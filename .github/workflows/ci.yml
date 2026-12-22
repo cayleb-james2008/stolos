@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify:
-    name: test, typecheck, build, roles
+    name: test, typecheck, build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -31,28 +31,27 @@ jobs:
           node-version: "26"
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Install the sealed box
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap passt
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install web dependencies
         run: npm --prefix web ci --no-audit --no-fund
-      - name: Unit tests
+      - name: Server tests
         run: npm test
+      - name: Screen tests
+        run: npm run test:web
       - name: Typecheck
         run: npm run typecheck
       - name: Build
         run: npm run build
-      - name: Role coverage
-        run: npm run roles
-      - name: Gate mode on this checkout
-        run: |
-          if [ -f core/build/fleet-gate ]; then
-            echo "Rattle core present: parity test runs against the binary."
-          else
-            echo "Rattle core absent (binary is a git-ignored local artifact): verdicts use the TypeScript mirror, labelled 'ts'/'mirror'. CI never claims source 'rattle'."
-          fi
 
+  # The Rattle compiler is a local artifact, not in git, so results here come from the
+  # TypeScript backup rules and are labelled so. No model is called: fx is a scripted stand-in.
   e2e:
-    name: browser end-to-end (fake fx)
+    name: browser end-to-end (stand-in engine)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,37 +61,15 @@ jobs:
           node-version: "26"
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Install the sealed box
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap passt
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install web dependencies
         run: npm --prefix web ci --no-audit --no-fund
-      - name: Cache Playwright Chromium
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('web/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
       - name: Install Chromium for playwright-core
         run: web/node_modules/.bin/playwright-core install --with-deps chromium
-      - name: Build and run the full-stack browser suite
-        run: timeout 600 npm run e2e
-      - name: Repeated first-paint control stability (seeded session)
-        run: timeout 180 node web/scripts/load-stability.mjs
-      - name: Render-check against an isolated daemon (seeded session)
-        run: |
-          set -euo pipefail
-          DATA="$(mktemp -d)"; WS="$(mktemp -d)"
-          FLEET_IDE_PORT=4799 FLEET_IDE_DATA="$DATA" FLEET_IDE_FX="$PWD/server/test/fixtures/fake-fx.mjs" FLEET_IDE_IDLE_MS=0 node server/src/main.ts >"$DATA/daemon.log" 2>&1 &
-          DPID=$!
-          trap 'kill "$DPID" 2>/dev/null || true' EXIT
-          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4799/api/health >/dev/null 2>&1 && break; sleep 0.25; done
-          curl -fsS http://127.0.0.1:4799/api/health >/dev/null
-          curl -fsS -X POST http://127.0.0.1:4799/api/projects -H 'content-type: application/json' -d "{\"path\":\"$WS\"}" >/dev/null
-          PROJ="$(node -e 'fetch("http://127.0.0.1:4799/api/state").then(r=>r.json()).then(s=>console.log(s.projects[0].id))')"
-          SID="$(curl -fsS -X POST http://127.0.0.1:4799/api/sessions -H 'content-type: application/json' -d "{\"projectId\":\"$PROJ\"}" | node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>console.log(JSON.parse(t).session.id))')"
-          curl -fsS -X POST "http://127.0.0.1:4799/api/sessions/$SID/prompt" -H 'content-type: application/json' -d '{"text":"/compact"}' >/dev/null
-          for i in $(seq 1 40); do
-            node -e 'fetch("http://127.0.0.1:4799/api/sessions/"+process.argv[1]).then(r=>r.json()).then(s=>{if(!s.events.some(e=>e.type==="turn.ended"))process.exit(1)})' "$SID" && break
-            sleep 0.25
-          done
-          node -e 'fetch("http://127.0.0.1:4799/api/sessions/"+process.argv[1]).then(r=>r.json()).then(s=>{if(!s.events.some(e=>e.type==="turn.ended")){console.error("seeded turn never ended");process.exit(1)}})' "$SID"
-          cd web && FLEET_IDE_BASE=http://127.0.0.1:4799/ node scripts/render-check.mjs
+      - name: Screen flows against made-up runs
+        run: timeout 300 npm run flows
+      - name: One whole job through the real server
+        run: timeout 300 npm run e2e

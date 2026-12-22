@@ -1,7 +1,7 @@
 {
   "name": "fleet-ide-web",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "engines": {
     "node": ">=26"
@@ -9,26 +9,16 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "render-check": "node scripts/render-check.mjs",
-    "role-coverage": "node scripts/role-coverage.mjs"
+    "test": "node --test test/*.test.ts",
+    "shots": "npm run build && node scripts/shots.mjs",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "@assistant-ui/react": "^0.15.42",
-    "@base-ui/react": "^1.9.0",
-    "ai": "^7.1.15",
-    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "cmdk": "^1.1.1",
     "lucide-react": "^1.93.0",
-    "motion": "^15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-use-measure": "^2.1.7",
-    "sonner": "^2.0.8",
-    "tailwind-merge": "^3.7.3",
-    "tailwind-variants": "^4.1.0",
-    "vaul": "^1.1.2"
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -40,8 +30,5 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.4"
-  },
-  "overrides": {
-    "react-is": "^19.3.1"
   }
 }

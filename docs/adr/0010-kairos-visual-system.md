@@ -1,7 +1,7 @@
 # ADR 0010 — Kairos visual system
 
 - Date: 2026-12-19
-- Status: superseded by ADR 0011 (quiet workbench full unslop, 2026-12-19)
+- Status: Superseded by 0013 (first replaced by ADR 0011)
 
 ## Context
 

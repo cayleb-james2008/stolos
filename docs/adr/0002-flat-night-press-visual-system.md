@@ -1,7 +1,7 @@
 # ADR 0002 — Flat Night Press / Day Press visual system
 
 - Date: 2026-12-18
-- Status: accepted; palette amended by ADR 0010 (Kairos, 2026-12-19) and superseded by ADR 0011 (quiet workbench, 2026-12-19)
+- Status: Superseded by 0013 (palette first replaced by ADR 0010, then ADR 0011)
 
 ## Context
 

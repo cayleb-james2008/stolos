@@ -1,7 +1,7 @@
 # ADR 0003 — Per-turn proof history, workspace files preview and idle engine eviction
 
 - Date: 2026-12-18
-- Status: accepted
+- Status: Partly superseded by 0013: per-turn proof cards and the files view are gone; the read-only file routes and idle eviction stay
 
 ## Context
 

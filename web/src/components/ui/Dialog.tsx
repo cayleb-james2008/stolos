@@ -1,0 +1,53 @@
+// A native modal <dialog>: the browser traps focus, closes on Escape and gives focus back.
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { Button } from "./Button.tsx";
+
+export function Dialog({ open, onClose, label, side = "center", width, children }: {
+  open: boolean;
+  onClose: () => void;
+  label: string;
+  side?: "center" | "left" | "right";
+  width?: number;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (open && d && !d.open) d.showModal();
+    // Closed by the dialog itself, never just removed: that is what gives focus back.
+    if (!open && d?.open) d.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className="sheet"
+      data-side={side}
+      aria-label={label}
+      style={width ? ({ "--dialog-width": width + "px" } as CSSProperties) : undefined}
+      // The browser reports a close a moment later. Opened again by then (Escape, Ctrl+K), it has to stay open:
+      // so Escape goes through our own state first, and a late report counts only when it really is closed.
+      onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={() => open && !ref.current?.open && onClose()}
+      {...{ closedby: "any" }}
+    >
+      {open && children}
+    </dialog>
+  );
+}
+
+export function DialogHead({ title, onClose, children }: { title: string; onClose: () => void; children?: ReactNode }) {
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-2 pr-3 pl-5">
+      <h2 className="min-w-0 flex-1 truncate text-[15px] font-medium">{title}</h2>
+      {children}
+      <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
+        <X className="size-4" aria-hidden="true" />
+      </Button>
+    </header>
+  );
+}

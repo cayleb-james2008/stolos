@@ -1,66 +1,41 @@
 export function timeAgo(ts: number, now = Date.now()): string {
   const s = Math.max(0, Math.floor((now - ts) / 1000));
-  if (s < 10) return "now";
-  if (s < 60) return s + "s";
+  if (s < 60) return "now";
   const m = Math.floor(s / 60);
   if (m < 60) return m + "m";
   const h = Math.floor(m / 60);
-  if (h < 24) return h + "h";
-  const d = Math.floor(h / 24);
-  return d + "d";
+  return h < 24 ? h + "h" : Math.floor(h / 24) + "d";
 }
 
-export function fmtClock(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  } catch {
-    return "";
-  }
+export function clock(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-export function fmtClockSec(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-  } catch {
-    return "";
-  }
-}
-
-export function fmtNum(n: number | null | undefined): string {
-  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
-  return n.toLocaleString("en-US");
-}
-
-export function fmtBytes(n: number | null | undefined): string {
-  if (n === null || n === undefined || !Number.isFinite(n)) return "";
-  if (n < 1024) return Math.round(n) + " B";
-  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10 * 1024 ? 1 : 0) + " KB";
-  return (n / (1024 * 1024)).toFixed(1) + " MB";
+/** A run is named by its first words; the skill it was started with is not part of the name. */
+export function runTitle(title: string | undefined): string {
+  const words = (title ?? "").replace(/^[$/][\w-]+\s+(?=\S)/, "");
+  return !words || words === "Untitled run" ? "New run" : words;
 }
 
 export function maskHome(p: string, home?: string | null): string {
-  if (!p) return "";
   const h = (home || "").replace(/\/+$/, "");
-  if (h && (p === h || p.startsWith(h + "/"))) return "~" + p.slice(h.length);
-  return p;
+  return h && (p === h || p.startsWith(h + "/")) ? "~" + p.slice(h.length) : p;
 }
 
-/** Absolute home directory for path masking: server state.home, or the prefix of a ~/.local/share data dir. */
-export function resolveHome(state: { home?: string | null; dataDir?: string | null }): string | undefined {
-  if (state.home) return state.home;
-  const dir = state.dataDir || "";
-  const marker = "/.local/share/";
-  const at = dir.indexOf(marker);
-  if (dir.startsWith("/") && at > 0) return dir.slice(0, at);
-  return undefined;
-}
+/** An agent's text as plain lines, for a short preview. */
+export const withoutMarks = (text: string): string =>
+  text.replace(/\*\*|`+/g, "").replace(/^\s*(#{1,6}|[-*])\s+/gm, "").replace(/\n\s*\n/g, "\n").trim();
 
-export function basename(p: string): string {
-  const parts = p.replace(/\/+$/, "").split("/");
-  return parts[parts.length - 1] || p;
-}
+const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+/** 1234567 as "1.2M": how big, not how many exactly. */
+export const compactNumber = (n: number): string => COMPACT.format(n);
 
-export function shortPath(p: string, max = 42): string {
-  if (p.length <= max) return p;
-  return "…" + p.slice(p.length - max + 1);
+/** When an allowance resets, in words. */
+export function resetsIn(at: string, now = Date.now()): string {
+  const ts = Date.parse(at);
+  if (!Number.isFinite(ts)) return "";
+  const min = Math.max(1, Math.round((ts - now) / 60_000));
+  if (min < 60) return "resets in " + min + " min";
+  if (min < 48 * 60) return "resets in " + Math.round(min / 60) + " h";
+  return "resets " + new Date(ts).toLocaleDateString([], { day: "numeric", month: "short" });
 }

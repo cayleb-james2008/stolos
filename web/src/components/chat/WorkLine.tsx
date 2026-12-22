@@ -1,0 +1,53 @@
+// One quiet line for a stretch of work. It opens to the steps, a step opens to its diff or output.
+import { memo, useState } from "react";
+import { ChevronRight, FileText, Globe, Pencil, Search, Sparkle, Terminal } from "lucide-react";
+import { DiffView } from "@/components/DiffView";
+import type { Item } from "@/lib/run-state";
+import type { ToolState } from "@/lib/types";
+import { commandOf, outputOf, stepKind, stepWords, workSummary } from "@/lib/tool-text";
+import { cn } from "@/lib/utils";
+
+type Work = Extract<Item, { kind: "work" }>;
+
+const ICONS = { read: FileText, search: Search, change: Pencil, command: Terminal, web: Globe, other: Sparkle };
+
+function Step({ tool }: { tool: ToolState }) {
+  const [open, setOpen] = useState(false);
+  const failed = tool.status === "failed";
+  const command = commandOf(tool);
+  const output = outputOf(tool);
+  const more = Boolean(tool.diff || command || (output && tool.kind !== "read"));
+  const Icon = ICONS[stepKind(tool)];
+  const row = (
+    <>
+      <Icon className="size-4 shrink-0 text-icon" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{stepWords(tool, tool.status !== "completed" && !failed)}</span>
+      {failed && <span className="shrink-0 text-bad">Failed</span>}
+      {more && <ChevronRight className={cn("size-3.5 shrink-0 text-icon transition-transform duration-150", open && "rotate-90")} aria-hidden="true" />}
+    </>
+  );
+  return (
+    <li>
+      {more ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="row min-h-8 px-2">{row}</button> : <p className="flex min-h-8 items-center gap-2 px-2">{row}</p>}
+      {open && (
+        <div className="mt-1 mb-2 space-y-2 pr-2 pl-8 text-ink">
+          {command && <pre className="code">{command}</pre>}
+          {tool.diff ? <DiffView diff={tool.diff} /> : output && <pre className="code max-h-60 overflow-auto" tabIndex={0}>{output.slice(-8000)}</pre>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+export const WorkLine = memo(function WorkLine({ item }: { item: Work }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="text-meta text-ink-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-ml-1 inline-flex min-h-7 max-w-full items-center gap-1 rounded-control pr-2 pl-0.5 text-left transition-colors duration-150 hover:text-ink pointer-coarse:min-h-11">
+        <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-150", open && "rotate-90")} aria-hidden="true" />
+        <span className="min-w-0 truncate tabular-nums">{workSummary(item.steps, item.endedAt - item.startedAt)}</span>
+      </button>
+      {open && <ul className="card mt-1.5 p-1.5">{item.steps.map((t) => <Step key={t.toolCallId} tool={t} />)}</ul>}
+    </div>
+  );
+});

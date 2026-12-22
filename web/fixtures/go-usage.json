@@ -1,0 +1,16 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Fix Sunday in the weekly report","status":"done","connection":"opencode-go","model":"go/glm","connections":"go-ready","events":[
+ ["user.message",{"text":"Sunday dates show up in next week's report. Fix it so Sunday belongs to the week before, like `2026-12-20` → week of 14 December."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"r1","kind":"read","rawInput":{"path":"src/dates.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"r2","kind":"read","rawInput":{"path":"test/dates.test.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"s1","kind":"search","rawInput":{"pattern":"weekStart"},"status":"completed"}}],
+ ["message.delta",{"role":"agent","messageId":"m1","text":"The week starts on the wrong day because Sunday counts as day 0. I'm fixing that and adding your example as a test."}],
+ ["tool.call",{"tool":{"toolCallId":"e1","kind":"edit","rawInput":{"path":"src/dates.ts"},"status":"completed","diff":{"path":"src/dates.ts","additions":3,"deletions":1,"truncated":false,"lines":[{"t":"hunk","text":"@@ -12,6 +12,8 @@"},{"t":"ctx","text":"export function weekStart(date: Date): Date {"},{"t":"del","text":"  const back = date.getDay() - 1;"},{"t":"add","text":"  // Sunday is day 0, so it belongs to the week that started six days earlier."},{"t":"add","text":"  const back = (date.getDay() + 6) % 7;"},{"t":"add","text":""},{"t":"ctx","text":"  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - back);"},{"t":"ctx","text":"}"}]}}}],
+ ["tool.call",{"tool":{"toolCallId":"e2","kind":"edit","rawInput":{"path":"test/dates.test.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"x1","kind":"execute","rawInput":{"command":"npm test"},"status":"completed","rawOutput":{"output":"▶ weekStart\n  ✔ Monday stays Monday (0.6ms)\n  ✔ Sunday belongs to the week before (0.2ms)\n✔ weekStart (1.4ms)\nℹ tests 26\nℹ pass 26\nℹ fail 0\nℹ duration_ms 412","exitCode":0}}}],
+ ["message.delta",{"role":"agent","messageId":"m2","text":"Fixed. Sunday now belongs to the week that started the Monday before.\n\n- `weekStart` counts days back from Monday\n- your example is now a test"}],
+ ["check",{"id":"c1","turnId":"t1","command":"npm test","state":"passed","exit":0,"seconds":4,"line":"26 tests passed","names":[],"tail":"▶ weekStart\n  ✔ Monday stays Monday (0.6ms)\n  ✔ Sunday belongs to the week before (0.2ms)\n✔ weekStart (1.4ms)\nℹ tests 26\nℹ pass 26\nℹ fail 0\nℹ duration_ms 412","by":"stolos","when":"after"}],
+ ["changes",{"turnId":"t1","from":"a1","to":"b2","files":[{"path":"src/dates.ts","status":"changed","added":3,"removed":1,"binary":false,"size":812},{"path":"test/dates.test.ts","status":"changed","added":9,"removed":0,"binary":false,"size":1430}]}],
+ ["result",{"turnId":"t1","word":"VERIFIED","line":"26 tests passed","source":"rattle","seconds":41,"undo":{"ready":true}}],
+ ["turn.ended",{"stopReason":"end_turn"}]
+]}

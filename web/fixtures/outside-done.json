@@ -1,0 +1,12 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Clear the old orders and ship it","status":"done","events":[
+ ["user.message",{"text":"Clear out the old orders, then push it."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"x1","kind":"execute","rawInput":{"command":"node scripts/prune.js --before 2025"},"status":"completed","rawOutput":{"output":"removed 1,204 orders"}}}],
+ ["message.delta",{"role":"agent","messageId":"m1","text":"The script also deleted data/orders-2024.db, because every order in it was from before 2025. The other files only lost their old rows."}],
+ ["ask",{"id":"q1","kind":"outside","from":"main","title":"Push it to GitHub?","detail":"You asked me to push when it is done.","command":"git push","options":[{"id":"yes","label":"Yes, push","tone":"primary"},{"id":"no","label":"No","tone":"plain"}],"freeText":true}],
+ ["ask.done",{"id":"q1","choice":"yes","by":"you"}],
+ ["check",{"id":"c1","turnId":"t1","command":"npm test","state":"passed","exit":0,"seconds":4,"line":"26 tests passed","names":[],"tail":"pass 26\nfail 0","by":"stolos","when":"after"}],
+ ["changes",{"turnId":"t1","from":"a1","to":"b2","files":[{"path":"scripts/prune.js","status":"changed","added":3,"removed":1,"binary":false,"size":812},{"path":"data/orders-2024.db","status":"deleted","added":0,"removed":0,"binary":true,"size":482113,"kept":true,"note":"Deleted. Git ignores this file; Undo brings it back."}]}],
+ ["result",{"turnId":"t1","word":"VERIFIED","line":"The changes were checked and the check passed; 1 command you approved ran outside the box.","source":"rattle","seconds":38,"outside":1,"undo":{"ready":true}}],
+ ["turn.ended",{"stopReason":"end_turn"}]
+]}
