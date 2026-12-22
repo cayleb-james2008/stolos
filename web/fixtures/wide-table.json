@@ -1,0 +1,6 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Invoices this month","status":"done","events":[
+ ["user.message",{"text":"Show the open invoices in a table."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["message.delta",{"role":"agent","messageId":"m1","text":"Here are the open invoices. The longer notes are on the right.\n\n```ui\n{\"piece\":\"table\",\"title\":\"Open invoices\",\"columns\":[\"Invoice\",\"Date\",\"Customer\",\"Status\",\"Days\",\"Amount\",\"Owner\",\"Note\"],\"rows\":[[\"1042\",\"2026-12-01\",\"Harbor Studio\",\"Open\",\"12\",\"$1,240.00\",\"Mara\",\"Waiting on approval\"],[\"1043\",\"2026-12-04\",\"North Pier\",\"Paid\",\"8\",\"$860.00\",\"Lee\",\"Sent today\"],[\"1044\",\"2026-12-08\",\"Cove Works\",\"Open\",\"5\",\"$2,115.00\",\"Mara\",\"Half paid, second half due Friday\"]]}\n```"}],
+ ["turn.ended",{"stopReason":"end_turn"}]
+]}

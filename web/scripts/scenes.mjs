@@ -99,6 +99,7 @@ export const SCENES = [
     await page.getByRole("option", { name: /\/fleet/ }).waitFor();
   } },
   { name: "32-shown", fixture: "shown" },
+  { name: "39-wide-table", fixture: "wide-table" },
   { name: "33-question", fixture: "question" },
   { name: "28-add-project", fixture: "empty", act: async (page, { size }) => {
     if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
