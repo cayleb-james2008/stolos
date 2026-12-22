@@ -13,7 +13,8 @@ This page is for the chat that does the work. The one chat that sends it out and
 [COORDINATOR.md](COORDINATOR.md) instead.
 
 `.factory/WORK.md` is the list. It is not in git: read and write the one in the main checkout, never look
-for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
+for it in a worktree. Another chat may write in it too, so read it again right before you change it, and
+change only the lines of your item. `AGENTS.md` has the rules of the code; read it once.
 
 ## One item
 
@@ -21,7 +22,7 @@ for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
    you saw it. Then take the item you were sent for, or without one the first open item.
 2. From the main checkout: `git fetch origin && git worktree add -b fix/NAME ~/Work/scratch/stolos-NAME origin/main`.
    Work in that folder. First there: `npm --prefix web ci`. When the item names a folder with work already
-   in it, go on there instead.
+   in it, go on there instead, and first `git fetch origin && git merge origin/main`.
 3. **See the problem first.** Write the test that fails, or make it happen in a test copy (below).
    If you cannot make it happen, write that under the item, mark it `stuck` and go on.
 4. Fix the cause. The smallest change that does it. Deleting code is good. Files stay under about 300 lines.
@@ -38,11 +39,13 @@ for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
    ```
    When GitHub sees a conflict, somebody else was faster: `git merge origin/main`, keep what both sides wanted, and run
    the tests again.
-   Then from the main checkout: `git worktree remove ~/Work/scratch/stolos-NAME && git branch -D fix/NAME`.
+   Then from the main checkout: `git worktree remove ~/Work/scratch/stolos-NAME && git branch -D fix/NAME`. A folder
+   the item names stays, with its branch, until the last step of the item is done.
 8. In the main checkout: `./scripts/update-live.sh`. It waits while another chat does the same, and refuses while a run
    is working; then say so in the report.
-9. Move the item to Done in `WORK.md` with the date and one line: what you saw before and after. Report. If you
-   were sent for this one item, stop here. Otherwise take the next one.
+9. Move the item to Done in `WORK.md` with the date and one line: what you saw before and after. Were you sent for
+   one step of it, write `done` and the date on that step and leave the item open for the next. Report. If you were
+   sent for this one item or step, stop here. Otherwise take the next one.
 
 ## When to stop
 
@@ -83,5 +86,6 @@ in another way for a try: it would write into the owner's own notes.
 ## Report
 
 After each item three plain lines, without git words: what was wrong; what happens now and how you saw
-it; what is not proven. Below that, for the coordinator: the pull request, the version the owner's app runs now, the
-open items of the list with number, title and mark, and what only the owner can decide.
+it; what is not proven. Below that, for the coordinator, who cannot read the list: every sentence under "Seen when" for
+your item or step, word for word, each with what you saw or "not tried"; the pull request; the version the owner's app
+runs now; the open items of the list with number, title, mark and steps left; what only the owner can decide.

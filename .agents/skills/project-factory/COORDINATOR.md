@@ -23,8 +23,8 @@ A work chat ends and that wakes you.
 
 1. **Read** its report.
 2. **Look** on GitHub: the pull request is merged, both checks on `main` are green, the branch is gone.
-3. **Judge** it by the item's "Seen when", point by point. Did somebody watch it work in a running app with a real
-   model, or did only tests pass? When something is missing, send it back to the same chat and name it.
+3. **Judge** it by the "Seen when" sentences in the report, one by one. Did somebody watch it work in a running app
+   with a real model, or did only tests pass? When one is missing or not tried, send it back to the same chat and name it.
 4. **Note** it in your plan, in one line.
 5. **Send** the next item in the same turn. The factory stands still only when he says so or the list is empty.
 
@@ -42,11 +42,11 @@ out in steps, and each step works by itself when it is merged.
 
 ```text
 Work in FOLDER. Read AGENTS.md and .agents/skills/project-factory/SKILL.md there to the end.
-Do item N of .factory/WORK.md, only this one. [What is new since it was written, if anything.]
+Do item N of .factory/WORK.md, step X only. [What the other chat has. What is new since the item was written.]
 Report the way the skill says.
 ```
 
-Keep it that short. The facts are in the item, and telling them again adds mistakes. Every item gets a new chat, because
+Keep it that short. The facts are in the item, and telling them again adds mistakes. Every step gets a new chat, because
 a long one forgets its rules. Stay in the same chat only to send something back.
 
 The list has two lanes that touch different files, so one work chat can be in each at the same time. Tell each one what
@@ -63,12 +63,13 @@ one computer.
 ## Releases
 
 His app is brought up to date after every merge. A release is for everybody else: when something is in that one would
-notice, at the latest after five items, the next work chat also makes the release. `AGENTS.md` says how, under Publishing.
+notice, at the latest after five steps, add to the message of one work chat: "Also make the release when your step is
+merged, as AGENTS.md says under Publishing."
 
 ## The watch
 
 One watch every two hours is the net under the loop. Is a chat working? Does one wait for an answer? Did one end
-unseen? Then do the loop. Otherwise say nothing. Never a second watch, never a second chat for the same item.
+unseen? Then do the loop. Otherwise say nothing. Never a second watch, never two chats on one item at the same time.
 
 ## What he can say
 
@@ -94,8 +95,9 @@ time, and one line less that nobody needs. A check is never made easier in the s
 
 ## When the list is empty
 
-First `npm run work -- --days 7`. Then the replays with the newest version; the last item of the list says how. A task
-that loses twice becomes an item. When that brings nothing either, tell him in one line and rest. The watch goes on.
+Send one work chat to run `npm run work -- --days 7` and tell you what went wrong in his runs. Then one for the replays
+with the newest version; the last item of the list says how. A task that loses twice becomes an item. When that brings
+nothing either, tell him in one line and rest. The watch goes on.
 
 ## Limits
 
