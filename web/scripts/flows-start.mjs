@@ -52,4 +52,25 @@ export async function starting() {
     assert.ok(!calls.some(([p]) => p.endsWith("/api/sessions")), "stays in the folder he picked");
     assert.equal(sent(calls, "/prompt").text, "weather-board: rename x to y");
   });
+
+  await flow("with no project, words that name none start in a run of their own", "no-projects", async (page, calls) => {
+    await page.getByRole("navigation").getByRole("button", { name: /No project/ }).waitFor();
+    await page.getByRole("heading", { name: "What should we do?" }).waitFor();
+    await box(page).fill("what is 3% of 5,000");
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("what is 3% of 5,000").waitFor();
+    assert.ok(!calls.some(([p]) => p.endsWith("/api/sessions")), "no new run needed");
+    assert.equal(sent(calls, "/prompt").text, "what is 3% of 5,000");
+  });
+
+  await flow("with nothing open, his first words make a run with no project", "fresh", async (page, calls) => {
+    await page.getByRole("heading", { name: "What should we do?" }).waitFor();
+    assert.ok(!calls.some(([p]) => p.endsWith("/api/sessions")), "no run before he sends");
+    await box(page).fill("hello");
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("hello").waitFor();
+    assert.deepEqual(sent(calls, "/api/sessions"), {});
+    assert.equal(sent(calls, "/prompt").text, "hello");
+    await page.getByRole("navigation").getByRole("button", { name: /No project/ }).waitFor();
+  });
 }

@@ -210,8 +210,9 @@ POST bodies must be `application/json`.
 
 - The data folder is `~/.local/share/fleet-ide/` (`FLEET_IDE_DATA` moves it): `state.json`,
   `sessions/` (event logs, with your pictures), `pictures/` (pictures tools sent back, gone with the run), `logs/`, `shadow/` (snapshots), `agents/`,
-  `claude/` (Claude Code's folder for each run, gone with the run), model lists, `learned.json` and `exams/` (the rules and what their answers must meet), and `tmp/`, `runs/`, `c/` and
+  `claude/` (Claude Code's folder for each run, gone with the run), model lists, `learned.json` and `exams/` (the rules and what their answers must meet), `no-project/` (one empty folder for each run that has no project, gone with the run), and `tmp/`, `runs/`, `c/` and
   `copies/` (project copies), which are cleared at start. Folders are 0700.
+  A run with no project is listed under "No project" on the left. Its agent is told that his projects can be read and that a change on the computer goes through `run_outside`.
 - A broken `state.json` is moved aside. One that cannot be read stops startup.
 - Your notes folder (default `~/Work/vault`) is read at the start of a run. Stolos writes there only
   the `note` lines, and a line you press "Keep for every agent" on. `fx` keeps its sessions in

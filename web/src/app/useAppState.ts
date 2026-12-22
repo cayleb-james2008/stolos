@@ -13,7 +13,7 @@ function fold(state: AppState, ev: FleetEvent): AppState {
   switch (ev.type) {
     case "session.created":
     case "session.updated":
-      return d.session && state.projects.some((p) => p.id === d.session.projectId) ? { ...state, sessions: upsert(state.sessions, d.session) } : state;
+      return d.session && (d.session.noProject || state.projects.some((p) => p.id === d.session.projectId)) ? { ...state, sessions: upsert(state.sessions, d.session) } : state;
     case "session.info":
       return { ...state, sessions: state.sessions.map((s) => (s.id === ev.sessionId && d.title ? { ...s, title: String(d.title) } : s)) };
     case "session.removed":

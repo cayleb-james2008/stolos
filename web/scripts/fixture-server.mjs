@@ -43,6 +43,14 @@ export function fixtureServer() {
       rec("s1", "p1", fixture.title, fixture.status, 0, { turns: events.length ? 1 : 0, mode: fixture.mode || "auto", model: fixture.model || "gpt-6-luna", connection: fixture.connection || "chatgpt", effort: "high" }),
       ...base.others.map((o) => rec(o.id, o.projectId, o.title, o.status, o.age)),
     ];
+    if (fixture.noProjects) {
+      projects = [];
+      sessions = sessions.slice(0, 1).map((s) => ({ ...s, projectId: "p-none", noProject: true }));
+    }
+    if (fixture.fresh) {
+      projects = [];
+      sessions = [];
+    }
     learned = { ...structuredClone(base.learned), practising: fixture.practising ?? null, ...(fixture.learned === "nothing" ? { rules: [] } : {}) };
     settings = { ...base.settings };
     tools = structuredClone(base.tools);
@@ -92,7 +100,7 @@ export function fixtureServer() {
       return { project: added, state: state() };
     }
     if (url.pathname === "/api/sessions" && method === "POST") {
-      const made = { id: "n" + (sessions.length + 1), projectId: body.projectId, title: "", createdAt: Date.now(), updatedAt: Date.now(), turns: 0, status: "idle", mode: "auto", model: "gpt-6-luna" };
+      const made = { id: "n" + (sessions.length + 1), projectId: body.projectId ?? "p-none", ...(body.projectId ? {} : { noProject: true }), title: "", createdAt: Date.now(), updatedAt: Date.now(), turns: 0, status: "idle", mode: "auto", model: "gpt-6-luna" };
       sessions.unshift(made);
       return { session: made };
     }
