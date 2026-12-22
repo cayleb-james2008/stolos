@@ -1,7 +1,7 @@
 import { LineProcess, type Program } from "./lines.ts";
 
-/** Small JSON-RPC 2.0 client for an `fx acp` process. */
-export class AcpConn {
+/** A program that speaks JSON-RPC 2.0, one message per line: `fx acp`, or a tool server of his. */
+export class RpcProcess {
   private lines: LineProcess;
   private nextId = 1;
   onNotification?: (method: string, params: any) => void;
@@ -9,8 +9,8 @@ export class AcpConn {
   onExit?: () => void;
   onLog?: (line: string) => void;
 
-  constructor(program: Program) {
-    this.lines = new LineProcess("fx acp", program);
+  constructor(name: string, program: Program) {
+    this.lines = new LineProcess(name, program);
     this.lines.onLog = (line) => this.onLog?.(line);
     this.lines.onExit = () => this.onExit?.();
     this.lines.onMessage = (msg) => this.take(msg);
@@ -20,9 +20,20 @@ export class AcpConn {
     return this.lines.exited;
   }
 
-  request(method: string, params?: unknown, timeoutMs = 0): Promise<any> {
+  /** `stop` tells a tool server that nobody waits for this answer any more. */
+  async request(method: string, params?: unknown, timeoutMs = 0, stop?: AbortSignal): Promise<any> {
+    if (stop?.aborted) throw new Error("Stopped");
     const id = this.nextId++;
-    return this.lines.ask(id, { jsonrpc: "2.0", id, method, params: params ?? {} }, method, timeoutMs);
+    const end = () => {
+      this.notify("notifications/cancelled", { requestId: id });
+      this.lines.settle(id, new Error("Stopped"));
+    };
+    stop?.addEventListener("abort", end, { once: true });
+    try {
+      return await this.lines.ask(id, { jsonrpc: "2.0", id, method, params: params ?? {} }, method, timeoutMs);
+    } finally {
+      stop?.removeEventListener("abort", end);
+    }
   }
 
   notify(method: string, params?: unknown): void {

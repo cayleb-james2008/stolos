@@ -5,6 +5,7 @@ import type { Connections } from "../connections.ts";
 import type { Events } from "./events.ts";
 import type { Listener } from "./listener.ts";
 import type { Learned } from "../practice/learned.ts";
+import type { ToolServers } from "../tool-servers/servers.ts";
 
 /** What every run uses; made once by Runs. */
 export type Shared = {
@@ -19,6 +20,8 @@ export type Shared = {
   chatgptAuth: string;
   folders: Folders;
   learned: Learned;
+  /** His tool servers, one list for all runs. */
+  servers: ToolServers;
   /** Folder of helper profiles, mounted read-only into the box. */
   profiles: string;
   idleMs: number;

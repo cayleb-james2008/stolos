@@ -1,8 +1,6 @@
-import type http from "node:http";
+import type { Served } from "./serve.ts";
 
-const MAX_BODY = 256 * 1024;
 const MAX_COMMAND = 8 * 1024;
-const PING_MS = 15_000;
 /** Control, direction and zero-width characters: with them a card can read differently from what bash runs. */
 export const HIDDEN = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
 
@@ -15,6 +13,8 @@ export type DoorTools = {
   plan(steps: PlanStep[]): void;
   /** Only there when he has a folder with notes. */
   note?(text: string): string;
+  /** One of his tool servers, when this run may see it. */
+  server?(name: string): Served | null;
 };
 
 const TOOLS = [
@@ -103,57 +103,12 @@ async function call(tools: DoorTools, name: string, args: any): Promise<{ text: 
   return { text: "Unknown tool or arguments.", isError: true };
 }
 
-/** The MCP side of the listener: the only way from inside the box to him. The caller has
- *  already checked the token. */
-export async function serveDoor(req: http.IncomingMessage, res: http.ServerResponse, tools: DoorTools): Promise<void> {
-  const reply = (status: number, body?: unknown) => {
-    res.writeHead(status, body ? { "content-type": "application/json" } : {});
-    res.end(body ? JSON.stringify(body) : undefined);
-  };
-  if (req.method !== "POST") return reply(405);
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += (chunk as Buffer).length;
-    if (size > MAX_BODY) return reply(413);
-    chunks.push(chunk as Buffer);
-  }
-  let msg: any;
-  try {
-    msg = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    return reply(400);
-  }
-  if (msg?.id === undefined) return reply(202);
-  const result = (value: unknown) => ({ jsonrpc: "2.0", id: msg.id, result: value });
-  switch (msg.method) {
-    case "initialize":
-      return reply(200, result({ protocolVersion: msg.params?.protocolVersion || "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "stolos", version: "1" } }));
-    case "ping":
-      return reply(200, result({}));
-    case "tools/list":
-      return reply(200, result({ tools: tools.note ? [...TOOLS, NOTE_TOOL] : TOOLS }));
-    case "tools/call": {
-      // He may take an hour to answer, so keep the connection visibly alive.
-      const stream = String(req.headers.accept || "").includes("text/event-stream");
-      let ping: NodeJS.Timeout | null = null;
-      if (stream) {
-        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-        res.write(": waiting\n\n");
-        ping = setInterval(() => res.write(": waiting\n\n"), PING_MS);
-        ping.unref();
-      }
-      try {
-        const out = await call(tools, String(msg.params?.name), msg.params?.arguments);
-        const body = result({ content: [{ type: "text", text: out.text }], isError: Boolean(out.isError) });
-        if (stream) res.end("event: message\ndata: " + JSON.stringify(body) + "\n\n");
-        else reply(200, body);
-      } finally {
-        if (ping) clearInterval(ping);
-      }
-      return;
-    }
-    default:
-      return reply(200, { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Unknown method" } });
-  }
-}
+/** Stolos's own tools as the agent sees them: the only way from inside the box to him. */
+export const ownTools = (tools: DoorTools): Served => ({
+  name: "stolos",
+  tools: tools.note ? [...TOOLS, NOTE_TOOL] : TOOLS,
+  call: async (name, args) => {
+    const { text, isError } = await call(tools, name, args);
+    return { content: [{ type: "text", text }], isError: Boolean(isError) };
+  },
+});

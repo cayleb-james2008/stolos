@@ -12,7 +12,7 @@ export type TurnGrant = { all: boolean };
 
 const select = (optionId: string) => ({ outcome: { outcome: "selected", optionId } });
 const CANCELLED = { outcome: { outcome: "cancelled" } };
-const YES_NO: AskOption[] = [
+export const YES_NO: AskOption[] = [
   { id: "yes", label: "Yes", tone: "primary" },
   { id: "all", label: "Yes to all this turn", tone: "plain" },
   { id: "no", label: "No", tone: "plain" },

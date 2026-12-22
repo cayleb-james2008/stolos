@@ -83,8 +83,9 @@ function shell(command) {
   );
 }
 
-async function mcp(name, args) {
-  const server = setup.mcpServers?.[0];
+async function mcp(name, args, which) {
+  const servers = setup.mcpServers || [];
+  const server = (which && (servers.find((s) => s.name === which) ?? servers.find((s) => String(s.url).endsWith("/" + which)))) || servers[0];
   const headers = Object.fromEntries((server?.headers || []).map((h) => [h.name, h.value]));
   const res = await fetch(server.url, {
     method: "POST",
@@ -147,7 +148,7 @@ async function step(s) {
     });
   }
   if (s.door) {
-    const answer = await mcp(s.door[0], s.door[1]);
+    const answer = await mcp(s.door[0], s.door[1], s.door[2]);
     note("door", { answer });
     if (s.into) fs.appendFileSync(path.join(cwd, s.into), answer + "\n");
     return say(answer);

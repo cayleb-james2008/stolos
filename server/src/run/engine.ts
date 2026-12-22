@@ -1,5 +1,5 @@
 import path from "node:path";
-import { AcpConn } from "../acp.ts";
+import { RpcProcess } from "../rpc.ts";
 import { APP_VERSION } from "../version.ts";
 import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "../util.ts";
 import { boxCommand, guardGit, prepareBox } from "../box.ts";
@@ -51,7 +51,7 @@ export interface Engine {
 
 /** One fx process serving one run. */
 export class FxEngine implements Engine {
-  private conn: AcpConn | null = null;
+  private conn: RpcProcess | null = null;
   private opts: EngineOptions;
   sessionId = "";
   steering = false;
@@ -96,7 +96,7 @@ export class FxEngine implements Engine {
     }
     if (this.closed) throw new Error("The run was closed");
     if (o.box) this.unguard = guardGit(o.box.project);
-    const conn = new AcpConn({ command, args: argv, cwd: o.cwd, ...(o.unboxed && !o.box ? { env: { ...process.env, ...o.unboxed.env } } : {}) });
+    const conn = new RpcProcess("fx acp", { command, args: argv, cwd: o.cwd, ...(o.unboxed && !o.box ? { env: { ...process.env, ...o.unboxed.env } } : {}) });
     this.conn = conn;
     let said = "";
     conn.onLog = (line) => {
@@ -135,7 +135,7 @@ export class FxEngine implements Engine {
     }
   }
 
-  private async handshake(conn: AcpConn, resume: string | null): Promise<Started> {
+  private async handshake(conn: RpcProcess, resume: string | null): Promise<Started> {
     const o = this.opts;
     const init = await conn.request(
       "initialize",

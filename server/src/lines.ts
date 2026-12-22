@@ -1,5 +1,5 @@
 // A program that speaks one JSON message per line, both ways, and answers what it is asked by id.
-// fx and Claude Code are both such programs; what the messages mean is known to acp.ts and claude/wire.ts.
+// fx and Claude Code are both such programs; what the messages mean is known to rpc.ts and claude/wire.ts.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 
