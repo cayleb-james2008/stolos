@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.3] — 2026-12-22
+
+### Fixed
+
+- The "Next" offers on a new run's start screen show plain words. They showed the note's stars, code
+  marks and link targets. A click still writes the point as it stands in the note.
+- "New run" opens the blank run a project already has instead of adding a second one to the list.
+- A run from before 0.11 no longer says that your last request changed no files. Its changes were
+  never listed, and the Changes tab says so.
+
 ## [0.11.2] — 2026-12-22
 
 ### Added

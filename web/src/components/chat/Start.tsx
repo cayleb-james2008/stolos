@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, CircleX, CornerUpLeft, ListTodo, type LucideIcon } from "lucide-react";
 import { Crown } from "@/components/brand/Crown";
 import { api, sessionUrl } from "@/lib/api";
-import { runTitle, timeAgo } from "@/lib/format";
+import { runTitle, timeAgo, withoutMarks } from "@/lib/format";
 import { reduceEvents } from "@/lib/run-state";
 import { lastResult, turnChecks } from "@/lib/run-view";
 import type { FleetEvent, SessionRec } from "@/lib/types";
@@ -20,7 +20,7 @@ function startersFrom(prev: SessionRec | null, events: FleetEvent[], next: strin
     const left = run.plan.filter((p) => p.state !== "done");
     if (left.length) out.push({ icon: ListTodo, label: "Finish the plan", what: left[0]!.text, text: "Finish what was left of the last plan:\n" + left.map((p) => "- " + p.text).join("\n") });
   }
-  for (const text of next.slice(0, 2)) out.push({ icon: ArrowRight, label: "Next", what: text, text });
+  for (const text of next.slice(0, 2)) out.push({ icon: ArrowRight, label: "Next", what: withoutMarks(text), text });
   if (prev) out.push({ icon: CornerUpLeft, label: "Go back to", what: runTitle(prev.title), note: timeAgo(prev.updatedAt), openId: prev.id });
   return out.slice(0, 3);
 }

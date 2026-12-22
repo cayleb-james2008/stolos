@@ -177,6 +177,9 @@ try {
   await step("a server it started outlives a look at another run", async () => {
     await page.getByRole("button", { name: "New run" }).first().click();
     await see(/What should we do in/);
+    // The blank run from the step with the slash list is the new run, not a second one beside it.
+    const { sessions } = await page.evaluate(() => fetch("/api/state").then((r) => r.json()));
+    assert.equal(sessions.filter((s) => !s.turns).length, 1);
     const at = 20_000 + Math.floor(Math.random() * 10_000);
     const serve = "require('http').createServer((q, r) => r.end('the page itself')).listen(" + at + ", '127.0.0.1')";
     await box().fill("go " + JSON.stringify({ do: [{ sh: 'setsid node -e "' + serve + '" >/dev/null 2>&1 & sleep 1' }, { say: "It is up at http://localhost:" + at }] }));

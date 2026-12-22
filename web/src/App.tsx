@@ -20,6 +20,7 @@ import { Panel, tabFor, type Tab } from "@/components/side/Panel";
 import { DiffDialog, type DiffTarget } from "@/components/dialogs/DiffDialog";
 import { FolderDialog } from "@/components/dialogs/FolderDialog";
 import { SettingsDialog } from "@/components/dialogs/SettingsDialog";
+import { Boot } from "@/components/Boot";
 import { Palette, type Command } from "@/components/Palette";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -159,20 +160,7 @@ export default function App() {
   const { openLocal } = actions;
   const pieces = useMemo(() => ({ send: null, answered: null, base: files, root, openLocal }), [files, root, openLocal]);
 
-  if (!state) {
-    return (
-      <main className="grid h-full place-items-center p-6 text-center">
-        {app.bootError ? (
-          <div className="space-y-4">
-            <p role="alert">Stolos could not start: {app.bootError}</p>
-            <Button size="md" onClick={() => location.reload()}>Try again</Button>
-          </div>
-        ) : (
-          <p className="text-ink-2">Starting</p>
-        )}
-      </main>
-    );
-  }
+  if (!state) return <Boot error={app.bootError} />;
 
   const crew = run.plan.length > 0 || Object.keys(run.helpers).length > 0;
   const panelShown = narrow ? sheet === "panel" : panelHere ?? (!empty && (keepPanel || crew));
@@ -189,10 +177,12 @@ export default function App() {
     if (window.matchMedia("(pointer: fine)").matches) messageBox()?.focus();
   };
 
-  // On a run nothing was asked in yet, "New run" is that run: no second blank one.
+  // A run nothing was asked in yet is the new run: no second blank one in a project.
   const newRun = (id: string) => {
     setSheet(null);
     if (session?.projectId === id && empty) return void messageBox()?.focus();
+    const blank = state.sessions.find((s) => s.projectId === id && !s.turns && s.status === "idle");
+    if (blank) return openRun(blank.id);
     setTab(null);
     setHelper(null);
     setPanelHere(null);
