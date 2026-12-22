@@ -4,7 +4,8 @@ import { existsSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { which } from "./box.ts";
 
-type Door = { control: string; host: string; inside: number; outside: number };
+type Door = { control: string; host: string; inside: number; outside: number; opened: number };
+const KEEP_MS = 8 * 3600_000;
 /** The ports opened so far, by the port on this computer. */
 const doors = new Map<number, Door>();
 /** A server may listen on only one of the two. */
@@ -48,7 +49,10 @@ export async function openPort(control: string, port: number): Promise<number | 
   if (!pesto) throw Object.assign(new Error("A server inside the box can only be opened with a newer passt, one that comes with pesto."), { status: 409 });
   for (const door of doors.values()) {
     if (door.control !== control || door.inside !== port) continue;
-    if (await answers(door.host, door.outside)) return door.outside;
+    if (await answers(door.host, door.outside)) {
+      door.opened = Date.now();
+      return door.outside;
+    }
     doors.delete(door.outside);
     await change(pesto, "--delete", door);
   }
@@ -56,7 +60,7 @@ export async function openPort(control: string, port: number): Promise<number | 
   if (existsSync(control)) {
     const outside = taken ? await freePort() : port;
     for (const host of HOSTS) {
-      const door = { control, host, inside: port, outside };
+      const door = { control, host, inside: port, outside, opened: Date.now() };
       if (!(await change(pesto, "--add", door))) continue;
       for (let attempt = 0; attempt < 3; attempt++) {
         if (await answers(host, outside)) {
@@ -72,8 +76,8 @@ export async function openPort(control: string, port: number): Promise<number | 
   return taken ? port : null;
 }
 
-/** Whether a server he opened in this box still runs. */
-export async function serving(control: string): Promise<boolean> {
-  const own = [...doors.values()].filter((door) => door.control === control);
+/** Whether a server he opened in this box still runs. A forgotten one does not hold the box for ever. */
+export async function serving(control: string, keepMs = KEEP_MS): Promise<boolean> {
+  const own = [...doors.values()].filter((door) => door.control === control && Date.now() - door.opened < keepMs);
   return (await Promise.all(own.map((door) => answers(door.host, door.outside)))).includes(true);
 }

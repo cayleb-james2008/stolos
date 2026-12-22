@@ -20,11 +20,15 @@ flowchart LR
 ```
 
 `bin/fleet-ide` starts the daemon if needed and opens the window. Each run has its own `fx`
-process. It starts when you begin to type and closes after 10 idle minutes, unless you have a server
-of it open; reading an old run starts nothing. A click on a local address in a reply opens that one
-port of the box on this computer (`box-port.ts`), under another number when the port is taken here. Checks get boxes of their own. From inside the box the one host port reaches two
-things: a small MCP server, and a proxy that adds the key for OpenCode Go or OpenRouter. The MCP
-server has five tools:
+process. It starts when you begin to type and closes after 10 idle minutes. Reading an old run starts
+nothing. Checks get boxes of their own.
+
+A click on a local address in a reply opens that one port of the box on this computer
+(`box-port.ts`), under another number when the port is taken here. While that server runs, the box
+stays, for up to 8 hours after the last click.
+
+From inside the box the one host port reaches two things: a small MCP server, and a proxy that adds
+the key for OpenCode Go or OpenRouter. The MCP server has five tools:
 
 | Tool | What it does for the agent |
 | --- | --- |

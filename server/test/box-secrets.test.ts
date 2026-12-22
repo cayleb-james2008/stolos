@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import test from "node:test";
-import { prepareBox, type BoxSpec } from "../src/box.ts";
+import { prepareBox, which, type BoxSpec } from "../src/box.ts";
 import { base, git, home, make, put, run, skip, until } from "./box-kit.ts";
 import { isSecretFile, isSecretPath } from "../src/secret-files.ts";
 import { CONTAINER_NAMES, ENV_NAMES, KEY_FOLDERS, KEY_NAMES, LOGIN_FOLDERS, NEAR_FOLDERS, NEAR_NAMES, OPEN_NAMES, WORDED_NAMES } from "./secret-names.ts";
@@ -135,8 +135,10 @@ test("outside the project, what a name says is a key is hidden and near misses a
   const readable = async () => (await run(spec, 'grep -rhs PLANTED "$HOME/Work" "$HOME/Work/other/passwords/"')).out.split("\n").filter(Boolean).sort();
   assert.ok(await until(async () => (await readable()).length > 0));
   assert.deepEqual(await readable(), near.map((file) => "PLANTED " + file).sort());
-  const listed = await run(spec, KEY_FOLDERS.map((folder) => `cd "$HOME/Work/other/${folder}" && find .`).join("; "));
-  assert.equal(listed.out, ".\n".repeat(KEY_FOLDERS.length), "a key folder shows as an empty folder");
+  // Without setfattr an empty file stands in its place.
+  const shown = which("setfattr") ? "directory\n" : "regular empty file\n";
+  const listed = await run(spec, KEY_FOLDERS.map((folder) => `stat -c %F "$HOME/Work/other/${folder}"; ls -A "$HOME/Work/other/${folder}/" 2>/dev/null`).join("; "));
+  assert.equal(listed.out, shown.repeat(KEY_FOLDERS.length), "a key folder shows as an empty folder");
   // A key folder made, or moved in, after the scan.
   put(join(fresh, "Work/late/app/secrets/deep/x.txt"), "PLANTED late");
   put(join(fresh, "Projects/elsewhere/keys/x.txt"), "PLANTED moved");

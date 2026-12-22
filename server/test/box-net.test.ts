@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { AcpConn } from "../src/acp.ts";
 import { boxCommand, which } from "../src/box.ts";
 import { openPort, serving } from "../src/box-port.ts";
 import { home, make, node, run, serve, skip, until } from "./box-kit.ts";
@@ -43,15 +44,16 @@ const living = (mark: string) =>
   });
 const stubborn = (mark: string) => `trap '' TERM HUP INT; setsid bash -c "trap '' TERM HUP INT; sleep ${mark}" & sleep ${mark}`;
 const reap = (mark: string) => () => living(mark).forEach((pid) => process.kill(Number(pid), "SIGKILL"));
-for (const signal of ["SIGTERM", "SIGKILL"] as const) {
-  test(`${signal} to the box takes everything in it`, { skip }, async (t) => {
-    const spec = await make(`kill-${signal}`);
+for (const how of ["closing the engine", "SIGKILL to its group", "the end of pasta alone"]) {
+  test(`${how} takes everything in the box`, { skip }, async (t) => {
+    const spec = await make("kill-" + how.length);
     const mark = marker();
     t.after(reap(mark));
     const { command, args } = boxCommand(spec, ["bash", "-c", stubborn(mark)]);
-    const child = spawn(command, args, { stdio: "ignore", detached: true });
+    const engine = new AcpConn({ command, args, cwd: spec.project });
     assert.ok(await until(() => living(mark).length === 2));
-    process.kill(-child.pid!, signal); // the whole group, as the app does it
+    if (how.startsWith("closing")) await engine.close();
+    else process.kill(how.startsWith("SIGKILL") ? -engine.proc.pid! : engine.proc.pid!, "SIGKILL");
     assert.ok(await until(() => living(mark).length === 0), `left: ${living(mark)}`);
   });
 }
@@ -107,6 +109,7 @@ test("openPort finds the server in the box, whichever address it took; the box c
   assert.equal(await openPort(control, port + 2), null, "nothing listens there");
   assert.equal(await openPort(join(home, "Work/none.sock"), taken), taken, "started outside the box");
   assert.equal(await serving(control), true);
+  assert.equal(await serving(control, 0), false, "opened too long ago");
   await fetch(`http://127.0.0.1:${port}/end`).catch(() => {});
   assert.ok(await until(async () => !(await serving(control))));
   assert.equal(await openPort(control, port), null);

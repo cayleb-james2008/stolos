@@ -27,7 +27,8 @@ agent works in a sealed box, and Stolos looks at what really changed.
   page from the project running in place, choices, or a form. A click or a sent form is your next
   message. Pages run sandboxed and can reach only their own project's files and the internet.
 - **Open what it started.** A click on a local address in a reply opens the server the agent started
-  inside the box, and the box stays while you have it open. Needs a passt that comes with `pesto`.
+  inside the box. The box stays while that server runs, for up to 8 hours after your last click. Needs
+  a passt that comes with `pesto`.
 - **Practice.** A request you had to correct is repeated later on a copy of the project, without
   internet and only while nothing else runs. A judge that does not know which attempt it sees decides
   what came out right. A rule is kept when that is so with it and not without it, and is then sent

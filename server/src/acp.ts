@@ -61,6 +61,7 @@ export class AcpConn {
     });
     this.proc.on("exit", (code, signal) => {
       this.exited = true;
+      this.signal("SIGKILL"); // whatever of its group is left
       this.failAll(new Error("fx acp exited (code " + code + ")"));
       this.onExit?.(code, signal);
     });
