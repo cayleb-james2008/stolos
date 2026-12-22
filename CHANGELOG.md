@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `npm run copy -- DIR` starts a second app to try things in, with its own port, data and notes and a
+  free model. The way described before used the notes folder of the installed app.
+
 ## [0.11.3] — 2026-12-22
 
 ### Fixed
