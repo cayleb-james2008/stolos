@@ -38,6 +38,25 @@ test("an address is a link without any marks around it", () => {
   assert.equal(html.match(/<a /g)!.length, 3);
 });
 
+test("an address ends where the sentence goes on", () => {
+  for (const [text, href] of [
+    ["Up at http://localhost:3000… wait", "http://localhost:3000"],
+    ["http://localhost:3000—done", "http://localhost:3000"],
+    ["“http://localhost:3000”", "http://localhost:3000"],
+    ["(see http://localhost:3000/a).", "http://localhost:3000/a"],
+    ["http://localhost:3000/a_(b)", "http://localhost:3000/a_(b)"],
+    ["[app](http://localhost:3000/a_(b)) is up", "http://localhost:3000/a_(b)"],
+    ["([app](http://localhost:3000/a))", "http://localhost:3000/a"],
+    ["http://localhost:3000/?a=_b_", "http://localhost:3000/?a=_b_"],
+    ["_http://localhost:3000_", "http://localhost:3000"],
+    ["**http://localhost:3000**", "http://localhost:3000"],
+    ["https://de.wikipedia.org/wiki/Öl", "https://de.wikipedia.org/wiki/Öl"],
+  ]) {
+    const html = render(text);
+    assert.deepEqual([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]), [href], text + " in " + html);
+  }
+});
+
 test("a name with underscores keeps them", () => {
   const html = render("set MAX_RETRY_COUNT in my_long_name.py, _really_ and __now__");
   assert.ok(html.includes("MAX_RETRY_COUNT in my_long_name.py, <em>really</em> and <strong>now</strong>"), html);

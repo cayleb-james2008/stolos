@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import test from "node:test";
 import { AcpConn } from "../src/acp.ts";
 import { boxCommand, which } from "../src/box.ts";
-import { openPort, serving } from "../src/box-port.ts";
+import { forgetPorts, openPort, serving } from "../src/box-port.ts";
 import { home, make, node, run, serve, skip, until } from "./box-kit.ts";
 
 const get = (port: number) => `curl -s -m 3 http://127.0.0.1:${port}/ || echo blocked-${port};echo`;
@@ -116,3 +117,34 @@ test("openPort finds the server in the box, whichever address it took; the box c
   assert.throws(() => boxCommand({ ...spec, control: join(spec.project, "c.sock") }, ["true"]), /control socket/);
 });
 
+test("a port opened for one run is never taken for another's, nor for what comes after the box", { skip: skip || (which("pesto") ? false : "no pesto") }, async (t) => {
+  const port = 20_000 + Math.floor(Math.random() * 10_000);
+  const box = async (name: string, says: string | null) => {
+    const spec = await make(name);
+    const control = join(home, "Work", name + ".sock");
+    const script = `console.log("up"); setInterval(() => {}, 1000);${says ? ` require("node:http").createServer((q, r) => r.end("${says}")).listen(${port}, "127.0.0.1");` : ""}`;
+    const { command, args } = boxCommand({ ...spec, control, extraReadOnly: [node] }, [process.execPath, "-e", script]);
+    const engine = new AcpConn({ command, args, cwd: spec.project });
+    t.after(() => engine.close());
+    let up = false;
+    engine.proc.stdout.on("data", () => (up = true));
+    assert.ok(await until(() => up));
+    return { control, engine };
+  };
+  const page = async (at: number | null) => (await fetch(`http://127.0.0.1:${at}/`, { headers: { connection: "close" } })).text();
+  const a = await box("one", "one");
+  const b = await box("two", null);
+  assert.deepEqual(await Promise.all([openPort(a.control, port), openPort(a.control, port)]), [port, port], "a double click");
+  assert.equal(await openPort(b.control, port), null);
+  assert.equal(await openPort(join(home, "Work/asleep.sock"), port), null);
+  // The first box ends; a server of his own takes the port, and the run gets a new box.
+  await a.engine.close();
+  forgetPorts(a.control);
+  const own = createServer((q, r) => void r.end("his own")).listen(port, "127.0.0.1");
+  t.after(() => own.close());
+  assert.equal(await serving(a.control), false);
+  rmSync(a.control, { force: true });
+  await box("one", "one again");
+  const at = await openPort(a.control, port);
+  assert.deepEqual([await page(at), await page(port)], ["one again", "his own"]);
+});

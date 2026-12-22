@@ -77,6 +77,39 @@ test("beside another run, a lost file that Git ignores still comes back, and not
   assert.match(f.read("value.js"), /part7/);
 });
 
+test("beside another run, a big file that the other one rewrote is not put back", { skip }, async (t) => {
+  const { f, other, ended, free } = await held(t);
+  fs.writeFileSync(path.join(f.project, "big.bin"), Buffer.alloc(21 * 1024 * 1024, "o"));
+  free();
+  await ended(f.id);
+  const a = f.script({ do: [{ sleep: 2500 }, goodEdit] });
+  const { turnId } = await f.runs.prompt(f.id, a);
+  await new Promise((done) => setTimeout(done, 700));
+  const b = await other();
+  await f.runs.prompt(b, f.script({ do: [{ sh: "head -c 22000000 /dev/zero | tr '\\0' B > big.bin" }] }));
+  f.runs.answer(b, (await f.until(() => waits(f, b)[0], "card")).id, "now");
+  await f.until(() => of(f, f.id, "turn.ended").length === 2 && of(f, b, "turn.ended").length, "both");
+  const result = of(f, f.id, "result")[1];
+  assert.deepEqual([result.shared?.length, result.undo.ready], [1, false]);
+  await assert.rejects(f.runs.undo(f.id, turnId), /at the same time/);
+  assert.equal(fs.readFileSync(path.join(f.project, "big.bin")).subarray(0, 2).toString(), "BB");
+});
+
+test("started just as the first one ends, neither result names the other", { skip }, async (t) => {
+  const f = await fixture(t);
+  const b = (await f.runs.create(f.projectId)).session.id;
+  f.runs.subscribe((e: any) => {
+    if (e.sessionId === f.id && e.type === "changes") f.runs.answer(b, waits(f, b)[0].id, "now");
+  });
+  const { turnId } = await f.runs.prompt(f.id, f.script({ do: [{ sleep: 1500 }, goodEdit] }));
+  await new Promise((done) => setTimeout(done, 300));
+  await f.runs.prompt(b, f.script({ do: [{ write: ["b.txt", "from b\n"] }] }));
+  await f.until(() => of(f, f.id, "turn.ended").length && of(f, b, "turn.ended").length, "both");
+  for (const id of [f.id, b]) assert.deepEqual([of(f, id, "result")[0].shared, of(f, id, "result")[0].undo.ready], [undefined, true]);
+  assert.deepEqual((await f.runs.undo(f.id, turnId)).restored, ["value.js"]);
+  assert.equal(f.read("b.txt"), "from b\n");
+});
+
 test("beside another run, a check that broke is reported and not repaired", { skip }, async (t) => {
   const { f, other, ended, free } = await held(t);
   f.put("value.js", 'export const value = "good";\n');

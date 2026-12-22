@@ -5,9 +5,10 @@ import type { AskCard } from "./asks.ts";
 
 /** Who has a folder, for the sentence another run is told. */
 export type About = () => { title: string; asking: boolean };
-/** Gives the folder back. `others` are the runs that worked in it at the same time, by title. */
-export type Release = (() => void) & { others: Set<string> };
-type Claim = { folder: string; about: About; grant: () => void; others: Set<string> };
+/** Gives the folder back. `others` are the runs that worked in it at the same time, by title. After `seal` its
+ *  files have been read for the last time, so a run that starts now shares nothing with it. */
+export type Release = (() => void) & { others: Set<string>; seal: () => void };
+type Claim = { folder: string; about: About; grant: () => void; others: Set<string>; sealed?: true };
 
 /** What he is asked while a run waits. */
 export const waitCard = (other: ReturnType<About>): AskCard => ({
@@ -49,7 +50,7 @@ export class Folders {
         this.next();
       };
       const share = () => {
-        for (const other of this.held.filter((c) => overlaps(c, claim))) {
+        for (const other of this.held.filter((c) => !c.sealed && overlaps(c, claim))) {
           other.others.add(about().title);
           claim.others.add(other.about().title);
         }
@@ -67,7 +68,7 @@ export class Folders {
             if (at >= 0) this.held.splice(at, 1);
             this.next();
           };
-          done(Object.assign(release, { others: claim.others }));
+          done(Object.assign(release, { others: claim.others, seal: () => void (claim.sealed = true) }));
         },
       };
       signal?.addEventListener("abort", leave, { once: true });

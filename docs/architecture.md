@@ -64,7 +64,7 @@ listed with the changes and Undo puts it back where nothing else now is. The oth
 away; the last 20 turns with losses in each project keep theirs. Not covered: dependency, build and
 cache folders, anything past 5,000 files or about 0.3 seconds, secret-looking files (never copied),
 big files where the disk cannot share blocks (named, not restored), an ignored file that was
-rewritten rather than deleted, and a turn cut off by a restart.
+rewritten rather than deleted, links that Git ignores, and a turn cut off by a restart.
 
 Stop works in every phase. While the agent works, what you type steers the same turn. A second run
 in the same folder waits for the first and asks whether to start anyway. If you say so, both work in

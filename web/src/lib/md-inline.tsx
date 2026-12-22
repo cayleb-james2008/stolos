@@ -2,8 +2,12 @@
 import React, { useContext } from "react";
 import { PieceContext } from "@/components/pieces/context";
 
+// An address in running text: brackets only in pairs, and the marks of the sentence around it are not part of it.
+const PAIR = /\([^\s<>"'`|()]*\)/.source;
+const ADDRESS = `\\bhttps?:\\/\\/(?:[^\\s<>"'\`|()…—–“”‘’«»]|${PAIR})*(?:[^\\s<>"'\`|().,:;!?\\]}*…—–“”‘’«»]|${PAIR})`;
 // Code may be fenced by more than one backtick, so that it can hold backticks itself.
-const INLINE = /(?<!`)(`+)(?!`)[^]*?[^`]\1(?!`)|(\*\*[^*]+\*\*)|((?<!\w)__[^_]+__(?!\w))|(\*[^*\n]+\*)|((?<!\w)_[^_\n]+_(?!\w))|(!\[[^\]]*\]\((?:<[^>\n]+>|[^)\s]+)\))|(\[[^\]]+\]\((?:https?:\/\/[^)\s]+|#[^)\s]*)\))|(~~[^~]+~~)|(\bhttps?:\/\/[^\s<>"'`|]*[^\s<>"'`|.,:;!?)\]}*_])/;
+const MARKS = /(?<!`)(`+)(?!`)[^]*?[^`]\1(?!`)|(\*\*[^*]+\*\*)|((?<!\w)__[^_]+__(?!\w))|(\*[^*\n]+\*)|((?<!\w)_[^_\n]+_(?!\w))|(!\[[^\]]*\]\((?:<[^>\n]+>|[^)\s]+)\))|(\[[^\]]+\]\((?:https?:\/\/(?:[^()\s]|\([^()\s]*\))+|#[^)\s]*)\))|(~~[^~]+~~)/;
+const INLINE = new RegExp(`${MARKS.source}|(${ADDRESS})`);
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=[:/?#]|$)/i;
 
 function Link({ href, text }: { href: string; text: React.ReactNode }) {
@@ -52,7 +56,7 @@ export function inline(text: string, key: string): React.ReactNode[] {
       const [, alt, path] = /^!\[([^\]]*)\]\(<?([^)>]*)>?\)$/.exec(tok)!;
       nodes.push(/^https?:\/\//i.test(path) ? link(path, alt || path, k) : alt || path);
     } else {
-      const mm = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);
+      const mm = /^\[([^\]]+)\]\((.+)\)$/.exec(tok);
       nodes.push(mm ? link(mm[2], mm[1], k) : tok);
     }
     rest = rest.slice(m.index + tok.length);

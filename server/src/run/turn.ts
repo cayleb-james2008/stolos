@@ -183,7 +183,11 @@ export class Turn {
     if (start && end && start !== end) files = await this.host.snapshots.changes(this.host.project, start, end).catch(() => []);
     if (start && end && hold) files = await hold.settle(files, start);
     else hold?.drop();
-    const shared = this.others.length ? { shared: this.others } : {};
+    this.release?.seal();
+    const others = this.others;
+    const shared = others.length ? { shared: others } : {};
+    // A deleted file can come back beside the other run's work; a changed one may be that work.
+    if (others.length) files = files.map((f) => (f.kept && f.status === "changed" ? { ...f, kept: false, note: "Changed. Too big to show, and another run may have changed it." } : f));
     if (start && end && (start !== end || files.length)) this.host.emit("changes", { turnId: this.id, from: start, to: end, files, ...shared });
     const facts: Facts = {
       // No files were looked at when it never got as far as the first snapshot.
@@ -207,6 +211,6 @@ export class Turn {
       outdated: outdated?.names,
       passed: this.evidence.alsoPassed(end),
     });
-    this.host.emit("result", { turnId: this.id, ...result, seconds: (Date.now() - this.startedAt) / 1000, undo: { ready: this.others.length ? files.some((f) => f.kept) : files.length > 0 }, ...shared, ...(outside ? { outside } : {}), ...(reason ? { reason } : {}) });
+    this.host.emit("result", { turnId: this.id, ...result, seconds: (Date.now() - this.startedAt) / 1000, undo: { ready: others.length ? files.some((f) => f.kept) : files.length > 0 }, ...shared, ...(outside ? { outside } : {}), ...(reason ? { reason } : {}) });
   }
 }

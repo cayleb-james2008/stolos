@@ -42,8 +42,22 @@ const freePort = () =>
 const change = (pesto: string, how: "--add" | "--delete", { control, host, inside, outside }: Door) =>
   new Promise<boolean>((done) => execFile(pesto, [how, "-t", `${host}/${outside}:${inside}`, control], { timeout: 3000 }, (error) => done(!error)));
 
-/** The port on this computer where the server at `port` in the box answers; null when nothing answers. */
-export async function openPort(control: string, port: number): Promise<number | null> {
+let last: Promise<unknown> = Promise.resolve();
+
+/** The port on this computer where the server at `port` in the box answers; null when nothing answers.
+ *  One at a time, so that a second click finds what the first one opened. */
+export function openPort(control: string, port: number): Promise<number | null> {
+  const mine = last.then(() => open(control, port));
+  last = mine.catch(() => {});
+  return mine;
+}
+
+/** The box has ended, and its ports with it: whatever answers there later is something else. */
+export function forgetPorts(control: string): void {
+  for (const door of doors.values()) if (door.control === control) doors.delete(door.outside);
+}
+
+async function open(control: string, port: number): Promise<number | null> {
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
   const pesto = which("pesto");
   if (!pesto) throw Object.assign(new Error("A server inside the box can only be opened with a newer passt, one that comes with pesto."), { status: 409 });
@@ -72,8 +86,8 @@ export async function openPort(control: string, port: number): Promise<number | 
       await change(pesto, "--delete", door);
     }
   }
-  // Not in the box: perhaps it was started outside, with his yes.
-  return taken ? port : null;
+  // Not in the box: perhaps it was started outside, with his yes. A port opened for another run is not that.
+  return taken && !doors.has(port) ? port : null;
 }
 
 /** Whether a server he opened in this box still runs. A forgotten one does not hold the box for ever. */

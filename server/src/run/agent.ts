@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { boxStatus, type BoxSpec } from "../box.ts";
+import { forgetPorts } from "../box-port.ts";
 import type { ConfigOption, SessionRec } from "../types.ts";
 import { Engine } from "./engine.ts";
 import { INSIDE_PORT } from "./listener.ts";
@@ -138,7 +139,10 @@ export class Agent {
       mcpServers: [door],
       onUpdate: this.handlers.onUpdate,
       onPermission: this.handlers.onPermission,
-      onExit: this.handlers.onExit,
+      onExit: () => {
+        forgetPorts(this.control);
+        this.handlers.onExit();
+      },
     });
     this.engine = engine;
     // pasta makes a fresh one; only the run's main fx owns this socket.
@@ -261,5 +265,6 @@ export class Agent {
     if (this.token) this.shared.listener.forget(this.token);
     this.token = "";
     await engine?.close(forget);
+    forgetPorts(this.control);
   }
 }
