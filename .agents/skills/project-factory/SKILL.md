@@ -37,8 +37,9 @@ something new, `codebase-design` before you add a module.
    you can reproduce.
 7. Publish it:
    ```sh
-   git push -u origin fix/NAME && gh pr create     # fill in the template
-   gh pr checks --watch                            # all green, or fix it and push again
+   git push -u origin fix/NAME
+   gh pr create --title "..." --body-file FILE     # FILE is .github/pull_request_template.md, filled in
+   gh pr checks --watch                            # "no checks" in the first seconds: again. All green, or fix it and push
    gh pr merge --merge                             # GitHub deletes its branch itself
    ```
    When GitHub sees a conflict, somebody else was faster: `git merge origin/main`, keep what both sides wanted, and run
@@ -58,8 +59,8 @@ something new, `codebase-design` before you add a module.
 - An item needs the owner (money, a login, how something looks): mark it `needs you` with one plain
   question and take the next one.
 
-Never invent work. No audits, no rewording of proof or approval texts, no new features that are not on
-the list. Something you notice on the way is one line at the end of the list, with how you saw it.
+Never invent work: no audits, no rewording of proof or approval texts and no new features, unless they are
+on the list. Something you notice on the way is one line at the end of the list, with how you saw it.
 
 ## A test copy
 

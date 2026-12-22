@@ -23,8 +23,9 @@ A work chat ends and that wakes you.
 
 1. **Read** its report.
 2. **Look** on GitHub: the pull request is merged, both checks on `main` are green, the branch is gone.
-3. **Judge** it by the "Seen when" sentences in the report, one by one. Did somebody watch it work in a running app
-   with a real model, or did only tests pass? When one is missing or not tried, send it back to the same chat and name it.
+3. **Judge** it by the "Seen when" sentences in the report, one by one. Where a sentence asks for a try in the running
+   app, passed tests are not enough. What is missing, or was not tried without a reason the item allows, goes back to the
+   same chat, by name.
 4. **Note** it in your plan, in one line.
 5. **Send** the next item in the same turn. The factory stands still only when he says so or the list is empty.
 
@@ -66,6 +67,9 @@ His app is brought up to date after every merge. A release is for everybody else
 meaningful set of items is in, not after every few". Then add to the message of one work chat: "Also make the release
 when your step is merged, as AGENTS.md says under Publishing."
 
+When a report says that his app could not be updated because a run was working, the next message to a work chat begins
+with: "First run ./scripts/update-live.sh in the main checkout."
+
 ## The watch
 
 One watch every two hours is the net under the loop. Is a chat working? Does one wait for an answer? Did one end
@@ -79,7 +83,7 @@ unseen? Then do the loop. Otherwise say nothing. Never a second watch, never two
 | resume | The loop goes on. |
 | status | What runs, what came last, what is next, what waits for him. Five lines. |
 | priorities | The open items in order, each with its reason in one line. |
-| audit | One work chat uses Stolos afresh for jobs he really had, see "Refilling the list". He hears the worst it found. |
+| audit | "Refilling the list" goes out as soon as a lane is free, before the next step of that lane. Tell him so, and later the worst it found. |
 | stop | Like pause, and the watch is removed. |
 
 ## What he hears from you
