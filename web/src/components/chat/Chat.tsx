@@ -34,12 +34,12 @@ const Said = memo(function Said({ text, live, answered, send }: { text: string; 
   return <PieceContext.Provider value={env}><div ref={words}><Agent text={shown} /></div></PieceContext.Provider>;
 });
 
-function Row({ item, run }: { item: Exclude<Item, { kind: "agent" }>; run: RunState }) {
+function Row({ item, run, sessionId }: { item: Exclude<Item, { kind: "agent" }>; run: RunState; sessionId: string }) {
   switch (item.kind) {
     case "you":
       return <You item={item} />;
     case "work":
-      return <WorkLine item={item} />;
+      return <WorkLine item={item} sessionId={sessionId} />;
     case "fleet":
       return <FleetCard helpers={item.helpers} />;
     case "answered":
@@ -56,7 +56,7 @@ function Row({ item, run }: { item: Exclude<Item, { kind: "agent" }>; run: RunSt
   }
 }
 
-export function Chat({ run, hasEarlier, loadEarlier }: { run: RunState; hasEarlier: boolean; loadEarlier: () => Promise<void> }) {
+export function Chat({ sessionId, run, hasEarlier, loadEarlier }: { sessionId: string; run: RunState; hasEarlier: boolean; loadEarlier: () => Promise<void> }) {
   const { actions } = useUi();
   const [shown, setShown] = useState(PAGE);
   // What was there when the run opened stands still; what comes later rises in. A run he has just begun has nothing old.
@@ -102,7 +102,7 @@ export function Chat({ run, hasEarlier, loadEarlier }: { run: RunState; hasEarli
           {(hasEarlier || run.items.length > shown) && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}
           {items.map((item, i) => (
             <div key={item.id} data-row={item.kind} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "")}>
-              {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === items.length - 1} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} />}
+              {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === items.length - 1} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} />}
             </div>
           ))}
           {/* What waits for him and what happens now stay last. New rows come out from behind them. */}

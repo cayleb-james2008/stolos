@@ -146,6 +146,10 @@ export function fixtureServer() {
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
+    if (url.pathname === "/api/sessions/s1/pictures/000001.png") {
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }).end(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+      return;
+    }
     if (url.pathname === "/api/events") {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write("retry: 100\nevent: hello\ndata: {}\n\n");

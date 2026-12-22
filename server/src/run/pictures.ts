@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ensurePrivateDir, writePrivateFileSync } from "../util.ts";
+import type { Answer } from "../tool-servers/line.ts";
 
 const TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 /** A day of looking at pages leaves hundreds behind; the oldest go. */
@@ -37,6 +38,12 @@ export function readPicture(data: string, run: string, name: string): { type: st
   } catch {
     return null;
   }
+}
+
+/** Saves the pictures of one answer and tells the screen their names. */
+export function announcePictures(emit: (type: string, data: Record<string, unknown>) => void, data: string, run: string, server: string, tool: string, answer: Answer): void {
+  const names = keepPictures(data, run, answer.content);
+  if (names.length) emit("tool.pictures", { server, tool, names });
 }
 
 export const forgetPictures = (data: string, run: string): void => fs.rmSync(folderOf(data, run), { recursive: true, force: true });

@@ -131,6 +131,13 @@ const handlers: Record<string, Handler> = {
 
   "tool.call": (s, ev, d) => applyTool(s, ev, d.tool as ToolState),
   "tool.update": (s, ev, d) => applyTool(s, ev, d.tool as ToolState),
+  "tool.pictures": (s, _ev, d) => {
+    const names = Array.isArray(d.names) ? d.names.filter((n: unknown) => typeof n === "string") : [];
+    const at = s.items.findLastIndex((i) => i.kind === "work" && i.turnId === s.turnId);
+    const item = s.items[at];
+    if (!names.length || item?.kind !== "work") return;
+    s.items[at] = { ...item, pictures: [...(item.pictures ?? []), ...names] };
+  },
 
   memory: (s, _ev, d) => {
     s.memory = { project: d.project, lessons: d.lessons ?? 0, skills: d.skills ?? 0, notes: d.notes ?? [] };

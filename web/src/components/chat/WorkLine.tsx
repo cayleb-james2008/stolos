@@ -6,6 +6,7 @@ import { Fold } from "@/components/ui/Fold";
 import type { Item } from "@/lib/run-state";
 import type { ToolState } from "@/lib/types";
 import { commandOf, outputOf, stepKind, stepWords, workSummary } from "@/lib/tool-text";
+import { ToolPictures } from "./ToolPictures.tsx";
 import { cn } from "@/lib/utils";
 
 type Work = Extract<Item, { kind: "work" }>;
@@ -40,7 +41,7 @@ function Step({ tool }: { tool: ToolState }) {
   );
 }
 
-export const WorkLine = memo(function WorkLine({ item }: { item: Work }) {
+export const WorkLine = memo(function WorkLine({ item, sessionId }: { item: Work; sessionId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="text-meta text-ink-2">
@@ -48,6 +49,7 @@ export const WorkLine = memo(function WorkLine({ item }: { item: Work }) {
         <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", open && "rotate-90")} aria-hidden="true" />
         <span className="min-w-0 truncate tabular-nums">{workSummary(item.steps, item.endedAt - item.startedAt)}</span>
       </button>
+      {item.pictures?.length ? <ToolPictures sessionId={sessionId} names={item.pictures} /> : null}
       <Fold open={open}>{() => <ul className="card mt-1.5 p-1.5">{item.steps.map((t) => <Step key={t.toolCallId} tool={t} />)}</ul>}</Fold>
     </div>
   );
