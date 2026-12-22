@@ -105,6 +105,31 @@ function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun,
   );
 }
 
+/** Runs with no project of their own: one quiet group at the end of the projects. */
+function NoProject({ runs, openId, folded, now, onFold, onOpen, onEdit }: {
+  runs: SessionRec[];
+  openId: string | null;
+  folded: boolean;
+  now: number;
+  onFold: () => void;
+  onOpen: (id: string) => void;
+  onEdit: (edit: Edit) => void;
+}) {
+  const waiting = runs.some((r) => r.status === "attention");
+  return (
+    <section aria-label="No project">
+      <div className="row group gap-0">
+        <button type="button" aria-expanded={!folded} onClick={onFold} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-meta font-medium pointer-coarse:h-11">
+          <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", !folded && "rotate-90")} aria-hidden="true" />
+          <span className="truncate">No project</span>
+          {folded && waiting && <Dot tone="warn" label="Needs you" />}
+        </button>
+      </div>
+      <Fold open={!folded}>{() => <RunList {...{ runs, openId, now, onOpen, onEdit }} />}</Fold>
+    </section>
+  );
+}
+
 export function Runs({ projects, sessions, openId, projectId, practising, onOpen, onNewRun, onAddProject, onSearch }: {
   projects: ProjectRec[];
   sessions: SessionRec[];
@@ -121,6 +146,8 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
   const [folded, setFolded] = useStored<string[]>("stolos.closed-projects", []);
   const [edit, setEdit] = useState<Edit | null>(null);
   const now = useNow(true, 30_000);
+  const unfiled = sessions.filter((s) => s.noProject).sort(byAttention);
+  const NO_PROJECT = "no-project";
 
   return (
     <nav aria-label="Projects and runs" className="flex h-full min-h-0 flex-col pt-2">
@@ -154,6 +181,17 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
             onEdit={setEdit}
           />
         ))}
+        {unfiled.length > 0 && (
+          <NoProject
+            runs={unfiled}
+            openId={openId}
+            folded={folded.includes(NO_PROJECT)}
+            now={now}
+            onFold={() => setFolded(folded.includes(NO_PROJECT) ? folded.filter((x) => x !== NO_PROJECT) : [...folded, NO_PROJECT])}
+            onOpen={onOpen}
+            onEdit={setEdit}
+          />
+        )}
         <button type="button" onClick={onAddProject} className="row h-8 px-2 text-meta text-ink-2">
           <FolderPlus className={ICON} aria-hidden="true" />
           Add a project

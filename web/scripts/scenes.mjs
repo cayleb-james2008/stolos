@@ -102,6 +102,7 @@ export const SCENES = [
   { name: "39-wide-table", fixture: "wide-table" },
   { name: "40-next-note", fixture: "next-note" },
   { name: "41-film", fixture: "film", act: tab(/Changes/) },
+  { name: "42-no-project", fixture: "no-projects" },
   { name: "33-question", fixture: "question" },
   { name: "28-add-project", fixture: "empty", act: async (page, { size }) => {
     if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();

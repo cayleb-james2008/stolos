@@ -33,9 +33,9 @@ export function useActions({ openId, running, open, putSession, setState, refres
     const post = (what: string, tail: string, body: unknown = {}, id = openId) =>
       id ? attempt(what, () => api(sessionUrl(id, tail), body)) : Promise.resolve(false);
 
-    const newRun = async (projectId: string): Promise<boolean> =>
+    const newRun = async (projectId: string | null): Promise<boolean> =>
       attempt("Could not start a run", async () => {
-        const r = await api<{ session: SessionRec }>("/api/sessions", { projectId });
+        const r = await api<{ session: SessionRec }>("/api/sessions", projectId ? { projectId } : {});
         putSession(r.session);
         await open(r.session.id);
       });

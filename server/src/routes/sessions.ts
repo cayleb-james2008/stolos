@@ -1,7 +1,10 @@
+import fs from "node:fs";
 import type http from "node:http";
+import path from "node:path";
 import type { Store } from "../store.ts";
 import type { Runs } from "../run/runs.ts";
 import { decodeParam, readJson, sendJson, type Sendable } from "../http-io.ts";
+import { ensurePrivateDir, uid } from "../util.ts";
 import { pagingMeta, parseSessionPageQuery, sendSessionEventsPage } from "../session-paging-http.ts";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value.trim() : undefined);
@@ -94,8 +97,25 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
     if (parts.length === 2) {
       if (method !== "POST") return false;
       const body = await readJson(req);
-      if (typeof body.projectId !== "string") sendJson(res, 400, { error: "Missing projectId" });
-      else sendJson(res, 201, await runs.create(body.projectId));
+      if (typeof body.projectId === "string" && body.projectId) sendJson(res, 201, await runs.create(body.projectId));
+      else if (body.projectId !== undefined && body.projectId !== null && body.projectId !== "") sendJson(res, 400, { error: "Missing projectId" });
+      else {
+        // No folder is open and none fits: a run of its own, in an empty folder in Stolos's data folder.
+        const folder = path.join(store.dir, "no-project", uid("nop"));
+        ensurePrivateDir(folder);
+        const project = store.addNoProject(folder);
+        let out: Awaited<ReturnType<typeof runs.create>>;
+        try {
+          out = await runs.create(project.id);
+        } catch (err) {
+          store.removeProject(project.id);
+          fs.rmSync(folder, { recursive: true, force: true });
+          throw err;
+        }
+        const session = store.updateSession(out.session.id, { noProject: true })!;
+        runs.events.emit(session.id, "session.updated", { session });
+        sendJson(res, 201, { ...out, session });
+      }
       return true;
     }
     const id = decodeParam(parts[2]);

@@ -76,9 +76,12 @@ For a job with several parts, show the plan first, keep it current, and build it
 export const learnedPart = (rules: string[]): string =>
   rules.length ? "[Stolos, not the user] Learned from the user's corrections in earlier runs. They hold here:\n" + rules.map((rule) => "- " + rule).join("\n") : "";
 
+const NO_PROJECT = `No project
+You have no project folder for this request: this folder is an empty scratch folder of Stolos. The user's projects can be read. To change anything on the computer, use mcp_stolos_run_outside, which asks the user first.`;
+
 export async function systemPrompt(opts: {
   boxed: boolean;
-  project: { id: string; name: string; path: string };
+  project: { id: string; name: string; path: string; noProject?: true };
   sessionId: string;
   store: ProjectMemoryStore;
   vaultPath?: string;
@@ -91,8 +94,10 @@ export async function systemPrompt(opts: {
 }): Promise<{ text: string; memory: Memory }> {
   const recentRuns = opts.notesOf ? "" : recentProjectRuns(opts.store, opts.project.id, { excludeSessionId: opts.sessionId, maxChars: 700 });
   const memory = await startingMemory({ project: opts.notesOf ?? opts.project, vault: vaultFolder(opts.vaultPath), recentRuns, given: opts.boxed || Boolean(opts.given) });
-  const about = "Project: " + opts.project.name + " (" + opts.project.path + ")";
-  return { text: [instructions(opts.boxed, { notes: memory.canNote, rules: memory.rules, servers: opts.servers }), about, memory.text].filter(Boolean).join("\n\n"), memory };
+  const about = opts.project.noProject
+    ? "No project folder. Scratch folder: " + opts.project.path
+    : "Project: " + opts.project.name + " (" + opts.project.path + ")";
+  return { text: [instructions(opts.boxed, { notes: memory.canNote, rules: memory.rules, servers: opts.servers }), about, opts.project.noProject ? NO_PROJECT : "", memory.text].filter(Boolean).join("\n\n"), memory };
 }
 
 const READ_ONLY = ["read_file", "glob_files", "grep_files"];
