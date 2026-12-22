@@ -4,12 +4,13 @@ import path from "node:path";
 import { missingBuildBody } from "./buildPage.ts";
 import { resolveWithin } from "./util.ts";
 import { MIME, decodeParam, sendJson } from "./http-io.ts";
+import { isPreviewRead } from "./preview.ts";
 
-export function createRequestGuard(port: number): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
+export function createRequestGuard(port: number): (req: http.IncomingMessage, res: http.ServerResponse, pathname: string) => boolean {
 const origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
 const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 
-function guard(req: http.IncomingMessage, res: http.ServerResponse): boolean {
+function guard(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): boolean {
   const localPort = req.socket.localPort;
   const allowedHosts = new Set([...hosts, `127.0.0.1:${localPort}`, `localhost:${localPort}`]);
   const allowedOrigins = new Set([...origins, `http://127.0.0.1:${localPort}`, `http://localhost:${localPort}`]);
@@ -18,6 +19,8 @@ function guard(req: http.IncomingMessage, res: http.ServerResponse): boolean {
     sendJson(res, 403, { error: "Forbidden host" });
     return false;
   }
+  // Reading a preview needs its token instead: a sandboxed page's own files count as another site's.
+  if (isPreviewRead(req.method, pathname)) return true;
   const origin = req.headers.origin;
   if (origin && !allowedOrigins.has(String(origin))) {
     sendJson(res, 403, { error: "Forbidden origin" });
@@ -111,7 +114,7 @@ export function serveStatic(req: http.IncomingMessage, res: http.ServerResponse,
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "content-security-policy":
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'",
   });
   res.end(req.method === "HEAD" ? undefined : body);
 }

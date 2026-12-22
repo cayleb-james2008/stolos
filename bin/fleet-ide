@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fleet IDE launcher: ensure the local daemon + open the native window.
-#   fleet-ide            open (start the server if needed, then the window)
+# Stolos launcher: ensure the local daemon, then open the app window.
+#   fleet-ide            open (start the server if needed, then focus or open the window)
 #   fleet-ide serve      start the server and print its URL
 #   fleet-ide stop       stop the daemon
 #   fleet-ide status     print health JSON and how the daemon was started
@@ -9,32 +9,36 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 PORT="${FLEET_IDE_PORT:-4780}"
 URL="http://127.0.0.1:${PORT}/"
+# The page is opened as /index.html: a Chromium app window is named after host and path (never the
+# port), so this gives Stolos its own window class instead of the one every 127.0.0.1 root page gets.
+APP_URL="${URL}index.html"
+APP_CLASS='^(chrome|chromium|brave|msedge)-127\.0\.0\.1__index\.html-'
 NODE="${NODE:-$(command -v node || true)}"
-PYTHON="${PYTHON:-$(command -v python3 || echo /usr/bin/python3)}"
+# Caps the young heap: several MB less after real work, no measurable cost per turn.
+NODE_FLAGS=(--max-semi-space-size=2)
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/fleet-ide/node-compile"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}"
-LOG="${STATE_DIR}/fleet-ide.log"
-PID_FILE="${STATE_DIR}/fleet-ide.pid"
+# A daemon on another port gets its own unit, pid file and log, so it can never stop the real one.
+NAME="fleet-ide"
+[ "${PORT}" = "4780" ] || NAME="fleet-ide-${PORT}"
+LOG="${STATE_DIR}/${NAME}.log"
+PID_FILE="${STATE_DIR}/${NAME}.pid"
 STOP_TIMEOUT="${FLEET_IDE_STOP_TIMEOUT:-5}"
 
-usage() {
-  sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
-}
+usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; }
 
-health_up() {
-  curl -fsS --max-time 0.4 "${URL}api/health" >/dev/null 2>&1
-}
+health_up() { curl -fsS --max-time 2 "${URL}api/health" >/dev/null 2>&1; }
 
 pid_file_pid() {
   [ -f "${PID_FILE}" ] || return 1
-  local raw trimmed
-  raw="$(cat "${PID_FILE}" 2>/dev/null || true)"
-  trimmed="$(printf '%s' "${raw}" | tr -d '[:space:]')"
-  [[ "${trimmed}" =~ ^[0-9]+$ ]] || return 1
-  printf '%s' "${trimmed}"
+  local raw
+  raw="$(tr -d '[:space:]' < "${PID_FILE}" 2>/dev/null || true)"
+  [[ "${raw}" =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "${raw}"
 }
 
 # True only when the pid is alive and its command line (and, when readable, its port env)
-# match this checkout's Fleet daemon. A reused pid or a stranger is never signalled.
+# match this checkout's daemon. A reused pid or a stranger is never signalled.
 process_is_our_daemon() {
   local pid="$1"
   kill -0 "${pid}" 2>/dev/null || return 1
@@ -52,10 +56,7 @@ process_is_our_daemon() {
   return 0
 }
 
-systemd_unit_active() {
-  command -v systemctl >/dev/null 2>&1 || return 1
-  systemctl --user is-active --quiet fleet-ide >/dev/null 2>&1
-}
+systemd_unit_active() { command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet "${NAME}" >/dev/null 2>&1; }
 
 ensure_server() {
   if health_up; then
@@ -65,36 +66,38 @@ ensure_server() {
     echo "fleet-ide: node was not found on PATH" >&2
     return 1
   fi
-  local node_version node_major
+  local node_version
   node_version="$("${NODE}" --version 2>/dev/null || echo "")"
-  if [[ "$node_version" =~ ^v([0-9]+)\. ]]; then
-    node_major="${BASH_REMATCH[1]}"
-    if [ "$node_major" -lt 26 ]; then
-      echo "fleet-ide: Node >= 26 is required (found $node_version)" >&2
-      return 1
-    fi
+  if [[ "${node_version}" =~ ^v([0-9]+)\. ]] && [ "${BASH_REMATCH[1]}" -lt 26 ]; then
+    echo "fleet-ide: Node >= 26 is required (found ${node_version})" >&2
+    return 1
   fi
-  if [ ! -f "${HERE}/web/dist/index.html" ]; then
+  if [ ! -f "${FLEET_IDE_WEB:-${HERE}/web/dist}/index.html" ]; then
     echo "fleet-ide: web/dist is missing — the daemon will serve build instructions; run 'npm run build' in ${HERE} for the full UI" >&2
   fi
-  mkdir -p "$(dirname "${LOG}")"
-  local mode="nohup"
+  mkdir -p "${STATE_DIR}" "${CACHE_DIR}"
   rm -f "${PID_FILE}"
+  local vars=("FLEET_IDE_PORT=${PORT}" "NODE_COMPILE_CACHE=${CACHE_DIR}") var
+  for var in FLEET_IDE_DATA FLEET_IDE_WEB FLEET_IDE_FX; do
+    [ -z "${!var:-}" ] || vars+=("${var}=${!var}")
+  done
+  local mode="nohup"
   if command -v systemd-run >/dev/null 2>&1; then
-    if systemd-run --user --unit=fleet-ide --collect \
-      --setenv=HOME="$HOME" --setenv=PATH="$PATH" --setenv=FLEET_IDE_PORT="$PORT" \
-      "${NODE}" "${HERE}/server/src/main.ts" >/dev/null 2>&1; then
+    local set=(--setenv="HOME=${HOME}" --setenv="PATH=${PATH}")
+    for var in "${vars[@]}"; do set+=(--setenv="${var}"); done
+    if systemd-run --user --unit="${NAME}" --collect "${set[@]}" \
+      "${NODE}" "${NODE_FLAGS[@]}" "${HERE}/server/src/main.ts" >/dev/null 2>&1; then
       mode="systemd"
     else
       echo "fleet-ide: systemd-run failed; falling back to nohup" >&2
     fi
   fi
   if [ "${mode}" = "nohup" ]; then
-    FLEET_IDE_PORT="${PORT}" nohup "${NODE}" "${HERE}/server/src/main.ts" >>"${LOG}" 2>&1 &
-    local pid=$!
-    printf '%s\n' "${pid}" > "${PID_FILE}"
+    env "${vars[@]}" nohup "${NODE}" "${NODE_FLAGS[@]}" "${HERE}/server/src/main.ts" >>"${LOG}" 2>&1 &
+    printf '%s\n' "$!" > "${PID_FILE}"
   fi
-  for _ in $(seq 1 60); do
+  local _i
+  for _i in $(seq 1 100); do
     if health_up; then
       return 0
     fi
@@ -104,6 +107,118 @@ ensure_server() {
   return 1
 }
 
+# --- the window
+
+# Focus an already open Stolos window (Hyprland). Returns 1 when there is none or we cannot tell.
+focus_window() {
+  command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
+  local address
+  address="$(hyprctl clients -j 2>/dev/null |
+    jq -r --arg re "${APP_CLASS}" '[.[] | select(.class | test($re))][0].address // empty' 2>/dev/null)" || return 1
+  [ -n "${address}" ] || return 1
+  # Lua-configured Hyprland first (as omarchy-launch-or-focus does), then the classic dispatcher.
+  [ "$(hyprctl dispatch "hl.dsp.focus({ window = \"address:${address}\" })" 2>/dev/null)" = "ok" ] ||
+    hyprctl dispatch focuswindow "address:${address}" >/dev/null 2>&1 || true
+}
+
+# Command names of one browser family.
+family_commands() {
+  case "$1" in
+    chromium) echo "chromium chromium-browser" ;;
+    chrome) echo "google-chrome-stable google-chrome" ;;
+    brave) echo "brave brave-browser" ;;
+    msedge) echo "microsoft-edge-stable microsoft-edge" ;;
+  esac
+}
+
+installed_command() {
+  local name
+  for name in $(family_commands "$1"); do
+    if command -v "${name}" >/dev/null 2>&1; then
+      command -v "${name}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+default_family() {
+  local entry=""
+  if command -v omarchy-cmd-default-browser >/dev/null 2>&1; then
+    entry="$(omarchy-cmd-default-browser 2>/dev/null || true)"
+  elif command -v xdg-settings >/dev/null 2>&1; then
+    entry="$(xdg-settings get default-web-browser 2>/dev/null || true)"
+  fi
+  case "${entry}" in
+    chromium*) echo chromium ;;
+    google-chrome*) echo chrome ;;
+    brave*) echo brave ;;
+    microsoft-edge*) echo msedge ;;
+  esac
+}
+
+# Families with a normal browser open now (not helpers, headless or separate-profile instances).
+running_families() {
+  command -v ps >/dev/null 2>&1 || return 0
+  local line bin
+  while IFS= read -r line; do
+    case "${line}" in *--type=* | *--headless* | *--user-data-dir*) continue ;; esac
+    bin="${line%% *}"
+    case "${bin##*/}" in chromium | chrome | brave | msedge) echo "${bin##*/}" ;; esac
+  done < <(ps -u "${UID}" -o args= 2>/dev/null)
+}
+
+notify() {
+  echo "fleet-ide: $1" >&2
+  command -v notify-send >/dev/null 2>&1 && notify-send "Stolos" "$1" >/dev/null 2>&1 || true
+}
+
+detach() {
+  if command -v uwsm-app >/dev/null 2>&1; then set -- uwsm-app -- "$@"; fi
+  setsid "$@" >/dev/null 2>&1 &
+}
+
+# Always the browser's own normal profile: never --user-data-dir, never a copy of anything.
+open_window() {
+  if focus_window; then
+    return 0
+  fi
+  local browser="${FLEET_IDE_BROWSER:-}" preferred running family
+  if [ -z "${browser}" ]; then
+    preferred="$(default_family)"
+    running="$(running_families)"
+    family=""
+    if [ -n "${preferred}" ] && grep -qx "${preferred}" <<<"${running}"; then
+      family="${preferred}"
+    elif [ -n "${running}" ]; then
+      family="${running%%$'\n'*}"
+    fi
+    [ -z "${family}" ] || browser="$(installed_command "${family}" || true)"
+    for family in ${preferred} chromium chrome brave msedge; do
+      [ -n "${browser}" ] || browser="$(installed_command "${family}" || true)"
+    done
+    # A running browser can be handed the window directly, without starting a second process.
+    if [ -n "${running}" ] && [ -n "${browser}" ] && command -v omarchy-cmd-browser-handoff >/dev/null 2>&1; then
+      local system="/usr/bin/${browser##*/}"
+      if [ -x "${system}" ] && omarchy-cmd-browser-handoff "${system}" --app="${APP_URL}" >/dev/null 2>&1; then
+        return 0
+      fi
+    fi
+  fi
+  if [ -n "${browser}" ]; then
+    detach "${browser}" --app="${APP_URL}"
+    return 0
+  fi
+  if command -v xdg-open >/dev/null 2>&1; then
+    notify "no Chromium, Chrome, Brave or Edge found; opening Stolos in your default browser"
+    detach xdg-open "${APP_URL}"
+    return 0
+  fi
+  notify "no browser found; open ${URL} yourself"
+  return 1
+}
+
+# --- stop and status
 stop_daemon() {
   local pid=""
   if [ -f "${PID_FILE}" ]; then
@@ -113,9 +228,7 @@ stop_daemon() {
         local ticks=$(( (STOP_TIMEOUT > 0 ? STOP_TIMEOUT : 5) * 10 ))
         local _i
         for ((_i = 0; _i < ticks; _i++)); do
-          if ! kill -0 "${pid}" 2>/dev/null; then
-            break
-          fi
+          kill -0 "${pid}" 2>/dev/null || break
           sleep 0.1
         done
         if kill -0 "${pid}" 2>/dev/null; then
@@ -125,19 +238,14 @@ stop_daemon() {
             sleep 0.05
           done
         fi
-        rm -f "${PID_FILE}"
-      else
-        if kill -0 "${pid}" 2>/dev/null; then
-          echo "fleet-ide: pid file points to a process that is not the Fleet daemon (pid ${pid}); refusing to signal it" >&2
-        fi
-        rm -f "${PID_FILE}"
+      elif kill -0 "${pid}" 2>/dev/null; then
+        echo "fleet-ide: pid file points to a process that is not the Fleet daemon (pid ${pid}); refusing to signal it" >&2
       fi
-    else
-      rm -f "${PID_FILE}"
     fi
+    rm -f "${PID_FILE}"
   fi
   if command -v systemctl >/dev/null 2>&1; then
-    systemctl --user stop fleet-ide >/dev/null 2>&1 || true
+    systemctl --user stop "${NAME}" >/dev/null 2>&1 || true
   fi
   if health_up; then
     echo "fleet-ide: daemon is still running on ${URL}" >&2
@@ -148,7 +256,7 @@ stop_daemon() {
 
 status_daemon() {
   local out
-  if ! out="$(curl -fsS "${URL}api/health")"; then
+  if ! out="$(curl -fsS --max-time 5 "${URL}api/health")"; then
     echo "fleet-ide: daemon is not answering on ${URL}" >&2
     return 1
   fi
@@ -157,7 +265,7 @@ status_daemon() {
   if pid="$(pid_file_pid)" && process_is_our_daemon "${pid}"; then
     echo "fleet-ide: mode nohup (pid ${pid})"
   elif systemd_unit_active; then
-    echo "fleet-ide: mode systemd (unit fleet-ide)"
+    echo "fleet-ide: mode systemd (unit ${NAME})"
   else
     echo "fleet-ide: mode unknown (started outside fleet-ide)"
   fi
@@ -167,7 +275,7 @@ cmd="${1:-open}"
 case "${cmd}" in
   open)
     ensure_server
-    FLEET_IDE_URL="$URL" exec "${PYTHON}" "${HERE}/shell/fleet_ide_window.py"
+    open_window
     ;;
   serve)
     ensure_server

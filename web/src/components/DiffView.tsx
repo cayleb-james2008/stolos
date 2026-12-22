@@ -1,0 +1,30 @@
+import type { DiffPreview } from "@/lib/types";
+
+const MARK = { add: "+", del: "−", hunk: "…", ctx: " " };
+const BACK = { add: "bg-good-soft", del: "bg-bad-soft", hunk: "text-ink-3", ctx: "" };
+const SIGN = { add: "text-good", del: "text-bad", hunk: "text-ink-3", ctx: "" };
+
+export function DiffView({ diff, tall }: { diff: DiffPreview; tall?: boolean }) {
+  return (
+    <div className="overflow-hidden rounded-control border border-hairline bg-surface">
+      <div tabIndex={0} role="region" aria-label={"Changes in " + diff.path} className={"overflow-auto py-1.5 font-mono text-xs leading-5 " + (tall ? "" : "max-h-72")}>
+        {diff.lines.map((l, i) => (
+          <div key={i} className={"grid grid-cols-[28px_minmax(0,1fr)] " + BACK[l.t]}>
+            <span className={"text-center select-none " + SIGN[l.t]}>{MARK[l.t]}</span>
+            <span className="pr-3 break-words whitespace-pre-wrap">{l.text || " "}</span>
+          </div>
+        ))}
+        {!diff.lines.length && <p className="px-3 py-1 text-ink-3">No text to show.</p>}
+      </div>
+      {diff.truncated && <p className="border-t border-hairline px-3 py-1.5 text-xs text-ink-3">Only the first part is shown.</p>}
+    </div>
+  );
+}
+
+export function Counts({ added, removed }: { added: number; removed: number }) {
+  return (
+    <span className="nums shrink-0 font-normal">
+      <span className="text-good">+{added}</span> <span className="text-bad">−{removed}</span>
+    </span>
+  );
+}

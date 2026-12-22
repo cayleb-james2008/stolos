@@ -1,0 +1,9 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Translate the help pages","status":"error","connection":"opencode-go","model":"go/kimi","connections":"go-ready","events":[
+ ["user.message",{"text":"Translate the help pages to Spanish."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"r1","kind":"read","rawInput":{"path":"src/dates.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"r2","kind":"read","rawInput":{"path":"test/dates.test.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"s1","kind":"search","rawInput":{"pattern":"weekStart"},"status":"completed"}}],
+ ["result",{"turnId":"t1","word":"STOPPED","line":"OpenCode Go has no allowance left for 5 hours. Pick another model to carry on.","source":"core","seconds":41,"undo":{"ready":true},"limit":true}],
+ ["turn.ended",{"stopReason":"allowance"}]
+]}

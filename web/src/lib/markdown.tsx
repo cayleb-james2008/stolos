@@ -1,38 +1,8 @@
 import React from "react";
-
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\n]+\*)|(_[^_\n]+_)|(\[[^\]]+\]\((?:https?:\/\/[^)\s]+|#[^)\s]*)\))|(~~[^~]+~~)/;
-
-function inline(text: string, key: string): React.ReactNode[] {
-  const nodes: React.ReactNode[] = [];
-  let rest = text;
-  let i = 0;
-  while (rest.length) {
-    const m = INLINE.exec(rest);
-    if (!m) {
-      nodes.push(rest);
-      break;
-    }
-    if (m.index > 0) nodes.push(rest.slice(0, m.index));
-    const tok = m[0];
-    const k = key + "-" + i++;
-    if (tok.startsWith("`")) nodes.push(<code key={k}>{tok.slice(1, -1)}</code>);
-    else if (tok.startsWith("**") || tok.startsWith("__")) nodes.push(<strong key={k}>{inline(tok.slice(2, -2), k)}</strong>);
-    else if (tok.startsWith("~~")) nodes.push(<s key={k}>{tok.slice(2, -2)}</s>);
-    else if (tok.startsWith("*") || tok.startsWith("_")) nodes.push(<em key={k}>{inline(tok.slice(1, -1), k)}</em>);
-    else {
-      const mm = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);
-      if (mm) {
-        nodes.push(
-          <a key={k} href={mm[2]} target="_blank" rel="noreferrer noopener">
-            {mm[1]}
-          </a>,
-        );
-      } else nodes.push(tok);
-    }
-    rest = rest.slice(m.index + tok.length);
-  }
-  return nodes;
-}
+import { Piece } from "@/components/pieces/Piece";
+import { Table } from "@/components/pieces/Table";
+import { isRemote } from "./project-url.ts";
+import { inline } from "./md-inline.tsx";
 
 function paragraphs(lines: string[], keyBase: string): React.ReactNode {
   return lines.map((l, i) => (
@@ -41,6 +11,28 @@ function paragraphs(lines: string[], keyBase: string): React.ReactNode {
       {inline(l, keyBase + "-" + i)}
     </React.Fragment>
   ));
+}
+
+const PICTURE = /!\[([^\]]*)\]\((<[^>\n]+>|[^)\s]+)\)/g;
+
+/** A paragraph's project pictures are drawn after its words; everything else stays where it was. */
+function paragraph(lines: string[], key: string): React.ReactNode {
+  const shots: { path: string; caption?: string }[] = [];
+  const said = lines.map((line) =>
+    line.replace(PICTURE, (all, alt: string, target: string) => {
+      const path = target.replace(/^<|>$/g, "");
+      if (isRemote(path) || shots.length >= 6) return all;
+      shots.push({ path, ...(alt ? { caption: alt } : {}) });
+      return "";
+    }),
+  ).filter((l) => l.trim());
+  if (!shots.length) return <p key={key}>{paragraphs(lines, key)}</p>;
+  return (
+    <React.Fragment key={key}>
+      {said.length > 0 && <p>{paragraphs(said, key)}</p>}
+      <Piece kind="ui" source={JSON.stringify({ piece: "images", items: shots })} />
+    </React.Fragment>
+  );
 }
 
 /** Small, safe markdown -> React renderer (no HTML injection). Covers what coding agents actually emit. */
@@ -56,25 +48,41 @@ export function Markdown({ text }: { text: string }) {
     const line = lines[i];
 
     // code fence
-    if (/^```/.test(line.trim())) {
-      const lang = line.trim().replace(/^```/, "").trim();
+    const fence = /^(`{3,})(.*)$/.exec(line.trim());
+    if (fence) {
+      const lang = fence[2].trim();
+      const closing = new RegExp("^`{" + fence[1].length + ",}\\s*$");
       const buf: string[] = [];
       i++;
-      while (i < lines.length && !/^```\s*$/.test(lines[i].trim())) {
+      while (i < lines.length && !closing.test(lines[i].trim())) {
         buf.push(lines[i]);
         i++;
       }
+      // Without its end it is still being written.
+      const open = i >= lines.length;
       i++; // closing fence
       blocks.push(
-        <pre key={k()} data-lang={lang || undefined}>
-          <code>{buf.join("\n")}</code>
-        </pre>,
+        lang === "ui" || lang === "ui-html" ? (
+          <Piece key={k()} kind={lang} source={buf.join("\n")} open={open} />
+        ) : (
+          <pre key={k()} data-lang={lang || undefined}>
+            <code>{buf.join("\n")}</code>
+          </pre>
+        ),
       );
       continue;
     }
 
     if (!line.trim()) {
       i++;
+      continue;
+    }
+
+    // A piece whose fence was forgotten: everything up to the next empty line.
+    if (/^\s*\{\s*"piece"\s*:/.test(line)) {
+      const buf: string[] = [];
+      while (i < lines.length && lines[i].trim() && !/^\s*`{3,}/.test(lines[i])) buf.push(lines[i++]);
+      blocks.push(<Piece key={k()} kind="ui" source={buf.join("\n")} open={i >= lines.length} />);
       continue;
     }
 
@@ -127,26 +135,7 @@ export function Markdown({ text }: { text: string }) {
         rows.push(splitRow(lines[i]));
         i++;
       }
-      blocks.push(
-        <table key={k()}>
-          <thead>
-            <tr>
-              {head.map((c, x) => (
-                <th key={x}>{inline(c, "th" + x)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, y) => (
-              <tr key={y}>
-                {r.map((c, x) => (
-                  <td key={x}>{inline(c, "td" + y + x)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>,
-      );
+      blocks.push(<Table key={k()} columns={head} rows={rows} render={inline} />);
       continue;
     }
 
@@ -206,7 +195,7 @@ export function Markdown({ text }: { text: string }) {
       buf.push(lines[i]);
       i++;
     }
-    blocks.push(<p key={k()}>{paragraphs(buf, "p" + key)}</p>);
+    blocks.push(paragraph(buf, k()));
   }
 
   return <div className="md">{blocks.length ? blocks : <p>&nbsp;</p>}</div>;

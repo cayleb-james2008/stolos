@@ -1,7 +1,7 @@
 # ADR 0007 — Hardening pass: payload bounds, concurrency locks, honest liveness, CI gates
 
 - Date: 2026-12-19
-- Status: accepted (shipped in v0.1.1)
+- Status: Partly superseded by 0013: the client file-write guard and the proof gate are gone; payload bounds, fail-soft saving and CI scanning stay
 
 ## Context
 

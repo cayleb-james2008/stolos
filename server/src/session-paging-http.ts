@@ -1,7 +1,6 @@
 import type http from "node:http";
-import type { Engine } from "./engine.ts";
 import { sendJson } from "./http-io.ts";
-import { EVENT_PAGE_MAX, type EventsPage } from "./engine-events.ts";
+import { EVENT_PAGE_MAX, type Events, type EventsPage } from "./run/events.ts";
 
 export type SessionPageQuery = { ok: true; limit?: number; before?: number } | { ok: false; error: string };
 
@@ -36,9 +35,9 @@ export function pagingMeta(page: EventsPage) {
   };
 }
 
-export function sendSessionEventsPage(res: http.ServerResponse, url: URL, sessionId: string, engine: Engine): void {
+export function sendSessionEventsPage(res: http.ServerResponse, url: URL, sessionId: string, events: Events): void {
   const q = parseSessionPageQuery(url);
   if (!q.ok) return sendJson(res, 400, { error: q.error });
-  const page = engine.eventsPage(sessionId, { before: q.before, limit: q.limit });
+  const page = events.eventsPage(sessionId, { before: q.before, limit: q.limit });
   sendJson(res, 200, { events: page.events, metaEvents: page.metaEvents, paging: pagingMeta(page) });
 }

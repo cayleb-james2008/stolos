@@ -1,8 +1,0 @@
-{
-  "name": "hard-01-notes",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test": "node --test"
-  }
-}

@@ -1,27 +1,27 @@
 {
   "name": "fleet-ide",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "license": "MIT",
   "engines": {
     "node": ">=26"
   },
-  "description": "Fleet IDE (Stolos): a lightweight local-first agent workspace on the fx core, the always-on Fleet method, and a Rattle-built proof gate with a TypeScript mirror fallback.",
+  "description": "Stolos (Fleet IDE): a small local coding app. One agent in a sealed box, helpers you can watch, and a result line that rests on a real check.",
   "scripts": {
     "start": "node server/src/main.ts",
-    "test": "node --test server/test/*.test.ts",
+    "test": "node scripts/test.mjs",
+    "test:web": "npm --prefix web test",
     "typecheck": "cd web && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/tsc -p ../tsconfig.json --noEmit",
     "build": "npm --prefix web run build",
-    "gate": "cd web && FLEET_IDE_BASE=http://127.0.0.1:4780/ node scripts/render-check.mjs",
-    "roles": "cd web && node scripts/role-coverage.mjs",
+    "flows": "npm run build && node web/scripts/flows.mjs",
+    "e2e": "npm run build && node web/scripts/e2e.mjs",
+    "shots": "npm --prefix web run shots",
     "install-local": "bash scripts/install-local.sh",
     "seed": "python3 scripts/seed-demo.py",
     "core:build": "bash scripts/build-rattle-core.sh",
     "core:prove": "bash scripts/build-rattle-core-proved.sh",
-    "e2e": "npm run build && node web/scripts/e2e.mjs",
-    "smoke:fx": "node scripts/smoke-real-fx.mjs",
-    "design:check": "node web/scripts/design-check.mjs",
-    "design:label-check": "node web/scripts/policy-label-check.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "work": "node scripts/work.mjs"
   }
 }

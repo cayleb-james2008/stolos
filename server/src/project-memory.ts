@@ -1,5 +1,5 @@
 import type { Store } from "./store.ts";
-import type { FleetEvent, GateResult, SessionRec } from "./types.ts";
+import type { FleetEvent, SessionRec } from "./types.ts";
 
 /** Store surface needed to build recent-run memory for a project. */
 export type ProjectMemoryStore = Pick<Store, "listSessions" | "readCompactedEvents">;
@@ -26,7 +26,7 @@ const SECRET_RULES: Array<[RegExp, string]> = [
   [/\b(api[_-]?key|access[_-]?token|auth[_-]?token|password|secret)\s*[:=]\s*["']?[^\s"']{4,}["']?/gi, "$1=[redacted]"],
 ];
 
-function redactSecrets(raw: string): string {
+export function redactSecrets(raw: string): string {
   let out = raw;
   for (const [pattern, replacement] of SECRET_RULES) out = out.replace(pattern, replacement);
   return out;
@@ -41,7 +41,18 @@ function oneLine(raw: unknown, max: number): string {
   return text.slice(0, Math.max(1, max - 1)).trimEnd() + "…";
 }
 
-type TurnSummary = { turnId: string; prompt: string; gate: GateResult | null; at: number };
+/** How a turn ended, from a "result" event or an older "gate" event. */
+type Proof = { word: string; line: string; edits: string[]; checks: string[] };
+type TurnSummary = { turnId: string; prompt: string; proof: Proof | null; edits: string[]; checks: string[]; at: number };
+
+function oldProof(result: any): Proof {
+  return {
+    word: String(result.verdict || "unknown"),
+    line: String(result.summary ?? ""),
+    edits: (Array.isArray(result.edits) ? result.edits : []).map((e: any) => (e?.path && e.path !== "-" ? e.path : "shell")),
+    checks: (Array.isArray(result.checks) ? result.checks : []).map((c: any) => (c?.command || "check") + " (" + (c?.passed ? "pass" : "fail") + ")"),
+  };
+}
 
 function turnsFrom(events: FleetEvent[]): TurnSummary[] {
   const turns: TurnSummary[] = [];
@@ -51,7 +62,7 @@ function turnsFrom(events: FleetEvent[]): TurnSummary[] {
   const ensure = (id: string, at: number): TurnSummary => {
     let turn = byId.get(id);
     if (!turn) {
-      turn = { turnId: id, prompt: "", gate: null, at: 0 };
+      turn = { turnId: id, prompt: "", proof: null, edits: [], checks: [], at: 0 };
       byId.set(id, turn);
       turns.push(turn);
     }
@@ -74,10 +85,17 @@ function turnsFrom(events: FleetEvent[]): TurnSummary[] {
       if (data.result && typeof data.result === "object") {
         current = tid || current || "turn";
         const turn = ensure(current, at);
-        turn.gate = data.result as GateResult;
-        const gateAt = Number(turn.gate.at);
+        turn.proof = oldProof(data.result);
+        const gateAt = Number((data.result as { at?: unknown }).at);
         if (Number.isFinite(gateAt) && gateAt > turn.at) turn.at = gateAt;
       }
+    } else if (ev.type === "changes" && tid) {
+      ensure(tid, at).edits = (Array.isArray(data.files) ? data.files : []).map((f: any) => String(f?.path ?? ""));
+    } else if (ev.type === "check" && tid && data.state !== "running" && (data.when ?? "after") === "after") {
+      ensure(tid, at).checks.push(String(data.command) + " (" + (data.state === "passed" ? "pass" : "fail") + ")");
+    } else if (ev.type === "result" && tid) {
+      const turn = ensure(tid, at);
+      turn.proof = { word: String(data.word), line: String(data.line ?? ""), edits: turn.edits, checks: turn.checks };
     } else if (ev.type === "turn.ended") {
       current = "";
     }
@@ -86,12 +104,9 @@ function turnsFrom(events: FleetEvent[]): TurnSummary[] {
 }
 
 function pickTurn(turns: TurnSummary[]): TurnSummary | null {
-  const work = turns.filter((t) => (t.gate?.edits?.length || 0) > 0);
-  if (work.length) return work[work.length - 1];
-  const gated = turns.filter((t) => t.gate);
-  if (gated.length) return gated[gated.length - 1];
-  const asked = turns.filter((t) => t.prompt);
-  return asked.length ? asked[asked.length - 1] : null;
+  return (
+    turns.findLast((t) => t.proof?.edits.length) ?? turns.findLast((t) => t.proof) ?? turns.findLast((t) => t.prompt) ?? null
+  );
 }
 
 function runMemory(session: SessionRec, events: FleetEvent[]): { at: number; line: string; changed: boolean } | null {
@@ -102,18 +117,14 @@ function runMemory(session: SessionRec, events: FleetEvent[]): { at: number; lin
   const parts: string[] = [when, oneLine(session.title || "Untitled run", TITLE_MAX)];
   if (turn.prompt) parts.push('Asked: "' + oneLine(turn.prompt, PROMPT_MAX) + '"');
   let changed = false;
-  if (turn.gate) {
-    parts.push("Proof: " + oneLine(turn.gate.verdict || "unknown", 40) + " — " + oneLine(turn.gate.summary, SUMMARY_MAX));
-    const edits = Array.isArray(turn.gate.edits)
-      ? turn.gate.edits.map((e) => oneLine(e?.path && e.path !== "-" ? e.path : "shell", ITEM_MAX)).filter(Boolean)
-      : [];
+  if (turn.proof) {
+    parts.push("Proof: " + oneLine(turn.proof.word, 40) + " — " + oneLine(turn.proof.line, SUMMARY_MAX));
+    const edits = turn.proof.edits.map((e) => oneLine(e, ITEM_MAX)).filter(Boolean);
     if (edits.length) {
       changed = true;
       parts.push("Edits: " + edits.slice(0, LIST_MAX).join(", "));
     }
-    const checks = Array.isArray(turn.gate.checks)
-      ? turn.gate.checks.map((c) => oneLine(c?.command || "check", ITEM_MAX) + " (" + (c?.passed ? "pass" : "fail") + ")")
-      : [];
+    const checks = turn.proof.checks.map((c) => oneLine(c, ITEM_MAX));
     if (checks.length) parts.push("Checks: " + checks.slice(0, LIST_MAX).join(", "));
   } else {
     parts.push("Proof: none recorded");

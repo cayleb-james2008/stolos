@@ -32,6 +32,7 @@ export class AcpConn {
       cwd: opts.cwd,
       env: opts.env || process.env,
       stdio: ["pipe", "pipe", "pipe"],
+      detached: true, // its own process group: Ubuntu does not let pasta end what it started, the app can
     });
     this.proc.stdout.on("data", (chunk: Buffer) => {
       if (this.exited) return;
@@ -49,6 +50,8 @@ export class AcpConn {
         this.close();
       }
     });
+    // fx may end before it has read everything. Its exit tells the rest.
+    this.proc.stdin.on("error", () => {});
     this.proc.stderr.on("data", (chunk) => {
       this.onLog?.(String(chunk));
     });
@@ -58,6 +61,7 @@ export class AcpConn {
     });
     this.proc.on("exit", (code, signal) => {
       this.exited = true;
+      this.signal("SIGKILL"); // whatever of its group is left
       this.failAll(new Error("fx acp exited (code " + code + ")"));
       this.onExit?.(code, signal);
     });
@@ -153,7 +157,10 @@ export class AcpConn {
       const p = this.dropPending(msg.id);
       if (!p) return;
       if (msg.error) {
-        const err = new Error(String(msg.error.message || "JSON-RPC error"));
+        // fx puts the real reason in `data` when the message is only "Internal error".
+        const data = msg.error.data;
+        const why = typeof data === "string" ? data : data?.details ?? data?.message;
+        const err = new Error(String(msg.error.message || "JSON-RPC error") + (typeof why === "string" ? ": " + why : ""));
         (err as any).code = msg.error.code;
         p.reject(err);
       } else p.resolve(msg.result);
@@ -189,22 +196,20 @@ export class AcpConn {
       };
       this.proc.once("exit", finish);
       this.proc.once("error", finish);
-      try {
-        this.proc.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
+      this.signal("SIGTERM");
       // Keep the kill timer referenced while a caller waits for child exit (daemon shutdown).
       timer = setTimeout(() => {
-        if (!this.exited) {
-          try {
-            this.proc.kill("SIGKILL");
-          } catch {
-            // ignore
-          }
-        }
+        if (!this.exited) this.signal("SIGKILL");
       }, CLOSE_KILL_GRACE_MS);
     });
     return this.closePromise;
+  }
+
+  private signal(name: "SIGTERM" | "SIGKILL"): void {
+    try {
+      if (this.proc.pid) process.kill(-this.proc.pid, name);
+    } catch {
+      // already gone
+    }
   }
 }

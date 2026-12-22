@@ -1,0 +1,110 @@
+// What waits for him, how far the plan is, and the crew: the coordinator and its helpers.
+import { Check } from "lucide-react";
+import { AskCard } from "@/components/chat/AskCard";
+import { HelperEnd, helperLine } from "@/components/chat/FleetCard";
+import { inferRank, RANK_META, RankAvatar, type AgentRank } from "@/components/avatar/RankAvatar";
+import { Blocks, Chase } from "@/components/ui/Mark";
+import { useNow } from "@/lib/hooks";
+import { crewName } from "@/lib/people";
+import { goal, helperList, liveLine, pendingAsks, planDone } from "@/lib/run-view";
+import { ticking } from "@/lib/tool-text";
+import type { RunState } from "@/lib/run-state";
+import { cn } from "@/lib/utils";
+import { HelperDetail } from "./HelperDetail.tsx";
+
+function PlanCard({ run }: { run: RunState }) {
+  const { plan } = run;
+  const over = !run.running;
+  return (
+    <section aria-label="Plan" className="card space-y-3 p-4">
+      <div className="flex items-baseline gap-3">
+        <h3 className="line-clamp-2 min-w-0 flex-1 font-medium break-words">{goal(run) || "Plan"}</h3>
+        <span className="nums shrink-0 text-ink-3">{planDone(plan)}/{plan.length}</span>
+      </div>
+      <Blocks plan={plan} over={over} />
+      <ol className="space-y-2">
+        {plan.map((step, i) => (
+          <li key={i} className="flex items-start gap-2.5">
+            <span className="grid h-5 w-4 shrink-0 place-items-center">
+              {step.state === "done" ? <Check className="size-4 text-good" role="img" aria-label="Done" />
+                : step.state === "doing" && !over ? <Chase label="Doing" />
+                : <span role="img" aria-label="To do" className="size-2 rounded-[2px] border border-icon" />}
+            </span>
+            <span className={cn("min-w-0 break-words", step.state === "done" ? "text-ink-2" : step.state === "todo" && "text-ink-3")}>{step.text}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Member({ name, role, line, end, working, expanded, onClick }: {
+  name: string;
+  role?: string;
+  line: string;
+  end: React.ReactNode;
+  working: boolean;
+  expanded?: boolean;
+  onClick?: () => void;
+}) {
+  const body = (
+    <>
+      <RankAvatar name={name} role={role} working={working} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2">
+          <span className="truncate font-medium">{crewName(name)}</span>
+          {role !== "coordinator" && <span className="shrink-0 text-xs text-ink-3">{RANK_META[inferRank(name, role)].label}</span>}
+        </span>
+        <span className="block truncate text-meta text-ink-2">{line}</span>
+      </span>
+      {end}
+    </>
+  );
+  return onClick
+    ? <button type="button" aria-expanded={expanded} onClick={onClick} className="row min-h-14 gap-3 px-2.5 py-2">{body}</button>
+    : <div className="flex min-h-14 items-center gap-3 px-2.5 py-2">{body}</div>;
+}
+
+const RANKS: AgentRank[] = ["scout", "knight", "commander", "sentinel", "tactician"];
+
+function Nobody() {
+  return (
+    <div className="flex flex-col items-center gap-4 px-6 pt-10 text-center">
+      <div aria-hidden="true" className="flex items-end gap-2 border-b border-hairline-strong px-4">
+        {RANKS.map((r) => <RankAvatar key={r} name={r} rank={r} size={42} />)}
+      </div>
+      <p className="text-ink-2">A small job takes one agent. A big one gets a crew, and each helper shows here with its part.</p>
+    </div>
+  );
+}
+
+export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState; sessionId: string | null; selected: string | null; onSelect: (id: string | null) => void }) {
+  const asks = pendingAsks(run);
+  const now = useNow(run.running);
+  const helpers = helperList(run).sort((a, b) => Number(b.state === "working") - Number(a.state === "working"));
+  if (!run.running && !run.items.length) return <Nobody />;
+  return (
+    <div className="space-y-3">
+      {asks.map((a) => <AskCard key={a.id} ask={a} compact />)}
+      {run.plan.length > 0 && <PlanCard run={run} />}
+      <section aria-label="Crew" className="card p-1.5">
+        <Member
+          name="coordinator"
+          role="coordinator"
+          working={run.running && !asks.length}
+          line={liveLine(run) ?? "Standing by"}
+          end={run.running ? <span className="nums shrink-0 text-ink-3">{ticking(now - run.turnStartedAt)}</span> : null}
+        />
+        {helpers.map((h) => (
+          <div key={h.id}>
+            <Member name={h.name} role={h.role} working={h.state === "working"} line={helperLine(h)} end={<HelperEnd helper={h} now={now} />} expanded={selected === h.id} onClick={() => onSelect(selected === h.id ? null : h.id)} />
+            {selected === h.id && sessionId && <HelperDetail sessionId={sessionId} helper={h} />}
+          </div>
+        ))}
+      </section>
+      {!run.running && !helpers.length && (
+        <p className="px-2 text-meta text-ink-3">One agent was enough for this. A bigger job gets a crew.</p>
+      )}
+    </div>
+  );
+}

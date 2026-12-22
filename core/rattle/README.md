@@ -1,96 +1,63 @@
-# Rattle core (Fleet gate and policy)
+# Stolos core (Rattle)
 
-This folder holds the runtime code written in Rattle: the proof-gate classifier at
-`src/main.rt` (`fleet-gate`) and the permission policy kernel at `policy/policy.rt`
-(`fleet-policy`). The wider backend migration plan is
-[`docs/rattle-backend-plan.md`](../../docs/rattle-backend-plan.md), with the decision record in
-[ADR 0009](../../docs/adr/0009-rattle-backend-and-fleet-engine.md).
+`src/main.rt` is one small program, built to `core/build/stolos-core`. It takes plain facts and
+answers. It never reads shell text to guess what a command does; the box decides what a command
+can touch.
 
-## Contract (v1)
+## Contract
 
-- Input: path to a receipt file as `argv[1]` (`fleet-gate-receipt v1`, see
-  [architecture.md](../../docs/architecture.md#gate-receipt-format-v1)).
-- Output: verdict word on stdout line 1 (`VERIFIED`, `NEEDS_CHECK`, `FAILED`, `NO_CHANGES`) and
-  a one-line summary on line 2. Exit 0 for a decision; non-zero for a missing/unreadable file.
-- Reference contract: `server/src/gate.ts` is the executable reference (`classifyTS`).
-  `core/rattle/src/main.rt` must agree with it. `server/test/gate-core.test.ts` holds both to the
-  same verdict table and is the parity gate for any change to `main.rt`.
-- Caller: runtime uses `evaluateReceiptAsync()` in `server/src/gate.ts`, which writes a private
-  0700/0600 temporary receipt file removed in `finally`, runs `core/build/fleet-gate` through
-  async spawn (`server/src/kernel-spawn.ts`, 8 s timeout, 1 MB stdout cap), and labels the
-  result `source: "rattle"` with the binary hash only when the binary actually ran and returned
-  a valid verdict. Otherwise it falls back to the TypeScript mirror and labels the result
-  `source: "ts"` (shown as mirror in the UI). Synchronous `evaluateReceipt()` remains only for
-  the parity/unit tests (B18).
+The file named by `argv[1]`, one fact per line, fields separated by one space. Text from outside
+is percent-encoded so that it stays printable ASCII.
 
-## Contract: fleet-policy (v1/v2)
+```
+stolos-facts 1
+start <tree>
+end <tree>
+files <n>                                        # how many files differ
+stopped <word>                                   # only when the turn did not end by itself
+check <before-tree> <after-tree> <exit|-> <agent|stolos> <command>
+before <exit|->                                  # the last failed check, run on the earlier files
+outside <n>                                      # approved commands that ran outside the box
+```
 
-- Input: path to a request file as `argv[1]`, tab-separated canonical lines. `fleet-policy v1`
-  has `option<TAB>optionId<TAB>kind<TAB>name` lines, then `choice<TAB>optionId` or `none`.
-  `fleet-policy v2` adds `action<TAB>kind<TAB>name<TAB>inside|outside|none` and `target<TAB>path or shell command` before the options.
-- Output: four lines on stdout: `allow` or `deny`, `always` or `once`, door class
-  `reversible`, `read-only` or `one-way`, and one plain reason line (`read-only: <rule>` for the
-  allowlist). Exit 0 for a decision; exit 2 for a malformed request; non-zero for a
-  missing/unreadable file. A legacy v1 request has no action and is classified `one-way`; an
-  unclassified or unknown action is also `one-way`.
-- Door classes: workspace edits, moves, deletes with a snapshot and known check commands are
-  `reversible`. Allowlisted read-only shell probes are `read-only`; the exact list and grammar
-  live in `server/src/read-only.ts` (mirrored in `policy/policy.rt`). Deletes outside the
-  workspace, force-push, push, publish/deploy, external messages or network fetch, credential
-  paths, destructive migrations, `rm`, unsafe shell operators or write/exec flags (`--output`,
-  `--pre`, `--exec`, `--eval`, `--require`, `--loader`, `--import`, `--inspect`, `-o`),
-  read-only tools, and any unknown shell command or flag are `one-way`. Only an explicit
-  allowlist of known checks is reversible and only an explicit allowlist of exact shell shapes
-  is read-only; everything else is conservative `one-way`, and control characters in a shell
-  target are treated as unsafe.
-- Reference contract: `permissionDecision()` in `server/src/tools.ts` and `classifyDoorTS()` in
-  `server/src/door.ts` are the executable references; `classifyPermissionTS()` in
-  `server/src/policy.ts` is their mirror. `server/test/policy-core.test.ts` holds both kernels to
-  the same permission and door tables plus fallback cases.
-- Caller: runtime uses `evaluatePermissionAsync()` in `server/src/policy.ts`, which writes a
-  private 0700/0600 temporary request file removed in `finally`, runs `core/build/fleet-policy`
-  through async spawn (`server/src/kernel-spawn.ts`, 5 s timeout, 1 MB stdout cap), and labels
-  the result `source: "rattle"` with the binary hash only when the binary ran and returned a
-  valid decision. Fields that cannot be encoded losslessly or a missing/invalid binary or
-  timeout fall back to the TS mirror labelled `source: "ts"`. Synchronous
-  `evaluatePermission()` remains only for the parity/unit tests (B18). `/api/health` reports
-  `policy` path/existence/hash beside `core`.
-- Scope: permission option decisions and door classification; hidden/secret path rules and other
-  tool classification wait for later slices. The runtime treats a kernel denial or one-way class
-  as a request for an individual prompt (fail closed), and falls back to the TS mirror when the
-  binary is missing or input cannot be encoded losslessly.
+Only `start` and `end` are required, and only `check` may repeat. The answer is a word on line 1
+and one sentence on line 2. Only a check whose after-tree equals `end` counts, and the last one wins.
 
-## Build and trust
+| word | when |
+| --- | --- |
+| `STOPPED` | `stopped` is present |
+| `ANSWERED` | end = start, no check of these files |
+| `CHECKED` / `CHECK_FAILED` | end = start, the check passed / did not |
+| `VERIFIED` | files changed, the check exited 0 |
+| `FAILED` | the check did not pass, and `before` is 0 or absent |
+| `FAILED_BEFORE` | the check did not pass, and `before` is not 0 |
+| `UNCHECKED` | files changed, no check of these files |
+| `BAD_FACTS` | anything malformed, or no `start` or `end` |
 
-- `npm run core:build` (`scripts/build-rattle-core.sh`) rebuilds the **unproved** CLI binaries
-  (`core/build/fleet-gate`, `core/build/fleet-policy`) with the bootstrapped compiler and library
-  artifacts bundled in git-ignored `core/rattle-build/`. Label that output "Rattle-built core",
-  never proved.
-- `npm run core:prove` (`scripts/build-rattle-core-proved.sh`) builds both targets through Rattle's
-  Bazel proof rules (`rattle_binary`, `@rattle//library/std`) using a local Rattle checkout +
-  bootstrapped compiler/AnTT + Bazel 9. It checks parity of both candidates with the TS mirrors
-  before installing `core/build/fleet-gate` + `core/build/fleet-policy` and writing their
-  `.theorem` artifacts; previous binaries are kept as `.prev`.
-- What the theorem covers: Rattle's MIR proof verdict for the gate and policy programs and the
-  logic/stdlib/backend theorem chain. Rattle's README leaves the self-hosted compiler, the AnTT
-  checker implementation and explicitly unproved stdlib modules trusted. Parity with the
-  TypeScript mirror is tested, not formally proved.
-- `core/build/` and `core/rattle-build/` are git-ignored local artifacts. CI does not have the
-  binaries; the parity tests skip honestly there when they are absent, and CI never claims `rattle`.
-- Upstream facts (checked 2026-12-19): Rattle is Apache-2.0, a research preview published
-  2026-12-17, not maintained, not accepting contributions, not security audited; it targets
-  x86-64 Linux only and is built from source with Bazel (roughly 4-6 hours on 12 cores / 32 GiB).
+The second question, whether an approved command may run:
 
-## Adding another Rattle module
+```
+stolos-door 1
+command <sha256>
+yes <sha256>
+used <sha256>
+```
 
-Do not add another `.rt` binary until the new module meets all of these:
+`RUN` only while the matching `yes` lines outnumber the matching `used` lines, else `HOLD`.
 
-1. The decision is pure or has a narrow, bounded file/line contract (no network, concurrency,
-   process supervision or long-lived mutable state).
-2. `docs/rattle-backend-plan.md` names the module, its interface version and its TS mirror.
-3. A parity table in `server/test/` fails on any disagreement, and the runtime falls back to the
-   TS mirror with an honest source label when the binary is missing or invalid.
-4. A proved or explicitly unproved build path is documented, and no unproved build is presented
-   as Bazel-proved.
-5. The daemon boundary validates input bounds, timeouts and errors; no secret data is passed on
-   argv or written to world-readable temp files.
+`server/src/verdict.ts` writes the file, runs the binary with a 3 s limit and removes the file. It
+also holds the TypeScript mirror, used (and reported as `source: "ts"`) when the binary is missing,
+fails or answers something unknown. `STOLOS_CORE` overrides the binary path.
+`server/test/core.test.ts` holds both to the table above and to 2,000 random files.
+
+## Build
+
+- `npm run core:build` — quick **unproved** build with the compiler in git-ignored `core/rattle-build/`.
+- `npm run core:prove` — builds through Rattle's Bazel proof rules (needs a Rattle checkout, its
+  bootstrapped compiler and AnTT, and Bazel 9), checks parity with the mirror, then installs the
+  binary with its theorem file (same name, ending
+  `.theorem`) beside it.
+
+The theorem covers Rattle's MIR proof verdict for this program and the logic, library and backend
+theorem chain. Rattle leaves its compiler, the AnTT checker and some library modules trusted, and
+parity with the mirror is tested, not proved. Rattle is a research preview, x86-64 Linux only.

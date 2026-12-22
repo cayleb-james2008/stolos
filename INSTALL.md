@@ -1,90 +1,90 @@
-# Installing Stolos (Fleet IDE)
+# Installing Stolos
 
-## For AI agents
+Nothing here needs root or touches a system service. If you are a coding agent that was asked to
+install Stolos, run these steps in order and report anything missing before you go on.
 
-If the user sent you `https://github.com/cayleb-james2008/stolos` and asked you to install it, run
-these steps without prompting for extra choices. Nothing here needs root or touches system services.
+## 1. Check what it needs
 
-1. Check the requirements and report anything missing before going on:
+```bash
+node --version                            # v26 or newer
+command -v git curl bwrap pasta           # bwrap is in "bubblewrap", pasta in "passt"
+fx --version                              # 0.0.21, the engine
+command -v chromium google-chrome brave   # one of them is enough; Edge works too
+```
 
-   ```bash
-   node --version          # must be v26 or newer
-   command -v curl         # required by install-local.sh and the launcher health checks
-   command -v fx && fx --version   # needed only for real agent turns (fx 0.0.21)
-   python3 -c 'import gi; gi.require_version("WebKit2", "4.1")'   # needed only for the native window
-   ```
+| Missing | What happens |
+| --- | --- |
+| `node`, `curl` | It does not install. |
+| `git` | No snapshots, so no run can start. |
+| `bwrap`, `pasta` | No sealed box: the agent asks before each edit and command, and no check runs. |
+| `pesto` (newer versions of passt) | A server started in the box cannot be opened from your browser. |
+| `fx` | The app opens, but no run can start. |
+| A Chromium browser | The app opens as a tab in your default browser. |
 
-2. Clone (or update) the repository. The launcher links to this folder, so keep it in place:
+## 2. Get it and build it
 
-   ```bash
-   if [ -d ~/.local/share/stolos/.git ]; then
-     git -C ~/.local/share/stolos pull --ff-only
-   else
-     git clone https://github.com/cayleb-james2008/stolos.git ~/.local/share/stolos
-   fi
-   cd ~/.local/share/stolos
-   ```
+The launcher links to this folder, so keep it where it is.
 
-3. Install the web dependencies, build the screen and install the launcher:
+```bash
+git clone https://github.com/cayleb-james2008/stolos.git ~/.local/share/stolos
+cd ~/.local/share/stolos
+npm --prefix web ci
+npm run build
+./scripts/install-local.sh
+```
 
-   ```bash
-   npm --prefix web ci
-   npm run build
-   ./scripts/install-local.sh
-   ```
+`install-local.sh` links `fleet-ide` into `~/.local/bin` and adds a desktop entry and an icon under
+`~/.local/share/`.
 
-   `install-local.sh` links `fleet-ide` into `~/.local/bin` and adds a desktop entry and icon under
-   `~/.local/share/`.
+## 3. Start it
 
-4. Start the daemon and verify it, showing the output as-is:
+```bash
+fleet-ide serve     # starts the app and prints its address
+fleet-ide status    # prints its health
+fleet-ide           # opens the window
+```
 
-   ```bash
-   fleet-ide serve
-   fleet-ide status
-   ```
+If `fx.ready` is `false` in the health text, `fx` was not found. If `box.ready` is `false`, it says
+what is missing for the sealed box.
 
-   `status` prints the health JSON. If `fx.ready` is `false`, tell the user to install `fx` and
-   restart the daemon before running agent turns. `fx.ready` only checks that the binary exists and
-   is executable. Stolos checks that the `fx` binary exists and is executable; login belongs to
-   `fx` itself. If you are not logged in, a run fails with the `fx` login error.
+On Ubuntu, a program in a box may live on when Stolos itself is killed: AppArmor does not let `pasta`
+end it. Stopping a run or closing Stolos ends it as everywhere.
 
-5. Report back: the install folder, the health output, and that `fleet-ide` opens the native window
-   or `http://127.0.0.1:4780/` opens the same screen in a browser.
+## 4. Connect a model
 
-## Requirements
+Open Settings, then Models. Either sign in to ChatGPT through `fx` (`fx login codex` in a terminal), or
+paste a key for OpenCode Go or OpenRouter. The key is stored in your system keyring; without one it is
+kept in a file only you can read, under `~/.local/share/fleet-ide/`.
 
-- **Node.js 26+.** The server runs TypeScript directly with type stripping and has no npm
-  dependencies of its own; the screen's dependencies live in `web/`.
-- **`curl`** on `PATH`. `install-local.sh` and the launcher's health checks use it.
-- **`fx` 0.0.21** on `PATH`, logged in, to run real agent turns. Stolos checks that the `fx` binary exists and is executable; login belongs to `fx` itself. If you are not logged in, a run fails with the `fx` login error. Everything else works without it.
-- **Python 3 with PyGObject and WebKit2GTK 4.1** for the native window only. Without them, use the
-  browser page.
-- **Vault memory (optional).** Fleet Method reads `decisions.md`, hand-editable prose `lessons.md`
-  and the accepted lessons index `lessons.index.md` from `~/Work/vault` by default. `lessons.index.md`
-  has one line per accepted lesson, a hard cap of 50 lines (160 characters per line, about 2,000
-  tokens); full bodies stay in `lessons.json` and load on demand. Set another folder in Settings →
-  Method → Vault path (saved as the `vaultPath` setting) or with the `FLEET_IDE_VAULT` environment
-  variable; the saved setting overrides the env var, which overrides the default. A configured path
-  that is missing, unreadable or unsafe is refused.
+To see the whole path work once with a real model, run `npm run smoke`. It does one small job in a
+throwaway copy of the app, on a free model unless you name another with
+`-- --model <connection>/<id>`.
 
-## Optional real fx smoke
+## Your notes
 
-With real `fx` installed, `npm run smoke:fx` starts an isolated daemon on a free loopback port and
-sends one no-tool prompt through it in a temp workspace under `~/Work/scratch`. It is local and
-optional, is never run in CI, skips cleanly when `fx` is missing, and does not touch the daemon on
-`:4780`, `web/dist` or vault notes. Set `FLEET_IDE_FX` to choose the binary. A logged-out `fx`
-fails with the `fx` login error.
+Stolos starts the agent with your rule file (`~/.agents/AGENTS.md`), your notes folder
+(`~/Work/vault`) and the last runs in the project. With [Fleet](docs/architecture.md) on the computer
+it gets the project's note, standing decisions and lessons; without it, only a pointer to the folder.
+The agent can add a dated line to the project's note, three per request at most, and you see each one.
+Choose another folder in Settings (Memory folder), or with `FLEET_IDE_VAULT`. Without such a folder it
+works the same, only without notes.
 
 ## Update
 
 ```bash
-git -C ~/.local/share/stolos pull --ff-only
-npm --prefix ~/.local/share/stolos/web ci
-npm --prefix ~/.local/share/stolos run build
+cd ~/.local/share/stolos && ./scripts/update-live.sh
+```
+
+It refuses while a run is working, and goes back to the version you had when something fails. It also
+builds the Rattle core, so it needs the compiler named in [docs/rattle.md](docs/rattle.md). Without
+that compiler, update by hand:
+
+```bash
+git pull --ff-only && npm --prefix web ci && npm run build
 fleet-ide stop && fleet-ide serve
 ```
 
-## Uninstall
+## Remove
 
 ```bash
 fleet-ide stop
@@ -93,5 +93,5 @@ rm -f ~/.local/bin/fleet-ide ~/.local/share/applications/fleet-ide.desktop \
 rm -rf ~/.local/share/stolos
 ```
 
-Run data (projects, sessions, receipts and undo snapshots) is kept in `~/.local/share/fleet-ide/`.
-Delete that folder too only if you want to remove it.
+Your runs, settings and snapshots are in `~/.local/share/fleet-ide/`. Delete that folder too if you
+want them gone.

@@ -1,0 +1,70 @@
+// Projects and runs, kept current by the event stream. Run events are handed to whoever has the run open.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, errText } from "@/lib/api";
+import type { AppState, FleetEvent, Learned, SessionRec } from "@/lib/types";
+
+function upsert(list: SessionRec[], s: SessionRec): SessionRec[] {
+  return list.some((x) => x.id === s.id) ? list.map((x) => (x.id === s.id ? { ...x, ...s } : x)) : [s, ...list];
+}
+
+function fold(state: AppState, ev: FleetEvent): AppState {
+  const d = ev.data || {};
+  switch (ev.type) {
+    case "session.created":
+    case "session.updated":
+      return d.session && state.projects.some((p) => p.id === d.session.projectId) ? { ...state, sessions: upsert(state.sessions, d.session) } : state;
+    case "session.info":
+      return { ...state, sessions: state.sessions.map((s) => (s.id === ev.sessionId && d.title ? { ...s, title: String(d.title) } : s)) };
+    case "session.removed":
+      return { ...state, sessions: state.sessions.filter((s) => s.id !== (d.id || ev.sessionId)) };
+    case "project.removed":
+      return { ...state, projects: state.projects.filter((p) => p.id !== d.id), sessions: state.sessions.filter((s) => s.projectId !== d.id) };
+    case "learned.updated":
+      return { ...state, learned: d as Learned };
+    default:
+      return state;
+  }
+}
+
+export type Listener = { event: (ev: FleetEvent) => void; reconnected: () => void };
+
+export function useAppState() {
+  const [state, setState] = useState<AppState | null>(null);
+  const [bootError, setBootError] = useState("");
+  const [offline, setOffline] = useState(false);
+  const listener = useRef<Listener>({ event: () => {}, reconnected: () => {} });
+
+  const refresh = useCallback(async () => {
+    const [next, learned] = await Promise.all([api<AppState>("/api/state"), api<Learned>("/api/learned").catch(() => undefined)]);
+    setState({ ...next, learned });
+  }, []);
+
+  useEffect(() => {
+    refresh().catch((e) => setBootError(errText(e)));
+    const source = new EventSource("/api/events");
+    let first = true;
+    source.addEventListener("hello", () => {
+      setOffline(false);
+      if (!first) {
+        refresh().catch(() => {});
+        listener.current.reconnected();
+      }
+      first = false;
+    });
+    source.onerror = () => setOffline(true);
+    source.addEventListener("fleet", (raw) => {
+      let ev: FleetEvent;
+      try {
+        ev = JSON.parse((raw as MessageEvent).data);
+      } catch {
+        return;
+      }
+      setState((s) => (s ? fold(s, ev) : s));
+      listener.current.event(ev);
+    });
+    return () => source.close();
+  }, [refresh]);
+
+  const putSession = useCallback((s: SessionRec) => setState((prev) => (prev ? { ...prev, sessions: upsert(prev.sessions, s) } : prev)), []);
+  return { state, setState, bootError, offline, listener, refresh, putSession };
+}

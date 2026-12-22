@@ -1,25 +1,60 @@
+// What the server sends: server/src/types.ts, run/*.ts, routes/*.ts and connections.ts.
+
 export type ProjectRec = { id: string; path: string; name: string; addedAt: number };
-
 export type SessionStatus = "idle" | "running" | "attention" | "done" | "error";
-
 export type SessionRec = {
   id: string;
   projectId: string;
-  fxSessionId: string | null;
   title: string;
   createdAt: number;
   updatedAt: number;
   status: SessionStatus;
-  titleLocked?: boolean;
   model?: string;
   provider?: string;
   mode?: string;
+  connection?: ConnectionId;
+  effort?: string;
   turns: number;
   lastStopReason?: string | null;
 };
 
-export type DiffLine = { t: "ctx" | "add" | "del" | "hunk"; text: string };
+/** [times right, times tried] */
+export type Right = [number, number];
+/** A rule drawn from one of his corrections, with what was measured. No project: it holds everywhere. */
+export type Rule = {
+  id: string;
+  text: string;
+  projectId: string | null;
+  /** The coach thinks it holds everywhere; that is his to say. */
+  everywhere?: "suggested";
+  from: { sessionId: string; title: string; asked: string; said: string };
+  right: { with: Right; without: Right };
+  at: number;
+};
+export type Learned = { rules: Rule[]; practising: { title: string } | null; today?: { sessions: number; tokens: number } };
 
+export type AppState = {
+  app: { name: string; version: string };
+  projects: ProjectRec[];
+  sessions: SessionRec[];
+  settings: { vaultPath: string; defaultVaultPath: string; source: string; model: { connection: ConnectionId; model: string; effort?: string } | null; practice?: boolean };
+  home?: string;
+  learned?: Learned;
+};
+
+export type FleetEvent = { seq: number; at: number; sessionId?: string; type: string; data: any };
+export type PromptImage = { mimeType: string; data: string; name?: string };
+
+export type ConfigOption = {
+  id: string;
+  name: string;
+  category?: string;
+  type: string;
+  currentValue?: string;
+  options?: Array<{ value: string; name: string; description?: string }>;
+};
+
+export type DiffLine = { t: "ctx" | "add" | "del" | "hunk"; text: string };
 export type DiffPreview = {
   path: string;
   additions: number;
@@ -29,10 +64,17 @@ export type DiffPreview = {
   created?: boolean;
   changed?: boolean;
 };
-
-export type PermissionOption = { optionId: string; name: string; kind: string };
-export type PolicySource = "rattle" | "ts";
-export type DoorClass = "reversible" | "one-way";
+export type FileChange = {
+  path: string;
+  status: "added" | "changed" | "deleted";
+  added: number;
+  removed: number;
+  binary: boolean;
+  size: number;
+  /** Set on a file no snapshot holds: whether Undo has a copy, and what to say about it. */
+  kept?: boolean;
+  note?: string;
+};
 
 export type ToolState = {
   toolCallId: string;
@@ -45,132 +87,98 @@ export type ToolState = {
   content?: unknown[];
   locations?: unknown[];
   diff?: DiffPreview | null;
-  meta?: Record<string, unknown>;
 };
 
-export type ReceiptCheck = { command: string; exitCode: number | null; passed: boolean; at: number; outputTail?: string; toolCallId?: string; eventSeq?: number; approvalEventSeq?: number; approval?: string; doorClass?: string; doorReason?: string };
-export type ReceiptEdit = { path: string | null; at: number; toolCallId?: string; kind?: string; eventSeq?: number; approvalEventSeq?: number; approval?: string; doorClass?: string; doorReason?: string };
-export type DoneContractEvidence = { kind: "check"; command: string } | { kind: "artifact"; path: string };
-export type DoneContractState = "pass" | "fail" | "error" | "exists" | "absent" | "missing";
-export type DoneContractResult = { state: DoneContractState; exitCode: number | null; at: number | null; detail?: string; eventSeq?: number };
-export type DoneContractCriterion = {
-  criterion: string;
-  evidence: DoneContractEvidence;
-  baseline?: DoneContractResult;
-  result?: DoneContractResult;
-};
-export type DoneContract = { request: string; criteria: DoneContractCriterion[]; recordedAt: number; invalid?: string; evidenceEventIds?: number[] };
+export type PlanStep = { text: string; state: "todo" | "doing" | "done" };
 
-export type GateVerdict =
-  | "VERIFIED"
-  | "UNPROVEN"
-  | "NEEDS_CHECK"
-  | "FAILED"
-  | "CHECK_PASSED"
-  | "CHECK_FAILED"
-  | "NO_CHANGES"
-  | "NOT VERIFIED"
-  | "INCONCLUSIVE"
-  | "DONE"
-  | "RUNNING";
-
-export type ReceiptReadOnly = {
-  command: string;
-  rule: string;
-  at: number;
-  approval?: string;
-  doorClass?: string;
-  doorReason?: string;
-  exitCode?: number | null;
-  outcome?: string;
-};
-export type GateResult = {
-  verdict: GateVerdict;
-  source: "rattle" | "ts";
-  coreHash?: string;
-  summary: string;
-  checks: ReceiptCheck[];
-  edits: ReceiptEdit[];
-  readOnly?: ReceiptReadOnly[];
-  receiptText: string;
-  at: number;
-  done_contract?: DoneContract;
-  evidenceEventIds?: number[];
-  undo?: TurnUndoInfo;
-};
-
-export type TurnUndoNotRestored = { path: string; reason: string };
-
-export type TurnUndoResult = {
-  ok: boolean;
-  status: "undone" | "partial";
-  restored: string[];
-  notRestored: TurnUndoNotRestored[];
-  summary: string;
-  at: number;
-};
-
-export type TurnUndoInfo = {
-  files: string[];
-  notRestorable: TurnUndoNotRestored[];
-  result?: TurnUndoResult;
-};
-
-export type PolicyDecision = {
-  source: PolicySource;
-  policyHash?: string;
-  requestId?: string;
-  at: number;
-};
-
-export type FleetEvent = { seq: number; at: number; sessionId?: string; type: string; data: any };
-
-export type PromptImage = { mimeType: string; data: string; name?: string };
-
-export type SnapshotMeta = {
-  id: string;
-  sessionId: string;
-  path: string;
-  existed: boolean;
-  at: number;
-  turnId?: string;
-  toolCallId?: string;
-  kind?: string;
-  size: number;
-};
-
-export type ConfigOption = {
+export type Helper = {
   id: string;
   name: string;
-  category?: string;
-  description?: string;
-  type: string;
-  currentValue?: string;
-  options?: Array<{ value: string; name: string; description?: string; meta?: unknown }>;
+  role: string;
+  task: string;
+  state: "working" | "done" | "failed" | "stopped";
+  startedAt: number;
+  endedAt?: number;
+  doing?: string;
+  report?: string;
+  steps: number;
+};
+/** One row of a helper's own log, already in plain words. */
+export type HelperStep = { tool: string; text: string };
+/** What the engine loaded from memory for this run. */
+export type Memory = { project?: string; lessons: number; skills: number; notes: string[] };
+
+/** A line the agent left for the next one; `kept` when he wants every agent to have it. */
+export type Noted = { text: string; where?: string; kept?: boolean };
+
+export type AskOption = { id: string; label: string; tone: "primary" | "plain" | "danger"; text?: string; pick?: boolean };
+export type Ask = {
+  id: string;
+  kind: "outside" | "edit" | "command" | "question";
+  from: string;
+  title: string;
+  detail?: string;
+  command?: string;
+  diff?: DiffPreview;
+  options: AskOption[];
+  freeText?: boolean;
+};
+export type AskDone = { choice: string | null; text?: string; by: "you" | "stolos" };
+
+export type Check = {
+  id: string;
+  turnId: string;
+  command: string;
+  /** "missing": the check's own program is not installed, so nothing was checked. */
+  state: "running" | "passed" | "failed" | "timeout" | "missing";
+  exit?: number | null;
+  seconds?: number;
+  line?: string;
+  names?: string[];
+  tail?: string;
+  by: "agent" | "stolos";
+  when: "after" | "before" | "old-tests";
+  at: number;
 };
 
-export type SkillInfo = { name: string; description: string; path: string };
+export type Changes = { turnId: string; from: string; to: string; files: FileChange[] };
 
-export type MethodStep = { id: string; label: string; hint: string };
+export type Word =
+  | "VERIFIED" | "FAILED" | "FAILED_BEFORE" | "UNCHECKED"
+  | "ANSWERED" | "CHECKED" | "CHECK_FAILED" | "STOPPED" | "BAD_FACTS";
 
-export type CoreInfo = { path: string; exists: boolean; hash?: string };
-
-export type VaultSettings = {
-  vaultPath: string;
-  defaultVaultPath: string;
-  source: "setting" | "env" | "default";
+export type UndoDone = { restored: string[]; kept: Array<{ path: string; why: string }> };
+export type Result = {
+  turnId: string;
+  word: Word;
+  line: string;
+  source: "rattle" | "ts";
+  seconds?: number;
+  at: number;
+  /** The core's own fingerprint, when it judged the turn. */
+  hash?: string;
+  undo: { ready: boolean; done?: UndoDone };
+  /** Read from a log written before results existed: nothing to undo or re-check. */
+  old?: boolean;
+  oldCommand?: string;
+  /** The plan's allowance is used up; `line` says which and when it resets. */
+  limit?: boolean;
+  /** Why it ended in an error or a stop with a cause, in plain words. */
+  reason?: string;
+  /** How many commands he approved ran on his computer. */
+  outside?: number;
+  /** Runs he let work in the folder at the same time, by title. */
+  shared?: string[];
 };
 
-export type AppState = {
-  app: { name: string; version: string };
-  projects: ProjectRec[];
-  sessions: SessionRec[];
-  method: { steps: MethodStep[] };
-  settings: VaultSettings;
-  skills: SkillInfo[];
-  core: CoreInfo;
-  fx: { path: string; version?: string | null; ready?: boolean };
-  dataDir: string;
-  home?: string;
-  server: { host: string; port: number };
+export type ModelInfo = { id: string; name: string; efforts: string[]; context: number | null; pictures: boolean; free: boolean };
+export type ConnectionId = "chatgpt" | "opencode-go" | "openrouter";
+export type ConnectionInfo = {
+  id: ConnectionId;
+  name: string;
+  state: "ready" | "needs-key" | "signed-out" | "error";
+  note?: string;
+  models: ModelInfo[];
+  usage?: Array<{ label: string; percent: number; resetsAt: string }>;
 };
+

@@ -1,0 +1,29 @@
+import type { Folders } from "./folders.ts";
+import type { Store } from "../store.ts";
+import type { Snapshots } from "../snapshots.ts";
+import type { Connections } from "../connections.ts";
+import type { Events } from "./events.ts";
+import type { Listener } from "./listener.ts";
+import type { Learned } from "../practice/learned.ts";
+
+/** What every run uses; made once by Runs. */
+export type Shared = {
+  store: Store;
+  events: Events;
+  snapshots: Snapshots;
+  listener: Listener;
+  connections: Connections | null;
+  fxPath: string;
+  /** fx's own folder with its session logs. */
+  fxHome: string;
+  chatgptAuth: string;
+  folders: Folders;
+  learned: Learned;
+  /** Folder of helper profiles, mounted read-only into the box. */
+  profiles: string;
+  idleMs: number;
+  cancelGraceMs: number;
+  steerTimeoutMs: number;
+  checkTimeoutMs: number;
+  watching: () => boolean;
+};

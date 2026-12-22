@@ -2,300 +2,142 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { coreInfo } from "./gate.ts";
-import { policyInfo } from "./policy.ts";
 import { listSkills } from "./fleet.ts";
-import { validateConfiguredVaultPath } from "./method.ts";
-import { APP_VERSION, type Engine } from "./engine.ts";
-import { normalizePromptImages } from "./tools.ts";
+import { validateConfiguredVaultPath } from "./vault-path.ts";
+import { APP_VERSION } from "./version.ts";
 import { expandHome, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
-import { pagingMeta, parseSessionPageQuery, sendSessionEventsPage } from "./session-paging-http.ts";
+import type { Runs } from "./run/runs.ts";
 import { decodeParam, readJson, sendJson } from "./http-io.ts";
 import { createRequestGuard, serveStatic } from "./static-serving.ts";
 import { openEventStream } from "./event-stream.ts";
+import { createPreview } from "./preview.ts";
+import { servePiece } from "./piece-page.ts";
 import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-search.ts";
-import { createProjectRoutes } from "./routes/projects.ts";
-import { createLessonRoutes } from "./routes/lessons.ts";
+import { createSessionRoutes } from "./routes/sessions.ts";
+import { createConnectionRoutes } from "./routes/connections.ts";
+import { createLearnedRoutes } from "./routes/learned.ts";
+import { Practice } from "./practice/practice.ts";
 
 export type HttpOptions = {
-  engine: Engine;
+  runs: Runs;
   store: Store;
   staticDir: string;
   port: number;
 };
 
-export function createHttpServer(opts: HttpOptions): http.Server {
-  const { engine, store, staticDir, port } = opts;
+/** Folders inside home, for the "open project" picker. */
+function listFolders(raw: string): [number, unknown] {
+  const home = fs.realpathSync(os.homedir());
+  const real = resolveWithin(home, path.resolve(expandHome(raw)));
+  if (!real || path.relative(home, real).split(path.sep).some((s) => s.startsWith("."))) return [400, { error: "Path must be inside your home folder" }];
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(real);
+  } catch {
+    return [404, { error: "Folder not found" }];
+  }
+  if (!st.isDirectory()) return [400, { error: "Not a directory" }];
+  const dirs: { name: string; path: string }[] = [];
+  try {
+    for (const e of fs.readdirSync(real, { withFileTypes: true })) {
+      if (e.name.startsWith(".")) continue;
+      const target = path.join(real, e.name);
+      let isDir = e.isDirectory();
+      if (!isDir && e.isSymbolicLink()) {
+        try {
+          isDir = fs.statSync(target).isDirectory() && Boolean(resolveWithin(home, target));
+        } catch {
+          isDir = false;
+        }
+      }
+      if (isDir) dirs.push({ name: e.name, path: target });
+    }
+  } catch {
+    return [403, { error: "Cannot read folder" }];
+  }
+  dirs.sort((a, b) => a.name.localeCompare(b.name));
+  return [200, { path: real, home, parent: real === home ? null : path.dirname(real), dirs: dirs.slice(0, 500) }];
+}
+
+export function createHttpServer({ runs, store, staticDir, port }: HttpOptions): http.Server {
   const guard = createRequestGuard(port);
-  const projectRoutes = createProjectRoutes({ store });
-  const lessonRoutes = createLessonRoutes({ store });
+  const preview = createPreview(store);
+  const sessionRoutes = createSessionRoutes({ runs, store, previewFor: preview.pathFor });
+  const connectionRoutes = createConnectionRoutes({ runs });
+  const practice = new Practice(runs);
+  const learnedRoutes = createLearnedRoutes({ practice });
 
   const server = http.createServer(async (req, res) => {
     try {
       const method = req.method || "GET";
       const url = new URL(req.url || "/", `http://127.0.0.1:${port}`);
-      if (!guard(req, res)) return;
       const pathname = url.pathname;
+      // The guard and the routes read the same normalised path, so `..` cannot pass as a preview.
+      if (!guard(req, res, pathname)) return;
+      if (pathname.startsWith("/preview/")) return preview.serve(req, res, url);
+      if (pathname === "/piece.html") return servePiece(req, res);
 
-      // ---- SSE stream ----
-      if (pathname === "/api/events" && method === "GET") {
-        openEventStream(engine, req, res);
-        return;
-      }
-
-      // ---- API ----
+      if (pathname === "/api/events" && method === "GET") return openEventStream(runs, req, res);
       if (pathname === "/api/health" && method === "GET") {
-        return sendJson(res, 200, {
-          ok: true,
-          name: "fleet-ide",
-          version: APP_VERSION,
-          core: coreInfo(),
-          policy: policyInfo(),
-          fx: { path: engine.fxPath, ready: engine.fxReady() },
-          logs: store.logStatus(),
-        });
+        const state = runs.state();
+        return sendJson(res, 200, { ok: true, name: "fleet-ide", version: APP_VERSION, core: state.core, box: state.box, fx: state.fx, logs: state.logs });
       }
       if (pathname === "/api/state" && method === "GET") {
         const bound = server.address();
-        const serverAddr =
-          typeof bound === "object" && bound
-            ? { host: bound.address, port: bound.port }
-            : { host: "127.0.0.1", port };
-        return sendJson(res, 200, { ...engine.getState(), server: serverAddr });
+        const address = typeof bound === "object" && bound ? { host: bound.address, port: bound.port } : { host: "127.0.0.1", port };
+        return sendJson(res, 200, { ...runs.state(), server: address });
       }
       if (pathname === "/api/settings" && method === "POST") {
         const body = await readJson(req);
-        if (typeof body.vaultPath !== "string") return sendJson(res, 400, { error: "Missing vaultPath" });
-        const vaultPath = validateConfiguredVaultPath(body.vaultPath, "Vault path");
-        store.setVaultPath(vaultPath);
-        return sendJson(res, 200, { settings: engine.getState().settings });
+        const vault = typeof body.vaultPath === "string";
+        if (!vault && typeof body.practice !== "boolean") return sendJson(res, 400, { error: "Missing vaultPath" });
+        if (vault) store.setVaultPath(validateConfiguredVaultPath(body.vaultPath as string, "Vault path"));
+        if (typeof body.practice === "boolean") practice.switch(body.practice);
+        return sendJson(res, 200, { settings: runs.state().settings });
       }
-      if (pathname === "/api/skills" && method === "GET") {
-        return sendJson(res, 200, { skills: listSkills() });
-      }
+      if (pathname === "/api/skills" && method === "GET") return sendJson(res, 200, { skills: listSkills() });
 
       if (pathname === "/api/search/runs" && method === "GET") {
         const parsed = parseRunSearchQuery(url.searchParams.get("q") ?? "");
         if (!parsed.ok) return sendJson(res, 400, { error: parsed.error });
-        let limit: number | undefined;
-        const rawLimit = url.searchParams.get("limit");
-        if (rawLimit !== null) {
-          const n = Number(rawLimit);
-          if (!Number.isInteger(n) || n < 1 || n > MAX_RUN_SEARCH_LIMIT) return sendJson(res, 400, { error: "Bad limit" });
-          limit = n;
-        }
+        const raw = url.searchParams.get("limit");
+        const limit = raw === null ? undefined : Number(raw);
+        if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > MAX_RUN_SEARCH_LIMIT)) return sendJson(res, 400, { error: "Bad limit" });
         return sendJson(res, 200, searchRuns(store, parsed.query, { limit }));
       }
 
-      if (pathname === "/api/lessons" && method === "POST") {
-        const body = await readJson(req);
-        if (typeof body.note !== "string" || !body.note.trim()) return sendJson(res, 400, { error: "Missing note" });
-        return sendJson(res, 200, await engine.recordLesson(body.note));
-      }
-
-      if (pathname === "/api/fs/list" && method === "GET") {
-        const home = fs.realpathSync(os.homedir());
-        const raw = url.searchParams.get("path") || "~";
-        const requested = path.resolve(expandHome(raw));
-        const real = resolveWithin(home, requested);
-        if (!real) return sendJson(res, 400, { error: "Path must be inside your home folder" });
-        if (path.relative(home, real).split(path.sep).some((s) => s.startsWith("."))) return sendJson(res, 400, { error: "Path must be inside your home folder" });
-        let st: fs.Stats;
-        try {
-          st = fs.statSync(real);
-        } catch {
-          return sendJson(res, 404, { error: "Folder not found" });
-        }
-        if (!st.isDirectory()) return sendJson(res, 400, { error: "Not a directory" });
-        const dirs: Array<{ name: string; path: string }> = [];
-        try {
-          for (const e of fs.readdirSync(real, { withFileTypes: true })) {
-            if (e.name.startsWith(".")) continue;
-            let isDir = e.isDirectory();
-            if (!isDir && e.isSymbolicLink()) {
-              try {
-                const target = path.join(real, e.name);
-                isDir = fs.statSync(target).isDirectory() && Boolean(resolveWithin(home, target));
-              } catch {
-                isDir = false;
-              }
-            }
-            if (isDir) dirs.push({ name: e.name, path: path.join(real, e.name) });
-          }
-        } catch {
-          return sendJson(res, 403, { error: "Cannot read folder" });
-        }
-        dirs.sort((a, b) => a.name.localeCompare(b.name));
-        return sendJson(res, 200, {
-          path: real,
-          home,
-          parent: real === home ? null : path.dirname(real),
-          dirs: dirs.slice(0, 500),
-        });
-      }
+      if (pathname === "/api/fs/list" && method === "GET") return sendJson(res, ...listFolders(url.searchParams.get("path") || "~"));
 
       if (pathname === "/api/projects" && method === "POST") {
         const body = await readJson(req);
         const folder = typeof body.path === "string" ? body.path : "";
         if (!folder.trim()) return sendJson(res, 400, { error: "Missing path" });
-        const project = store.addProject(folder);
-        return sendJson(res, 201, { project, state: engine.getState() });
+        return sendJson(res, 201, { project: store.addProject(folder), state: runs.state() });
       }
 
-      const parts = pathname.split("/").filter(Boolean); // ["api", ...]
-      if (await lessonRoutes(req, res, method, url, parts)) return;
-      if (await projectRoutes(method, url, parts, res)) return;
+      const parts = pathname.split("/").filter(Boolean);
+      if (await connectionRoutes(req, res, method, parts)) return;
+      if (await learnedRoutes(req, res, method, parts)) return;
 
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {
         await readJson(req);
         const id = decodeParam(parts[2]);
         if (id === null) return sendJson(res, 400, { error: "Bad project id" });
-        const sessionIds = store.listSessions(id).map((s) => s.id);
-        for (const s of store.listSessions(id)) {
-          await engine.closeRuntime(s.id, { destroy: true });
-        }
-        const ok = store.removeProject(id);
-        if (ok) {
-          for (const sid of sessionIds) engine.broadcast("session.removed", { id: sid, projectId: id }, sid);
-          engine.broadcast("project.removed", { id, sessionIds });
-        }
+        const ok = await runs.removeProject(id);
         return sendJson(res, ok ? 200 : 404, { ok });
       }
 
-      if (parts[0] === "api" && parts[1] === "sessions" && parts[2] && parts[3] === "turns" && parts.length === 6 && parts[5] === "undo" && method === "POST") {
-        const id = decodeParam(parts[2]);
-        const turnId = decodeParam(parts[4]);
-        if (id === null || turnId === null) return sendJson(res, 400, { error: "Bad turn undo id" });
-        if (!store.getSession(id)) return sendJson(res, 404, { error: "Unknown session" });
-        await readJson(req);
-        return sendJson(res, 200, await engine.undoTurn(id, turnId));
-      }
-
-      if (parts[0] === "api" && parts[1] === "sessions" && parts[2] && parts[3] === "snapshots") {
-        const id = decodeParam(parts[2]);
-        if (id === null) return sendJson(res, 400, { error: "Bad session id" });
-        const session = store.getSession(id);
-        if (!session) return sendJson(res, 404, { error: "Unknown session" });
-        if (parts.length === 4 && method === "GET") {
-          return sendJson(res, 200, { snapshots: store.listSnapshots(id) });
-        }
-        if (parts.length === 6 && parts[5] === "restore" && method === "POST") {
-          await readJson(req);
-          const snapId = decodeParam(parts[4]);
-          if (snapId === null) return sendJson(res, 400, { error: "Bad snapshot id" });
-          const out = await engine.restoreSnapshot(id, snapId);
-          return sendJson(res, 200, out);
-        }
-        return sendJson(res, 404, { error: "Unknown snapshot route" });
-      }
-
-      if (parts[0] === "api" && parts[1] === "sessions" && parts[2] && parts[3] === "events" && parts.length === 4 && method === "GET") {
-        const id = decodeParam(parts[2]);
-        if (id === null) return sendJson(res, 400, { error: "Bad session id" });
-        if (!store.getSession(id)) return sendJson(res, 404, { error: "Unknown session" });
-        return sendSessionEventsPage(res, url, id, engine);
-      }
-
-      if (parts[0] === "api" && parts[1] === "sessions" && parts[2]) {
-        const id = decodeParam(parts[2]);
-        if (id === null) return sendJson(res, 400, { error: "Bad session id" });
-        if (parts.length === 3 && method === "GET") {
-          const session = store.getSession(id);
-          if (!session) return sendJson(res, 404, { error: "Unknown session" });
-          const q = parseSessionPageQuery(url, "eventsLimit");
-          if (!q.ok) return sendJson(res, 400, { error: q.error });
-          const page = engine.eventsPage(id, { before: q.before, limit: q.limit });
-          return sendJson(res, 200, { session, events: page.events, metaEvents: page.metaEvents, paging: pagingMeta(page) });
-        }
-        const action = parts[3];
-        if (parts.length === 4 && method === "GET" && action === "check") {
-          if (!store.getSession(id)) return sendJson(res, 404, { error: "Unknown session" });
-          const turnId = url.searchParams.get("turnId") || undefined;
-          return sendJson(res, 200, engine.checkInfo(id, turnId));
-        }
-        if (parts.length === 4 && method === "POST") {
-          const body = await readJson(req, 24 * 1024 * 1024);
-          switch (action) {
-            case "prompt": {
-              let images;
-              try {
-                images = normalizePromptImages(body.images);
-              } catch (err) {
-                return sendJson(res, 400, { error: String((err as Error).message || err) });
-              }
-              const text = typeof body.text === "string" ? body.text : "";
-              if (!text.trim() && images.length === 0) return sendJson(res, 400, { error: "Missing text" });
-              const r = await engine.prompt(id, text, images);
-              return sendJson(res, 200, r);
-            }
-            case "steer": {
-              if (typeof body.text !== "string") return sendJson(res, 400, { error: "Missing text" });
-              return sendJson(res, 200, await engine.steer(id, body.text));
-            }
-            case "cancel":
-              return sendJson(res, 200, engine.cancel(id));
-            case "permission": {
-              if (typeof body.requestId !== "string") return sendJson(res, 400, { error: "Missing requestId" });
-              const optionId = typeof body.optionId === "string" && body.optionId ? body.optionId : null;
-              return sendJson(res, 200, await engine.resolvePermission(id, body.requestId, optionId, { grantReversible: body.grantReversible === true }));
-            }
-            case "config": {
-              if (typeof body.configId !== "string" || body.value === undefined) return sendJson(res, 400, { error: "Missing configId or value" });
-              const configOptions = await engine.setConfig(id, body.configId, String(body.value));
-              return sendJson(res, 200, { configOptions });
-            }
-            case "compact":
-              return sendJson(res, 200, await engine.compact(id));
-            case "check": {
-              const turnId = typeof body.turnId === "string" && body.turnId.trim() ? body.turnId.trim() : undefined;
-              const command = typeof body.command === "string" ? body.command : undefined;
-              return sendJson(res, 200, await engine.runCheck(id, turnId, command));
-            }
-            case "rename": {
-              if (typeof body.title !== "string") return sendJson(res, 400, { error: "Missing title" });
-              return sendJson(res, 200, await engine.rename(id, body.title));
-            }
-            case "retro": {
-              if (typeof body.note !== "string") return sendJson(res, 400, { error: "Missing note" });
-              return sendJson(res, 200, await engine.retro(id, body.note));
-            }
-            case "attach":
-              return sendJson(res, 200, await engine.attachSession(id));
-            case "close":
-              await engine.closeRuntime(id, { onlyIfIdle: body.onlyIfIdle === true });
-              return sendJson(res, 200, { ok: true });
-            case "remove": {
-              await engine.closeRuntime(id, { destroy: true });
-              const ok = store.removeSession(id);
-              if (ok) engine.broadcast("session.removed", { id }, id);
-              return sendJson(res, ok ? 200 : 404, { ok });
-            }
-            default:
-              return sendJson(res, 404, { error: "Unknown session action" });
-          }
-        }
-      }
-
-      if (pathname === "/api/sessions" && method === "POST") {
-        const body = await readJson(req);
-        if (typeof body.projectId !== "string") return sendJson(res, 400, { error: "Missing projectId" });
-        const out = await engine.createSession(body.projectId);
-        return sendJson(res, 201, out);
-      }
-
-      if (pathname.startsWith("/api/")) {
-        return sendJson(res, 404, { error: "Unknown API route" });
-      }
-
+      if (await sessionRoutes(req, res, method, url, parts)) return;
+      if (pathname.startsWith("/api/")) return sendJson(res, 404, { error: "Unknown API route" });
       return serveStatic(req, res, pathname, staticDir);
     } catch (err: any) {
       const status = typeof err?.status === "number" ? err.status : 500;
-      const message = String(err?.message || err || "error");
-      if (!res.headersSent) sendJson(res, status, { error: message });
+      if (!res.headersSent) sendJson(res, status, { error: String(err?.message || err || "error") });
       else res.end();
     }
   });
 
+  server.on("close", () => void practice.close());
   return server;
 }

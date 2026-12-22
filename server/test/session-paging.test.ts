@@ -5,9 +5,9 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { Store } from "../src/store.ts";
-import { Engine } from "../src/engine.ts";
+import { Runs } from "../src/run/runs.ts";
 import { createHttpServer } from "../src/server.ts";
-import { EVENT_PAGE_DEFAULT, EVENT_PAGE_MAX } from "../src/engine-events.ts";
+import { EVENT_PAGE_DEFAULT, EVENT_PAGE_MAX } from "../src/run/events.ts";
 
 function tempRoot(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "fleet-paging-"));
@@ -35,46 +35,46 @@ test("eventsPage pages over compacted events and keeps seq order", () => {
   store.appendEvent(event(3, sid, "message.delta", { turnId: "t1", role: "assistant", messageId: "m1", text: "b" }));
   store.appendEvent(event(4, sid, "turn.ended", { stopReason: "end_turn" }));
   for (let i = 5; i <= 10; i++) store.appendEvent(event(i, sid, "notice", { text: "n" + i, tone: "info" }));
-  const engine = new Engine({ store, fxPath: path.join(root, "missing-fx") });
+  const runs = new Runs({ store, fxPath: path.join(root, "missing-fx") });
   try {
-    assert.equal(engine.eventsFor(sid).length, 9, "two consecutive deltas compact into one event");
-    const last = engine.eventsPage(sid, { limit: 3 });
+    assert.equal(runs.events.eventsFor(sid).length, 9, "two consecutive deltas compact into one event");
+    const last = runs.events.eventsPage(sid, { limit: 3 });
     assert.deepEqual(last.events.map((e) => e.seq), [8, 9, 10]);
     assert.equal(last.hasEarlier, true);
     assert.equal(last.oldestSeq, 8);
     assert.equal(last.totalEvents, 9);
     assert.equal(last.limit, 3);
 
-    const mid = engine.eventsPage(sid, { limit: 3, before: 8 });
+    const mid = runs.events.eventsPage(sid, { limit: 3, before: 8 });
     assert.deepEqual(mid.events.map((e) => e.seq), [5, 6, 7]);
     assert.equal(mid.hasEarlier, true);
     assert.equal(mid.oldestSeq, 5);
 
-    const first = engine.eventsPage(sid, { limit: 3, before: 5 });
+    const first = runs.events.eventsPage(sid, { limit: 3, before: 5 });
     assert.deepEqual(first.events.map((e) => e.seq), [1, 3, 4]);
     assert.equal(first.hasEarlier, false);
     assert.equal(first.oldestSeq, 1);
 
-    const empty = engine.eventsPage(sid, { before: 1 });
+    const empty = runs.events.eventsPage(sid, { before: 1 });
     assert.deepEqual(empty.events, []);
     assert.equal(empty.hasEarlier, false);
     assert.equal(empty.oldestSeq, null);
 
-    const all = engine.eventsPage(sid);
+    const all = runs.events.eventsPage(sid);
     assert.equal(all.events.length, 9);
     assert.equal(all.limit, EVENT_PAGE_DEFAULT);
     assert.equal(all.hasEarlier, false);
 
-    const huge = engine.eventsPage(sid, { limit: 9999 });
+    const huge = runs.events.eventsPage(sid, { limit: 9999 });
     assert.equal(huge.limit, EVENT_PAGE_MAX);
     assert.equal(huge.events.length, 9);
 
-    const above = engine.eventsPage(sid, { before: 999, limit: 3 });
+    const above = runs.events.eventsPage(sid, { before: 999, limit: 3 });
     assert.deepEqual(above.events.map((e) => e.seq), [8, 9, 10]);
     assert.equal(above.hasEarlier, true);
     assert.deepEqual(last.metaEvents, [], "no metadata before the first page");
   } finally {
-    engine.dispose();
+    runs.dispose();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -91,6 +91,31 @@ function request(port: number, url: string): Promise<{ status: number; text: str
   });
 }
 
+test("a page that begins in the middle of a turn still says what is running and what he was asked", () => {
+  const root = tempRoot();
+  const store = new Store(path.join(root, "data"));
+  store.load();
+  const sid = "ses_long";
+  addSession(store, sid);
+  const kinds = (page: { metaEvents: { seq: number }[] }) => page.metaEvents.map((e) => e.seq);
+  const log: [string, Record<string, unknown>][] = [
+    ["user.message", { text: "first" }], ["turn.started", { turnId: "t1" }], ["turn.ended", { turnId: "t1" }],
+    ["user.message", { text: "the long one" }], ["turn.started", { turnId: "t2" }],
+    ["ask", { id: "a1" }], ["ask.done", { id: "a1", choice: "yes" }], ["ask", { id: "a2" }],
+    ...Array.from({ length: 6 }, (_, i): [string, Record<string, unknown>] => ["notice", { text: "n" + i }]),
+    ["turn.ended", { turnId: "t2" }], ["notice", { text: "later" }],
+  ];
+  log.forEach(([type, data], i) => store.appendEvent(event(i + 1, sid, type, data)));
+  const runs = new Runs({ store, fxPath: path.join(root, "missing-fx") });
+  try {
+    assert.deepEqual(kinds(runs.events.eventsPage(sid, { limit: 3, before: 14 })), [4, 5, 8]);
+    assert.deepEqual(kinds(runs.events.eventsPage(sid, { limit: 1 })), [], "nothing is running any more");
+  } finally {
+    runs.dispose();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("eventsPage carries earlier commands and latest usage/config/gate metadata", () => {
   const root = tempRoot();
   const store = new Store(path.join(root, "data"));
@@ -104,9 +129,9 @@ test("eventsPage carries earlier commands and latest usage/config/gate metadata"
   store.appendEvent(event(5, sid, "usage", { used: 2, size: 10 }));
   store.appendEvent(event(6, sid, "commands", { commands: [{ name: "new" }] }));
   for (let i = 7; i <= 12; i++) store.appendEvent(event(i, sid, "notice", { text: "n" + i, tone: "info" }));
-  const engine = new Engine({ store, fxPath: path.join(root, "missing-fx") });
+  const runs = new Runs({ store, fxPath: path.join(root, "missing-fx") });
   try {
-    const page = engine.eventsPage(sid, { limit: 3 });
+    const page = runs.events.eventsPage(sid, { limit: 3 });
     assert.deepEqual(page.events.map((e) => e.seq), [10, 11, 12]);
     assert.deepEqual(page.metaEvents.map((e) => [e.seq, e.type]), [
       [1, "commands"],
@@ -115,17 +140,17 @@ test("eventsPage carries earlier commands and latest usage/config/gate metadata"
       [5, "usage"],
       [6, "commands"],
     ], "all commands lists plus latest usage/config/gate before the page, in seq order");
-    const full = engine.eventsPage(sid);
+    const full = runs.events.eventsPage(sid);
     assert.deepEqual(full.metaEvents, [], "full page needs no metadata replay");
-    const older = engine.eventsPage(sid, { limit: 3, before: 10 });
+    const older = runs.events.eventsPage(sid, { limit: 3, before: 10 });
     assert.deepEqual(older.metaEvents.map((e) => e.seq), [1, 3, 4, 5, 6]);
-    const earliest = engine.eventsPage(sid, { limit: 3, before: 5 });
+    const earliest = runs.events.eventsPage(sid, { limit: 3, before: 5 });
     assert.deepEqual(earliest.metaEvents.map((e) => [e.seq, e.type]), [[1, "commands"]]);
-    const firstPage = engine.eventsPage(sid, { limit: 3, before: 4 });
+    const firstPage = runs.events.eventsPage(sid, { limit: 3, before: 4 });
     assert.deepEqual(firstPage.events.map((e) => e.seq), [1, 2, 3]);
     assert.deepEqual(firstPage.metaEvents, []);
   } finally {
-    engine.dispose();
+    runs.dispose();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -139,8 +164,8 @@ test("session replay routes return bounded pages and reject bad cursors", async 
   const sid = "ses_http";
   addSession(store, sid);
   for (let i = 1; i <= 5; i++) store.appendEvent(event(i, sid, "notice", { text: "n" + i, tone: "info" }));
-  const engine = new Engine({ store, fxPath: path.join(root, "missing-fx") });
-  const server = createHttpServer({ engine, store, staticDir: web, port: 1 });
+  const runs = new Runs({ store, fxPath: path.join(root, "missing-fx") });
+  const server = createHttpServer({ runs, store, staticDir: web, port: 1 });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;
   try {
@@ -178,7 +203,7 @@ test("session replay routes return bounded pages and reject bad cursors", async 
     assert.equal((await request(port, "/api/sessions/missing/events")).status, 404);
     assert.equal((await request(port, "/api/sessions/%E0%A4%A/events")).status, 400);
   } finally {
-    engine.dispose();
+    runs.dispose();
     server.close();
     fs.rmSync(root, { recursive: true, force: true });
   }

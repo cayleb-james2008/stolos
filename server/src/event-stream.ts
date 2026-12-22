@@ -1,11 +1,11 @@
 import type http from "node:http";
-import type { Engine } from "./engine.ts";
+import type { FleetEvent } from "./types.ts";
 
 /** Maximum bytes a single SSE client may have queued in its response buffer before it is dropped. */
 export const MAX_SSE_BUFFERED_BYTES = 1_000_000;
 
 /** Open the loopback SSE stream: hello frame, Fleet events and keep-alive pings. */
-export function openEventStream(engine: Engine, req: http.IncomingMessage, res: http.ServerResponse): void {
+export function openEventStream(engine: { subscribe(fn: (ev: FleetEvent) => void): () => void }, req: http.IncomingMessage, res: http.ServerResponse): void {
   res.writeHead(200, {
     "content-type": "text/event-stream; charset=utf-8",
     "cache-control": "no-cache, no-transform",

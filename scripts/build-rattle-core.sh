@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the Fleet gate core (core/rattle/src/main.rt) with the bundled bootstrapped Rattle compiler.
-# Output: core/build/fleet-gate. The TypeScript mirror in server/src/gate.ts stays the fallback.
+# Build the Stolos core (core/rattle/src/main.rt) with the bundled bootstrapped Rattle compiler.
+# Output: core/build/stolos-core, unproved. The TypeScript mirror in server/src/verdict.ts is the fallback.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -26,16 +26,10 @@ for c in core os access heap global alloc std; do
   done
 done
 
-POLICY_SRC="$HERE/core/rattle/policy/policy.rt"
-if [ ! -f "$POLICY_SRC" ]; then
-  echo "build-rattle-core: missing $POLICY_SRC" >&2
-  exit 1
-fi
-
 mkdir -p "$OUT"
 "$RATTLE" build --unproved \
-  --crate-name fleet_gate \
-  --output "$OUT/fleet-gate" \
+  --crate-name stolos_core \
+  --output "$OUT/stolos-core" \
   --library-crates core,os,access,heap,global,alloc,std \
   core="$LIB/core.rti" \
   os="$LIB/os.rti,core" \
@@ -44,22 +38,9 @@ mkdir -p "$OUT"
   global="$LIB/global.rti,core" \
   alloc="$LIB/alloc.rti,core,global" \
   std="$LIB/std.rti,core,os,access,heap,global,alloc" \
-  fleet_gate="$SRC,core,std"
-chmod +x "$OUT/fleet-gate"
-echo "built $OUT/fleet-gate (unproved)"
-sha256sum "$OUT/fleet-gate"
-"$RATTLE" build --unproved \
-  --crate-name fleet_policy \
-  --output "$OUT/fleet-policy" \
-  --library-crates core,os,access,heap,global,alloc,std \
-  core="$LIB/core.rti" \
-  os="$LIB/os.rti,core" \
-  access="$LIB/access.rti,core,os" \
-  heap="$LIB/heap.rti,core,os,access" \
-  global="$LIB/global.rti,core" \
-  alloc="$LIB/alloc.rti,core,global" \
-  std="$LIB/std.rti,core,os,access,heap,global,alloc" \
-  fleet_policy="$POLICY_SRC,core,std"
-chmod +x "$OUT/fleet-policy"
-echo "built $OUT/fleet-policy (unproved)"
-sha256sum "$OUT/fleet-policy"
+  stolos_core="$SRC,core,std"
+chmod +x "$OUT/stolos-core"
+# A theorem left by an earlier proved build would not describe this binary.
+rm -f "$OUT/stolos-core.theorem"
+echo "built $OUT/stolos-core (unproved)"
+sha256sum "$OUT/stolos-core"

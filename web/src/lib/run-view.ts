@@ -1,0 +1,112 @@
+// Questions the components ask of a run. All answers come from recorded events.
+import type { AskState, RunState } from "./run-state.ts";
+import type { Check, Helper, PlanStep, Result, Rule, Word } from "./types.ts";
+import { stepWords } from "./tool-text.ts";
+
+export const pendingAsks = (s: RunState): AskState[] => Object.values(s.asks).filter((a) => !a.done);
+export const helperList = (s: RunState): Helper[] => Object.values(s.helpers);
+export const workingHelpers = (s: RunState): Helper[] => helperList(s).filter((h) => h.state === "working");
+
+/** What a helper is for, in one line: the first sentence of its brief, without a label such as "Slice:". */
+export function helperTask(h: Helper): string {
+  const brief = h.task.trim().replace(/^[\w ]{2,20}:\s+/, "");
+  const end = brief.search(/[.!?]\s|\n/);
+  return end > 0 ? brief.slice(0, end) : brief;
+}
+
+/** What it does now. The engine often says only how many steps it has taken. */
+export const helperNow = (h: Helper): string => h.doing || helperTask(h) + (h.steps ? ", step " + h.steps : "");
+
+export type Status = "Working" | "Needs you" | "Done" | "Stopped" | null;
+
+export function statusWord(s: RunState): Status {
+  if (pendingAsks(s).length) return "Needs you";
+  if (s.running) return "Working";
+  if (s.stopped || lastResult(s)?.word === "STOPPED") return "Stopped";
+  return s.turns || s.items.length ? "Done" : null;
+}
+
+export function lastResult(s: RunState): Result | null {
+  return s.results[s.turnId] ?? (s.turnId ? null : Object.values(s.results).at(-1) ?? null);
+}
+
+const runningCheck = (s: RunState): Check | null => s.checks.findLast((c) => c.state === "running") ?? null;
+
+/** The main agent has handed the work out and does nothing itself. */
+export const WAITING = "Waiting for helpers";
+
+/** What the main agent is doing this moment, in plain words. Null when nothing runs. */
+export function liveLine(s: RunState): string | null {
+  if (!s.running) return null;
+  if (pendingAsks(s).length) return "Waiting for your answer";
+  const check = runningCheck(s);
+  if (check && check.by === "stolos") {
+    return { after: "Checking: ", before: "Trying the same check without the change: ", "old-tests": "Trying the tests as they were before: " }[check.when] + check.command;
+  }
+  const last = s.items[s.items.length - 1];
+  if (last?.kind === "work") {
+    const step = last.steps.findLast((t) => t.status !== "completed" && t.status !== "failed");
+    if (step) return stepWords(step, true);
+  }
+  if (workingHelpers(s).length) return WAITING;
+  return last?.kind === "agent" ? "Writing" : "Thinking";
+}
+
+export type Phase = "Working" | "Checking" | "Needs you" | "Done" | "Stopped" | null;
+
+export function phase(s: RunState): Phase {
+  const status = statusWord(s);
+  if (status !== "Working") return status;
+  if (runningCheck(s)?.by === "stolos") return "Checking";
+  return "Working";
+}
+
+export function goal(s: RunState): string {
+  const doing = s.plan.find((p) => p.state === "doing");
+  if (doing) return doing.text;
+  const asked = s.items.findLast((i) => i.kind === "you" && !i.steer);
+  return asked?.kind === "you" ? asked.text.trim().split("\n")[0] : "";
+}
+
+export const HEADLINES: Record<Word, string> = {
+  VERIFIED: "Done and checked",
+  FAILED: "Not working yet",
+  FAILED_BEFORE: "Your change is in; this check was already failing before it",
+  UNCHECKED: "Changed, not checked yet",
+  ANSWERED: "",
+  CHECKED: "Checks pass",
+  CHECK_FAILED: "Checks fail",
+  STOPPED: "Stopped",
+  BAD_FACTS: "Could not judge this result",
+};
+
+export type Tone = "good" | "warn" | "bad" | "quiet";
+export const TONES: Record<Word, Tone> = {
+  VERIFIED: "good", CHECKED: "good", FAILED_BEFORE: "warn", UNCHECKED: "warn",
+  FAILED: "bad", CHECK_FAILED: "bad", STOPPED: "quiet", ANSWERED: "quiet", BAD_FACTS: "warn",
+};
+
+/** How a finished run went, so "Done" is never green over a failed check. */
+export function doneTone(s: RunState): Tone {
+  const word = lastResult(s)?.word;
+  // A saved run may hold a word that is no longer used.
+  return word ? (TONES[word] ?? "warn") : "good";
+}
+
+/** The check the result rests on, and the same check run on the files from before. A check that
+ *  could not run is never one of them; it comes back as `missing`, to say why nothing was checked. */
+export function turnChecks(s: RunState, turnId: string): { after: Check | null; before: Check | null; missing: Check | null } {
+  const mine = s.checks.filter((c) => c.turnId === turnId);
+  const ran = mine.filter((c) => c.state !== "missing");
+  return {
+    after: ran.findLast((c) => c.when === "after") ?? null,
+    before: ran.findLast((c) => c.when === "before") ?? null,
+    missing: mine.findLast((c) => c.state === "missing") ?? null,
+  };
+}
+
+/** What was measured about a rule, never more. */
+export const rightLine = ({ right }: Pick<Rule, "right">): string =>
+  "Right " + right.with[0] + " of " + right.with[1] + " times with it, " + right.without[0] + " of " + right.without[1] + " without it.";
+
+export const planDone = (plan: PlanStep[]): number => plan.filter((p) => p.state === "done").length;

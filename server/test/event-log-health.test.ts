@@ -5,7 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { Store } from "../src/store.ts";
-import { Engine } from "../src/engine.ts";
+import { Runs } from "../src/run/runs.ts";
 import { createHttpServer } from "../src/server.ts";
 import type { FleetEvent } from "../src/types.ts";
 
@@ -29,13 +29,13 @@ test("append failure shows a live warning and health flag, and recovery clears t
   fs.mkdirSync(projectDir);
   const store = new Store(path.join(dir, "data"));
   store.load();
-  const engine = new Engine({ store, fxPath: path.join(dir, "missing-fx") });
-  const server = createHttpServer({ engine, store, staticDir: path.join(dir, "web"), port: 1 });
+  const runs = new Runs({ store, fxPath: path.join(dir, "missing-fx") });
+  const server = createHttpServer({ runs, store, staticDir: path.join(dir, "web"), port: 1 });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;
   const host = "127.0.0.1:" + port;
   const events: FleetEvent[] = [];
-  engine.subscribe((ev) => events.push(ev));
+  runs.subscribe((ev) => events.push(ev));
   try {
     const project = store.addProject(projectDir);
     const sid = "ses_log_health";
@@ -45,11 +45,11 @@ test("append failure shows a live warning and health flag, and recovery clears t
     // A regular file at the sessions path makes every append in this episode fail.
     const sessionsDir = path.join(store.dir, "sessions");
     fs.writeFileSync(sessionsDir, "blocked for test");
-    engine.emit(sid, "notice", { text: "first-live-only", tone: "info" });
-    engine.emit(sid, "notice", { text: "second-live-only", tone: "info" });
+    runs.events.emit(sid, "notice", { text: "first-live-only", tone: "info" });
+    runs.events.emit(sid, "notice", { text: "second-live-only", tone: "info" });
 
     const warnings = () =>
-      events.filter((e) => e.type === "notice" && e.data.tone === "warn" && /session log write failed/i.test(String(e.data.text)));
+      events.filter((e) => e.type === "notice" && e.data.tone === "warn" && /^This run is not being saved: /.test(String(e.data.text)));
     assert.equal(warnings().length, 1, "one live warning per failure episode");
     assert.ok(String(warnings()[0].data.text).length <= 400, "warning text is bounded");
     assert.ok(events.some((e) => e.data.text === "first-live-only"), "failed event still broadcasts live");
@@ -73,27 +73,48 @@ test("append failure shows a live warning and health flag, and recovery clears t
 
     // Restore the sessions path; the next successful append clears the failure state.
     fs.rmSync(sessionsDir, { force: true });
-    engine.emit(sid, "notice", { text: "third-persisted", tone: "info" });
+    runs.events.emit(sid, "notice", { text: "third-persisted", tone: "info" });
     assert.deepEqual(store.logStatus(), { incomplete: false, droppedEvents: 0, error: null });
     const healthAfter = JSON.parse((await request(port, "GET", "/api/health", { host })).text).logs;
     assert.deepEqual(healthAfter, { incomplete: false, droppedEvents: 0, error: null });
     const stateAfter = JSON.parse((await request(port, "GET", "/api/state", { host })).text).logs;
     assert.deepEqual(stateAfter, { incomplete: false, droppedEvents: 0, error: null });
 
-    const recovery = events.find((e) => e.type === "notice" && /Session log is saving again/.test(String(e.data.text)));
+    const recovery = events.find((e) => e.type === "notice" && /^Runs are being saved again/.test(String(e.data.text)));
     assert.ok(recovery, "recovery notice is emitted");
     assert.equal(recovery?.data.tone, "warn");
-    assert.match(String(recovery?.data.text), /2 earlier events were not saved/);
 
     const disk = store.readEvents(sid).map((e) => String(e.data.text));
     assert.equal(disk.includes("first-live-only"), false, "first dropped event is absent from disk");
     assert.equal(disk.includes("second-live-only"), false, "second dropped event is absent from disk");
     assert.equal(disk.includes("third-persisted"), true, "successful event persists");
-    assert.equal(disk.some((text) => /Session log is saving again/.test(text)), true, "recovery notice persists for reload");
+    assert.equal(disk.some((text) => /^Runs are being saved again/.test(text)), true, "recovery notice persists for reload");
   } finally {
     store.saveNow();
-    engine.dispose();
+    runs.dispose();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a turn whose end was lost to a full disk does not look busy for ever", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-log-lost-"));
+  const store = new Store(path.join(dir, "data"));
+  store.load();
+  const runs = new Runs({ store, fxPath: path.join(dir, "missing-fx") });
+  try {
+    const sid = "ses_lost_end";
+    store.addSession({ id: sid, projectId: store.addProject(dir).id, fxSessionId: null, title: "t", createdAt: 1, updatedAt: 1, status: "running", turns: 1 });
+    runs.events.emit(sid, "turn.started", { turnId: "t1" });
+    const page = () => runs.events.eventsPage(sid).events.map((e) => [e.type, e.data.word ?? e.data.stopReason ?? null]);
+    assert.deepEqual(page(), [["turn.started", null]], "still at work");
+    store.updateSession(sid, { status: "error" });
+    assert.deepEqual(page(), [["turn.started", null], ["result", "STOPPED"], ["turn.ended", "not_saved"]]);
+    assert.equal(store.readEvents(sid).length, 1, "nothing is added to the log");
+    runs.events.emit(sid, "turn.ended", { turnId: "t1", stopReason: "end_turn" });
+    assert.deepEqual(page().at(-1), ["turn.ended", "end_turn"]);
+  } finally {
+    runs.dispose();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

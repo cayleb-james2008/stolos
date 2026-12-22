@@ -1,332 +1,295 @@
+// The launcher and the live updater against fake programs on PATH, a temp HOME and free ports.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const binPath = path.join(root, "bin/fleet-ide");
-const script = fs.readFileSync(binPath, "utf8");
-const BASH = fs.existsSync("/bin/bash") ? "/bin/bash" : "/usr/bin/bash";
+const launcher = path.join(root, "bin/fleet-ide");
+const updater = path.join(root, "scripts/update-live.sh");
 
-type RunResult = { status: number; stdout: string; stderr: string };
+// Only these real tools are visible, so no test can reach the desktop, systemd or a real browser.
+const REAL = ["nohup", "env", "tr", "cat", "sleep", "seq", "dirname", "readlink", "mkdir", "rm", "rmdir", "cp", "mktemp",
+  "sed", "grep", "awk", "jq", "setsid", "sha256sum", "git"];
 
-function runLauncher(args: string[], env: NodeJS.ProcessEnv, timeout = 20000): RunResult {
-  const res = spawnSync(BASH, [binPath, ...args], {
-    timeout,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  return {
-    status: res.status ?? -1,
-    stdout: String(res.stdout || ""),
-    stderr: String(res.stderr || ""),
-  };
+function write(file: string, body: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, body);
+}
+const script = (file: string, body: string) => (write(file, "#!/bin/sh\n" + body), fs.chmodSync(file, 0o755));
+const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean) : []);
+
+async function freePort(): Promise<string> {
+  const server = net.createServer();
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const port = (server.address() as net.AddressInfo).port;
+  await new Promise((done) => server.close(done));
+  return String(port);
 }
 
-const PATH_COMMANDS = ["nohup", "tr", "cat", "sleep", "seq", "dirname", "readlink", "mkdir", "rm"];
+async function until(what: string, ok: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(ok(), "timed out: " + what);
+}
 
-function restrictedPath(stubBin: string): string {
-  for (const cmd of PATH_COMMANDS) {
-    const from = ["/usr/bin", "/bin"].map((d) => path.join(d, cmd)).find((p) => fs.existsSync(p));
-    if (from) {
-      const to = path.join(stubBin, cmd);
-      if (!fs.existsSync(to)) fs.symlinkSync(from, to);
-    }
+async function world(t: { after: (fn: () => void) => void }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-launch-"));
+  const at = (name: string) => path.join(dir, name);
+  const bin = at("bin");
+  fs.mkdirSync(bin);
+  fs.mkdirSync(at("home"));
+  for (const name of REAL) {
+    const from = ["/usr/bin", "/bin"].map((d) => path.join(d, name)).find((p) => fs.existsSync(p));
+    assert.ok(from, "this test needs " + name);
+    fs.symlinkSync(from!, path.join(bin, name));
   }
-  return stubBin;
-}
-
-function writeExec(file: string, body: string): void {
-  fs.writeFileSync(file, body, { mode: 0o755 });
-  fs.chmodSync(file, 0o755);
-}
-
-type Fixture = {
-  dir: string;
-  stubBin: string;
-  marker: string;
-  active: string;
-  state: string;
-  home: string;
-  systemctlLog: string;
-  systemdRunLog: string;
-  pidFile: string;
-  curl: string;
-  systemctl: string;
-  systemdRun: string;
-  fakeNode: string;
-  systemdRunMode: "ok" | "fail";
-};
-
-function fixture(port: string, opts: { systemctlStopClears?: boolean; systemdRunMode?: "ok" | "fail" } = {}): Fixture {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-launcher-b14-"));
-  const stubBin = path.join(dir, "bin");
-  fs.mkdirSync(stubBin);
-  const home = path.join(dir, "home");
-  const state = path.join(dir, "state");
-  fs.mkdirSync(home);
-  fs.mkdirSync(state);
-  restrictedPath(stubBin);
-  const marker = path.join(dir, "daemon-up");
-  const active = path.join(dir, "unit-active");
-  const systemctlLog = path.join(dir, "systemctl.log");
-  const systemdRunLog = path.join(dir, "systemd-run.log");
-  const pidFile = path.join(state, "fleet-ide.pid");
-  const curl = path.join(stubBin, "curl");
-  writeExec(
-    curl,
-    "#!/bin/sh\n" +
-      `if [ -f '${marker}' ]; then printf '{"ok":true,"name":"fleet-ide"}\\n'; exit 0; fi\n` +
-      "exit 7\n",
-  );
-  const systemctl = path.join(stubBin, "systemctl");
-  const stopBody = opts.systemctlStopClears === false ? "exit 0\n" : `rm -f '${active}' '${marker}'\nexit 0\n`;
-  writeExec(
-    systemctl,
-    "#!/bin/sh\n" +
-      `printf '%s\\n' "$*" >> '${systemctlLog}'\n` +
-      'case "$*" in\n' +
-      `  *is-active*) [ -f '${active}' ] && exit 0 || exit 3 ;;\n` +
-      `  *stop*) ${stopBody} ;;\n` +
-      "esac\n" +
-      "exit 0\n",
-  );
-  const systemdRun = path.join(stubBin, "systemd-run");
-  writeExec(
-    systemdRun,
-    "#!/bin/sh\n" +
-      `printf '%s\\n' "$*" >> '${systemdRunLog}'\n` +
-      `[ "${opts.systemdRunMode || "ok"}" = "fail" ] && exit 1\n` +
-      `: > '${marker}'\n: > '${active}'\nexit 0\n`,
-  );
-  const fakeNode = path.join(dir, "fake-node");
-  writeExec(
-    fakeNode,
-    "#!/bin/sh\n" +
-      'if [ "${1:-}" = "--version" ]; then echo v26.0.0; exit 0; fi\n' +
-      `trap "rm -f '${marker}'; exit 0" TERM INT\n` +
-      `: > '${marker}'\n` +
-      "while :; do sleep 0.2; done\n",
-  );
-  return {
-    dir,
-    stubBin,
-    marker,
-    active,
-    state,
-    home,
-    systemctlLog,
-    systemdRunLog,
-    pidFile,
-    curl,
-    systemctl,
-    systemdRun,
-    fakeNode,
-    systemdRunMode: opts.systemdRunMode || "ok",
+  fs.symlinkSync(process.execPath, path.join(bin, "realnode"));
+  const port = await freePort();
+  // The daemon is "up" while this file exists.
+  const up = at("up");
+  script(at("bin/curl"), `for a; do u=$a; done
+[ -f '${up}' ] || exit 7
+case "$u" in
+  */api/state) cat '${at("state.json")}' ;;
+  *) cat '${at("health.json")}' 2>/dev/null || echo '{"ok":true,"name":"fleet-ide"}' ;;
+esac\n`);
+  script(at("fake-node"), `[ "$1" = --version ] && { echo v26.0.0; exit 0; }
+printf '%s\\n' "$*" > '${at("node.args")}'
+printf '%s\\n' "$NODE_COMPILE_CACHE" > '${at("node.cache")}'
+trap "rm -f '${up}'; exit 0" TERM INT
+: > '${up}'
+while :; do sleep 0.1; done\n`);
+  script(at("bin/ps"), `cat '${at("ps.out")}' 2>/dev/null; true\n`);
+  script(at("bin/hyprctl"), `printf '%s\\n' "$*" >> '${at("hyprctl.log")}'
+[ "$1" = clients ] && { cat '${at("clients.json")}' 2>/dev/null || echo '[]'; exit 0; }
+echo ok\n`);
+  const env: NodeJS.ProcessEnv = { PATH: bin, HOME: at("home"), XDG_STATE_HOME: at("state"), XDG_CACHE_HOME: at("cache"),
+    TMPDIR: at("tmp"), FLEET_IDE_PORT: port, NODE: at("fake-node"), FLEET_IDE_STOP_TIMEOUT: "3" };
+  const browser = (name: string) => script(path.join(bin, name), `printf '%s\\n' "${name} $*" >> '${at("browser.log")}'\n`);
+  const run = (args: string[], extra: NodeJS.ProcessEnv = {}, file = launcher) => {
+    const res = spawnSync("/bin/bash", [file, ...args], { env: { ...env, ...extra }, encoding: "utf8", timeout: 30000 });
+    return { status: res.status, out: res.stdout, err: res.stderr, all: res.stdout + res.stderr };
   };
-}
-
-function envFor(f: Fixture, port: string): NodeJS.ProcessEnv {
-  return {
-    ...process.env,
-    PATH: f.stubBin,
-    HOME: f.home,
-    XDG_STATE_HOME: f.state,
-    FLEET_IDE_PORT: port,
-    NODE: f.fakeNode,
-    FLEET_IDE_STOP_TIMEOUT: "3",
-  };
-}
-
-function cleanup(f: Fixture): void {
-  try {
-    if (fs.existsSync(f.pidFile)) {
-      const pid = Number(fs.readFileSync(f.pidFile, "utf8").trim());
-      if (Number.isInteger(pid) && pid > 1) {
-        try {
-          process.kill(pid, "SIGKILL");
-        } catch {
-          // already gone
-        }
-      }
-    }
-  } finally {
-    fs.rmSync(f.dir, { recursive: true, force: true });
-  }
-}
-
-test("launcher passes the chosen port URL to the window", () => {
-  assert.match(script, /FLEET_IDE_URL="\$URL"/);
-  const urlAt = script.indexOf('FLEET_IDE_URL="$URL"');
-  const execAt = script.search(/exec .*fleet_ide_window\.py/);
-  assert.ok(urlAt >= 0 && execAt > urlAt, "window env must be set before exec");
-});
-
-test("launcher resolves python3 from PATH instead of a hard-coded path", () => {
-  assert.doesNotMatch(script, /exec \/usr\/bin\/python3/);
-  assert.match(script, /command -v python3/);
-});
-
-test("launcher script is syntactically valid bash", () => {
-  execFileSync(BASH, ["-n", binPath], { timeout: 10000 });
-});
-
-test("open hands FLEET_IDE_URL for a custom port to the window process", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-launcher-"));
-  try {
-    const stubBin = path.join(dir, "bin");
-    fs.mkdirSync(stubBin);
-    restrictedPath(stubBin);
-    // Health check always succeeds, so ensure_server never starts a daemon.
-    writeExec(path.join(stubBin, "curl"), "#!/bin/sh\nexit 0\n");
-    const fakePython = path.join(dir, "fake-python");
-    writeExec(
-      fakePython,
-      "#!/bin/sh\necho \"WINDOW_URL=$FLEET_IDE_URL\"\necho \"WINDOW_ARG=$1\"\n",
-    );
-    const out = execFileSync(BASH, [binPath, "open"], {
-      timeout: 15000,
-      env: {
-        ...process.env,
-        PATH: stubBin,
-        HOME: dir,
-        XDG_STATE_HOME: path.join(dir, "state"),
-        FLEET_IDE_PORT: "4799",
-        PYTHON: fakePython,
-      },
-    }).toString();
-    assert.match(out, /WINDOW_URL=http:\/\/127\.0\.0\.1:4799\//);
-    assert.match(out, /fleet_ide_window\.py/);
-  } finally {
+  const pidFile = at(`state/fleet-ide-${port}.pid`);
+  const url = `http://127.0.0.1:${port}/index.html`;
+  t.after(() => {
+    // Only the fake daemon this test started.
+    const pid = Number(lines(pidFile)[0]);
+    if (pid > 1) try { process.kill(pid, "SIGKILL"); } catch {}
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return { dir, at, bin, env, port, up, url, pidFile, browser, run, opened: () => lines(at("browser.log")) };
+}
+
+test("open starts the daemon with the compile cache and opens one app window in the normal profile", async (t) => {
+  const w = await world(t);
+  w.browser("chromium");
+  const res = w.run([]);
+  assert.equal(res.status, 0, res.all);
+  assert.match(lines(w.at("node.args"))[0], /^--max-semi-space-size=2 .*server\/src\/main\.ts$/);
+  assert.equal(lines(w.at("node.cache"))[0], w.at("cache/fleet-ide/node-compile"));
+  assert.match(lines(w.pidFile)[0], /^\d+$/);
+  await until("browser", () => w.opened().length === 1);
+  assert.equal(w.opened()[0], "chromium --app=" + w.url);
+});
+
+test("already running: an open window is focused and no second one or second daemon starts", async (t) => {
+  const w = await world(t);
+  w.browser("chromium");
+  write(w.up, "");
+  write(w.at("clients.json"), JSON.stringify([
+    { class: "chrome-127.0.0.1__-Default", address: "0x1" },
+    { class: "chrome-127.0.0.1__index.html-Default", address: "0xabc" },
+  ]));
+  const res = w.run(["open"]);
+  assert.equal(res.status, 0, res.all);
+  assert.match(lines(w.at("hyprctl.log")).join("\n"), /dispatch .*address:0xabc/);
+  assert.equal(fs.existsSync(w.at("node.args")), false, "no second daemon");
+  assert.deepEqual(w.opened(), []);
+});
+
+test("the running browser wins over the default; the default wins when it is running or none is", async (t) => {
+  const w = await world(t);
+  write(w.up, "");
+  for (const name of ["chromium", "google-chrome-stable", "brave"]) w.browser(name);
+  script(w.at("bin/omarchy-cmd-default-browser"), "echo google-chrome.desktop\n");
+  const cases: [string, string][] = [
+    ["", "google-chrome-stable"],
+    ["/usr/lib/chromium/chromium --flag\n/opt/google/chrome/chrome --type=renderer\n", "chromium"],
+    ["/usr/lib/chromium/chromium\n/opt/google/chrome/chrome --x\n", "google-chrome-stable"],
+    ["/usr/lib/chromium/chromium --headless=new\n/usr/lib/brave/brave --user-data-dir=/x\n", "google-chrome-stable"],
+  ];
+  for (const [i, [running, expected]] of cases.entries()) {
+    write(w.at("ps.out"), running);
+    assert.equal(w.run(["open"]).status, 0);
+    await until("browser " + i, () => w.opened().length === i + 1);
+    assert.equal(w.opened()[i], `${expected} --app=${w.url}`, "case " + i);
   }
 });
 
-test("stop reports failure instead of claiming success while the daemon still answers", () => {
-  const f = fixture("4891", { systemctlStopClears: false });
-  writeExec(f.curl, "#!/bin/sh\nexit 0\n");
-  try {
-    const res = runLauncher(["stop"], envFor(f, "4891"));
-    assert.equal(res.status, 1);
-    assert.match(res.stderr + res.stdout, /still running/);
-    assert.equal(fs.existsSync(f.pidFile), false);
-  } finally {
-    cleanup(f);
-  }
+test("no Chromium family browser: the default browser opens and it says so", async (t) => {
+  const w = await world(t);
+  write(w.up, "");
+  w.browser("xdg-open");
+  const res = w.run(["open"]);
+  assert.equal(res.status, 0, res.all);
+  assert.match(res.err, /no Chromium, Chrome, Brave or Edge found/);
+  await until("xdg-open", () => w.opened().length === 1);
+  assert.equal(w.opened()[0], "xdg-open " + w.url);
+  fs.rmSync(w.at("bin/xdg-open"));
+  const none = w.run(["open"]);
+  assert.equal(none.status, 1);
+  assert.match(none.err, /open http:\/\/127\.0\.0\.1:\d+\/ yourself/);
 });
 
-test("systemd start reports systemd mode and stop clears the unit", () => {
-  const f = fixture("4892");
-  try {
-    const start = runLauncher(["serve"], envFor(f, "4892"));
-    assert.equal(start.status, 0, start.stderr);
-    assert.match(start.stdout, /http:\/\/127\.0\.0\.1:4892\//);
-    assert.equal(fs.existsSync(f.pidFile), false, "systemd start writes no nohup pid file");
-    assert.match(fs.readFileSync(f.systemdRunLog, "utf8"), /--user --unit=fleet-ide/);
-    assert.match(fs.readFileSync(f.systemdRunLog, "utf8"), /server\/src\/main\.ts/);
-
-    const status = runLauncher(["status"], envFor(f, "4892"));
-    assert.equal(status.status, 0, status.stderr);
-    assert.match(status.stdout, /\{"ok":true/);
-    assert.match(status.stdout, /fleet-ide: mode systemd \(unit fleet-ide\)/);
-
-    const stop = runLauncher(["stop"], envFor(f, "4892"));
-    assert.equal(stop.status, 0, stop.stderr);
-    assert.match(stop.stdout, /fleet-ide daemon stopped/);
-    assert.match(fs.readFileSync(f.systemctlLog, "utf8"), /--user stop fleet-ide/);
-    assert.equal(fs.existsSync(f.marker), false, "unit marker cleared");
-    assert.equal(runLauncher(["status"], envFor(f, "4892")).status, 1);
-  } finally {
-    cleanup(f);
-  }
+test("status and stop for a daemon started without systemd", async (t) => {
+  const w = await world(t);
+  assert.equal(w.run(["status"]).status, 1);
+  assert.equal(w.run(["serve"]).status, 0);
+  const pid = lines(w.pidFile)[0];
+  const status = w.run(["status"]);
+  assert.match(status.out, new RegExp(`"ok":true[\\s\\S]*mode nohup \\(pid ${pid}\\)`));
+  const stop = w.run(["stop"]);
+  assert.equal(stop.status, 0, stop.all);
+  assert.match(stop.out, /daemon stopped/);
+  assert.equal(fs.existsSync(w.pidFile), false);
+  assert.equal(fs.existsSync("/proc/" + pid), false);
 });
 
-test("nohup start writes a pid file, reports nohup mode, and stop signals and cleans it", () => {
-  const f = fixture("4893");
-  fs.rmSync(f.systemdRun, { force: true });
-  try {
-    const start = runLauncher(["serve"], envFor(f, "4893"));
-    assert.equal(start.status, 0, start.stderr);
-    assert.match(start.stdout, /http:\/\/127\.0\.0\.1:4893\//);
-    assert.doesNotMatch(start.stderr, /systemd-run failed/);
-    const pid = Number(fs.readFileSync(f.pidFile, "utf8").trim());
-    assert.ok(Number.isInteger(pid) && pid > 1, "pid file holds a pid");
-    assert.match(fs.readFileSync(`/proc/${pid}/cmdline`, "utf8"), /server\/src\/main\.ts/);
-
-    const status = runLauncher(["status"], envFor(f, "4893"));
-    assert.equal(status.status, 0, status.stderr);
-    assert.match(status.stdout, /\{"ok":true/);
-    assert.match(status.stdout, new RegExp("fleet-ide: mode nohup \\(pid " + pid + "\\)"));
-
-    const stop = runLauncher(["stop"], envFor(f, "4893"));
-    assert.equal(stop.status, 0, stop.stderr);
-    assert.match(stop.stdout, /fleet-ide daemon stopped/);
-    assert.equal(fs.existsSync(f.pidFile), false, "pid file cleaned");
-    assert.equal(fs.existsSync(f.marker), false, "fake daemon removed its marker on TERM");
-    assert.equal(fs.existsSync(`/proc/${pid}`), false, "fake daemon process is gone");
-  } finally {
-    cleanup(f);
-  }
+test("systemd: a daemon on a test port gets its own unit, so stop cannot touch the real one", async (t) => {
+  const w = await world(t);
+  script(w.at("bin/systemd-run"), `printf '%s\\n' "$*" >> '${w.at("run.log")}'; : > '${w.up}'\n`);
+  script(w.at("bin/systemctl"), `printf '%s\\n' "$*" >> '${w.at("ctl.log")}'
+case "$*" in *stop*) rm -f '${w.up}' ;; esac\n`);
+  assert.equal(w.run(["serve"]).status, 0);
+  const call = lines(w.at("run.log"))[0];
+  assert.ok(call.includes(`--unit=fleet-ide-${w.port} `), call);
+  assert.ok(call.includes("--setenv=NODE_COMPILE_CACHE=") && call.includes("--max-semi-space-size=2"), call);
+  assert.match(w.run(["status"]).out, new RegExp(`mode systemd \\(unit fleet-ide-${w.port}\\)`));
+  assert.equal(w.run(["stop"]).status, 0);
+  assert.deepEqual(lines(w.at("ctl.log")).filter((l) => l.includes("stop")), [`--user stop fleet-ide-${w.port}`]);
 });
 
-test("stale pid file with a dead pid is cleaned without failing stop", () => {
-  const f = fixture("4894");
-  try {
-    fs.writeFileSync(f.pidFile, "999999\n");
-    const res = runLauncher(["stop"], envFor(f, "4894"));
-    assert.equal(res.status, 0, res.stderr);
-    assert.match(res.stdout, /fleet-ide daemon stopped/);
-    assert.equal(fs.existsSync(f.pidFile), false);
-  } finally {
-    cleanup(f);
-  }
+test("a stale PID file is cleaned; a live stranger in it is never signalled", async (t) => {
+  const w = await world(t);
+  write(w.pidFile, "999999999\n");
+  const dead = w.run(["stop"]);
+  assert.equal(dead.status, 0, dead.all);
+  assert.equal(fs.existsSync(w.pidFile), false);
+  write(w.pidFile, process.pid + "\n"); // this test process
+  write(w.up, "");
+  const live = w.run(["stop"]);
+  assert.equal(live.status, 1);
+  assert.match(live.err, /refusing to signal it[\s\S]*still running/);
+  assert.equal(fs.existsSync(w.pidFile), false);
 });
 
-test("failed systemd-run falls back to nohup explicitly and stop still works", () => {
-  const f = fixture("4895", { systemdRunMode: "fail" });
-  try {
-    const start = runLauncher(["serve"], envFor(f, "4895"));
-    assert.equal(start.status, 0, start.stderr);
-    assert.match(start.stdout, /http:\/\/127\.0\.0\.1:4895\//);
-    assert.match(start.stderr, /systemd-run failed; falling back to nohup/);
-    const pid = Number(fs.readFileSync(f.pidFile, "utf8").trim());
-    assert.ok(Number.isInteger(pid) && pid > 1);
-    assert.match(fs.readFileSync(f.systemdRunLog, "utf8"), /--unit=fleet-ide/);
+// --- update-live ---------------------------------------------------------------
 
-    const status = runLauncher(["status"], envFor(f, "4895"));
-    assert.equal(status.status, 0, status.stderr);
-    assert.match(status.stdout, new RegExp("fleet-ide: mode nohup \\(pid " + pid + "\\)"));
+/** A checkout one commit behind its origin, whose launcher only records what it was asked. */
+async function checkout(t: { after: (fn: () => void) => void }) {
+  const w = await world(t);
+  const repo = w.at("repo");
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, env: w.env, encoding: "utf8" }).trim();
+  write(path.join(repo, "package.json"), '{"version":"1.0.0"}');
+  write(path.join(repo, ".gitignore"), "web/dist/\ncore/build/\n");
+  script(path.join(repo, "bin/fleet-ide"), `echo "$1 $(cat VERSION)" >> '${w.at("daemon.log")}'
+if [ "$1" = serve ]; then
+  : > '${w.up}'
+  if [ -f BAD ]; then v=broken; else v=1.0.0; fi
+  echo "{\\"ok\\":true,\\"version\\":\\"$v\\"}" > '${w.at("health.json")}'
+fi
+[ "$1" = stop ] && rm -f '${w.up}'; true\n`);
+  write(path.join(repo, "VERSION"), "old");
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-qm", "old");
+  git(w.dir, "clone", "-q", "--bare", "repo", "origin.git");
+  git(repo, "remote", "add", "origin", w.at("origin.git"));
+  write(path.join(repo, "web/dist/index.html"), "old screen");
+  write(path.join(repo, "core/build/stolos-core"), "old core");
+  const publish = (files: Record<string, string>) => {
+    git(w.dir, "clone", "-q", "origin.git", "next");
+    for (const [name, text] of Object.entries(files)) write(w.at("next/" + name), text);
+    git(w.at("next"), "add", "-A");
+    git(w.at("next"), "commit", "-qm", "new");
+    git(w.at("next"), "push", "-q");
+  };
+  script(w.at("bin/npm"), `case "$*" in
+  *"run build"*) echo "new screen" > web/dist/index.html ;;
+  *core:prove*) echo "new core" > core/build/stolos-core; [ ! -f '${w.at("busy-later")}' ] || cp '${w.at("busy-later")}' '${w.at("state.json")}' ;;
+esac\n`);
+  fs.symlinkSync(process.execPath, w.at("bin/node"));
+  const state = (...statuses: string[]) => JSON.stringify({ sessions: statuses.map((status) => ({ status })) });
+  write(w.up, "");
+  write(w.at("health.json"), '{"ok":true,"version":"1.0.0"}');
+  write(w.at("state.json"), state("done", "idle", "error"));
+  const update = () => w.run([], { STOLOS_DIR: repo }, updater);
+  const read = (name: string) => fs.readFileSync(path.join(repo, name), "utf8").trim();
+  const head = () => git(repo, "rev-parse", "HEAD");
+  return { w, state, publish, update, read, head, daemon: () => lines(w.at("daemon.log")) };
+}
 
-    const stop = runLauncher(["stop"], envFor(f, "4895"));
-    assert.equal(stop.status, 0, stop.stderr);
-    assert.match(stop.stdout, /fleet-ide daemon stopped/);
-    assert.equal(fs.existsSync(f.pidFile), false);
-    assert.equal(fs.existsSync(f.marker), false);
-  } finally {
-    cleanup(f);
-  }
+for (const status of ["running", "attention"]) {
+  test(`update-live refuses while a run is ${status}: nothing pulled, nothing restarted`, async (t) => {
+    const c = await checkout(t);
+    c.publish({ VERSION: "new" });
+    write(c.w.at("state.json"), c.state("done", status));
+    const before = c.head();
+    const res = c.update();
+    assert.equal(res.status, 1, res.all);
+    assert.match(res.err, /1 run\(s\) working or waiting/);
+    assert.equal(c.head(), before);
+    assert.deepEqual(c.daemon(), []);
+  });
+}
+
+test("update-live refuses when it cannot read the state of a running daemon", async (t) => {
+  const c = await checkout(t);
+  write(c.w.at("state.json"), "not json");
+  const res = c.update();
+  assert.equal(res.status, 1);
+  assert.match(res.err, /cannot tell if a run is working/);
+  assert.deepEqual(c.daemon(), []);
 });
 
-test("a stale pid file pointing at a live stranger is refused and the stranger is not signalled", () => {
-  const f = fixture("4896", { systemctlStopClears: false });
-  const stranger = spawn("/bin/sleep", ["30"], { stdio: "ignore" });
-  try {
-    fs.writeFileSync(f.pidFile, String(stranger.pid) + "\n");
-    fs.writeFileSync(f.marker, "up");
-    const res = runLauncher(["stop"], envFor(f, "4896"));
-    assert.equal(res.status, 1, "still running, refused to signal stranger");
-    assert.match(res.stderr, /refusing to signal it/);
-    assert.match(res.stderr, /still running/);
-    assert.doesNotThrow(() => process.kill(stranger.pid!, 0), "stranger process is still alive");
-    assert.equal(fs.existsSync(f.pidFile), false, "stale pid file cleaned");
-  } finally {
-    try {
-      stranger.kill("SIGKILL");
-    } catch {
-      // already gone
-    }
-    cleanup(f);
-  }
+test("update-live: a run that starts during the build keeps the old daemon and the old files", async (t) => {
+  const c = await checkout(t);
+  c.publish({ VERSION: "new" });
+  write(c.w.at("busy-later"), c.state("running"));
+  const before = c.head();
+  const res = c.update();
+  assert.equal(res.status, 1, res.all);
+  assert.equal(c.head(), before);
+  assert.equal(c.read("web/dist/index.html"), "old screen");
+  assert.equal(c.read("core/build/stolos-core"), "old core");
+  assert.deepEqual(c.daemon(), []);
+});
+
+test("update-live updates, restarts and reports the binary hash", async (t) => {
+  const c = await checkout(t);
+  c.publish({ VERSION: "new" });
+  const res = c.update();
+  assert.equal(res.status, 0, res.all);
+  assert.match(res.out, /is healthy .*stolos-core sha256=[0-9a-f]{64}/);
+  assert.equal(c.read("VERSION"), "new");
+  assert.deepEqual(c.daemon(), ["stop new", "serve new"]);
+  assert.deepEqual(fs.readdirSync(c.w.at("tmp")), [], "backup removed");
+});
+
+test("update-live goes back to the previous version when the health check fails", async (t) => {
+  const c = await checkout(t);
+  c.publish({ VERSION: "new", BAD: "1" });
+  const before = c.head();
+  const res = c.update();
+  assert.equal(res.status, 1, res.all);
+  assert.match(res.err, /previous version is running again/);
+  assert.equal(c.head(), before);
+  assert.equal(c.read("web/dist/index.html"), "old screen");
+  assert.equal(c.read("core/build/stolos-core"), "old core");
+  assert.deepEqual(c.daemon(), ["stop new", "serve new", "stop new", "serve old"]);
 });

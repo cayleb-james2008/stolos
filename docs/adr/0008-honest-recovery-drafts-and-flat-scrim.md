@@ -1,7 +1,7 @@
 # ADR 0008 — Honest recovery, kept drafts, finish notices and flat overlays
 
 - Date: 2026-12-19
-- Status: accepted
+- Status: Partly superseded by 0013: the old screen parts are gone; open steps still end as failed after a restart
 
 ## Context
 

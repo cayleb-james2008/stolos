@@ -1,7 +1,7 @@
 # ADR 0001 — Local-first Agentic IDE on fx ACP with a Rattle-built proof gate
 
 - Date: 2026-12-18
-- Status: accepted; Rattle-built gate core delivered 2026-12-18; Bazel-proved core installed 2026-12-19 (see ADR 0005) (project folder: Desktop/Stolos)
+- Status: Partly superseded by 0013: the receipt-based proof gate, the approval flow and the GTK window are gone; the local daemon on fx ACP stays
 
 ## Context
 

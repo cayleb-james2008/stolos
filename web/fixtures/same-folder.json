@@ -1,0 +1,5 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Row count on the export button","status":"attention","events":[
+ ["user.message",{"text":"Make the export button say how many rows it will write."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["ask",{"id":"q1","kind":"question","from":"main","title":"\"Move the invoices to the new table\" is working in this folder","detail":"This starts when that is done. Started now, both change the same files: each result then also covers what the other did, and neither can be undone.","options":[{"id":"now","label":"Start now","tone":"primary"},{"id":"wait","label":"Wait","tone":"plain"}]}]
+]}

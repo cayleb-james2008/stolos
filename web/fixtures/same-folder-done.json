@@ -1,0 +1,12 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Row count on the export button","status":"done","events":[
+ ["user.message",{"text":"Make the export button say how many rows it will write."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["ask",{"id":"q1","kind":"question","from":"main","title":"\"Move the invoices to the new table\" is working in this folder","detail":"This starts when that is done. Started now, both change the same files: each result then also covers what the other did, and neither can be undone.","options":[{"id":"now","label":"Start now","tone":"primary"},{"id":"wait","label":"Wait","tone":"plain"}]}],
+ ["ask.done",{"id":"q1","choice":"now","by":"you"}],
+ ["tool.call",{"tool":{"toolCallId":"x1","kind":"edit","locations":[{"path":"src/export.js"}],"rawInput":{"path":"src/export.js"},"status":"completed"}}],
+ ["message.delta",{"role":"agent","messageId":"m1","text":"The button now reads \"Export 1,204 rows\" and counts again when a filter changes."}],
+ ["check",{"id":"c1","turnId":"t1","command":"npm test","state":"passed","exit":0,"seconds":6,"line":"31 tests passed","names":[],"tail":"pass 31\nfail 0","by":"stolos","when":"after"}],
+ ["changes",{"turnId":"t1","from":"a1","to":"b2","shared":["Move the invoices to the new table"],"files":[{"path":"src/export.js","status":"changed","added":9,"removed":2,"binary":false,"size":2210},{"path":"src/tables/invoices.js","status":"changed","added":41,"removed":38,"binary":false,"size":5120}]}],
+ ["result",{"turnId":"t1","word":"VERIFIED","line":"The changes were checked and the check passed.","source":"rattle","seconds":74,"shared":["Move the invoices to the new table"],"undo":{"ready":false}}],
+ ["turn.ended",{"turnId":"t1","stopReason":"end_turn"}]
+]}

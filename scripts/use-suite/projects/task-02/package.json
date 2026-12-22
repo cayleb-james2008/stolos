@@ -1,8 +1,0 @@
-{
-  "name": "task-02-chore-board",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test": "node --test"
-  }
-}

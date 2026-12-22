@@ -1,7 +1,7 @@
 # ADR 0012 — Design tooling and guardrails
 
 - Date: 2026-12-20
-- Status: accepted
+- Status: Superseded by 0013
 - Related: [ADR 0011](0011-unslop-quiet-workbench.md), [docs/DESIGN.md](../DESIGN.md)
 
 ## Context

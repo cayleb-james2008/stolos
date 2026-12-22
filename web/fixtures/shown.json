@@ -1,0 +1,8 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"Why the reports page is slow","status":"done","events":[
+ ["user.message",{"text":"The reports page takes forever to open. Find out where the time goes and give me options."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"r1","kind":"read","rawInput":{"path":"src/reports.tsx"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"x1","kind":"execute","rawInput":{"command":"node bench/open-report.mjs"},"status":"completed","rawOutput":{"output":"total 4120 ms\nquery 2890\nrender 940\nfonts 290","exitCode":0}}}],
+ ["message.delta",{"role":"agent","messageId":"m1","text":"Opening the report takes 4.1 seconds, and most of that is one database query that reads every invoice ever written.\n\n```ui\n{\"piece\":\"chart\",\"kind\":\"bar\",\"title\":\"Opening the report\",\"unit\":\"ms\",\"labels\":[\"database query\",\"drawing the table\",\"fonts\"],\"series\":[{\"name\":\"time\",\"values\":[2890,940,290]}],\"focus\":\"database query\"}\n```\n\nThe page only shows the last 30 days, so nothing you see would change if it read less.\n\n```ui\n{\"piece\":\"choices\",\"question\":\"Which one should I build?\",\"options\":[{\"title\":\"Read only the last 30 days\",\"text\":\"Opens in about a second. Older reports load when you ask for them.\",\"pick\":true},{\"title\":\"Keep a ready-made copy\",\"text\":\"Opens at once, but new invoices show up a minute late.\"},{\"title\":\"Draw the table in parts\",\"text\":\"Feels quicker. The total time stays the same.\"}]}\n```"}],
+ ["turn.ended",{"stopReason":"end_turn"}]
+]}

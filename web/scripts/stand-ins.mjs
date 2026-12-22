@@ -1,0 +1,15 @@
+// Stand-ins for what only the real server serves: /piece.html and the files of a project.
+
+// Like the real one: it takes one message and writes the document anew, which loads the frame a second time.
+const piece = '<!doctype html><meta charset="utf-8"><script>addEventListener("message",function hear(e){if(e.data.type!=="stolos:piece")return;removeEventListener("message",hear);document.open();document.write("<!doctype html><style>:root{color-scheme:"+e.data.theme+"}</style><body style=\\"color-scheme:light dark;margin:0;font:14px system-ui;color:"+(e.data.theme==="dark"?"#ebecee":"#16181d")+"\\">"+e.data.html);document.close();parent.postMessage({type:"stolos:height",height:Math.ceil(document.documentElement.getBoundingClientRect().height)},"*")})</script>';
+
+const picture = (w, h) => {
+  const rows = Array.from({ length: Math.floor((h - 90) / 44) }, (_, i) => '<rect x="24" y="' + (70 + i * 44) + '" width="' + (w - 48) * (0.9 - (i % 3) * 0.18) + '" height="24" rx="6" fill="#d5d8de"/>').join("");
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><rect width="100%" height="100%" fill="#eef0f3"/><rect x="24" y="24" width="' + w / 3 + '" height="20" rx="6" fill="#8b92a0"/>' + rows + "</svg>";
+};
+const demo = '<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px system-ui;background:#fff;color:#16181d"><main style="padding:48px 32px"><h1 style="margin:0 0 8px">Quiet software</h1><p style="color:#555b67">A page from the project, running in a frame.</p><button style="padding:10px 16px;border:0;border-radius:8px;background:#16181d;color:#fff">Try it</button></main>';
+const files = { "shots/wide.svg": picture(960, 540), "shots/tall.svg": picture(390, 700), "shots/square.svg": picture(500, 500), "demo/index.html": demo };
+
+export const BASE = "/preview/demo/";
+/** The stand-in for a path, or undefined. */
+export const standIn = (pathname) => (pathname === "/piece.html" ? piece : pathname.startsWith(BASE) ? files[decodeURIComponent(pathname.slice(BASE.length))] : undefined);

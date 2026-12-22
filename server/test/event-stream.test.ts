@@ -2,20 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
-import type { Engine } from "../src/engine.ts";
+import type { Runs } from "../src/run/runs.ts";
 import { MAX_SSE_BUFFERED_BYTES, openEventStream } from "../src/event-stream.ts";
 import type { FleetEvent } from "../src/types.ts";
 
-function stubEngine(): { engine: Engine; emit: (ev: FleetEvent) => void; listenerCount: () => number } {
+function stubRuns(): { runs: Runs; emit: (ev: FleetEvent) => void; listenerCount: () => number } {
   const listeners = new Set<(ev: FleetEvent) => void>();
-  const engine = {
+  const runs = {
     subscribe(fn: (ev: FleetEvent) => void) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-  } as unknown as Engine;
+  } as unknown as Runs;
   return {
-    engine,
+    runs,
     emit: (ev) => {
       for (const fn of [...listeners]) fn(ev);
     },
@@ -38,7 +38,7 @@ function closeServer(server: http.Server): Promise<void> {
 }
 
 test("SSE closes a paused client when queued bytes hit the cap without hurting healthy clients", { timeout: 10000 }, async () => {
-  const stub = stubEngine();
+  const stub = stubRuns();
   const responses: http.ServerResponse[] = [];
   let maxQueued = 0;
   let destroyedByServer = false;
@@ -55,7 +55,7 @@ test("SSE closes a paused client when queued bytes hit the cap without hurting h
       destroyedByServer = true;
       return (origDestroy as (...a: unknown[]) => unknown)(...args);
     }) as typeof res.destroy;
-    openEventStream(stub.engine, req, res);
+    openEventStream(stub.runs, req, res);
   });
   const port = await listen(server);
   const slow = net.connect({ host: "127.0.0.1", port });

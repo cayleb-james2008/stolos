@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Store } from "../src/store.ts";
-import { Engine } from "../src/engine.ts";
+import { Runs } from "../src/run/runs.ts";
 import { searchRuns } from "../src/run-search.ts";
 import { COMPACTED_CACHE_LIMITS, EVENT_CACHE_LIMITS } from "../src/store-events.ts";
 import type { FleetEvent } from "../src/types.ts";
@@ -86,21 +86,21 @@ test("compacted cache is invalidated by append, same-size rewrite, compaction an
   const store = new Store(dir);
   const sid = "ses_cache";
   addSessionRec(store, sid, "Cache run");
-  const engine = new Engine({ store, fxPath: path.join(dir, "missing-fx") });
+  const runs = new Runs({ store, fxPath: path.join(dir, "missing-fx") });
   try {
     store.appendEvent(event(1, sid, "turn.started", { turnId: "t1" }));
     store.appendEvent(event(2, sid, "message.delta", { turnId: "t1", role: "assistant", messageId: "m1", text: "a" }));
     store.appendEvent(event(3, sid, "message.delta", { turnId: "t1", role: "assistant", messageId: "m1", text: "b" }));
     store.appendEvent(event(4, sid, "turn.ended", { stopReason: "end_turn" }));
-    assert.deepEqual(engine.eventsFor(sid).map((e) => e.seq), [1, 3, 4], "deltas compacted and cached");
-    assert.equal(engine.eventsPage(sid, { limit: 2 }).totalEvents, 3);
+    assert.deepEqual(runs.events.eventsFor(sid).map((e) => e.seq), [1, 3, 4], "deltas compacted and cached");
+    assert.equal(runs.events.eventsPage(sid, { limit: 2 }).totalEvents, 3);
     const logs = (store as unknown as { logs: { compactedCache: Map<string, unknown>; eventCache: Map<string, unknown> } }).logs;
     assert.equal(logs.compactedCache.has(sid), true);
 
     // A new event is visible immediately on the next page/read/search, never behind the cache.
     store.appendEvent(event(5, sid, "notice", { text: "fresh-after-cache", tone: "info" }));
     assert.equal(logs.compactedCache.has(sid), false, "append invalidates compacted cache");
-    const page = engine.eventsPage(sid, { limit: 2 });
+    const page = runs.events.eventsPage(sid, { limit: 2 });
     assert.deepEqual(page.events.map((e) => e.seq), [4, 5]);
     assert.equal(page.totalEvents, 4);
     assert.equal(page.events[1].data.text, "fresh-after-cache");
@@ -117,7 +117,7 @@ test("compacted cache is invalidated by append, same-size rewrite, compaction an
     fs.utimesSync(file, fixed, fixed);
     // Warm both caches on this small file, then rewrite to the same byte length and mtime.
     assert.equal(store.readEvents(sid)[0].data.text, "AAAA");
-    assert.equal(engine.eventsFor(sid)[0].data.text, "AAAA");
+    assert.equal(runs.events.eventsFor(sid)[0].data.text, "AAAA");
     const cachedStampStat = fs.statSync(file);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15);
     const newLine = JSON.stringify(event(9, sid, "notice", { text: "BBBB" }));
@@ -130,7 +130,7 @@ test("compacted cache is invalidated by append, same-size rewrite, compaction an
     assert.equal(rewritten.ino, cachedStampStat.ino, "inode unchanged");
     assert.notEqual(rewritten.ctimeMs, cachedStampStat.ctimeMs, "ctime changed on same-mtime rewrite");
     assert.equal(store.readEvents(sid)[0].data.text, "BBBB", "raw cache detects same-size rewrite");
-    assert.equal(engine.eventsFor(sid)[0].data.text, "BBBB", "compacted cache detects same-size rewrite");
+    assert.equal(runs.events.eventsFor(sid)[0].data.text, "BBBB", "compacted cache detects same-size rewrite");
 
     // Compaction rewrites and renames the file; cached compacted output must still be fresh.
     const compactDir = tempDir("fleet-compact-cache-");
@@ -153,7 +153,7 @@ test("compacted cache is invalidated by append, same-size rewrite, compaction an
     assert.equal(compactLogs.compactedCache.has("c"), false);
     assert.deepEqual(compactStore.readEvents("c"), []);
   } finally {
-    engine.dispose();
+    runs.dispose();
   }
 });
 
@@ -249,11 +249,11 @@ test("50k-event synthetic log pages and searches inside the documented time and 
     fs.closeSync(fd);
   }
 
-  const engine = new Engine({ store, fxPath: path.join(dir, "missing-fx") });
+  const runs = new Runs({ store, fxPath: path.join(dir, "missing-fx") });
   try {
     const beforeMem = process.memoryUsage();
     const t0 = performance.now();
-    const first = engine.eventsPage(sid, { limit: 200 });
+    const first = runs.events.eventsPage(sid, { limit: 200 });
     const coldMs = performance.now() - t0;
     assert.equal(first.events.length, 200);
     assert.equal(first.totalEvents, compactedExpected);
@@ -262,7 +262,7 @@ test("50k-event synthetic log pages and searches inside the documented time and 
     const t1 = performance.now();
     let cursor = first.events[0].seq;
     for (let pageNo = 0; pageNo < 20; pageNo++) {
-      const page = engine.eventsPage(sid, { limit: 200, before: cursor });
+      const page = runs.events.eventsPage(sid, { limit: 200, before: cursor });
       assert.equal(page.events.length, 200, "warm page " + pageNo);
       cursor = page.events[0].seq;
     }
@@ -288,7 +288,7 @@ test("50k-event synthetic log pages and searches inside the documented time and 
     assert.ok(rssDelta < 200 * 1024 * 1024, `rss delta ${(rssDelta / 1048576).toFixed(1)}MB under 200MB`);
     assert.ok(heapDelta < 160 * 1024 * 1024, `heap delta ${(heapDelta / 1048576).toFixed(1)}MB under 160MB`);
   } finally {
-    engine.dispose();
+    runs.dispose();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

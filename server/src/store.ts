@@ -1,11 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ensurePrivateDir, expandHome, isSecretWorkspaceRoot, sha256, uid, writePrivateFileSync } from "./util.ts";
-import type { FleetEvent, ProjectRec, SessionRec, SnapshotMeta, SnapshotRec, State, TurnUndoRec } from "./types.ts";
+import { ensurePrivateDir, expandHome, isSecretWorkspaceRoot, uid, writePrivateFileSync } from "./util.ts";
+import type { FleetEvent, ProjectRec, SessionRec, State } from "./types.ts";
 import { EMPTY_STATE, isValidState, nameFor } from "./store-schema.ts";
-import { SAFE_ID, deleteSnapshotFile, getSnapshotFile, listSnapshotFiles, saveSnapshotFile, snapshotPathFor, snapshotsDirFor } from "./store-snapshots.ts";
-import { deleteUndoSessionFiles, getTurnUndoFile, saveTurnUndoFile } from "./store-undo.ts";
 import { EventLog, compactEvents, type AppendResult, type LogStatus } from "./store-events.ts";
 
 export { compactEvents };
@@ -136,8 +134,23 @@ export class Store {
     return this.state.settings?.vaultPath;
   }
 
-  listProjects(): ProjectRec[] {
-    return this.state.projects.filter((p) => !isSecretWorkspaceRoot(p.path)).sort((a, b) => a.addedAt - b.addedAt);
+  /** Practice is on unless he switched it off. */
+  practiceOn(): boolean {
+    return this.state.settings?.practice !== false;
+  }
+
+  setPractice(on: boolean): void {
+    this.state.settings = { ...(this.state.settings || {}), practice: on };
+    this.scheduleSave();
+  }
+
+  setDefaultModel(model: { connection: string; model: string; effort?: string }): void {
+    this.state.settings = { ...(this.state.settings || {}), model };
+    this.scheduleSave();
+  }
+
+  listProjects(hidden = false): ProjectRec[] {
+    return this.state.projects.filter((p) => (hidden || !p.hidden) && !isSecretWorkspaceRoot(p.path)).sort((a, b) => a.addedAt - b.addedAt);
   }
 
   getProject(id: string): ProjectRec | undefined {
@@ -165,6 +178,13 @@ export class Store {
     return rec;
   }
 
+  /** A practice copy. It is listed nowhere unless asked for. */
+  addHiddenProject(folder: string): ProjectRec {
+    const rec = this.addProject(folder);
+    rec.hidden = true;
+    return rec;
+  }
+
   removeProject(id: string): boolean {
     const before = this.state.projects.length;
     if (!this.state.projects.some((p) => p.id === id)) return false;
@@ -179,8 +199,9 @@ export class Store {
     return false;
   }
 
-  listSessions(projectId?: string): SessionRec[] {
-    const all = projectId ? this.state.sessions.filter((s) => s.projectId === projectId) : this.state.sessions;
+  listSessions(projectId?: string, hidden = false): SessionRec[] {
+    const mine = projectId ? this.state.sessions.filter((s) => s.projectId === projectId) : this.state.sessions;
+    const all = hidden ? mine : mine.filter((s) => !s.hidden);
     return [...all].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
@@ -214,13 +235,9 @@ export class Store {
         }
       }
       this.logs.forget(id);
-      if (SAFE_ID.test(id)) {
-        try {
-          fs.rmSync(snapshotsDirFor(this.dir, id), { recursive: true, force: true });
-        } catch {
-          // snapshots folder may not exist
-        }
-        deleteUndoSessionFiles(this.dir, id);
+      // Older versions kept per-run undo copies here.
+      if (/^[A-Za-z0-9_-]+$/.test(id)) {
+        for (const folder of ["snapshots", "undo"]) fs.rmSync(path.join(this.dir, folder, id), { recursive: true, force: true });
       }
       this.scheduleSave();
       return true;
@@ -251,40 +268,6 @@ export class Store {
     return this.logs.compactSessionLog(sessionId, opts);
   }
 
-  // ---- edit snapshots (for undo/restore) ----
-  snapshotsDir(sessionId: string): string {
-    return snapshotsDirFor(this.dir, sessionId);
-  }
-
-  snapshotPath(sessionId: string, snapshotId: string): string {
-    return snapshotPathFor(this.dir, sessionId, snapshotId);
-  }
-
-  saveSnapshot(rec: SnapshotRec): SnapshotRec {
-    return saveSnapshotFile(this.dir, rec);
-  }
-
-  listSnapshots(sessionId: string): SnapshotMeta[] {
-    return listSnapshotFiles(this.dir, sessionId);
-  }
-
-  deleteSnapshot(sessionId: string, snapshotId: string): boolean {
-    return deleteSnapshotFile(this.dir, sessionId, snapshotId);
-  }
-
-  getSnapshot(sessionId: string, snapshotId: string): SnapshotRec | null {
-    return getSnapshotFile(this.dir, sessionId, snapshotId);
-  }
-
-  // ---- per-turn undo records ----
-  saveTurnUndo(rec: TurnUndoRec): TurnUndoRec {
-    return saveTurnUndoFile(this.dir, rec);
-  }
-
-  getTurnUndo(sessionId: string, turnId: string): TurnUndoRec | null {
-    return getTurnUndoFile(this.dir, sessionId, turnId);
-  }
-
   /** Read a session log. By default returns every event so prompts and turns are never dropped on reload. */
   readEvents(sessionId: string, limit = 0): FleetEvent[] {
     return this.logs.readEvents(sessionId, limit);
@@ -300,8 +283,4 @@ export class Store {
     return this.logs.maxEventSeq();
   }
 
-  /** Stable short id derived from content, used for receipt lookups in tests. */
-  stableId(label: string): string {
-    return sha256(label).slice(0, 12);
-  }
 }

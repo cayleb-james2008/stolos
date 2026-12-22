@@ -1,0 +1,53 @@
+// The plain rows of the chat. Each is memoized, so streaming words redraw only the paragraph they belong to.
+import { memo } from "react";
+import { CircleAlert, Info, Reply } from "lucide-react";
+import { Markdown } from "@/lib/markdown";
+import type { AskState, Item } from "@/lib/run-state";
+
+export const You = memo(function You({ item }: { item: Extract<Item, { kind: "you" }> }) {
+  return (
+    <div className="flex flex-col items-end gap-2">
+      {item.images && (
+        <ul className="flex flex-wrap justify-end gap-2">
+          {item.images.map((img, i) => (
+            <li key={i}>
+              <img src={"data:" + img.mimeType + ";base64," + img.data} alt={img.name || "Attached picture " + (i + 1)} loading="lazy" className="max-h-48 max-w-72 rounded-card border border-hairline" />
+            </li>
+          ))}
+        </ul>
+      )}
+      {item.text && <p className="max-w-[85%] rounded-2xl rounded-br-chip bg-track px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap">{item.text}</p>}
+    </div>
+  );
+});
+
+// Old logs carry a block the engine once had to write for the app; it was never meant to be read.
+const OLD_BLOCK = /<done_contract>[\s\S]*?(<\/done_contract>|$)/g;
+
+export const Agent = memo(function Agent({ text }: { text: string }) {
+  const said = text.replace(OLD_BLOCK, "").trim();
+  return said ? <Markdown text={said} /> : null;
+});
+
+export const Answered = memo(function Answered({ ask }: { ask: AskState }) {
+  const done = ask.done!;
+  const chosen = done.text || ask.options.find((o) => o.id === done.choice)?.label || "No answer";
+  return (
+    <p className="flex items-start gap-2 text-meta text-ink-2">
+      <Reply className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
+      <span className="min-w-0 break-words">{done.by === "you" ? "You answered" : "Stolos answered"} <span className="font-medium text-ink">{chosen}</span> to: {ask.title}</span>
+    </p>
+  );
+});
+
+const NOTICE = { error: "text-bad", warn: "text-warn", info: "text-ink-2" };
+
+export function Notice({ text, tone }: { text: string; tone: "info" | "warn" | "error" }) {
+  const Icon = tone === "info" ? Info : CircleAlert;
+  return (
+    <p className={"flex items-start gap-2 text-meta " + NOTICE[tone]}>
+      <Icon className={"mt-0.5 size-4 shrink-0 " + (tone === "info" ? "text-icon" : "")} aria-hidden="true" />
+      <span className="min-w-0 break-words">{text}</span>
+    </p>
+  );
+}

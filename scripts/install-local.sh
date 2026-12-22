@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the Fleet IDE launcher + desktop entry for this user (no root, no services touched).
+# Install the Stolos launcher + desktop entry for this user (no root, no services touched).
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 BIN="$HOME/.local/bin"
@@ -11,9 +11,14 @@ for cmd in node curl; do
     exit 1
   fi
 done
-if ! python3 -c 'import gi' >/dev/null 2>&1; then
-  echo "install-local: warning: PyGObject (python3-gi) not found — the native window needs it plus WebKit2GTK 4.1; the browser UI works without them" >&2
-fi
+for cmd in git bwrap pasta; do
+  command -v "$cmd" >/dev/null 2>&1 || echo "install-local: warning: '$cmd' not found; agent runs need it" >&2
+done
+found=""
+for cmd in chromium chromium-browser google-chrome-stable google-chrome brave brave-browser microsoft-edge-stable microsoft-edge; do
+  if command -v "$cmd" >/dev/null 2>&1; then found="$cmd"; break; fi
+done
+[ -n "$found" ] || echo "install-local: warning: no Chromium, Chrome, Brave or Edge found; Stolos will open as a tab in your default browser" >&2
 mkdir -p "$BIN" "$APPS" "$ICONS"
 ln -sfn "$HERE/bin/fleet-ide" "$BIN/fleet-ide"
 cp -f "$HERE/packaging/fleet-ide.svg" "$ICONS/fleet-ide.svg"

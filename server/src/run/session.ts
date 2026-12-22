@@ -1,0 +1,232 @@
+import fs from "node:fs";
+import type { SessionRec } from "../types.ts";
+import type { Agent, ModelChoice } from "./agent.ts";
+import type { Asks } from "./asks.ts";
+import type { Phase } from "./turn.ts";
+import type { Shared } from "./shared.ts";
+import { serving } from "../box-port.ts";
+import { checkNow } from "./manual.ts";
+import { modeName, modeOf } from "./mode.ts";
+
+export type RunState = "idle" | "working" | "waiting" | "checking" | "closing";
+
+/** Which phases may follow which. "waiting" is not a phase: it is any phase with an open card. */
+const NEXT: Record<"idle" | Phase, readonly string[]> = {
+  idle: ["working", "checking"],
+  working: ["checking", "closing", "idle"],
+  checking: ["working", "closing", "idle"],
+  closing: ["idle"],
+};
+
+export const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
+
+/** The state of one run and everything that happens to it between turns. */
+export abstract class Session {
+  readonly id: string;
+  protected phase: "idle" | Phase = "idle";
+  protected shared: Shared;
+  protected busy = 0;
+  protected manual: AbortController | null = null;
+  /** Closing for good: nothing may start or arm a timer any more. */
+  protected closed = false;
+  /** The check or undo that has the folder now. */
+  protected job: Promise<unknown> = Promise.resolve();
+  private idleTimer: NodeJS.Timeout | null = null;
+  protected abstract agent: Agent;
+  protected abstract asks: Asks;
+  /** Close whatever still waits or works when a turn ends. */
+  protected abstract settle(): void;
+  protected abstract forgetCards(): void;
+
+  constructor(shared: Shared, id: string) {
+    this.shared = shared;
+    this.id = id;
+  }
+
+  protected emit = (type: string, data: Record<string, unknown>): void => {
+    this.shared.events.emit(this.id, type, data);
+  };
+
+  protected rec(): SessionRec {
+    const rec = this.shared.store.getSession(this.id);
+    if (!rec) throw Object.assign(new Error("Unknown session"), { status: 404 });
+    return rec;
+  }
+
+  get state(): RunState {
+    return this.asks.size > 0 ? "waiting" : this.phase;
+  }
+
+  get idle(): boolean {
+    return this.phase === "idle" && !this.busy;
+  }
+
+  protected move(to: "idle" | Phase): void {
+    if (to === this.phase) return;
+    if (!NEXT[this.phase].includes(to)) throw new Error("A run cannot go from " + this.phase + " to " + to);
+    this.phase = to;
+    // What still waits or works belongs to the work that is ending.
+    if (to === "closing") this.settle();
+    this.syncStatus();
+  }
+
+  protected syncStatus(patch: Partial<SessionRec> = {}): void {
+    const rec = this.shared.store.getSession(this.id);
+    if (!rec) return;
+    const status = this.state === "waiting" ? "attention" : this.phase !== "idle" ? "running" : (patch.status ?? (rec.status === "error" ? "error" : "idle"));
+    if (status === rec.status && !Object.keys(patch).length) return;
+    const updated = this.shared.store.updateSession(this.id, { ...patch, status, updatedAt: Date.now() })!;
+    this.emit("session.updated", { session: updated });
+  }
+
+  // ---- between turns ----
+
+  /** Work on the fx session between turns (model, compact, rename, attach). */
+  private async between<T>(work: () => Promise<T>): Promise<T> {
+    if (this.phase !== "idle" || this.busy) throw conflict("The run is busy; try again in a moment.");
+    this.busy++;
+    this.clearIdle();
+    try {
+      return await work();
+    } finally {
+      this.busy--;
+      this.scheduleIdle();
+    }
+  }
+
+  /** Looking at a run starts nothing. */
+  async attach() {
+    return { ok: true, configOptions: this.agent.offered() };
+  }
+
+  /** He started typing: have fx ready when he sends. Nothing is said if it cannot start. */
+  warm(): { ok: boolean } {
+    if (this.phase === "idle" && !this.busy && !this.closed) void this.agent.ensure().then(() => this.scheduleIdle(), () => {});
+    return { ok: true };
+  }
+
+  async setConfig(configId: string, value: string) {
+    if (configId === "mode") {
+      const before = modeOf(this.rec());
+      this.shared.store.updateSession(this.id, { mode: value });
+      if (this.phase !== "idle" && value !== before) {
+        this.emit("notice", { text: modeName(value) + " starts with your next message. What is running now goes on with " + modeName(before) + "; Stop ends it.", tone: "info" });
+      }
+      this.agent.modeChanged();
+      this.syncStatus({ mode: value });
+      return this.agent.offered();
+    }
+    return this.between(async () => {
+      await this.agent.setOption(configId, value);
+      if (configId === "effort") this.shared.store.updateSession(this.id, { effort: value });
+      return this.agent.offered();
+    });
+  }
+
+  async setModel(choice: ModelChoice) {
+    return this.between(async () => {
+      const why = await this.agent.unusable(choice);
+      if (why) throw Object.assign(new Error(why), { status: 400 });
+      await this.agent.useModel(choice);
+      this.shared.store.setDefaultModel(choice);
+      this.syncStatus({});
+      return { ok: true, configOptions: this.agent.offered() };
+    });
+  }
+
+  async compact() {
+    return this.between(async () => {
+      const engine = await this.agent.ensure();
+      const res = await engine.prompt([{ type: "text", text: "/compact" }], 120_000);
+      this.emit("notice", { text: "Context compacted.", tone: "info" });
+      return { ok: true, usage: res?.usage ?? null };
+    });
+  }
+
+  async rename(title: string): Promise<{ ok: boolean; title: string }> {
+    const clean = title.replace(/[\r\n]+/g, " ").trim().slice(0, 200);
+    if (!clean) throw Object.assign(new Error("Empty title"), { status: 400 });
+    const rec = this.shared.store.updateSession(this.id, { title: clean, updatedAt: Date.now() });
+    if (!rec) throw new Error("Unknown session");
+    this.emit("session.info", { title: clean, updatedAt: rec.updatedAt });
+    this.emit("session.updated", { session: rec });
+    const engine = this.agent.engine;
+    if (engine?.alive && this.idle) {
+      // The title stands here even if fx cannot rename its saved session.
+      await this.between(() => engine.prompt([{ type: "text", text: "/rename " + clean }], 15_000)).catch(() => {});
+    }
+    return { ok: true, title: clean };
+  }
+
+  async check(command?: string): Promise<{ ok: boolean }> {
+    if (this.phase !== "idle" || this.busy) throw conflict("Cannot run a check while the run is busy");
+    return this.alone(() => this.checkFiles(command));
+  }
+
+  private async checkFiles(command?: string): Promise<{ ok: boolean }> {
+    this.clearIdle();
+    const abort = (this.manual = new AbortController());
+    this.move("checking");
+    try {
+      const ctx = { project: this.agent.project().path, snapshots: this.shared.snapshots, box: this.agent.box(), emit: this.emit, timeoutMs: this.shared.checkTimeoutMs };
+      await checkNow(ctx, this.shared.events.eventsFor(this.id), command, abort.signal);
+      return { ok: true };
+    } finally {
+      this.manual = null;
+      this.move("idle");
+      this.scheduleIdle();
+    }
+  }
+
+  protected clearIdle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  protected scheduleIdle(): void {
+    this.clearIdle();
+    if (this.closed || this.shared.idleMs <= 0) return;
+    this.idleTimer = setTimeout(() => void this.rest(), this.shared.idleMs);
+    this.idleTimer.unref();
+  }
+
+  /** A server of this run that he has open would end with the box, so that box stays. */
+  private async rest(): Promise<void> {
+    const quiet = () => this.idle && !this.asks.size;
+    if (quiet() && !(await serving(this.agent.control)) && quiet()) await this.sleep();
+    else this.scheduleIdle();
+  }
+
+  /** How this run is named to another one that waits for its folder. */
+  protected about = () => ({ title: this.rec().title, asking: this.asks.size > 0 });
+
+  /** Work on the project's files with nobody else in them; refused when somebody is. */
+  async alone<T>(work: () => Promise<T>): Promise<T> {
+    const folder = this.agent.project().path;
+    const other = this.shared.folders.blocker(folder);
+    if (other) throw conflict("\"" + other.title + "\" is working in this folder. Try again when it has finished.");
+    this.busy++;
+    const job = (async () => {
+      const release = await this.shared.folders.take(folder, this.about);
+      try {
+        return await work();
+      } finally {
+        release?.();
+      }
+    })();
+    this.job = job.catch(() => {});
+    try {
+      return await job;
+    } finally {
+      this.busy--;
+    }
+  }
+
+  /** Close fx and drop the run's /tmp; the next message resumes the saved session. */
+  protected async sleep(): Promise<void> {
+    await this.agent.close();
+    this.forgetCards();
+    fs.rmSync(this.agent.tmp, { recursive: true, force: true });
+  }
+
+}

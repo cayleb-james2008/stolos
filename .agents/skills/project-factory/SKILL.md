@@ -1,84 +1,74 @@
 ---
 name: project-factory
-description: Run one bounded Stolos factory iteration from the repo records. Use when asked to advance the project backlog, pick the next factory item, or run the project factory loop.
+description: Work through the open items for Stolos one by one - reproduce, fix, prove with a real run, merge, bring the live app up to date, next item. Use when asked to run or resume the factory, or to work on Stolos. Stops when nothing real is left.
 ---
 
-# Stolos project factory — one iteration
+# Stolos factory
 
-Run one bounded loop in a scratch worktree of the Stolos repo (see `AGENTS.md` for the repo
-location rule). Stay inside the owner's standing authority and the stack contract in `AGENTS.md`.
+What the owner wants, in his words: "the simplest user experience, backed by the strongest, most
+efficient system ready to proactively adapt and adjust". On the screen: "the fleet plugin side bar +
+main agent coordinator in chat."
 
-## 1. Read the records in seconds
+`.factory/WORK.md` is the list. It is not in git: read and write the one in the main checkout, never look
+for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
 
-1. `.factory/CONTROL.md` — control channel and boundaries.
-2. `.factory/EXECUTION_STATE.json` — control state, current item, version, open decisions,
-   next item and live-app version. If state is not `running`, stop and report. Default is
-   `running`.
-3. `.factory/BACKLOG.md` — open items only. Pick the current item from state, else the first
-   open item.
-4. `.factory/LOG.md` — short history.
-5. `AGENTS.md`, `CODING_STANDARDS.md`, `GLOSSARY.md` and the relevant ADRs/docs for the item.
+## One item
 
-Do not start a new feature or widen the item. If an open owner decision blocks the item, skip it
-and note it in the log.
+1. Run `npm run work`. A real run that went wrong since the last finished item comes before the list.
+   Otherwise take the first open item of `.factory/WORK.md`.
+2. From the main checkout: `git fetch origin && git worktree add -b fix/NAME ~/Work/scratch/stolos-NAME origin/main`.
+   Work in that folder. First there: `npm --prefix web ci`.
+3. **See the problem first.** Write the test that fails, or make it happen in a test copy (below).
+   If you cannot make it happen, write that under the item, mark it `stuck` and go on.
+4. Fix the cause. The smallest change that does it. Deleting code is good. Files stay under about 300 lines.
+5. **Prove it.** The same test passes now, and one real run on the free model does what the item asks.
+   Then `npm run typecheck`, `npm test`, `npm run test:web`, `npm run flows`, `npm run e2e`. For the
+   screen also `npm run shots`, and look at the pictures.
+6. Give the diff and the item, nothing else, to a fresh helper and ask what is wrong with it. Fix what
+   you can reproduce.
+7. Publish it:
+   ```sh
+   git push -u origin fix/NAME && gh pr create     # fill in the template
+   gh pr checks --watch                            # all green, or fix it and push again
+   gh pr merge --merge                             # GitHub deletes its branch itself
+   ```
+   Then from the main checkout: `git worktree remove ~/Work/scratch/stolos-NAME && git branch -D fix/NAME`.
+8. In the main checkout: `./scripts/update-live.sh`. It refuses while a run is working; then try again after the
+   next item.
+9. Move the item to Done in `WORK.md` with the date and one line: what you saw before and after. Next item.
 
-## 2. Pick one bounded item
+## When to stop
 
-Take exactly one backlog item. State its ID, scope, why and done test. If it is too large for one
-reviewable PR, split it in `BACKLOG.md` and take the smallest useful slice.
+- Nothing in `npm run work` and nothing open in the list: say "nothing to do" and stop.
+- An item failed three times: write what you tried under it, mark it `stuck`, take the next one.
+- An item needs the owner (money, a login, how something looks): mark it `needs you` with one plain
+  question and take the next one.
 
-Standing duties: routine dependency bumps (patch/minor updates and lockfile refreshes) are the
-factory's job under Cayleb's name, done in normal PRs. Dependabot stays enabled only for security
-alerts and security updates. The owner's assistant and the factory may rebuild and restart the
-live daemon on `:4780` when asked, and must bring it to current `main` after each release
-(`scripts/update-live.sh`, which rebuilds the proved gate and policy binaries before restart). Do not touch the in-app git commit/status workflow, old demo run
-data, or the Kairos look unless the owner asks.
+Never invent work. No audits, no rewording of proof or approval texts, no new features that are not on
+the list. Something you notice on the way is one line at the end of the list, with how you saw it.
 
-## 3. Implement with one implementer
+## A test copy
 
-Use one implementer at a time (yourself or one subagent with an explicit file ownership list).
-Work on a new branch in a scratch worktree; never commit build output, logs, caches, scratch
-files or secrets. Follow the stack contract: Rattle for supported pure backend/domain logic with
-TS mirror + parity + honest labels (research preview), TypeScript + React + Vite strict front
-end, Kairos look unchanged, loopback and secret guards intact. Update docs and records that the
-change makes wrong.
+```sh
+npm run smoke -- --project DIR --ask "words"     # one real request on the free model, prints the answer
+```
 
-## 4. Independent review
+`DIR` is a folder you made for it. To click through the screen yourself:
 
-Before merge, have a read-only reviewer subagent check the diff against the item, the stack
-contract and `AGENTS.md`. Require file:line evidence. Fix real findings on the branch; do not
-merge with an unresolved must-fix finding.
+```sh
+npm run build
+FLEET_IDE_PORT=4797 FLEET_IDE_DATA=~/Work/scratch/stolos-NAME-data FLEET_IDE_PRACTICE_MS=0 node server/src/main.ts
+```
 
-## 5. Checks
+## Limits
 
-On the branch run `npm test`, `npm run typecheck`, `npm run build`, `npm run roles`, `npm run e2e`
-and an isolated seeded render-check on a free port (fake `fx`, `/compact`). When `.rt`, gate/policy
-mirrors or receipts change, also run `npm run core:prove` and both parity tables. Never weaken a
-test, guard, contrast token or threshold to pass. If a job fails for a real reason, fix the cause
-and rerun only what is needed. If it fails only on the known background-toast e2e flake, rerun
-that job once and say so. Report pass/fail and any failures; do not copy counts into records.
+- Port 4780 and `~/.local/share/fleet-ide` are the owner's own app. Never test there; only
+  `update-live.sh` touches it.
+- Models: the free one only (`npm run smoke` picks it). Never the owner's ChatGPT or paid allowance.
+- Change the look only when an item says so.
+- Never read env files, keys or logins. Never force-push. Stop only processes you started, by PID.
 
-## 6. Publish
+## Report
 
-One feature PR per item: include the item, code/docs, and its record update in the same PR. Do
-not open records-only closeout PRs. Commit with a Conventional Commit title, push the branch, open
-a PR with what ran and what could not run, merge when CI is green, and delete the merged branch.
-Never force-push `main` or rewrite shared history. Tag and release only when asked.
-
-## 7. Update the records in the same PR
-
-Keep `.factory/` to what the next iteration needs, readable in seconds:
-
-- `.factory/BACKLOG.md` — remove the completed item (archive detail outside the repo if useful).
-- `.factory/LOG.md` — add one or two lines for the item.
-- `.factory/EXECUTION_STATE.json` — update control state, current item, version, open decisions,
-  next item and the live-app version line.
-- `.factory/CONTROL.md` — change only when a boundary or control rule changes; do not append
-  progress paragraphs.
-- `GLOSSARY.md`, `README.md`, ADRs when behavior or terms change.
-
-Never copy merge hashes, PR numbers, CI run ids, test counts or line counts into repo files;
-git and GitHub already hold them. Do not keep line-count or copied-metric fields in records or
-standards.
-
-Stop after one item. Report what merged, checks passed or failed, and what is open for the owner.
+After each item three plain lines, without git words: what was wrong; what happens now and how you saw
+it; what is not proven.

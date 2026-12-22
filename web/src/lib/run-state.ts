@@ -1,0 +1,76 @@
+// The one reducer from a run's events to what the screen shows. Pure: the input state is never changed,
+// and items that did not change keep their identity so the chat only redraws what moved.
+import type {
+  Ask, AskDone, Changes, Check, ConfigOption, FleetEvent, Helper, Memory, Noted, PlanStep, PromptImage, Result, ToolState,
+} from "./types.ts";
+import { applyEvent } from "./run-events.ts";
+
+export type Item =
+  | { kind: "you"; id: string; text: string; images?: PromptImage[]; steer?: boolean }
+  | { kind: "agent"; id: string; text: string }
+  | { kind: "work"; id: string; steps: ToolState[]; startedAt: number; endedAt: number; turnId: string }
+  /** The helpers of one turn, as they were then: a later turn may give the same name new work. */
+  | { kind: "fleet"; id: string; turnId: string; helpers: Helper[] }
+  | { kind: "answered"; id: string; askId: string }
+  | { kind: "result"; id: string; turnId: string }
+  | { kind: "notice"; id: string; text: string; tone: "info" | "warn" | "error" };
+
+export type AskState = Ask & { done?: AskDone };
+
+export type RunState = {
+  items: Item[];
+  /** tool call id to the index of the work item holding it */
+  toolAt: Record<string, number>;
+  asks: Record<string, AskState>;
+  helpers: Record<string, Helper>;
+  checks: Check[];
+  changes: Record<string, Changes>;
+  results: Record<string, Result>;
+  plan: PlanStep[];
+  skills: string[];
+  memory: Memory | null;
+  noted: Noted[];
+  running: boolean;
+  turnId: string;
+  turnStartedAt: number;
+  /** His words for the running turn have arrived, so more words steer it. */
+  heard: boolean;
+  turns: number;
+  stopped: boolean;
+  title: string;
+  configOptions: ConfigOption[];
+  seq: number;
+};
+
+export function emptyRun(): RunState {
+  return {
+    items: [], toolAt: {}, asks: {}, helpers: {}, checks: [], changes: {},
+    results: {}, plan: [], skills: [], memory: null, noted: [], running: false, turnId: "", turnStartedAt: 0, heard: false, turns: 0,
+    stopped: false, title: "", configOptions: [], seq: 0,
+  };
+}
+
+/** Apply a batch of events. Events at or below the last seen seq are skipped. */
+export function applyEvents(state: RunState, events: FleetEvent[]): RunState {
+  if (!events.length) return state;
+  const draft: RunState = {
+    ...state,
+    items: state.items.slice(),
+    toolAt: { ...state.toolAt },
+    asks: { ...state.asks },
+    helpers: { ...state.helpers },
+    checks: state.checks.slice(),
+    changes: { ...state.changes },
+    results: { ...state.results },
+  };
+  for (const ev of events) {
+    if (ev.seq > 0) {
+      if (ev.seq <= draft.seq) continue;
+      draft.seq = ev.seq;
+    }
+    applyEvent(draft, ev);
+  }
+  return draft;
+}
+
+export const reduceEvents = (events: FleetEvent[]): RunState => applyEvents(emptyRun(), events);

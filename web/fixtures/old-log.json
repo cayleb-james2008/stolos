@@ -1,0 +1,13 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"An older run","status":"done","events":[
+ ["user.message",{"text":"Fix the test cleanup."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"r1","kind":"read","rawInput":{"path":"src/dates.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"r2","kind":"read","rawInput":{"path":"test/dates.test.ts"},"status":"completed"}}],
+ ["tool.call",{"tool":{"toolCallId":"s1","kind":"search","rawInput":{"pattern":"weekStart"},"status":"completed"}}],
+ ["permission.request",{"requestId":"1"}],
+ ["permission.resolved",{"requestId":"1","source":"rattle"}],
+ ["done_contract",{"done_contract":{}}],
+ ["message.delta",{"role":"agent","messageId":"m2","text":"Fixed the temp folder cleanup."}],
+ ["gate",{"turnId":"t1","result":{"verdict":"CHECK_PASSED","source":"rattle","summary":"ok","checks":[{"command":"node --test server/test/folder.test.ts","passed":true,"exitCode":0}],"edits":[]}}],
+ ["turn.ended",{"stopReason":"end_turn"}]
+]}

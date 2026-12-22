@@ -1,7 +1,7 @@
 # ADR 0004 — Honest proof, run changes and turn recovery
 
 - Date: 2026-12-19
-- Status: accepted
+- Status: Superseded by 0013
 
 ## Context
 

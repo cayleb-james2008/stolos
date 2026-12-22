@@ -1,0 +1,7 @@
+{"fixture":"Made-up run for the screenshot script. Never part of the app.","title":"New invoice layout","status":"attention","events":[
+ ["user.message",{"text":"Make the invoice look better. It has to fit on one page."}],
+ ["turn.started",{"turnId":"t1"}],
+ ["tool.call",{"tool":{"toolCallId":"r1","kind":"read","rawInput":{"path":"src/invoice.css"},"status":"completed"}}],
+ ["message.delta",{"role":"agent","messageId":"m1","text":"I built both layouts with your real invoice 1042 and they fit on one page."}],
+ ["ask",{"id":"q1","kind":"question","from":"main","title":"Which layout should stay?","detail":"```ui\n{\"piece\":\"images\",\"items\":[{\"path\":\"shots/wide.svg\",\"caption\":\"Two columns\"},{\"path\":\"shots/tall.svg\",\"caption\":\"One column\"}]}\n```","options":[{"id":"Two columns","label":"Two columns","tone":"plain","text":"Totals sit beside the address, so 24 lines fit.","pick":true},{"id":"One column","label":"One column","tone":"plain","text":"Easier to read on a phone. 16 lines fit."}],"freeText":true}]
+]}

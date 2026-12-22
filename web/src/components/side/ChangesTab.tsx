@@ -1,0 +1,98 @@
+// What his last request changed, and what was checked.
+import { Check, ChevronRight, CircleAlert, Minus, X } from "lucide-react";
+import { Chase } from "@/components/ui/Mark";
+import { Counts } from "@/components/DiffView";
+import { useUi } from "@/app/ui";
+import { duration, plural } from "@/lib/tool-text";
+import type { RunState } from "@/lib/run-state";
+import type { Check as CheckRun, FileChange } from "@/lib/types";
+
+const Heading = ({ children, note }: { children: string; note?: string }) => (
+  <div className="flex items-baseline justify-between gap-2 px-4 pt-3.5 pb-1.5">
+    <h3 className="font-medium">{children}</h3>
+    {note && <span className="text-meta text-ink-3 tabular-nums">{note}</span>}
+  </div>
+);
+
+function FileRow({ file, onClick }: { file: FileChange; onClick: () => void }) {
+  const cut = file.path.lastIndexOf("/") + 1;
+  return (
+    <button type="button" onClick={onClick} title={file.path} className={"row min-h-8 px-2.5" + (file.note ? " py-1.5" : "")}>
+      <span className="min-w-0 flex-1">
+        <span className={"flex min-w-0 items-baseline " + (file.status === "deleted" ? "line-through" : "")}>
+          {cut > 0 && <span className="min-w-0 shrink truncate text-meta text-ink-3">{file.path.slice(0, cut)}</span>}
+          <span className="max-w-full shrink-0 truncate text-meta">{file.path.slice(cut)}</span>
+        </span>
+        {file.note && <span className="block text-xs text-ink-3">{file.note}</span>}
+      </span>
+      {/* A lost file has no lines to count, and its note already says what happened. */}
+      {!file.note && file.status !== "changed" && <span className="shrink-0 text-xs text-ink-3">{file.status === "added" ? "New" : "Deleted"}</span>}
+      {!file.note && <Counts added={file.added} removed={file.removed} />}
+    </button>
+  );
+}
+
+const MARKS = { passed: [Check, "text-good", "Passed"], failed: [X, "text-bad", "Failed"], timeout: [CircleAlert, "text-warn", "Timed out"], missing: [Minus, "text-icon", "Not run"] } as const;
+
+/** Checks run to compare with. A failure there says nothing against the work, so it is not red. */
+const BESIDE: Record<string, string> = { before: "Without the change", "old-tests": "With the old tests" };
+
+function CheckRow({ check }: { check: CheckRun }) {
+  const [Icon, color, word] = check.state === "running" ? [null, "", "Running"] as const : MARKS[check.state] ?? MARKS.failed;
+  const beside = BESIDE[check.when ?? ""];
+  return (
+    <details className="group">
+      <summary className="row min-h-9 px-2.5 py-1.5">
+        <span className="grid w-4 shrink-0 place-items-center">
+          {Icon ? <Icon className={"size-4 " + (beside && check.state === "failed" ? "text-icon" : color)} role="img" aria-label={word} /> : <Chase label={word} />}
+        </span>
+        <span className="min-w-0 flex-1">
+          {check.state === "missing"
+            ? <span className="block truncate text-meta text-ink-2">{check.line || "Could not run " + check.command}</span>
+            : <span className="block truncate font-mono text-xs leading-5">{check.command}</span>}
+          {beside && <span className="block text-xs text-ink-3">{beside}</span>}
+        </span>
+        {check.seconds !== undefined && <span className="nums shrink-0 text-ink-3">{duration(check.seconds * 1000)}</span>}
+        <ChevronRight className="size-3.5 shrink-0 text-icon transition-transform duration-150 group-open:rotate-90" aria-hidden="true" />
+      </summary>
+      <div className="space-y-2 px-2.5 pt-1 pb-3 pl-8.5 text-meta">
+        <p className="break-words text-ink-2">{check.line || word}</p>
+        {check.names && check.names.length > 0 && <ul className="list-disc space-y-0.5 pl-4 break-words">{check.names.map((n) => <li key={n}>{n}</li>)}</ul>}
+        {check.tail && <pre className="code max-h-60 overflow-auto" tabIndex={0}>{check.tail}</pre>}
+      </div>
+    </details>
+  );
+}
+
+export function ChangesTab({ run }: { run: RunState }) {
+  const { showDiff } = useUi();
+  // Only what belongs to his last request: an earlier tick would look like this one's.
+  const files = run.changes[run.turnId]?.files ?? [];
+  const earlier = Object.values(run.changes).some((c) => c.turnId !== run.turnId && c.files.length > 0);
+  const checks = run.checks.filter((c) => c.turnId === run.turnId).slice(-5).reverse();
+
+  return (
+    <div className="space-y-3">
+      {files.length > 0 ? (
+        <section aria-label="Changes" className="card pb-1.5">
+          <Heading note={plural(files.length, "file")}>Files</Heading>
+          <ul className="px-1.5">{files.map((f) => <li key={f.path}><FileRow file={f} onClick={() => showDiff(run.turnId, f.path)} /></li>)}</ul>
+        </section>
+      ) : (
+        <p className="px-2 pt-2 text-ink-2">{run.running ? "Files show here when the work is done." : "Your last request changed no files."}</p>
+      )}
+      {checks.length > 0 && (
+        <section aria-label="Checks" className="card pb-1.5">
+          <Heading>Checks</Heading>
+          <div className="px-1.5">{checks.map((c) => <CheckRow key={c.id} check={c} />)}</div>
+        </section>
+      )}
+      {earlier && (
+        <button type="button" onClick={() => showDiff("all")} className="row min-h-9 px-2.5 text-meta text-accent">
+          Everything this run changed
+          <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}

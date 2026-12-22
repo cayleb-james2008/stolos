@@ -1,9 +1,0 @@
-{
-  "name": "hard-04-clips",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test": "node --test",
-    "typecheck": "node scripts/typecheck.mjs"
-  }
-}
