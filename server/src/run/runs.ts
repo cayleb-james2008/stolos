@@ -49,6 +49,7 @@ export class Runs {
   readonly learned: Learned;
   /** Recovery of the previous process's open turns; settles before the app serves or starts a turn. */
   readonly recovered: Promise<void>;
+  get servers(): Shared["servers"] { return this.shared.servers; }
   /** Practice listens: he sent something, or everything is about to close. */
   onAsked: () => void = () => {};
   beforeDispose: () => Promise<void> = async () => {};

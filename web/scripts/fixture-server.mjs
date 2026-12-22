@@ -24,7 +24,7 @@ function longEvents(count) {
 export function fixtureServer() {
   const base = read("_base");
   const clients = new Set();
-  let fixture, events, sessions, connections, learned, settings, projects;
+  let fixture, events, sessions, connections, learned, settings, projects, tools;
 
   function use(name) {
     fixture = read(name);
@@ -53,6 +53,7 @@ export function fixtureServer() {
     }
     learned = { ...structuredClone(base.learned), practising: fixture.practising ?? null, ...(fixture.learned === "nothing" ? { rules: [] } : {}) };
     settings = { ...base.settings };
+    tools = structuredClone(base.tools);
     connections = structuredClone(base.connections[fixture.connections || "default"]);
     for (const c of connections) for (const u of c.usage || []) u.resetsAt = new Date(now + Number(u.resetsAt) * 1000).toISOString();
   }
@@ -71,6 +72,12 @@ export function fixtureServer() {
     if (url.pathname === "/api/state") return state();
     if (url.pathname === "/api/connections") return { connections };
     if (url.pathname === "/api/settings") return { settings: Object.assign(settings, body) };
+    if (url.pathname === "/api/tools" && method === "GET") return { tools };
+    if (p[0] === "tools" && method === "POST") {
+      const tool = tools.find((x) => x.name === p[1]);
+      if (tool) tool.use = body.use;
+      return { ok: true, use: body.use };
+    }
     if (p[0] === "learned") {
       if (p[2] === "forget") learned.rules = learned.rules.filter((r) => r.id !== p[1]);
       if (p[2] === "everywhere") learned.rules = learned.rules.map((r) => (r.id === p[1] ? { ...r, projectId: null, everywhere: undefined } : r));
