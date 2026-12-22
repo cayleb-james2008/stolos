@@ -110,7 +110,8 @@ export async function feel() {
   await flow("who asks for less movement gets none, and everything still works", "empty", async (page) => {
     const moving = async (after) => {
       await page.waitForTimeout(50);
-      const names = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").map((a) => (a.animationName ?? a.transitionProperty ?? "script") + " on " + a.effect.target?.className));
+      // Without movement every transition still takes 0.01 ms, which a look at the right moment catches and nobody sees.
+      const names = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.getComputedTiming().duration >= 1).map((a) => (a.animationName ?? a.transitionProperty ?? "script") + " on " + a.effect.target?.className));
       assert.deepEqual(names, [], "still moving after " + after);
     };
     await box(page).fill("Make the weekly report count Sunday as the last day");
