@@ -17,6 +17,7 @@ command -v chromium google-chrome brave   # one of them is enough; Edge works to
 | `node`, `curl` | It does not install. |
 | `git` | No snapshots, so no run can start. |
 | `bwrap`, `pasta` | No sealed box: the agent asks before each edit and command, and no check runs. |
+| `pesto` (newer versions of passt) | A server started in the box cannot be opened from your browser. |
 | `fx` | The app opens, but no run can start. |
 | A Chromium browser | The app opens as a tab in your default browser. |
 

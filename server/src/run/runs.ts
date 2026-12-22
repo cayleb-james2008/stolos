@@ -5,7 +5,8 @@ import type { Store } from "../store.ts";
 import type { FleetEvent, SessionRec } from "../types.ts";
 import { uid } from "../util.ts";
 import { APP_VERSION } from "../version.ts";
-import { boxStatus, openPort } from "../box.ts";
+import { boxStatus } from "../box.ts";
+import { openPort } from "../box-port.ts";
 import { Snapshots } from "../snapshots.ts";
 import type { Connections } from "../connections.ts";
 import { normalizePromptImages } from "../tools.ts";
@@ -234,7 +235,7 @@ export class Runs {
 
   async openPort(id: string, port: number) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw Object.assign(new Error("Bad port"), { status: 400 });
-    return { ok: await openPort(this.run(id).control, port) };
+    return { port: await openPort(this.run(id).control, port) };
   }
 
   private trees(id: string): Trees {

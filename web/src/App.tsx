@@ -156,7 +156,8 @@ export default function App() {
   const dock = useGlide<HTMLDivElement>(empty, openId);
   // Pictures and pages in a reply come from this project; only a row of the chat may send.
   const root = project?.path ?? null;
-  const pieces = useMemo(() => ({ send: null, answered: null, base: files, root }), [files, root]);
+  const { openLocal } = actions;
+  const pieces = useMemo(() => ({ send: null, answered: null, base: files, root, openLocal }), [files, root, openLocal]);
 
   if (!state) {
     return (

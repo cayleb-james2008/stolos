@@ -53,6 +53,18 @@ export function useActions({ openId, running, open, putSession, setState, refres
       answer: (id: string, choice: string, text?: string) => post("Could not answer", "answer", { id, choice, ...(text ? { text } : {}) }),
       undo: (turnId: string) => post("Could not undo", "undo", { turnId }),
       check: () => post("Could not run the check", "check"),
+      /** A server the agent started answers only inside its box until its port is opened. */
+      openLocal: (address: string) =>
+        openId
+          ? attempt("Could not open it", async () => {
+              const url = new URL(address);
+              const { port } = await api<{ port: number | null }>(sessionUrl(openId, "open-port"), { port: Number(url.port || (url.protocol === "https:" ? 443 : 80)) });
+              if (!port) throw new Error("nothing answers at " + url.host + " now. Ask for the server to be started again.");
+              url.port = String(port);
+              if (url.hostname === "0.0.0.0") url.hostname = "localhost";
+              window.open(url, "_blank", "noopener,noreferrer");
+            })
+          : Promise.resolve(false),
       pickModel: (connection: ConnectionId, model: string, effort?: string) =>
         post("Could not change the model", "model", { connection, model, ...(effort ? { effort } : {}) }).then(async (ok) => {
           if (ok) await refresh();

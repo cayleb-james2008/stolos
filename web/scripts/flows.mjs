@@ -96,6 +96,19 @@ try {
     assert.ok(await page.getByRole("button", { name: /^Keep a ready-made copy/ }).isDisabled());
   });
 
+  await flow("a click on a local address opens the server in the box, or says that it is gone", "fix-verified", async (page, calls) => {
+    server.emit("message.delta", { role: "agent", messageId: "live", text: "It runs at http://localhost:5199/index.html, and `http://localhost:4000` was the old one." });
+    const opening = page.waitForEvent("popup");
+    await page.getByRole("link", { name: "http://localhost:5199/index.html" }).click();
+    const shown = await opening;
+    await shown.locator("textarea").waitFor();
+    assert.equal(shown.url(), "http://localhost:" + new URL(url).port + "/index.html");
+    assert.deepEqual(sent(calls, "/open-port"), { port: 5199 });
+    await shown.close();
+    await page.getByRole("link", { name: "http://localhost:4000" }).click();
+    await page.getByText("nothing answers at localhost:4000 now. Ask for the server to be started again.").waitFor();
+  });
+
   await flow("a question with pictures is answered by a click", "question", async (page, calls) => {
     await page.getByRole("button", { name: "Open Two columns large" }).click();
     await page.keyboard.press("ArrowRight");

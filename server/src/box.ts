@@ -1,8 +1,7 @@
 // The box every agent command runs in: a private network (pasta) around a sealed
 // filesystem (bubblewrap). What is visible inside lives in box-view.ts.
 import { execFile, spawnSync } from "node:child_process";
-import { accessSync, constants, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { gitMounts, inside } from "./box-git.ts";
@@ -34,7 +33,7 @@ export type BoxSpec = {
 const PASTA = ["--config-net", "--no-map-gw", "--host-lo-to-ns-lo", "-t", "none", "-u", "none"];
 const ENV = "/usr/bin/env";
 
-function which(name: string): string | null {
+export function which(name: string): string | null {
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
     if (!dir) continue;
     const path = resolve(dir, name);
@@ -61,8 +60,9 @@ export function boxStatus(): { ready: boolean; missing: string[] } {
   if (bwrap && probe(bwrap, ["--unshare-user", "--ro-bind", "/", "/", "true"]).status !== 0) {
     missing.push("this system does not let a normal user create user namespaces");
   }
-  if (pasta && probe(pasta, ["--config-net", "-q", "-t", "none", "-u", "none", "-T", "none", "-U", "none", "--", "true"]).status !== 0) {
-    missing.push("pasta cannot create a private network here");
+  const tried = pasta && probe(pasta, [...network({ project: "/", tmp: "/" }).pasta, "--", "true"]);
+  if (tried && tried.status !== 0) {
+    missing.push(/unrecognized option|invalid option|usage:/i.test(tried.stderr + tried.stdout) ? "passt (pasta) is too old" : "pasta cannot create a private network here");
   }
   status = { key, value: { ready: missing.length === 0, missing } };
   return status.value;
@@ -137,9 +137,11 @@ function cleanEnv(extra: Record<string, string> = {}): string[] {
 }
 
 /** `isStale()` turns true once the project has something to hide that this box does not cover: open a new one. */
-export function boxCommand(spec: BoxSpec, argv: string[]): { command: string; args: string[]; isStale: () => boolean } {
+export function boxCommand(given: BoxSpec, argv: string[]): { command: string; args: string[]; isStale: () => boolean } {
   const ready = boxStatus();
   if (!ready.ready) throw new Error(`The box cannot start: ${ready.missing.join("; ")}`);
+  // An older pasta has no control socket; it comes together with pesto, which talks to it.
+  const spec = which("pesto") ? given : { ...given, control: null };
   const net = network(spec);
   const layer = scratchLayer(spec);
   const git = gitMounts(spec.project, spec.projectMode ?? "write", Boolean(layer));
@@ -160,51 +162,4 @@ export function boxCommand(spec: BoxSpec, argv: string[]): { command: string; ar
     ],
     isStale: view.isStale,
   };
-}
-
-const opened = new Set<string>();
-const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-
-// pasta accepts first and drops the connection when nothing listens inside, so "connected" is not enough.
-function probe(port: number): Promise<"refused" | "dropped" | "open"> {
-  return new Promise((done) => {
-    const socket = connect(port, "127.0.0.1");
-    let connected = false;
-    const end = (result: "refused" | "dropped" | "open") => {
-      clearTimeout(timer);
-      socket.destroy();
-      done(result);
-    };
-    const timer = setTimeout(() => end(connected ? "open" : "refused"), 200);
-    socket.on("connect", () => (connected = true));
-    socket.on("error", () => end(connected ? "dropped" : "refused"));
-    socket.on("close", () => end(connected ? "dropped" : "refused"));
-    socket.resume();
-  });
-}
-
-export async function openPort(control: string, port: number): Promise<boolean> {
-  const pesto = which("pesto");
-  if (!pesto || !Number.isInteger(port) || port < 1 || port > 65535) return false;
-  let key: string;
-  try {
-    const socket = statSync(control);
-    key = `${control} ${socket.ino} ${socket.ctimeMs} ${port}`;
-  } catch {
-    return false;
-  }
-  if (!opened.has(key)) {
-    // Something of the host's already answers there: it is not the server in the box.
-    if ((await probe(port)) !== "refused") return false;
-    const added = await new Promise<boolean>((done) =>
-      execFile(pesto, ["--add", "-t", `127.0.0.1/${port}`, control], { timeout: 3000 }, (error) => done(!error)),
-    );
-    if (!added) return false;
-    opened.add(key);
-  }
-  for (let attempt = 0; attempt < 10; attempt++) {
-    if ((await probe(port)) === "open") return true;
-    await sleep(100);
-  }
-  return false;
 }

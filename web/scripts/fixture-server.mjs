@@ -97,6 +97,7 @@ export function fixtureServer() {
       if (action === "helpers") return { steps: base.helperSteps[decodeURIComponent(name)] || [] };
     }
     if (action === "attach") return { configOptions: base.config };
+    if (action === "open-port") return { port: body.port === 5199 ? server.address().port : null };
     if (action === "answer") emit("ask.done", { id: body.id, choice: body.choice, text: body.text, by: "you" });
     if (action === "prompt") {
       emit("user.message", { text: body.text, images: body.images });

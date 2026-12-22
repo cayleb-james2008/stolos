@@ -26,6 +26,8 @@ agent works in a sealed box, and Stolos looks at what really changed.
 - **Drawn answers.** A reply can hold a chart, a table, steps, a comparison, a diagram, pictures, a
   page from the project running in place, choices, or a form. A click or a sent form is your next
   message. Pages run sandboxed and can reach only their own project's files and the internet.
+- **Open what it started.** A click on a local address in a reply opens the server the agent started
+  inside the box, and the box stays while you have it open. Needs a passt that comes with `pesto`.
 - **Practice.** A request you had to correct is repeated later on a copy of the project, without
   internet and only while nothing else runs. A judge that does not know which attempt it sees decides
   what came out right. A rule is kept when that is so with it and not without it, and is then sent
@@ -66,6 +68,7 @@ agent works in a sealed box, and Stolos looks at what really changed.
 - A failing test suite was read from the end of its output only. With a long list of old failures the
   agent was sent back to repair tests its change had not touched.
 - An engine that ended while Stolos was writing to it took the whole app down with it.
+- Addresses in a reply were not links, and code that holds backticks was drawn in pieces.
 - Without internet, or while the model service fails, a run showed "Working" for ever. It says so
   after a few seconds and ends after a minute and a half with what to do.
 

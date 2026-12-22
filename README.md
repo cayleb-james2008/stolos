@@ -31,7 +31,8 @@ checked.
 - **Helpers for big jobs.** The main agent can split a job. The side panel shows the steps, who is
   working on what, and what needs you.
 - **Answers you can click.** A reply can hold a chart, a table, a diagram, the page it just built, or
-  a form with the likely answers filled in. A click on an option is your next message.
+  a form with the likely answers filled in. A click on an option is your next message. When the agent
+  starts your dev server in the box, a click on its address opens it in your browser.
 - **It learns from your corrections.** When you had to correct a request, Stolos practises it on a
   copy of the project while nothing else runs. It keeps a rule only when the request then comes out
   right with the rule and wrong without it. You see every rule with those numbers and can drop it.

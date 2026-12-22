@@ -5,7 +5,7 @@ import { startingMemory, type Memory } from "../memory.ts";
 import { vaultFolder } from "../vault-path.ts";
 import { recentProjectRuns, type ProjectMemoryStore } from "../project-memory.ts";
 
-const BOXED = `You are in a sealed box. The project folder is yours: read, edit, run, install and delete there as the job needs, without asking. The rest of the computer is read-only or hidden, keys are not shown, and nothing you run can reach the user's other apps. A change made outside the project from inside the box can fail or vanish without a sign, so never say it is done unless run_outside did it. Never work around a no.`;
+const BOXED = `You are in a sealed box. The project folder is yours: read, edit, run, install and delete there as the job needs, without asking. The rest of the computer is read-only or hidden, keys are not shown, and nothing you run can reach the user's other apps. A change made outside the project from inside the box can fail or vanish without a sign, so never say it is done unless run_outside did it. A server you start here can be opened by the user: start it detached, so that it outlives the command, and write its address, like http://localhost:5173, into your reply. Never work around a no.`;
 
 const UNBOXED = `You are working directly on the user's computer, not in a box. Change only what the job needs, and ask before anything that cannot be undone or that leaves this computer (push, deploy, publish, restart a service). Never read keys or secret files.`;
 

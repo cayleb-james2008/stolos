@@ -3,7 +3,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { boxCommand, openPort } from "../src/box.ts";
+import { boxCommand, which } from "../src/box.ts";
+import { openPort, serving } from "../src/box-port.ts";
 import { home, make, node, run, serve, skip, until } from "./box-kit.ts";
 
 const get = (port: number) => `curl -s -m 3 http://127.0.0.1:${port}/ || echo blocked-${port};echo`;
@@ -70,12 +71,15 @@ test("the box dies when the app is killed", { skip }, async (t) => {
   assert.ok(await until(() => living(mark).length === 0), `left: ${living(mark)}`);
 });
 
-test("openPort reaches a dev server inside; the box cannot reach the control socket", { skip }, async (t) => {
+test("openPort finds the server in the box, whichever address it took; the box cannot reach the control socket", { skip: skip || (which("pesto") ? false : "no pesto") }, async (t) => {
   const spec = await make("dev");
   const control = join(home, "Work/c.sock");
   const taken = await serve(t, "HOST");
   const port = 20_000 + Math.floor(Math.random() * 10_000);
-  const script = `require("node:http").createServer((q, r) => r.end("from the box")).listen(${port}, "127.0.0.1");
+  const script = `const listen = (port, host, body) => require("node:http").createServer((q, r) => (q.url === "/end" ? process.exit() : r.end(body))).listen(port, host);
+    listen(${port}, "127.0.0.1", "old address");
+    listen(${port + 1}, "::1", "new address");
+    listen(${taken}, "127.0.0.1", "from the box");
     const s = require("node:net").connect("${control}");
     s.on("connect", () => console.log("REACHED"));
     s.on("error", () => console.log("no control"));`;
@@ -87,12 +91,23 @@ test("openPort reaches a dev server inside; the box cannot reach the control soc
   child.stderr.on("data", (chunk) => (out += chunk));
   assert.ok(await until(() => /no control|REACHED/.test(out)), out);
   assert.match(out, /no control/);
-  await assert.rejects(fetch(`http://127.0.0.1:${port}/`));
-  assert.equal(await openPort(control, taken), false, "a port the host already uses");
-  assert.equal(await openPort(control, port), true);
-  assert.equal(await openPort(control, port), true);
-  assert.equal(await (await fetch(`http://127.0.0.1:${port}/`, { headers: { connection: "close" } })).text(), "from the box");
-  assert.equal(await openPort(control, port + 1), false, "nothing listens inside");
+  const page = async (at: number | null, host = "127.0.0.1") => (await fetch(`http://${host}:${at}/`, { headers: { connection: "close" } })).text();
+  await assert.rejects(page(port));
+  assert.equal(await serving(control), false);
+  assert.equal(await openPort(control, port), port);
+  assert.equal(await openPort(control, port), port);
+  assert.equal(await page(port), "old address");
+  assert.equal(await openPort(control, port + 1), port + 1);
+  assert.equal(await page(port + 1, "[::1]"), "new address");
+  const other = await openPort(control, taken);
+  assert.notEqual(other, taken, "this computer has a server of its own on that port");
+  assert.deepEqual([await page(taken), await page(other)], ["HOST", "from the box"]);
+  assert.equal(await openPort(control, port + 2), null, "nothing listens there");
+  assert.equal(await openPort(join(home, "Work/none.sock"), taken), taken, "started outside the box");
+  assert.equal(await serving(control), true);
+  await fetch(`http://127.0.0.1:${port}/end`).catch(() => {});
+  assert.ok(await until(async () => !(await serving(control))));
+  assert.equal(await openPort(control, port), null);
   assert.throws(() => boxCommand({ ...spec, control: join(spec.project, "c.sock") }, ["true"]), /control socket/);
 });
 

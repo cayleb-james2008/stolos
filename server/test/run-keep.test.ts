@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { which } from "../src/box.ts";
 import { Snapshots } from "../src/snapshots.ts";
 import { fixture, skip, goodEdit } from "./run-harness.ts";
 
@@ -119,12 +120,24 @@ test("a git config planted from the box is taken away again", { skip }, async (t
   assert.ok(!fs.existsSync(path.join(f.project, ".git", "commondir")) || f.read(".git/commondir") === ".\n");
 });
 
-test("a server started in the box can still be opened after the turn", { skip }, async (t) => {
-  const f = await fixture(t);
+test("a server started in the box can still be opened after the turn, and stays while he has it open", { skip: skip || (which("pesto") ? false : "no pesto") }, async (t) => {
+  const f = await fixture(t, { idleMs: 1500 });
   const port = 20000 + (process.pid % 20000);
-  const server = `setsid node -e "require('http').createServer((q,s)=>s.end('ok')).listen(${port},'127.0.0.1')" >/dev/null 2>&1 & sleep 0.5`;
+  const server = `setsid node -e "require('http').createServer((q,s)=>(q.url==='/end'?process.exit():s.end('ok'))).listen(${port},'localhost')" >/dev/null 2>&1 & sleep 0.5`;
   const { result } = await f.go({ do: [goodEdit, { sh: server }] });
   assert.equal(result.word, "VERIFIED");
-  assert.deepEqual(await f.runs.openPort(f.id, port), { ok: true });
-  assert.equal(await (await fetch("http://127.0.0.1:" + port)).text(), "ok");
+  assert.deepEqual(await f.runs.openPort(f.id, port), { port });
+  const page = async (path = "/") => (await fetch("http://localhost:" + port + path, { headers: { connection: "close" } })).text();
+  assert.equal(await page(), "ok");
+  await new Promise((done) => setTimeout(done, 4000));
+  assert.equal(await page(), "ok", "the box is still there after it had nothing to do");
+  await page("/end").catch(() => {});
+  const boxes = () => fs.readdirSync("/proc").filter((pid) => {
+    try {
+      return fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").includes(f.id.slice(-12) + ".sock");
+    } catch {
+      return false;
+    }
+  });
+  await f.until(() => !boxes().length, "the box to end");
 });

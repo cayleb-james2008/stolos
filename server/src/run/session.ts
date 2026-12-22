@@ -4,6 +4,7 @@ import type { Agent, ModelChoice } from "./agent.ts";
 import type { Asks } from "./asks.ts";
 import type { Phase } from "./turn.ts";
 import type { Shared } from "./shared.ts";
+import { serving } from "../box-port.ts";
 import { checkNow } from "./manual.ts";
 import { modeName, modeOf } from "./mode.ts";
 
@@ -185,11 +186,15 @@ export abstract class Session {
   protected scheduleIdle(): void {
     this.clearIdle();
     if (this.closed || this.shared.idleMs <= 0) return;
-    this.idleTimer = setTimeout(() => {
-      if (this.idle && !this.asks.size) void this.sleep();
-      else this.scheduleIdle();
-    }, this.shared.idleMs);
+    this.idleTimer = setTimeout(() => void this.rest(), this.shared.idleMs);
     this.idleTimer.unref();
+  }
+
+  /** A server of this run that he has open would end with the box, so that box stays. */
+  private async rest(): Promise<void> {
+    const quiet = () => this.idle && !this.asks.size;
+    if (quiet() && !(await serving(this.agent.control)) && quiet()) await this.sleep();
+    else this.scheduleIdle();
   }
 
   /** How this run is named to another one that waits for its folder. */

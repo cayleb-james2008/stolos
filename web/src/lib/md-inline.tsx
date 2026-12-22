@@ -1,13 +1,31 @@
 // Marks inside a line. A picture here is a link: project pictures on their own line are drawn by markdown.tsx.
-import React from "react";
+import React, { useContext } from "react";
+import { PieceContext } from "@/components/pieces/context";
 
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|((?<!\w)__[^_]+__(?!\w))|(\*[^*\n]+\*)|((?<!\w)_[^_\n]+_(?!\w))|(!\[[^\]]*\]\((?:<[^>\n]+>|[^)\s]+)\))|(\[[^\]]+\]\((?:https?:\/\/[^)\s]+|#[^)\s]*)\))|(~~[^~]+~~)/;
+// Code may be fenced by more than one backtick, so that it can hold backticks itself.
+const INLINE = /(?<!`)(`+)(?!`)[^]*?[^`]\1(?!`)|(\*\*[^*]+\*\*)|((?<!\w)__[^_]+__(?!\w))|(\*[^*\n]+\*)|((?<!\w)_[^_\n]+_(?!\w))|(!\[[^\]]*\]\((?:<[^>\n]+>|[^)\s]+)\))|(\[[^\]]+\]\((?:https?:\/\/[^)\s]+|#[^)\s]*)\))|(~~[^~]+~~)|(\bhttps?:\/\/[^\s<>"'`|]*[^\s<>"'`|.,:;!?)\]}*_])/;
+const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=[:/?#]|$)/i;
 
-const link = (href: string, text: string, key: string) => (
-  <a key={key} href={href} target="_blank" rel="noreferrer noopener">
-    {text}
-  </a>
-);
+function Link({ href, text }: { href: string; text: React.ReactNode }) {
+  const { openLocal } = useContext(PieceContext);
+  const open = (e: React.MouseEvent) => {
+    e.preventDefault();
+    openLocal!(href);
+  };
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener" onClick={openLocal && LOCAL.test(href) ? open : undefined}>
+      {text}
+    </a>
+  );
+}
+const link = (href: string, text: string, key: string) => <Link key={key} href={href} text={text} />;
+
+/** What stands between the backticks, without the one space on each side that keeps an inner backtick apart. */
+function codeIn(token: string): string {
+  const ticks = /^`+/.exec(token)![0].length;
+  const code = token.slice(ticks, -ticks);
+  return /^ [^]*\S[^]* $/.test(code) ? code.slice(1, -1) : code;
+}
 
 export function inline(text: string, key: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
@@ -22,10 +40,13 @@ export function inline(text: string, key: string): React.ReactNode[] {
     if (m.index > 0) nodes.push(rest.slice(0, m.index));
     const tok = m[0];
     const k = key + "-" + i++;
-    if (tok.startsWith("`")) nodes.push(<code key={k}>{tok.slice(1, -1)}</code>);
-    else if (tok.startsWith("**") || tok.startsWith("__")) nodes.push(<strong key={k}>{inline(tok.slice(2, -2), k)}</strong>);
+    if (tok.startsWith("`")) {
+      const code = codeIn(tok);
+      nodes.push(/^https?:\/\/\S+$/i.test(code) ? <Link key={k} href={code} text={<code>{code}</code>} /> : <code key={k}>{code}</code>);
+    } else if (tok.startsWith("**") || tok.startsWith("__")) nodes.push(<strong key={k}>{inline(tok.slice(2, -2), k)}</strong>);
     else if (tok.startsWith("~~")) nodes.push(<s key={k}>{tok.slice(2, -2)}</s>);
     else if (tok.startsWith("*") || tok.startsWith("_")) nodes.push(<em key={k}>{inline(tok.slice(1, -1), k)}</em>);
+    else if (/^https?:/i.test(tok)) nodes.push(link(tok, tok, k));
     else if (tok.startsWith("!")) {
       // Never loaded from here. A remote address becomes a link; anything else is just its words.
       const [, alt, path] = /^!\[([^\]]*)\]\(<?([^)>]*)>?\)$/.exec(tok)!;

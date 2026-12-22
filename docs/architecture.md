@@ -20,8 +20,9 @@ flowchart LR
 ```
 
 `bin/fleet-ide` starts the daemon if needed and opens the window. Each run has its own `fx`
-process. It starts when you begin to type and closes after 10 idle minutes; reading an old run
-starts nothing. Checks get boxes of their own. From inside the box the one host port reaches two
+process. It starts when you begin to type and closes after 10 idle minutes, unless you have a server
+of it open; reading an old run starts nothing. A click on a local address in a reply opens that one
+port of the box on this computer (`box-port.ts`), under another number when the port is taken here. Checks get boxes of their own. From inside the box the one host port reaches two
 things: a small MCP server, and a proxy that adds the key for OpenCode Go or OpenRouter. The MCP
 server has five tools:
 
@@ -118,7 +119,7 @@ All paths are under `server/src/`.
 | `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts` | Events, tool steps, helpers. |
 | `run/changes.ts`, `run/history.ts`, `run/recover.ts` | Diffs, undo, clean-up after a restart. |
 | `run/prompt.ts`, `run/skills.ts` | The agent's instructions, helper roles, your skills. |
-| `box.ts`, `box-view.ts`, `box-home.ts`, `box-git.ts`, `box-cover.ts` | The sealed box. |
+| `box.ts`, `box-view.ts`, `box-home.ts`, `box-git.ts`, `box-cover.ts`, `box-port.ts` | The sealed box. |
 | `secret-files.ts` | The one list of secret-looking names. |
 | `snapshots.ts`, `snapshots-take.ts` and siblings | Shadow git: record, compare, restore. |
 | `attic.ts`, `attic-restore.ts` | Copies of files a snapshot leaves out, and their undo. |

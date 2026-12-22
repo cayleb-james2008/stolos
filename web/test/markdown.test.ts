@@ -26,6 +26,18 @@ test("the formatting agents really use", () => {
   for (const part of ["<h1>Title</h1>", "line one<br/>line two", "<ul><li>item one continued</li><li>item two</li></ul>", "<ol><li>first</li></ol>", '<pre data-lang="ts"><code>const x = 1 &lt; 2;</code></pre>', "<td>alpha</td><td><code>b</code></td>"]) assert.ok(blocks.replace(/<td[^>]*>/g, "<td>").includes(part), part);
 });
 
+test("code between two backticks may hold backticks", () => {
+  const html = render("| case | verdict |\n|---|---|\n| ``x=`date -u` `` | blocked |\n| `` `b` `` | fine |\n\nrun ``echo `date`-x`` or `plain`, not ``open");
+  for (const part of ["<code>x=`date -u` </code>", "<code>`b`</code>", "<code>echo `date`-x</code> or <code>plain</code>, not ``open"]) assert.ok(html.includes(part), part + " in " + html);
+});
+
+test("an address is a link without any marks around it", () => {
+  const html = render("Up at http://localhost:5199/a_b?c=1. See (https://example.com/x), `http://localhost:3000` and `curl http://localhost:3000`.");
+  for (const href of ["http://localhost:5199/a_b?c=1", "https://example.com/x", "http://localhost:3000"]) assert.ok(html.includes('href="' + href + '"'), href + " in " + html);
+  assert.ok(html.includes("><code>http://localhost:3000</code></a>"));
+  assert.equal(html.match(/<a /g)!.length, 3);
+});
+
 test("a name with underscores keeps them", () => {
   const html = render("set MAX_RETRY_COUNT in my_long_name.py, _really_ and __now__");
   assert.ok(html.includes("MAX_RETRY_COUNT in my_long_name.py, <em>really</em> and <strong>now</strong>"), html);
