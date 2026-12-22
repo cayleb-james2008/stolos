@@ -69,6 +69,7 @@ export function fixtureServer() {
       return method === "POST" ? { ok: true } : learned;
     }
     if (url.pathname === "/api/skills") return { skills: base.skills };
+    if (p[0] === "projects" && p[2] === "next" && method === "GET") return { points: fixture.next ?? [] };
     if (url.pathname === "/api/search/runs") {
       const q = (url.searchParams.get("q") || "").toLowerCase();
       return { results: base.said.filter((h) => h.snippet.toLowerCase().includes(q)) };

@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { listSkills } from "./fleet.ts";
-import { validateConfiguredVaultPath } from "./vault-path.ts";
+import { validateConfiguredVaultPath, vaultFolder } from "./vault-path.ts";
+import { projectNext } from "./memory.ts";
 import { APP_VERSION } from "./version.ts";
 import { expandHome, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
@@ -119,6 +120,14 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       const parts = pathname.split("/").filter(Boolean);
       if (await connectionRoutes(req, res, method, parts)) return;
       if (await learnedRoutes(req, res, method, parts)) return;
+
+      if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "next" && parts.length === 4 && method === "GET") {
+        const id = decodeParam(parts[2]);
+        if (id === null) return sendJson(res, 400, { error: "Bad project id" });
+        const project = store.getProject(id);
+        if (!project) return sendJson(res, 404, { error: "Unknown project" });
+        return sendJson(res, 200, { points: await projectNext(project.path, vaultFolder(store.getVaultPath())) });
+      }
 
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {
         await readJson(req);
