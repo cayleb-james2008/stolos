@@ -6,8 +6,6 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [Unreleased]
-
 ### Added
 
 - `npm run copy -- DIR` starts a second app to try things in, with its own port, data and notes and a
