@@ -79,7 +79,7 @@ test('ChatGPT: signed in by the file being there; only three preferences come fr
   assert.equal(first.state, 'ready');
   assert.equal(first.models[0]!.id, 'gpt-6-luna');
   for (let i = 0; i < 100 && (await by(connections, 'chatgpt')).models.length < 2; i++) await sleep(50);
-  assert.deepEqual((await by(connections, 'chatgpt')).models.map((m) => m.id), ['gpt-6-luna', 'gpt-6-sol']);
+  assert.deepEqual((await by(connections, 'chatgpt')).models.map((m) => m.id + ' ' + m.name), ['gpt-6-luna GPT-6 Luna', 'gpt-6-sol GPT-6 Sol']);
   assert.deepEqual((await connections.fxSettings()).json, { provider: 'codex', providers: {}, models: { codex: 'gpt-6-luna' }, effort: 'high' });
   assert.deepEqual(connections.fxModel('chatgpt', 'gpt-6-sol'), { provider: 'codex', model: 'gpt-6-sol' });
 });

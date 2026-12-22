@@ -77,6 +77,15 @@ test("picking a model sets provider, model, effort in that order and new runs st
   assert.equal((await f.go("still usable?")).result.word, "ANSWERED");
 });
 
+test("before he picks a model, a new run names the one fx used last", { skip }, async (t) => {
+  const f = await fixture(t);
+  await f.go("hello");
+  const used = f.store.getSession(f.id)!;
+  assert.ok(used.model);
+  const next = await f.runs.create(f.projectId);
+  assert.deepEqual([next.session.model, next.session.provider, next.session.connection], [used.model, used.provider, undefined]);
+});
+
 async function served(t: any, opts: Parameters<typeof fixture>[1] = {}) {
   const f = await fixture(t, opts);
   const server = createHttpServer({ runs: f.runs, store: f.store, staticDir: path.join(f.root, "none"), port: 0 });

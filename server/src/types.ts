@@ -14,6 +14,8 @@ export type SessionRec = {
   projectId: string;
   fxSessionId: string | null;
   title: string;
+  /** He gave the title himself; fx's never replaces it. */
+  titleLocked?: true;
   createdAt: number;
   updatedAt: number;
   status: SessionStatus;

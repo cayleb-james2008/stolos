@@ -109,6 +109,9 @@ export const bundled = (service: string): Model[] =>
   preferredFirst((service === 'opencode-go' ? GO_BUNDLED : OPENROUTER_BUNDLED).map(fromRow));
 
 /** fx knows what his ChatGPT plan offers; it reads its own sign-in, we do not. */
+/** For ChatGPT fx lists only ids: gpt-6-luna is GPT-6 Luna. */
+const spoken = (id: string) => id.replace(/^gpt-/, 'GPT-').replace(/-([a-z])/g, (_, first: string) => ' ' + first.toUpperCase());
+
 export async function codexModels(saved?: string): Promise<Model[]> {
   const out = await new Promise<string>((done) => {
     const child = spawn('fx', ['models', '--json'], {
@@ -122,7 +125,7 @@ export async function codexModels(saved?: string): Promise<Model[]> {
   });
   const listed: Json[] = (JSON.parse(out) as Json).models ?? [];
   return preferredFirst(listed.map((m) => ({
-    id: String(m.id), name: String(m.name ?? m.id), efforts: efforts(m.reasoning_efforts),
+    id: String(m.id), name: String(m.name ?? spoken(String(m.id))), efforts: efforts(m.reasoning_efforts),
     context: m.context_window ?? null, output: null, pictures: true, responses: false, free: false,
   })));
 }

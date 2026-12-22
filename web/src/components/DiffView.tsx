@@ -24,7 +24,9 @@ export function DiffView({ diff, tall }: { diff: DiffPreview; tall?: boolean }) 
 export function Counts({ added, removed }: { added: number; removed: number }) {
   return (
     <span className="nums shrink-0 font-normal">
-      <span className="text-good">+{added}</span> <span className="text-bad">−{removed}</span>
+      {(added > 0 || !removed) && <span className="text-good">+{added}</span>}
+      {added > 0 && removed > 0 && " "}
+      {removed > 0 && <span className="text-bad">−{removed}</span>}
     </span>
   );
 }
