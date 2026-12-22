@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A new run's start screen offers up to two open points from the project note's Next section, after a
+  failing check and an unfinished plan and before the last run. A click writes the point into the
+  message box without sending it.
+
 ### Fixed
 
 - When a plan is used up, the same turn goes on with another ready model by itself and one line says

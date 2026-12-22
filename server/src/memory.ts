@@ -42,6 +42,47 @@ function noteFile(named: string | undefined, vault: string | null, home: string)
   }
 }
 
+/** True for a Next point that says it is already done. */
+function pointDone(text: string): boolean {
+  const plain = text.replace(/[*_`]+/g, "").trim();
+  return /^(?:\[[xX]\]|(?:done|finished|completed)\b|✅|✔|~~)/i.test(plain)
+    || /(?:\((?:done|finished|complete)\)|\[(?:done|x)\]|—\s*(?:done|finished|complete)|-\s*(?:done|finished|complete))\s*$/i.test(plain);
+}
+
+/** Up to two open points from a note's Next section. */
+export function nextPoints(text: string): string[] {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^##\s+Next\b/i.test(line.trim()));
+  if (start < 0) return [];
+  const out: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^#{1,6}\s/.test(line.trim())) break;
+    const point = /^\s*(?:[-*+]|\d+[.)])\s+(.+?)\s*$/.exec(line)?.[1]?.trim();
+    if (point && !pointDone(point)) out.push(point);
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+/** This project's own note in the vault, found the same way the agent's memory finds it. */
+export async function projectNotePath(project: string, vault: string | null): Promise<string | null> {
+  if (!vault) return null;
+  const fromVault = await notes(project, vault).catch(() => "");
+  const named = [...fromVault.matchAll(/^PROJECT NOTE .*?((?:~|\/)\S+?\.md)/gm)][0]?.[1];
+  return noteFile(named, vault, os.homedir());
+}
+
+/** Up to two open points from the Next section of this project's own note. */
+export async function projectNext(project: string, vault: string | null): Promise<string[]> {
+  const file = await projectNotePath(project, vault);
+  if (!file) return [];
+  try {
+    return nextPoints(fs.readFileSync(file, "utf8"));
+  } catch {
+    return [];
+  }
+}
+
 const plural = (n: number, one: string) => n + " " + one + (n === 1 ? "" : "s");
 
 export async function startingMemory(opts: { project: { name: string; path: string }; vault: string | null; recentRuns: string; boxed: boolean }): Promise<Memory> {

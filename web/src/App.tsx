@@ -274,7 +274,7 @@ export default function App() {
                     onError={onError}
                   />
                 </div>
-                {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} onOpen={openRun} onWrite={write} /></div>}
+                {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} projectId={projectId} onOpen={openRun} onWrite={write} /></div>}
               </>
             )}
           </main>

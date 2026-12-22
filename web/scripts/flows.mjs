@@ -156,6 +156,17 @@ try {
     assert.deepEqual(sent(calls, "/config"), { configId: "mode", value: "ask" });
   });
 
+  await flow("a project note's next point fills the box and sends nothing", "next-note", async (page, calls) => {
+    await page.getByRole("list", { name: "Ways to begin" }).waitFor();
+    const buttons = page.getByRole("list", { name: "Ways to begin" }).getByRole("button");
+    await page.getByRole("button", { name: /Add invoice totals/ }).waitFor();
+    assert.equal(await buttons.count(), 3);
+    await page.getByRole("button", { name: /Add invoice totals/ }).click();
+    assert.equal(await box(page).inputValue(), "Add invoice totals");
+    await page.waitForTimeout(150);
+    assert.ok(!calls.some(([p]) => p.endsWith("/prompt")));
+  });
+
   await flow("the used-up plan opens the model picker", "plan-used-up", async (page, calls) => {
     await page.getByRole("button", { name: "Pick another model" }).click();
     await page.getByRole("textbox", { name: "Search models" }).fill("sol");
