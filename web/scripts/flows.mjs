@@ -212,6 +212,36 @@ try {
     await page.getByRole("switch", { name: /Practise/, checked: false }).waitFor();
   });
 
+  await flow("a wide table fades the hidden side, and the fade goes at the end", "fix-verified", async (page) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(url);
+    await page.locator("textarea").waitFor();
+    const table = JSON.stringify({
+      piece: "table",
+      title: "Invoices",
+      columns: ["Invoice", "Date", "Customer", "Status", "Days", "Amount", "Owner", "Note"],
+      rows: [["1042", "2026-12-01", "Harbor Studio", "Open", "12", "$1,240.00", "Mara", "Waiting on approval"], ["1043", "2026-12-04", "North Pier", "Paid", "8", "$860.00", "Lee", "Sent today"]],
+    });
+    server.emit("message.delta", { role: "agent", messageId: "m1", text: "Here is the table.\n\n```ui\n" + table + "\n```" });
+    const region = page.getByRole("region", { name: "Invoices, scrolls sideways" });
+    await region.waitFor();
+    await page.waitForFunction(() => document.querySelector('[aria-label="Invoices, scrolls sideways"]')?.getAttribute("data-fade") === "right");
+    const faded = await region.evaluate((el) => getComputedStyle(el).maskImage);
+    assert.notEqual(faded, "none");
+    await region.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+    await page.waitForFunction(() => document.querySelector('[aria-label="Invoices, scrolls sideways"]')?.getAttribute("data-fade") === "left");
+    const atEnd = await region.evaluate((el) => getComputedStyle(el).maskImage);
+    assert.ok(!atEnd.includes("calc(100% - 32px)"), "the right fade is gone at the end: " + atEnd);
+    await region.evaluate((el) => (el.scrollLeft = 0));
+    await page.waitForFunction(() => document.querySelector('[aria-label="Invoices, scrolls sideways"]')?.getAttribute("data-fade") === "right");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[aria-label="Invoices, scrolls sideways"]');
+      return el && el.getAttribute("data-fade") === "none";
+    });
+    assert.equal(await region.evaluate((el) => getComputedStyle(el).maskImage), "none");
+  });
+
   await flow("opening 5,000 events takes under 300 ms", "long-run", async (page) => {
     const times = [];
     for (let i = 0; i < 5; i++) {

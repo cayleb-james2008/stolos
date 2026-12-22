@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A wide table fades the edge where columns are hidden, so it shows that there is more sideways.
+  The fade goes at the end and when everything fits.
+
 ## [0.11.1] — 2026-12-22
 
 ### Fixed

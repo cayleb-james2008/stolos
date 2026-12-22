@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { cellNumber, numericColumn } from "@/lib/chart-scale";
 import { withoutMarks } from "@/lib/format";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Figure } from "./Figure.tsx";
 
 const SHOWN = 10;
+const EDGE = 32;
 type Sort = { column: number; down: boolean } | null;
 
 export function sortRows(rows: Cell[][], sort: Sort, numeric: boolean, plain: (c: Cell) => string): Cell[][] {
@@ -26,6 +27,34 @@ export function sortRows(rows: Cell[][], sort: Sort, numeric: boolean, plain: (c
 export function Table({ title, columns, rows, left, render }: { title?: string; columns: string[]; rows: Cell[][]; left?: number; render?: (text: string, key: string) => ReactNode }) {
   const [sort, setSort] = useState<Sort>(null);
   const [all, setAll] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ left: false, right: false });
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setFade((was) => (was.left === left && was.right === right ? was : { left, right }));
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    if (el.firstElementChild) watch.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      watch.disconnect();
+    };
+  }, []);
+  const mask = fade.left && fade.right
+    ? `linear-gradient(to right, transparent, #000 ${EDGE}px, #000 calc(100% - ${EDGE}px), transparent)`
+    : fade.left
+      ? `linear-gradient(to right, transparent, #000 ${EDGE}px)`
+      : fade.right
+        ? `linear-gradient(to right, #000 calc(100% - ${EDGE}px), transparent)`
+        : "none";
+  const edge = fade.left && fade.right ? "both" : fade.left ? "left" : fade.right ? "right" : "none";
   const plain = (c: Cell) => (render ? withoutMarks(String(c)) : String(c));
   const draw = (c: Cell, key: string) => (render ? render(String(c), key) : c);
   const numbers = columns.map((_, i) => numericColumn(rows.map((r) => r.map(plain)), i));
@@ -37,7 +66,7 @@ export function Table({ title, columns, rows, left, render }: { title?: string; 
 
   return (
     <Figure title={title} label={title ?? "Table"}>
-      <div className="-my-1 overflow-x-auto" tabIndex={0} role="region" aria-label={(title ?? "Table") + ", scrolls sideways"}>
+      <div ref={scroller} data-fade={edge} style={{ maskImage: mask, WebkitMaskImage: mask }} className="-my-1 overflow-x-auto" tabIndex={0} role="region" aria-label={(title ?? "Table") + ", scrolls sideways"}>
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr>
