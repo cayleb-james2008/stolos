@@ -6,6 +6,13 @@ import { bringBack } from "../attic-restore.ts";
 export type Trees = { events: Events; snapshots: Snapshots; sessionId: string; project: string };
 
 const notFound = (message: string) => Object.assign(new Error(message), { status: 404 });
+export const AFTER_STOP = "Changed after Stolos had stopped";
+
+/** A file he changed while Stolos was down is his: Undo leaves it. */
+export const keptLater = (files: FileChange[], paths: string[]): FileChange[] => {
+  const set = new Set(paths);
+  return files.map((f) => (set.has(f.path) && f.status !== "deleted" ? { ...f, kept: false, later: true, note: AFTER_STOP } : f));
+};
 
 /** The trees around one turn, or around all of the run's changes, and the files lost that neither tree holds. */
 function span(at: Trees, turn: string): { from: string; to: string; lost: Map<string, FileChange> } | null {

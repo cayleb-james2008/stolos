@@ -63,7 +63,7 @@ function orderLine(shared: Shared, rec: SessionRec, project: string, message: st
 /** The reminder, the rules as they are now, so a forgotten one is gone at once, the order that still holds, and Fleet's
  *  note on the skills that fit. A practice run gets exactly the rules being tried and no skills; a coach or a judge gets
  *  neither. */
-async function beside(shared: Shared, agent: Agent, rec: SessionRec, message: string): Promise<string[]> {
+export async function beside(shared: Shared, agent: Agent, rec: SessionRec, message: string): Promise<string[]> {
   const { id, projectId, practice } = rec;
   if (practice?.bare) return [];
   const rules = learnedPart(practice ? practice.rules : shared.learned.textFor(projectId));

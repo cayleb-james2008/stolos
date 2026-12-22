@@ -24,7 +24,8 @@
 - Secret-looking names come from one list, `server/src/secret-files.ts`.
 - Keys stay in the daemon. Never put one in the box, a log, an event or an error message.
 - The box, the snapshots and undo must fail closed: hide, keep or say so when unsure.
-- A restart must close whatever was open, and say it was stopped.
+- A restart closes whatever was open and says it was stopped, unless a killed turn goes on once
+  by itself in the same turn (never after Stop, in practice, or more than 12 hours later).
 
 ## Screen
 

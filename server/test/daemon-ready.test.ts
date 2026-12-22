@@ -27,9 +27,13 @@ test("with a recovery that takes 5 seconds, health answers in under one and a me
   const project = await api<{ project: { id: string } }>(d, "POST", "/api/projects", { path: projectDir });
   const created = await api<{ session: { id: string } }>(d, "POST", "/api/sessions", { projectId: project.project.id });
   const sessionId = created.session.id;
+  // Stop first, so this killed turn does not go on by itself: the test is about slow recovery.
+  fs.mkdirSync(path.join(projectDir, ".fake-fx"), { recursive: true });
+  fs.writeFileSync(path.join(projectDir, ".fake-fx", "ignore-cancel"), "");
   const script = { do: [{ write: ["one.js", "one changed\n"] }, { hang: true }] };
   await api(d, "POST", `/api/sessions/${sessionId}/prompt`, { text: "go " + JSON.stringify(script) });
   await waitFor(() => fs.readFileSync(path.join(projectDir, "one.js"), "utf8") === "one changed\n", 10_000, "the turn's edit");
+  await api(d, "POST", `/api/sessions/${sessionId}/cancel`, {});
   // Let the debounced state save write the running status.
   await new Promise((resolve) => setTimeout(resolve, 300));
   await stopDaemon(d, true);

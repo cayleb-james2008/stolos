@@ -22,6 +22,8 @@ import { Delivery } from "./delivery.ts";
 import { switchFallback, workedThisTurn } from "./fallback.ts";
 import { leftOver, retold, unheardIn } from "./heard.ts";
 import { messageBlocks } from "./message.ts";
+import { resumeRun } from "./resumed.ts";
+import type { ResumeTurn } from "./recover.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -167,6 +169,11 @@ export class Run extends Session {
     return messageBlocks(this.shared, this.agent, this.rec(), message, images, unheard);
   }
 
+  /** A turn killed with the app goes on by itself: same turn, same start, all words it never had. */
+  resume(info: ResumeTurn): Promise<void> {
+    return resumeRun(this as never, info);
+  }
+
   private host(): TurnHost {
     return {
       project: this.agent.project().path,
@@ -262,7 +269,10 @@ export class Run extends Session {
 
   cancel(): { ok: boolean } {
     this.manual?.abort();
-    this.turn?.stop();
+    const turn = this.turn;
+    // A Stop is his: after it, a restart must not go on by itself.
+    if (turn && !turn.signal.aborted) this.emit("turn.cancelled", { turnId: turn.id });
+    turn?.stop();
     return { ok: true };
   }
 
