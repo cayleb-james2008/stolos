@@ -2,6 +2,9 @@ import type { Agent } from "./agent.ts";
 import { loginRanOut, SIGNED_OUT } from "./login.ts";
 import type { Block } from "./turn.ts";
 
+/** Why the model service said no. `words`: it may be what was said, and not the state of the plan, the key or the line. */
+export type Refusal = { line: string; limit: boolean; words: boolean };
+
 export type LimitHooks = {
   /** Practice runs never switch. */
   practice: () => boolean;
@@ -16,11 +19,13 @@ const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms).u
 /** The messages of one run on their way to fx, and what came back instead of an answer. */
 export class Delivery {
   /** Why the model service ended this turn. */
-  refused: { line: string; limit: boolean } | null = null;
+  refused: Refusal | null = null;
   /** Steering messages fx has not yet taken or refused. */
   steers: Promise<void>[] = [];
   private sending: Promise<unknown> = Promise.resolve();
   private resent = false;
+  /** The engine does not remember the message it was sent last. */
+  private forgot = false;
   private tried = new Set<string>();
   private agent: Agent;
   private needsLogin: () => boolean;
@@ -77,14 +82,19 @@ export class Delivery {
   private async deliver(blocks: Block[], left: () => void) {
     const engine = this.agent.engine;
     if (!engine?.alive) throw new Error("The engine disconnected.");
+    this.forgot = false;
     const sent = engine.prompt(blocks);
     left();
-    // One that went down with the message may not have kept it.
-    this.sending = sent.catch(() => {}).then(() => engine.alive && this.agent.told());
+    this.sending = sent.then((res) => void (this.forgot = Boolean(res?.forgotten)), () => {}).then(() => this.had && this.agent.told());
     const result = await sent;
     // A steering message that fx refused must be queued before the turn moves on.
     await this.steered();
     return result;
+  }
+
+  /** Whether the engine still has the message it was sent last. One that went down with it may not have kept it. */
+  get had(): boolean {
+    return Boolean(this.agent.engine?.alive) && !this.forgot;
   }
 
   /** Every steering message has been taken or refused. */

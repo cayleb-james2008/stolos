@@ -142,9 +142,9 @@ test("Claude Code goes away: words it had not taken yet go along with the next m
   f.runs.steer(f.id, "And the door.");
   const { end } = await done;
   assert.equal(end.stopReason, "connection_lost");
-  assert.deepEqual(end.unheard, ["And the door."]);
+  assert.equal(end.unheard.length, 2, "it may have gone down before it had saved the first one");
   await f.go("Go on.");
-  assert.match(told(f), /ended before it reached you:\n\nAnd the door\.\nGo on\./);
+  assert.match(told(f), /may not have reached you:\n\ngo [^\n]*\n\nAnd the door\.\nGo on\./);
 });
 
 test("a sign-in that is billed by use starts nothing", { skip }, async (t) => {

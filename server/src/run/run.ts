@@ -15,10 +15,10 @@ import { pastChecks, refusedCommands } from "./history.ts";
 import type { Shared } from "./shared.ts";
 import { Session, conflict } from "./session.ts";
 import { otherService } from "./launch.ts";
-import { waitCard } from "./folders.ts";
 import { Delivery } from "./delivery.ts";
 import { switchFallback, workedThisTurn } from "./fallback.ts";
-import { messageBlocks, retold } from "./message.ts";
+import { leftOver, retold, unheardIn } from "./heard.ts";
+import { messageBlocks } from "./message.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -53,9 +53,7 @@ export class Run extends Session {
       onCard: (change) => this.onCard(change),
       onConfig: (options) => this.agent.setOptions(options),
       onHelperStep: (name, step) => this.helpers.tell(name, step),
-      onRefused: (line, limit) => {
-        this.delivery.refused = { line, limit };
-      },
+      onRefused: (no) => void (this.delivery.refused = no),
       said: () => this.turn?.words[0] ?? "",
     });
     this.agent = new Agent(shared, id, {
@@ -74,9 +72,13 @@ export class Run extends Session {
     });
     this.delivery = new Delivery(this.agent, shared.steerTimeoutMs, () => !otherService(this.rec()), {
       practice: () => Boolean(this.rec().practice),
-      worked: () => workedThisTurn(this.shared.events.eventsFor(this.id)),
+      worked: () => workedThisTurn(this.log),
       switchModel: (tried, line) => switchFallback({ shared, rec: this.rec(), tried, line, use: (choice) => this.agent.useModel(choice), emit: (text) => this.emit("notice", { text, tone: "info" }) }),
     });
+  }
+
+  private get log() {
+    return this.shared.events.eventsFor(this.id);
   }
 
   private cardsNow(): Cards {
@@ -111,7 +113,7 @@ export class Run extends Session {
     if (this.busy) throw conflict("The run is busy; try again in a moment.");
     this.clearIdle();
     this.agent.project(); // says so when the folder is gone
-    const unheard = this.unheard().filter((words) => words !== message);
+    const unheard = unheardIn(this.log).filter((words) => words !== message);
     const turn = new Turn(this.host(), message, [...unheard, retold(message, images)]);
     this.turn = turn;
     // In a practice run there is nobody to ask, so no card may open; the box holds it in.
@@ -142,11 +144,6 @@ export class Run extends Session {
     return { turnId: turn.id };
   }
 
-  /** What he said up to the end of the last turn and no engine has had. */
-  private unheard(): string[] {
-    return (this.shared.events.eventsFor(this.id).findLast((e) => e.type === "turn.ended")?.data.unheard ?? []) as string[];
-  }
-
   private async blocks(message: string, images: PromptImage[], unheard: string[]): Promise<Block[]> {
     // Starts the engine again when the mode or the files that must be covered changed during a wait.
     await this.agent.ensure();
@@ -156,7 +153,7 @@ export class Run extends Session {
   private host(): TurnHost {
     return {
       project: this.agent.project().path,
-      folder: (signal) => this.takeFolder(signal),
+      folder: (signal) => this.shared.folders.takeOrAsk(this.agent.project().path, this.about, signal, this.asks),
       snapshots: this.shared.snapshots,
       box: this.agent.box(),
       agentTmp: this.agent.boxed ? "/tmp" : this.agent.tmp,
@@ -168,36 +165,21 @@ export class Run extends Session {
       timeoutMs: this.shared.checkTimeoutMs,
       phase: (phase) => this.move(phase),
       send: (blocks, signal, left) => this.delivery.send(blocks, signal, left),
+      had: () => this.delivery.had,
       cancel: () => this.cancelFx(),
       outsideCount: () => this.outside?.count ?? 0,
-      earlierChecks: () => pastChecks(this.shared.events.eventsFor(this.id)),
-      refused: (thisTurn) => {
-        const log = this.shared.events.eventsFor(this.id);
-        return refusedCommands(thisTurn ? log.slice(log.findLastIndex((e) => e.type === "turn.started") + 1) : log);
-      },
+      earlierChecks: () => pastChecks(this.log),
+      refused: (thisTurn) => refusedCommands(thisTurn ? this.log.slice(this.log.findLastIndex((e) => e.type === "turn.started") + 1) : this.log),
     };
-  }
-
-  /** He often has several runs in one project, so a run that would have to wait offers not to. */
-  private async takeFolder(signal: AbortSignal) {
-    const { folders } = this.shared;
-    const folder = this.agent.project().path;
-    const other = folders.blocker(folder);
-    if (!other) return folders.take(folder, this.about, signal);
-    const [now, over] = [new AbortController(), new AbortController()];
-    void this.asks.ask(waitCard(other), over.signal).then((a) => a.choice === "now" && now.abort());
-    const release = await folders.take(folder, this.about, signal, now.signal);
-    over.abort();
-    return release;
   }
 
   private async finish(turn: Turn, first: () => Promise<Block[]>): Promise<void> {
     const outcome = await turn.run(first).catch((err: Error) => ({ stopReason: "error", usage: null, error: String(err.message || err) }));
     await this.delivery.steered();
-    const { unheard } = turn;
+    const left = leftOver(this.log, turn.unheard, outcome.stopReason === "refusal" && this.delivery.refused?.words !== false);
     // After Stop or a failure he writes again anyway; here he would wait for something nobody does.
-    if (unheard.length && outcome.stopReason === "end_turn") this.emit("notice", { text: LATE, tone: "warn" });
-    this.emit("turn.ended", { turnId: turn.id, ...outcome, ...(unheard.length ? { unheard } : {}) });
+    if (left.unheard && outcome.stopReason === "end_turn") this.emit("notice", { text: LATE, tone: "warn" });
+    this.emit("turn.ended", { turnId: turn.id, ...outcome, ...left });
     this.turn = null;
     this.move("closing");
     this.move("idle");
@@ -252,7 +234,7 @@ export class Run extends Session {
     } else {
       this.delivery.steers.push(
         engine.steer(sent, 0).then(
-          (how) => void (how === "dropped" && turn.queue(sent)),
+          (how) => (how === "dropped" ? turn.queue(sent) : turn.taken(sent)),
           // The engine's turn ended before it took the message: it goes out as the next prompt.
           () => turn.queue(sent),
         ),

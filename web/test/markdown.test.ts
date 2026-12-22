@@ -20,6 +20,9 @@ test("HTML and script links in an answer stay text", () => {
 });
 
 test("the formatting agents really use", () => {
+  assert.match(render("~~a __b__ c~~"), /<s>a <strong>b<\/strong> c<\/s>/);
+  assert.match(render("**a *b* c** and ***d***"), /<strong>a <em>b<\/em> c<\/strong> and <strong><em>d<\/em><\/strong>/);
+  assert.match(render("2 ** 3 * 4 ** 5 and 2 * 3 * 4"), /2 \*\* 3 \* 4 \*\* 5 and 2 \* 3 \* 4/);
   const inline = render("**bold** *em* ~~gone~~ `code` [site](https://example.com/a?b=1)");
   for (const part of ["<strong>bold</strong>", "<em>em</em>", "<s>gone</s>", "<code>code</code>", 'href="https://example.com/a?b=1" target="_blank" rel="noreferrer noopener"']) assert.ok(inline.includes(part), part);
   const blocks = render("# Title\r\n\r\nline one\r\nline two\r\n\r\n- item one\r\n  continued\r\n- item two\r\n\r\n1. first\r\n\r\n```ts\r\nconst x = 1 < 2;\r\n```\r\n\r\n| Name | Value |\r\n| --- | :---: |\r\n| alpha | `b` |");

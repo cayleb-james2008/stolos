@@ -19,6 +19,8 @@ export type TurnHost = EvidenceHost & {
   phase: (phase: Phase) => void;
   /** `left` is called once the message is with the engine. */
   send: (blocks: Block[], signal: AbortSignal, left: () => void) => Promise<{ stopReason?: string; usage?: unknown }>;
+  /** Whether the engine still has the message it was sent last. */
+  had: () => boolean;
   /** Ask fx to stop; closes it when it does not answer in time. */
   cancel: () => Promise<void>;
   outsideCount: () => number;
@@ -39,8 +41,10 @@ export class Turn {
   /** What was checked, and on which files. */
   readonly evidence: Evidence;
   private queued: string[] = [];
-  /** His words in the message that goes out next, until it has left. */
+  /** His words in the message that goes out next or is with the engine, until it is known to have them. */
   private going: string[];
+  /** The engine has a message in hand. */
+  private out = false;
   /** True once the first message has left, so fx has something to steer. */
   begun = false;
   /** Lines the agent has added to his note. */
@@ -73,7 +77,12 @@ export class Turn {
     this.queued.push(text);
   }
 
-  /** What he said and no engine has had. */
+  /** What he added and the engine took into its work. */
+  taken(text: string): void {
+    if (this.out) this.going.push(text);
+  }
+
+  /** What he said and no engine is known to have. */
   get unheard(): string[] {
     return [...this.going, ...this.queued].filter(Boolean);
   }
@@ -175,7 +184,7 @@ export class Turn {
 
   /** The prompt, but a stop must end the wait even when fx does not answer. */
   private async send(blocks: Block[]) {
-    const sent = this.host.send(blocks, this.signal, () => (this.going = []));
+    const sent = this.host.send(blocks, this.signal, () => (this.out = true));
     sent.catch(() => {});
     let onAbort = () => {};
     const stopped = new Promise<null>((resolve) => {
@@ -186,6 +195,8 @@ export class Turn {
       return await Promise.race([sent, stopped]);
     } finally {
       this.signal.removeEventListener("abort", onAbort);
+      if (this.out && this.host.had()) this.going = [];
+      this.out = false;
     }
   }
 

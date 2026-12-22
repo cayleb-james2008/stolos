@@ -87,13 +87,23 @@ files where the disk cannot share blocks (named, not restored), an ignored file 
 rather than deleted, links that Git ignores, and a turn cut off by a restart.
 
 Stop works in every phase. While the agent works, what you type steers the same turn; once the work is
-over it begins the next one. What you said and the agent never had, because you stopped it or it failed
-first, is kept with the end of the turn (`unheard`) and goes along with your next message. A second run
-in the same folder waits for the first and asks whether to start anyway. If you say so, both work in
-it at once: both results name the other run (`shared`), Undo is left out except for lost files that no
-snapshot holds, neither repairs a check that broke, and practice leaves such turns out. If the daemon dies in the middle of a turn, the
-next start marks the turn as stopped; what the agent had already changed stays in your files, without
-an Undo.
+over it begins the next one.
+
+Your words count as heard once an engine that had them ended its part alive and still remembers them
+(`run/heard.ts`, `run/delivery.ts`). All others are kept with the end of the turn (`unheard`) and go
+along with your next message, which says that they may not have arrived: better twice than never. The
+one exception is a message the model service turned down twice for what is in it. That one stays behind,
+or it would block the run for good. When the daemon dies in the middle of a turn, the next start marks
+the turn as stopped and keeps everything you said in it; what the agent had already changed stays in
+your files, without an Undo.
+
+Every request of the screen that changes something carries a name (`x-request-id`). When its answer gets
+lost, the screen asks once more under the same name and gets the first answer; it is not done twice
+(`once.ts`).
+
+A second run in the same folder waits for the first and asks whether to start anyway. If you say so,
+both work in it at once: both results name the other run (`shared`), Undo is left out except for lost
+files that no snapshot holds, neither repairs a check that broke, and practice leaves such turns out.
 
 ## Practice
 
@@ -133,7 +143,7 @@ All paths are under `server/src/`.
 
 | Module | Job |
 | --- | --- |
-| `main.ts`, `server.ts`, `routes/` | Start, request guard, HTTP API, static screen. |
+| `main.ts`, `server.ts`, `once.ts`, `routes/` | Start, request guard, one answer per request, HTTP API, static screen. |
 | `run/runs.ts`, `run/run.ts`, `run/session.ts` | All runs, one run, its state between turns. |
 | `run/turn.ts`, `run/evidence.ts`, `run/proof.ts` | The turn loop and what counts as proof. |
 | `run/compare.ts`, `run/old-tests.ts`, `run/manual.ts` | New or old failure, old tests, "Check now". |
@@ -143,7 +153,7 @@ All paths are under `server/src/`.
 | `claude/stream.ts`, `claude/tools.ts` | What it reports, in the words of `fx`. |
 | `claude/folder.ts`, `claude/skills.ts`, `claude/prompt.ts`, `box-claude.ts` | What it gets and what it sees. |
 | `claude/account.ts`, `claude/program.ts` | Its models and your plan's usage; where it is installed. |
-| `run/message.ts`, `run/delivery.ts`, `run/login.ts` | A message, its way to the engine; the ChatGPT sign-in. |
+| `run/message.ts`, `run/delivery.ts`, `run/heard.ts`, `run/login.ts` | A message, its way to the engine, what was not heard; the ChatGPT sign-in. |
 | `run/handover.ts`, `run/fallback.ts` | What a new engine is told; the next model when a plan is used up. |
 | `run/listener.ts`, `run/door.ts`, `run/agent-tools.ts`, `run/outside.ts` | The agent's tools, and approved commands. |
 | `run/asks.ts`, `run/permission.ts` | Cards waiting for your answer. |

@@ -4,6 +4,7 @@ import type { FleetEvent, ToolState } from "../types.ts";
 import type { Store } from "../store.ts";
 import type { Events } from "./events.ts";
 import type { Snapshots } from "../snapshots.ts";
+import { cutOff } from "./heard.ts";
 import { changedTurns, openTurn } from "./history.ts";
 import { sweep } from "../attic.ts";
 import { sweepFolders } from "../claude/folder.ts";
@@ -37,8 +38,8 @@ function closeOpen(store: Store, events: Events, sessionId: string, log: FleetEv
     else if (ev.type === "check" && d.state === "running") emit("check", { ...d, state: "failed", line: RESTARTED });
   }
   if (turn) {
-    emit("result", { turnId: turn, word: "STOPPED", line: RESTARTED, reason: RESTARTED + " Anything it had already changed is still in your files. Send your message again to carry on.", source: "ts", seconds: 0, undo: { ready: false } });
-    emit("turn.ended", { turnId: turn, stopReason: "connection_lost", usage: null, recovered: true });
+    emit("result", { turnId: turn, word: "STOPPED", line: RESTARTED, reason: RESTARTED + " Anything it had already changed is still in your files. Your next message carries on from there.", source: "ts", seconds: 0, undo: { ready: false } });
+    emit("turn.ended", { turnId: turn, stopReason: "connection_lost", usage: null, recovered: true, unheard: cutOff(log) });
     store.updateSession(sessionId, { lastStopReason: "connection_lost" });
   }
 }

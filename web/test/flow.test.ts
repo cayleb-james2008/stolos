@@ -59,6 +59,23 @@ test("underscores inside a word are part of it", () => {
   }
 });
 
+test("a mark inside another one has its end put to it too", () => {
+  for (const text of ["**a __b c__ d** e", "*__a b__* c", "~~__a b__~~ c", "__a **b c** d__ e", "**a `b c` d** e", "a **b *c d* e** f", "***a b*** c", "**[a b](c)** d", "**a `b c` d e** f", "**a [b c](d) e f** g", "[a *b* c](d) e", "`[` a b"]) {
+    for (let place = 0; place < text.length; place++) {
+      // Its end is known already, or still on its way.
+      for (const from of [text, text.slice(0, place + 1)]) {
+        const shown = written(from, place);
+        for (const mark of ["_", "*", "~", "`"]) assert.equal((shown.split(mark).length - 1) % 2, 0, JSON.stringify([from, place, shown]));
+        assert.doesNotMatch(shown.replace(/`[^`]*`/g, ""), /\[[^\]]*$|\]\([^)]*$/, JSON.stringify([from, place, shown]));
+      }
+    }
+  }
+  assert.equal(written("**a __b c__ d** e", 7), "**a __b__**");
+  assert.equal(written("a **b *c d* e** f", 9), "a **b *c***");
+  assert.equal(written("**Run `npm test` first and", 22), "**Run `npm test` first**");
+  assert.equal(written("a *" + "b ".repeat(100) + "`c d` e", 206), "a *" + "b ".repeat(100) + "`c`", "so long without an end it is only a sign");
+});
+
 test("a table shows whole rows, and none before the line under its head", () => {
   const table = "Look:\n\n| A | B |\n| --- | --- |\n| one | two |\n| three | fo";
   assert.equal(written(table, 12), "Look:\n\n");

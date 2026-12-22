@@ -4,6 +4,7 @@ import { oneLine } from "../util.ts";
 import { brokenSkillLinksNotice, parseSkillDiscoveryWarning } from "../skill-warnings.ts";
 import { loadSeenSkillLinks, saveSeenSkillLinks } from "../store-skill-warnings.ts";
 import type { Cards, CardChange } from "./cards.ts";
+import type { Refusal } from "./delivery.ts";
 import type { HelperStep } from "./helpers.ts";
 
 export type UpdateOptions = {
@@ -13,14 +14,22 @@ export type UpdateOptions = {
   cards: () => Cards;
   onCard: (change: CardChange) => void;
   onConfig: (options: any[]) => void;
-  onRefused: (line: string, limit: boolean) => void;
+  onRefused: (no: Refusal) => void;
   onHelperStep: (helper: string, step: HelperStep) => void;
   /** What he typed for the turn that runs now. */
   said: () => string;
 };
 
 /** fx's own wall of words when a model service says no; only the service's sentence is for him. */
-const REFUSED = /^API (?:request failed|access denied)(?: · HTTP (\d{3}))? · (?:[\w.-]+: )?([\s\S]+)$/;
+const REFUSED = /^API (?:request failed|access denied)(?: · HTTP (\d{3}))? · (?:([\w.-]+): )?([\s\S]+)$/;
+const NO_KEY = /^configured provider authentication failed\b/;
+
+function refusal(text: string): Refusal | null {
+  if (NO_KEY.test(text)) return { line: "This model service did not accept the key. Look at it in Settings.", limit: false, words: false };
+  const [, status = "", kind, line] = REFUSED.exec(text) ?? [];
+  // The connection to the service failed when the no is Stolos' own.
+  return line ? { line: line.trim(), limit: /^4(02|29)$/.test(status), words: /^4(00|13|22)$/.test(status) && kind !== "stolos" } : null;
+}
 
 /** One is how the other starts; marks, capitals and the `$name` of a called skill aside. */
 function sameStart(a: string, b: string): boolean {
@@ -45,13 +54,13 @@ export class Updates {
     const text = u.content?.type === "text" ? String(u.content.text ?? "") : "";
     switch (kind) {
       case "agent_message_chunk": {
-        const refused = REFUSED.exec(text.trim());
-        if (refused) return this.opts.onRefused(refused[2]!.trim(), refused[1] === "402" || refused[1] === "429");
+        const no = refusal(text.trim());
+        if (no) return this.opts.onRefused(no);
         if (text && !this.skillWarning(text)) emit("message.delta", { messageId: String(u.messageId || ""), role: "agent", text });
         return;
       }
       case "refused":
-        return this.opts.onRefused(String(u.text), u.limit === true);
+        return this.opts.onRefused({ line: String(u.text), limit: u.limit === true, words: false });
       case "helper_step":
         return this.opts.onHelperStep(String(u.agent), { tool: String(u.tool), text: String(u.text) });
       case "agent_thought_chunk":

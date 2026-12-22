@@ -260,6 +260,10 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const msg = JSON.parse(line);
   if (msg.type === "control_request") return control(msg);
   if (msg.type === "control_response") return waiting.get(msg.response.request_id)?.(msg.response.response);
+  if (flag("die")) {
+    fs.rmSync(path.join(notes, "die"));
+    process.exit(1);
+  }
   const texts = msg.message.content.filter((part) => part.type === "text").map((part) => part.text);
   const mail = { id: msg.uuid, texts, images: msg.message.content.length - texts.length };
   if (!turn) return void work(mail);

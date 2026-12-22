@@ -1,8 +1,9 @@
 // How much of a reply that is still being written can be shown: whole words, and never a mark without its meaning. A bold
 // phrase is bold from its first word on; a link, a table row and a lone "-" wait until it is clear what they are.
 // Between two underscores, one inside a word is part of the word. md-inline.tsx draws by the same rule.
-const MARK = /(`+)(?!`)[^\n]*?[^`]\1(?!`)|\*\*[^*\n]+\*\*|(?<!\w)__(?:[^_\n]|(?<=[^\W_])_(?=[^\W_]))+__(?!\w)|~~[^~\n]+~~|(?<![\w*])\*[^*\s][^*\n]*\*|(?<!\w)_(?=[^_\s])(?:[^_\n]|(?<=[^\W_])_(?=[^\W_]))+_(?!\w)|!?\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>]+/g;
-const BEGUN = /(?:^|[\s("'])(\*\*|__|~~|`|\*|_)(?=[^\s*_`~])[^\n]*$/;
+const MARK = /(`+)(?!`)[^\n]*?[^`]\1(?!`)|\*\*(?:[^*\n]|\*(?!\*)[^*\n]+\*)+\*\*|(?<!\w)__(?:[^_\n]|(?<=[^\W_])_(?=[^\W_]))+__(?!\w)|~~[^~\n]+~~|(?<![\w*])\*[^*\s][^*\n]*\*|(?<!\w)_(?=[^_\s])(?:[^_\n]|(?<=[^\W_])_(?=[^\W_]))+_(?!\w)|!?\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>]+/g;
+// A mark may be followed by another one: "**__a", "***a".
+const BEGUN = /(?:^|[\s("'])(\*\*(?=\*?[^\s*])|__(?=[^\s_])|~~(?=[^\s~])|`(?=[^\s`])|\*(?=[^\s*])|_(?=[^\s_]))[^\n]*$/;
 const LINK_BEGUN = /!?\[[^\]\n]*(\](\([^)\n]*)?)?$/;
 const ONLY_A_MARK = /^\s*(#{1,6}|[-*+]|\d+[.)]?|>|`{1,2}|-{2,}|\*{2,}|_{2,})\s*$/;
 const ROW = /^\s*\|/;
@@ -42,24 +43,28 @@ export function written(text: string, place: number): string {
   /** Cut inside a marked stretch: what is there of it, with its end put to it. */
   const inside = (start: number, token: string): string => {
     const mark = /^(`+|\*\*|__|~~|\*|_)/.exec(token)?.[0];
-    const words = mark && line.slice(start + mark.length, here).trimEnd();
-    if (!words) return upTo(start);
-    // Code that began in the middle of it has its end put to it too.
-    const code = !mark.startsWith("`") && words.split("`").length % 2 === 0 ? "`" : "";
-    return upTo(start) + mark + words + code + mark;
+    if (!mark) return upTo(start);
+    const [first, end] = [start + mark.length, token.endsWith(mark) && token !== mark ? start + token.length - mark.length : undefined];
+    // A mark that began in the middle of it has its end put to it too. In code every sign is itself.
+    const words = (mark.startsWith("`") ? line.slice(first, here) : written(line.slice(first, end), here - first)).trimEnd();
+    return words ? upTo(start) + mark + words + mark : upTo(start);
   };
-  let after = 0;
-  for (const m of line.matchAll(MARK)) {
-    if (here <= m.index) return upTo(here);
-    after = m.index + m[0].length;
-    if (here < after) return inside(m.index, m[0]);
+  // From left to right: what is there from its mark to its end, and in the last line what has begun and has no end yet.
+  for (let after = 0; ; ) {
+    MARK.lastIndex = after;
+    const whole = MARK.exec(line);
+    const rest = last ? line.slice(after) : "";
+    const [link, begun] = [LINK_BEGUN.exec(rest), BEGUN.exec(rest)];
+    const next = whole?.index ?? Infinity;
+    const linked = link && rest.length - link.index < 300 ? after + link.index : Infinity;
+    const start = begun ? after + begun.index + begun[0].indexOf(begun[1]!) : Infinity;
+    if (here <= Math.min(next, linked, start)) return upTo(here);
+    if (linked < Math.min(next, start)) return upTo(linked);
+    if (next <= start) {
+      after = next + whole![0].length;
+      if (here < after) return inside(next, whole![0]);
+    } else if (here - start < 160) return inside(start, begun![1]!);
+    // So long without an end: it is only a sign.
+    else after = start + begun![1]!.length;
   }
-  // Begun, and its end is not even here yet.
-  if (!last) return upTo(here);
-  const rest = line.slice(after);
-  const link = LINK_BEGUN.exec(rest);
-  if (link && here > after + link.index && rest.length - link.index < 300) return upTo(after + link.index);
-  const begun = BEGUN.exec(rest);
-  const start = begun ? after + begun.index + begun[0].indexOf(begun[1]!) : here;
-  return here > start && here - start < 160 ? inside(start, begun![1]!) : upTo(here);
 }

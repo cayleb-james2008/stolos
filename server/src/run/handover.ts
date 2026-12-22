@@ -41,13 +41,16 @@ export function handover(log: FleetEvent[]): string | null {
   const turns: string[] = [];
   const asks = new Map<string, Record<string, any>>();
   let turn: Told | null = null;
-  for (const { type, data } of log) {
+  // What he asked for last may still be under way, so there every word counts.
+  const last = log.findLastIndex((e) => e.type === "user.message");
+  for (const [n, { type, data }] of log.entries()) {
+    const his = () => cut(String(data.text ?? ""), n < last ? HIS_WORDS : Infinity);
     if (type === "user.message") {
       if (turn) turns.push(close(turn));
-      turn = { lines: ["The user: " + cut(String(data.text ?? "") || "(only a picture)", HIS_WORDS)], reply: new Map(), changed: new Set(), ran: [] };
+      turn = { lines: ["The user: " + (his() || "(only a picture)")], reply: new Map(), changed: new Set(), ran: [] };
     }
     if (!turn) continue;
-    if (type === "turn.steered") turn.lines.push("The user, while you worked: " + cut(String(data.text ?? ""), HIS_WORDS));
+    if (type === "turn.steered") turn.lines.push("The user, while you worked: " + his());
     else if (type === "message.delta" && data.role === "agent") {
       const id = String(data.messageId);
       turn.reply.set(id, (turn.reply.get(id) ?? "") + String(data.text ?? ""));

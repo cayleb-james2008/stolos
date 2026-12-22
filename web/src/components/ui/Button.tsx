@@ -14,8 +14,8 @@ const SIZES = {
   icon: "size-8 pointer-coarse:size-11",
 };
 
-/** For buttons that take each other's place: the second click of a double click was meant for the one before. */
-export const oneClick = { onClickCapture: (e: MouseEvent) => void (e.detail === 2 && e.stopPropagation()) };
+/** For buttons that take each other's place: every further click of a double or triple click was meant for the first one. */
+export const oneClick = { onClickCapture: (e: MouseEvent) => void (e.detail > 1 && e.stopPropagation()) };
 
 export function Button({ variant = "outline", size = "sm", className, ...props }: ComponentProps<"button"> & { variant?: keyof typeof VARIANTS; size?: keyof typeof SIZES }) {
   return (

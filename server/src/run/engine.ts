@@ -37,6 +37,7 @@ export interface Engine {
   /** Its box no longer covers everything that has to be hidden, so it must be started again. */
   readonly stale: boolean;
   start(resume: string | null): Promise<Started>;
+  /** `forgotten` in the answer: it does not remember this message. */
   prompt(blocks: unknown[], timeoutMs?: number): Promise<any>;
   /** "absorbed" or "dropped"; rejects when the turn ended before the message was taken. */
   steer(text: string, timeoutMs: number): Promise<string>;
@@ -167,8 +168,10 @@ export class FxEngine implements Engine {
     return this.conn.request(method, { sessionId: this.sessionId, ...params }, timeoutMs);
   }
 
-  prompt(blocks: unknown[], timeoutMs = 0): Promise<any> {
-    return this.request("session/prompt", { prompt: blocks }, timeoutMs);
+  /** What the model service turned down is not part of fx's conversation afterwards. */
+  async prompt(blocks: unknown[], timeoutMs = 0): Promise<any> {
+    const res = await this.request("session/prompt", { prompt: blocks }, timeoutMs);
+    return res?.stopReason === "refusal" ? { ...res, forgotten: true } : res;
   }
 
   /** "absorbed" or "dropped"; rejects when the turn ended before fx took the message. */

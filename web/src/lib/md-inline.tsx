@@ -6,7 +6,7 @@ import { PieceContext } from "@/components/pieces/context";
 const PAIR = /\([^\s<>"'`|()]*\)/.source;
 const ADDRESS = `\\bhttps?:\\/\\/(?:[^\\s<>"'\`|()…—–“”‘’«»]|${PAIR})*(?:[^\\s<>"'\`|().,:;!?\\]}*…—–“”‘’«»]|${PAIR})`;
 // Code may be fenced by more than one backtick, so that it can hold backticks itself.
-const MARKS = /(?<!`)(`+)(?!`)[^]*?[^`]\1(?!`)|(\*\*[^*]+\*\*)|((?<!\w)__(?:[^_]|(?<=[^\W_])_(?=[^\W_]))+__(?!\w))|(\*[^*\n]+\*)|((?<!\w)_(?:[^_\n]|(?<=[^\W_])_(?=[^\W_]))+_(?!\w))|(!\[[^\]]*\]\((?:<[^>\n]+>|[^)\s]+)\))|(\[[^\]]+\]\((?:https?:\/\/(?:[^()\s]|\([^()\s]*\))+|#[^)\s]*)\))|(~~[^~]+~~)/;
+const MARKS = /(?<!`)(`+)(?!`)[^]*?[^`]\1(?!`)|(\*\*(?:[^*]|\*(?!\*)[^*]+\*)+\*\*)|((?<!\w)__(?:[^_]|(?<=[^\W_])_(?=[^\W_]))+__(?!\w))|(\*[^*\s][^*\n]*\*)|((?<!\w)_(?:[^_\n]|(?<=[^\W_])_(?=[^\W_]))+_(?!\w))|(!\[[^\]]*\]\((?:<[^>\n]+>|[^)\s]+)\))|(\[[^\]]+\]\((?:https?:\/\/(?:[^()\s]|\([^()\s]*\))+|#[^)\s]*)\))|(~~[^~]+~~)/;
 const INLINE = new RegExp(`${MARKS.source}|(${ADDRESS})`);
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=[:/?#]|$)/i;
 
@@ -48,7 +48,7 @@ export function inline(text: string, key: string): React.ReactNode[] {
       const code = codeIn(tok);
       nodes.push(/^https?:\/\/\S+$/i.test(code) ? <Link key={k} href={code} text={<code>{code}</code>} /> : <code key={k}>{code}</code>);
     } else if (tok.startsWith("**") || tok.startsWith("__")) nodes.push(<strong key={k}>{inline(tok.slice(2, -2), k)}</strong>);
-    else if (tok.startsWith("~~")) nodes.push(<s key={k}>{tok.slice(2, -2)}</s>);
+    else if (tok.startsWith("~~")) nodes.push(<s key={k}>{inline(tok.slice(2, -2), k)}</s>);
     else if (tok.startsWith("*") || tok.startsWith("_")) nodes.push(<em key={k}>{inline(tok.slice(1, -1), k)}</em>);
     else if (/^https?:/i.test(tok)) nodes.push(link(tok, tok, k));
     else if (tok.startsWith("!")) {

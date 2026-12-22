@@ -30,7 +30,7 @@ test("stopped before it left: the next message brings it along, once", { skip },
   await f.go("Fourth.");
   await f.go("Fifth.");
   const [, fourth, fifth] = sent(f);
-  assert.match(fourth!, /^\[Stolos, not the user\][^\n]*ended before it reached you[^\n]*\n\nSecond\.\n\nAnd this\.\n\nThird\.\nFourth\./);
+  assert.match(fourth!, /^\[Stolos, not the user\][^\n]*may not have reached you[^\n]*\n\nSecond\.\n\nAnd this\.\n\nThird\.\nFourth\./);
   assert.match(fifth!, /^Fifth\./);
   assert.deepEqual(f.of("notice"), [], "he stopped it himself, so there is nothing to tell him");
 });
@@ -44,7 +44,7 @@ test("words that Stop overtook go along with the next message", { skip }, async 
   f.runs.cancel(f.id);
   await done;
   await f.go("Go on.");
-  assert.match(sent(f).at(-1)!, /ended before it reached you[^\n]*\n\nUse the blue one\.\nGo on\./);
+  assert.match(sent(f).at(-1)!, /may not have reached you[^\n]*\n\nUse the blue one\.\nGo on\./);
   await f.go("And now?");
   assert.doesNotMatch(sent(f).at(-1)!, /blue/);
 });
