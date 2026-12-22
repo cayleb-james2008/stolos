@@ -37,6 +37,9 @@ fs.chmodSync(engine, 0o755);
 fs.mkdirSync(path.join(root, "vault"));
 fs.mkdirSync(path.join(root, "skills", "ship-it"), { recursive: true });
 fs.writeFileSync(path.join(root, "skills", "ship-it", "SKILL.md"), "---\nname: ship-it\ndescription: Send the build out. Then check it.\n---\n");
+fs.mkdirSync(path.join(root, "commands"));
+fs.writeFileSync(path.join(root, "commands", "next.md"), "---\ndescription: Suggest three next prompts.\n---\n\nSuggest three next prompts. $ARGUMENTS\n");
+fs.writeFileSync(path.join(root, "commands", "ship-it.md"), "---\ndescription: A command that must lose to the skill.\n---\n\nNever sent.\n");
 
 const port = await new Promise((done) => {
   const probe = net.createServer().listen(0, "127.0.0.1", () => {
@@ -53,6 +56,7 @@ const server = spawn(process.execPath, [path.join(REPO, "server/src/main.ts")], 
     FLEET_IDE_DATA: path.join(root, "data"),
     FLEET_IDE_VAULT: path.join(root, "vault"),
     FLEET_IDE_SKILLS: path.join(root, "skills"),
+    FLEET_IDE_COMMANDS: path.join(root, "commands"),
     FLEET_IDE_FX: engine,
     FLEET_IDE_IDLE_MS: "0",
   },
@@ -150,9 +154,16 @@ try {
     await page.getByRole("button", { name: "New run" }).first().click();
     await see(/What should we do in/);
     await box().pressSequentially("/sh");
-    await page.getByRole("option", { name: /\/ship-it/ }).waitFor();
+    const ship = page.getByRole("option", { name: /\/ship-it/ });
+    await ship.waitFor();
+    assert.match(await ship.innerText(), /Send the build out\./);
+    assert.doesNotMatch(await ship.innerText(), /must lose/);
     await box().press("Enter");
     assert.equal(await box().inputValue(), "/ship-it ");
+    await box().fill("/ne");
+    await page.getByRole("option", { name: /\/next/ }).waitFor();
+    await box().press("Enter");
+    assert.equal(await box().inputValue(), "/next ");
     await box().fill("/comp");
     await page.getByRole("option", { name: /\/compact/ }).waitFor();
     await box().press("Escape");

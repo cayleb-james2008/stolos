@@ -1,4 +1,4 @@
-// Typing "/" at the start of a message lists his skills and the two commands, to start a job by name.
+// Typing "/" at the start of a message lists his skills, his commands and the two built-in commands, to start a job by name.
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { arrowTo, OptionList, type Option } from "@/components/ui/OptionList";
 import { api } from "@/lib/api";
@@ -11,7 +11,10 @@ type Skill = { name: string; description: string };
 
 // Asked for once, the first time he types "/".
 let skills: Promise<Skill[]> | null = null;
-const loadSkills = () => (skills ??= api<{ skills: Skill[] }>("/api/skills").then((r) => r.skills, () => ((skills = null), [])));
+const loadSkills = () => (skills ??= api<{ skills: Skill[]; commands?: Skill[] }>("/api/skills").then((r) => {
+  const names = new Set(r.skills.map((s) => s.name));
+  return [...r.skills, ...(r.commands ?? []).filter((c) => !names.has(c.name))];
+}, () => ((skills = null), [])));
 
 /** The first sentence, or nothing when the skill has no readable one. */
 const firstSentence = (text: string) => (text.length < 3 ? "" : text.split(/(?<=[.!?])\s/)[0]!);
