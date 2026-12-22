@@ -173,6 +173,7 @@ export class Runs {
   get snapshots(): Snapshots {
     return this.shared.snapshots;
   }
+
   /** One message to a practice run, until its turn is over. Not counted as him asking. */
   async rehearse(id: string, text: string): Promise<void> {
     const run = this.run(id);
@@ -267,10 +268,8 @@ export class Runs {
     return { ok: true };
   }
 
-  async close(id: string, onlyIfIdle = false): Promise<void> {
-    const run = this.runs.get(id);
-    if (!run || (onlyIfIdle && !run.idle)) return;
-    await run.close();
+  async close(id: string): Promise<void> {
+    await this.runs.get(id)?.close();
     this.runs.delete(id);
   }
 
@@ -282,18 +281,6 @@ export class Runs {
     const ok = this.store.removeSession(id);
     if (ok && !hidden) this.learned.dropSession(id);
     if (ok && !hidden) this.events.broadcast("session.removed", { id }, id);
-    return ok;
-  }
-
-  async removeProject(projectId: string): Promise<boolean> {
-    this.onAsked();
-    const sessionIds = this.store.listSessions(projectId, true).map((s) => s.id);
-    for (const id of sessionIds) await this.remove(id);
-    const ok = this.store.removeProject(projectId);
-    if (ok) {
-      this.learned.dropProject(projectId);
-      this.events.broadcast("project.removed", { id: projectId, sessionIds });
-    }
     return ok;
   }
 

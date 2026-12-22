@@ -2,7 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git, nulList, openRepo } from "./snapshots-git.ts";
-import { MAX_BYTES, readUnstored, shadowOf } from "./snapshots-take.ts";
+import { NOTES, standing } from "./snapshots-standins.ts";
+import { readUnstored, shadowOf } from "./snapshots-take.ts";
 import { isSecretPath } from "./secret-files.ts";
 import type { FileChange } from "./snapshots.ts";
 import type { Facts } from "./verdict.ts";
@@ -18,7 +19,8 @@ const PASSING = /(?:\.(?:pid|lock|tmp|swp)|-(?:wal|shm|journal))$/;
 /** Made again by installing or building, so not worth copying. */
 const LEFT_OUT = new Set("node_modules .venv venv target dist build out .next .turbo .cache __pycache__ .pytest_cache .mypy_cache .ruff_cache .gradle coverage .git".split(" "));
 
-export type Held = { path: string; size: number; mtime: string; mode: number; copy: string | null; ignored: boolean; after?: { size: number; mtime: string } };
+/** `big`: the snapshot holds only a stand-in, which tells whether it changed. */
+export type Held = { path: string; size: number; mtime: string; mode: number; copy: string | null; ignored: boolean; big?: boolean; after?: { size: number; mtime: string } };
 export type Manifest = { at: number; files: Held[] };
 
 export const atticOf = (dataDir: string, root: string) => shadowOf(dataDir, root).replace(/\.git$/, ".attic");
@@ -53,7 +55,8 @@ export class Hold {
   async fill(tree: string): Promise<void> {
     const deadline = performance.now() + BUDGET_MS;
     const full = () => this.files.length >= MAX_FILES || performance.now() > deadline;
-    const noted = readUnstored({ shadow: shadowOf(this.dataDir, this.root) }, tree);
+    const repo = { shadow: shadowOf(this.dataDir, this.root) };
+    const noted = readUnstored(repo, tree);
     const inside = path.relative(this.root, this.dataDir);
     const own = inside && !inside.startsWith("..") ? inside + "/" : null;
     const left = (folders: string[]) => folders.some((name) => LEFT_OUT.has(name));
@@ -61,7 +64,7 @@ export class Hold {
     const links = new Map<string, boolean>();
     const folders: { name: string; ignored: boolean }[] = [];
     let looked = 0;
-    const take = async (name: string, ignored: boolean) => {
+    const take = async (name: string, ignored: boolean, big?: boolean) => {
       if (++looked % 128 === 0) await new Promise((resolve) => setImmediate(resolve));
       if (seen.has(name) || isSecretPath(name) || (own && name.startsWith(own))) return;
       seen.add(name);
@@ -70,20 +73,24 @@ export class Hold {
         const stat = fs.lstatSync(file, { bigint: true });
         if (!stat.isFile()) return;
         const size = Number(stat.size);
-        this.files.push({ path: name, size, mtime: String(stat.mtimeNs), mode: Number(stat.mode) & 0o777, copy: this.copy(file, size, stat.dev), ignored });
+        this.files.push({ path: name, size, mtime: String(stat.mtimeNs), mode: Number(stat.mode) & 0o777, copy: this.copy(file, size, stat.dev), ignored, big });
       } catch {
         // gone or closed to us: less is protected
       }
     };
-    const names = [...noted.ignored.map((name) => ({ name, ignored: true })), ...noted.skipped.map((name) => ({ name, ignored: false }))];
+    const names: { name: string; ignored: boolean; big?: boolean }[] = [
+      ...noted.ignored.map((name) => ({ name, ignored: true })),
+      ...noted.skipped.map((name) => ({ name, ignored: false })),
+      ...Object.keys(standing(repo, "big")).map((name) => ({ name, ignored: false, big: true })),
+    ];
     // Single files first, nearest the top first: a huge folder must not use up the budget before them.
     names.sort((a, b) => a.name.split("/").length - b.name.split("/").length);
-    for (const { name, ignored } of names) {
+    for (const { name, ignored, big } of names) {
       if (full()) break;
       const parts = name.split("/").slice(0, -1);
       if (left(parts) || linkedOnTheWay(this.root, name.replace(/\/$/, ""), links)) continue;
       if (name.endsWith("/")) folders.push({ name, ignored });
-      else await take(name, ignored);
+      else await take(name, ignored, big);
     }
     for (let i = 0; i < folders.length && !full(); i++) {
       const { name, ignored } = folders[i]!;
@@ -133,19 +140,19 @@ export class Hold {
   async settle(changes: FileChange[], start: string): Promise<FileChange[]> {
     try {
       const links = new Map<string, boolean>();
+      const other = new Set(changes.map((change) => change.path));
       let lost: (Held & { status: "changed" | "deleted" })[] = [];
       for (const held of this.files) {
+        if (held.big && !other.has(held.path)) continue;
         const now = this.look(held.path, links);
         if (now === null) lost.push({ ...held, status: "deleted" });
         // An ignored file that only changed is a log or a running program's data: never reported, never put back.
-        else if (now && !held.ignored && held.size > MAX_BYTES && (Number(now.size) !== held.size || String(now.mtimeNs) !== held.mtime)) {
-          lost.push({ ...held, status: "changed", after: { size: Number(now.size), mtime: String(now.mtimeNs) } });
-        }
+        else if (now && held.big) lost.push({ ...held, status: "changed", after: { size: Number(now.size), mtime: String(now.mtimeNs) } });
       }
       if (lost.length) {
         // What the start snapshot holds itself is already shown and undone from there.
         const stored = await this.stored(start).catch(() => new Set<string>());
-        lost = lost.filter((held) => !stored.has(held.path));
+        lost = lost.filter((held) => held.big || !stored.has(held.path));
         // A database's side files matter only when the database went with them.
         const gone = new Set(lost.map((held) => held.path));
         lost = lost.filter(({ path: name }) => {
@@ -206,11 +213,10 @@ export class Hold {
   }
 }
 
-function noteFor(held: Held & { status: string }): string {
-  const what = held.status === "deleted" ? "Deleted. " : "Changed. ";
-  if (!held.copy) return what + "No copy was kept.";
-  if (held.status === "changed") return what + "Too big to show; Undo puts it back.";
-  return what + (held.ignored ? "Git ignores this file" : "Too big for snapshots") + "; Undo brings it back.";
+function noteFor(held: Held & { status: "changed" | "deleted" }): string {
+  if (!held.copy) return NOTES[held.status];
+  if (held.status === "changed") return "Changed. Too big to show; Undo puts it back.";
+  return "Deleted. " + (held.ignored ? "Git ignores this file; " : "") + "Undo brings it back.";
 }
 
 /** Never fails a turn: on any error less is protected. */

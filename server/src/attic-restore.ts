@@ -3,9 +3,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { atticOf, linkedOnTheWay, readManifest, type Held } from "./attic.ts";
+import { NEW_KEPT, NO_COPY } from "./snapshots-standins.ts";
 import type { FileChange, Restored } from "./snapshots.ts";
 
-const NO_COPY = "no copy was kept of it";
 const NEW_THERE = "something new is there now";
 
 export function bringBack(dataDir: string, project: string, turnId: string, files: FileChange[]): Restored {
@@ -18,7 +18,7 @@ export function bringBack(dataDir: string, project: string, turnId: string, file
     let why: string | null;
     try {
       const found = held.get(file.path);
-      why = !file.kept ? NO_COPY : !found?.copy ? "the saved copy is gone" : putBack(root, path.join(dir, found.copy), found);
+      why = file.status === "added" ? NEW_KEPT : !file.kept ? NO_COPY : !found?.copy ? "the saved copy is gone" : putBack(root, path.join(dir, found.copy), found);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       why = code === "EEXIST" || code === "ENOTDIR" ? NEW_THERE : "it could not be written (" + (code ?? (error as Error).message) + ")";

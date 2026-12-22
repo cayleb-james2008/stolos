@@ -158,7 +158,8 @@ export class Store {
     return rec && !isSecretWorkspaceRoot(rec.path) ? rec : undefined;
   }
 
-  addProject(folder: string): ProjectRec {
+  /** The real path of a folder that may be a project. */
+  projectFolder(folder: string): string {
     const abs = path.resolve(expandHome(folder.trim()));
     let real = abs;
     try {
@@ -170,6 +171,11 @@ export class Store {
     if (isSecretWorkspaceRoot(abs) || isSecretWorkspaceRoot(real)) {
       throw Object.assign(new Error("Secret folders cannot be opened as a workspace"), { status: 400 });
     }
+    return real;
+  }
+
+  addProject(folder: string): ProjectRec {
+    const real = this.projectFolder(folder);
     const existing = this.state.projects.find((p) => p.path === real);
     if (existing) return existing;
     const rec: ProjectRec = { id: uid("prj"), path: real, name: nameFor(real), addedAt: Date.now() };

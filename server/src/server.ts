@@ -8,6 +8,7 @@ import { projectNext } from "./memory.ts";
 import { APP_VERSION } from "./version.ts";
 import { expandHome, resolveWithin } from "./util.ts";
 import type { Store } from "./store.ts";
+import { addProject, removeProject } from "./run/projects.ts";
 import type { Runs } from "./run/runs.ts";
 import { decodeParam, readJson, sendJson } from "./http-io.ts";
 import { createRequestGuard, serveStatic } from "./static-serving.ts";
@@ -114,7 +115,7 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
         const body = await readJson(req);
         const folder = typeof body.path === "string" ? body.path : "";
         if (!folder.trim()) return sendJson(res, 400, { error: "Missing path" });
-        return sendJson(res, 201, { project: store.addProject(folder), state: runs.state() });
+        return sendJson(res, 201, { project: await addProject(runs, folder), state: runs.state() });
       }
 
       const parts = pathname.split("/").filter(Boolean);
@@ -133,7 +134,7 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
         await readJson(req);
         const id = decodeParam(parts[2]);
         if (id === null) return sendJson(res, 400, { error: "Bad project id" });
-        const ok = await runs.removeProject(id);
+        const ok = await removeProject(runs, id);
         return sendJson(res, ok ? 200 : 404, { ok });
       }
 

@@ -2,35 +2,36 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { git, nulList, updateIndex } from "./snapshots-git.ts";
-import { standIns, walkSecrets } from "./snapshots-hidden.ts";
-import type { Repo } from "./snapshots-git.ts";
-
-export const MAX_BYTES = 20 * 1024 * 1024;
+import { git, nulList, TooMany, updateIndex } from "./snapshots-git.ts";
+import { bigStandIns, forgetStanding, secretStandIns, walkSecrets } from "./snapshots-standins.ts";
+import type { Limits } from "./snapshots-standins.ts";
+import type { GitOptions, Repo } from "./snapshots-git.ts";
 
 export const shadowOf = (dataDir: string, root: string) => path.join(dataDir, "shadow", crypto.createHash("sha256").update(root).digest("hex").slice(0, 32) + ".git");
 
-/** What existed at take time but is not in the tree as itself; hidden paths have a stand-in there instead. */
-export type Unstored = { ignored: string[]; skipped: string[]; hidden: string[] };
+/** What existed at take time but is not in the tree, not even as a stand-in. */
+export type Unstored = { ignored: string[]; skipped: string[] };
 
 /** Last tree written for each shadow index, so an unchanged project costs no write-tree. */
 const written = new Map<string, { stamp: string; tree: string }>();
 
-export async function takeTree(repo: Repo): Promise<{ tree: string; skipped: string[] }> {
+export async function takeTree(repo: Repo, limits: Limits): Promise<{ tree: string; skipped: string[] }> {
   const lock = path.join(repo.shadow, "index.lock");
   fs.rmSync(lock, { force: true }); // ours alone, so a leftover lock is from a killed run
   try {
-    return await update(repo);
-  } catch {
+    return await update(repo, limits);
+  } catch (error) {
+    if (error instanceof TooMany) throw error;
     // A damaged index or a missing object: rebuild from the files.
-    for (const name of ["index", "hidden.json", "young.json"]) fs.rmSync(path.join(repo.shadow, name), { force: true });
+    for (const name of ["index", "young.json"]) fs.rmSync(path.join(repo.shadow, name), { force: true });
+    forgetStanding(repo);
     fs.rmSync(lock, { force: true });
     written.delete(repo.shadow);
-    return await update(repo);
+    return await update(repo, limits);
   }
 }
 
-async function update(repo: Repo): Promise<{ tree: string; skipped: string[] }> {
+async function update(repo: Repo, limits: Limits): Promise<{ tree: string; skipped: string[] }> {
   const skipped = new Set<string>();
   const before = stamp(repo);
   const started = Math.floor(Date.now() / 1000);
@@ -40,20 +41,21 @@ async function update(repo: Repo): Promise<{ tree: string; skipped: string[] }> 
   await remove(repo, young);
   const read = new Set<string>();
   // These walk the whole project and none of them writes, so run them side by side.
-  const [found, ignored, tracked, secrets] = await Promise.all([
-    list(repo, ["-o", "-m", "-d", "-t"]),
-    list(repo, ["-o", "-i", "--directory"]),
+  const stop = new AbortController();
+  const [paths, ignored, tracked, secrets] = await Promise.all([
+    unlike(repo, limits, skipped),
+    list(repo, ["-o", "-i", "--directory"], { signal: stop.signal }),
     trackedButIgnored(repo),
     walkSecrets(repo),
-  ]);
-  const paths = new Set([...tracked, ...young]);
-  for (const item of found.paths) {
-    const name = item.slice(2);
-    if (name.endsWith("/")) for (const inner of await nestedFiles(repo, name, skipped)) paths.add(inner);
-    else paths.add(name);
-  }
-  for (const dir of found.unreadable) skipped.add(dir);
-  const hidden = await standIns(repo, paths, secrets, (name) => lstatIn(repo, name));
+  ]).catch((error) => {
+    stop.abort();
+    throw error;
+  });
+  for (const name of [...tracked, ...young]) paths.add(name);
+  const links = new Map<string, boolean>();
+  const look = (name: string) => lstatIn(repo, name, links);
+  await secretStandIns(repo, paths, secrets, look);
+  await bigStandIns(repo, paths, new Set(young), limits, look);
   await store(repo, paths, skipped, read);
 
   // A file written while we read it shows up as modified: take it once more, then give up on it.
@@ -70,8 +72,23 @@ async function update(repo: Repo): Promise<{ tree: string; skipped: string[] }> 
   writeYoung(repo, [...read].filter((name) => isYoung(repo, name, started)));
 
   const tree = await writeTree(repo);
-  note(repo, tree, { ignored: onlyMatched(ignored.paths), skipped: [...skipped], hidden });
+  note(repo, tree, { ignored: onlyMatched(ignored.paths), skipped: [...skipped] });
   return { tree, skipped: [...skipped].sort() };
+}
+
+/** What is new, changed or gone since the last snapshot; at first that is every file. */
+export async function unlike(repo: Repo, limits: Limits, skipped = new Set<string>()): Promise<Set<string>> {
+  const until = performance.now() + limits.listing;
+  const found = await list(repo, ["-o", "-m", "-d", "-t"], { timeout: limits.listing });
+  const paths = new Set<string>();
+  for (const item of found.paths) {
+    const name = item.slice(2);
+    if (name.endsWith("/")) for (const inner of await nestedFiles(repo, name, until, skipped)) paths.add(inner);
+    else paths.add(name);
+    if (paths.size > limits.names) throw new TooMany();
+  }
+  for (const dir of found.unreadable) skipped.add(dir);
+  return paths;
 }
 
 function isYoung(repo: Repo, name: string, started: number): boolean {
@@ -83,23 +100,26 @@ function isYoung(repo: Repo, name: string, started: number): boolean {
   }
 }
 
-async function list(repo: Repo, flags: string[], workTree = repo.root, index = path.join(repo.shadow, "index")): Promise<{ paths: string[]; unreadable: string[] }> {
-  const { out, err } = await git(repo, ["ls-files", "-z", "--exclude-standard", ...repo.flags, ...flags], { workTree, index });
+async function list(repo: Repo, flags: string[], options: GitOptions = {}): Promise<{ paths: string[]; unreadable: string[] }> {
+  const { out, err } = await git(repo, ["ls-files", "-z", "--exclude-standard", ...repo.flags, ...flags], { workTree: repo.root, index: path.join(repo.shadow, "index"), ...options });
   const unreadable = [...err.matchAll(/could not open directory '(.+)': /g)].map((m) => m[1]!);
   return { paths: nulList(out), unreadable };
 }
 
 /** git reports a repository inside the project as one folder. List its files with an empty index, under its own ignore rules. */
-async function nestedFiles(repo: Repo, dir: string, skipped: Set<string>): Promise<string[]> {
+async function nestedFiles(repo: Repo, dir: string, until: number, skipped: Set<string>): Promise<string[]> {
+  const timeout = Math.floor(until - performance.now());
+  if (timeout <= 0) throw new TooMany();
   try {
-    const inner = await list(repo, ["-o"], path.join(repo.root, dir), path.join(repo.shadow, "no-index"));
+    const inner = await list(repo, ["-o"], { workTree: path.join(repo.root, dir), index: path.join(repo.shadow, "no-index"), timeout });
     const files: string[] = [];
     for (const name of inner.paths) {
-      if (name.endsWith("/")) files.push(...(await nestedFiles(repo, dir + name, skipped)));
+      if (name.endsWith("/")) for (const file of await nestedFiles(repo, dir + name, until, skipped)) files.push(file);
       else files.push(dir + name);
     }
     return files;
-  } catch {
+  } catch (error) {
+    if (error instanceof TooMany) throw error;
     skipped.add(dir);
     return [];
   }
@@ -109,7 +129,7 @@ async function nestedFiles(repo: Repo, dir: string, skipped: Set<string>): Promi
 async function trackedButIgnored(repo: Repo): Promise<string[]> {
   if (!repo.projectIndex) return [];
   try {
-    return (await list(repo, ["-c", "-i"], repo.root, repo.projectIndex)).paths;
+    return (await list(repo, ["-c", "-i"], { index: repo.projectIndex })).paths;
   } catch {
     return []; // a broken project index must not stop a snapshot
   }
@@ -127,10 +147,7 @@ async function store(repo: Repo, paths: Set<string>, skipped: Set<string>, read:
     try {
       const stat = lstatIn(repo, name, links);
       if (!stat || !(stat.isFile() || stat.isSymbolicLink())) gone.push(name);
-      else if (stat.isFile() && stat.size > BigInt(MAX_BYTES)) {
-        skipped.add(name);
-        gone.push(name);
-      } else {
+      else {
         if (stat.isFile()) fs.accessSync(path.join(repo.root, name), fs.constants.R_OK);
         add.push(name);
       }
@@ -159,16 +176,17 @@ async function store(repo: Repo, paths: Set<string>, skipped: Set<string>, read:
 
 /** The file's own status, or null when it is not there or only reachable through a linked folder. */
 function lstatIn(repo: Repo, name: string, links = new Map<string, boolean>()): fs.BigIntStats | null {
+  const parent = (file: string) => file.slice(0, Math.max(0, file.lastIndexOf("/")));
   const linked = (dir: string): boolean => {
-    if (dir === ".") return false;
+    if (!dir) return false;
     let known = links.get(dir);
     if (known === undefined) {
-      known = linked(path.dirname(dir)) || !!lstat(path.join(repo.root, dir))?.isSymbolicLink();
+      known = linked(parent(dir)) || !!lstat(repo.root + "/" + dir)?.isSymbolicLink();
       links.set(dir, known);
     }
     return known;
   };
-  return linked(path.dirname(name)) ? null : lstat(path.join(repo.root, name));
+  return linked(parent(name)) ? null : lstat(repo.root + "/" + name);
 }
 
 function lstat(file: string): fs.BigIntStats | null {
@@ -218,9 +236,9 @@ function onlyMatched(ignored: string[]): string[] {
 function note(repo: Repo, tree: string, seen: Unstored): void {
   const known = readUnstored(repo, tree);
   const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
-  const merged: Unstored = { ignored: union(known.ignored, seen.ignored), skipped: union(known.skipped, seen.skipped), hidden: union(known.hidden, seen.hidden) };
+  const merged: Unstored = { ignored: union(known.ignored, seen.ignored), skipped: union(known.skipped, seen.skipped) };
   const file = path.join(repo.shadow, "unstored", tree);
-  if (fs.existsSync(file) && merged.ignored.length === known.ignored.length && merged.skipped.length === known.skipped.length && merged.hidden.length === known.hidden.length) return;
+  if (fs.existsSync(file) && merged.ignored.length === known.ignored.length && merged.skipped.length === known.skipped.length) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file + ".new", JSON.stringify(merged));
   fs.renameSync(file + ".new", file);
@@ -230,7 +248,7 @@ export function readUnstored(repo: Pick<Repo, "shadow">, tree: string): Unstored
   try {
     return JSON.parse(fs.readFileSync(path.join(repo.shadow, "unstored", tree), "utf8")) as Unstored;
   } catch {
-    return { ignored: [], skipped: [], hidden: [] };
+    return { ignored: [], skipped: [] };
   }
 }
 

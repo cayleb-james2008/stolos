@@ -5,6 +5,9 @@ import type { CheckFact } from "./proof.ts";
 export const folderGone = (folder: string): string =>
   "The project folder is gone: " + folder.replace(os.homedir() + "/", "~/") + ". Put it back, or add it again from its new place.";
 
+/** Only documents, pictures, sound or video changed. */
+export const NO_CODE = "no code changed";
+
 /** Why a turn ended early, when it was not his Stop. */
 const WHY: Record<string, string> = {
   cancelled: "You stopped it before it finished.",
@@ -52,6 +55,7 @@ export function reasonFor(word: string, line: string, o: Outcome): string | unde
     case "CHECK_FAILED":
       return sentence(check + " did not pass" + counted);
     case "UNCHECKED":
+      if (o.missing === NO_CODE) return "No code changed, so there was nothing to check.";
       if (o.missing) return sentence("Not checked: " + o.missing);
       return o.checkable ? "No check ran on these files, so nothing is proven." : "This project has no test or check that Stolos can run, so nothing is proven.";
     default:

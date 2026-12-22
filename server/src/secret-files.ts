@@ -11,7 +11,14 @@ const KEY_WORDS = new Set("key keys secret secrets credential credentials wallet
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|rs|go|java|kt|swift|c|h|cc|cpp|hpp|cs|lua|luau|rb|php|sh|css|rt|zig|scala)$/;
 // A word in the name of a picture, sound, film or font ("secret_boss.png") says nothing about keys.
 const MEDIA = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|tiff?|psd|ase|aseprite|wav|mp3|ogg|opus|flac|m4a|aac|mp4|webm|mov|mkv|avi|ttf|otf|woff2?|eot)$/;
+export const isMedia = (name: string) => MEDIA.test(name.toLowerCase());
+const isCode = (name: string) => CODE.test(name.toLowerCase());
 const SSH_KEY = /^id_(rsa|dsa|ecdsa|ed25519|xmss)(_sk)?([-_][\w-]+)?(\.(bak|old))?$/;
+
+const words = (name: string) => name.toLowerCase().replace(/^\./, "").split(/[^a-z0-9]+/);
+const hasKeyWord = (name: string) => words(name).some((word) => KEY_WORDS.has(word));
+/** A text file somebody pasted a key into: "site-key.txt", "my token.txt". Not "tokens.txt", which is a list of words. */
+const isPastedKey = (name: string) => /\.txt$/i.test(name) && (hasKeyWord(name) || words(name).includes("token"));
 
 const baseName = (name: string) => name.slice(name.lastIndexOf("/") + 1).toLowerCase();
 
@@ -28,10 +35,8 @@ export function isSecretFile(name: string): boolean {
   if (base.endsWith(".pem") || base.endsWith(".key")) return true;
   if (base === ".netrc" || base === ".npmrc" || base === "credentials.json" || CONTAINER.test(base)) return true;
   if (base.startsWith("service-account") && base.endsWith(".json")) return true;
-  return SSH_KEY.test(base);
+  return SSH_KEY.test(base) || isPastedKey(base);
 }
-
-const hasKeyWord = (name: string) => name.toLowerCase().replace(/^\./, "").split(/[^a-z0-9]+/).some((word) => KEY_WORDS.has(word));
 
 /** A folder whose name says it holds keys: `kalshi-keys`, `secrets`, `.gnupg`. Not `keyboard` or `monkey`. */
 export const isSecretFolder = (name: string): boolean => hasKeyWord(name);
@@ -40,12 +45,12 @@ export const isSecretFolder = (name: string): boolean => hasKeyWord(name);
 export function isSecretPath(relative: string): boolean {
   const folders = relative.split("/");
   const name = folders.pop()!;
-  return isSecretFile(name) || (folders.some(isSecretFolder) && !CODE.test(name.toLowerCase()));
+  return isSecretFile(name) || (folders.some(isSecretFolder) && !isCode(name));
 }
 
 /** For a file outside the project, where a key word in the name is enough unless it is source code. */
 export const isSecretOutside = (name: string): boolean =>
-  isSecretFile(name) || (hasKeyWord(name) && !CODE.test(name.toLowerCase()) && !MEDIA.test(name.toLowerCase()));
+  isSecretFile(name) || (hasKeyWord(name) && !isCode(name) && !isMedia(name));
 
 /** The config files of a `.git` folder and of its submodules, where remote addresses (and so tokens) live. */
 export function gitConfigs(gitDir: string): string[] {
@@ -103,6 +108,8 @@ export async function findSecretFiles(root: string, budgetMs: number, outside = 
   const found: string[] = [];
   // Breadth first: what sits near the top is found even when the budget runs out.
   const queue = [path.resolve(root)];
+  // Decided once per folder: a big project has tens of thousands of files.
+  const keyFolders = new Set<string>();
   let i = 0;
   let unread = false;
   for (; i < queue.length && performance.now() < deadline; i++) {
@@ -116,16 +123,19 @@ export async function findSecretFiles(root: string, budgetMs: number, outside = 
       continue;
     }
     for (const entry of entries) {
-      const full = path.join(dir, entry.name);
+      const full = (dir === path.sep ? "" : dir) + path.sep + entry.name;
       if (entry.isDirectory()) {
         if (outside && entry.name === ".git") found.push(...gitConfigs(full));
         else if (outside && isSecretFolder(entry.name)) found.push(full + path.sep);
-        else if (!SKIP_DIRS.has(entry.name)) queue.push(full);
+        else if (!SKIP_DIRS.has(entry.name)) {
+          queue.push(full);
+          if (keyFolders.has(dir) || isSecretFolder(entry.name)) keyFolders.add(full);
+        }
         continue;
       }
       const target = entry.isSymbolicLink() ? await follow(full) : null;
       if (outside && target?.stat.isDirectory() && isSecretFolder(entry.name)) found.push(target.path + path.sep);
-      else if (outside ? isSecretOutside(entry.name) : isSecretPath(path.relative(path.resolve(root), full))) {
+      else if (outside ? isSecretOutside(entry.name) : isSecretFile(entry.name) || (keyFolders.has(dir) && !isCode(entry.name))) {
         if (entry.isFile() || target?.stat.isFile()) found.push(full);
         // Elsewhere the link's target is just a file with an ordinary name.
         if (outside && target?.stat.isFile()) found.push(target.path);

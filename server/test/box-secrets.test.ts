@@ -151,8 +151,8 @@ test("in the project, a key folder hides what git does not hold and is not sourc
   const fresh = otherHome(t, "project-home", ["Work/my-keys/beside.txt"]);
   const spec = await make("app", join(fresh, "Work/my-keys"));
   git(spec.project, "init", "-q");
-  const open = ["secrets/committed.json", "secrets/loader.ts", "keyboard/layout.json", ...NEAR_NAMES, "wallet.txt"];
-  const hidden = ["secrets/local.json", "config/credentials/deep/notes.md", "secrets/changed.json", ...CONTAINER_NAMES];
+  const open = ["secrets/committed.json", "secrets/loader.ts", "keyboard/layout.json", ...NEAR_NAMES, "wallet.md"];
+  const hidden = ["secrets/local.json", "config/credentials/deep/notes.md", "secrets/changed.json", "wallet.txt", ...CONTAINER_NAMES];
   for (const file of [...open, ...hidden]) put(join(spec.project, file), "PLANTED");
   git(spec.project, "add", "-f", "secrets/committed.json", "secrets/changed.json");
   put(join(spec.project, "secrets/changed.json"), "PLANTED since");

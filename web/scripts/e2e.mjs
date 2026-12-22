@@ -174,6 +174,28 @@ try {
     await find.press("Enter");
     await see(/Undone: 1 file put back/);
   });
+  await step("a server it started outlives a look at another run", async () => {
+    await page.getByRole("button", { name: "New run" }).first().click();
+    await see(/What should we do in/);
+    const at = 20_000 + Math.floor(Math.random() * 10_000);
+    const serve = "require('http').createServer((q, r) => r.end('the page itself')).listen(" + at + ", '127.0.0.1')";
+    await box().fill("go " + JSON.stringify({ do: [{ sh: 'setsid node -e "' + serve + '" >/dev/null 2>&1 & sleep 1' }, { say: "It is up at http://localhost:" + at }] }));
+    await box().press("Enter");
+    const link = page.getByRole("link", { name: "http://localhost:" + at });
+    await link.waitFor();
+    await page.getByRole("button", { name: "Stop" }).waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/ }).first().click();
+    await see(/Undone: 1 file put back/);
+    await page.waitForTimeout(1500);
+    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/ }).first().click();
+    await link.waitFor();
+    execFileSync("pgrep", ["-f", "listen\\(" + at]);
+    // A box can be reached from outside only with a newer passt, which brings pesto.
+    if (!["/usr/bin/pesto", "/usr/local/bin/pesto"].some((p) => fs.existsSync(p))) return;
+    const [popup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+    await popup.getByText("the page itself").waitFor();
+    await popup.close();
+  });
   assert.deepEqual(errors, []);
   console.log("All steps passed.");
 } catch (e) {

@@ -1,7 +1,7 @@
 // The ChatGPT sign-in, a box that fell behind, and opening a run without starting anything.
 import fs from "node:fs";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { listSkills } from "../src/fleet.ts";
 import { Engine } from "../src/run/engine.ts";
@@ -115,20 +115,38 @@ test("an fx that goes away between turns says nothing", { skip }, async (t) => {
   assert.equal((await f.go("again")).result.word, "ANSWERED");
 });
 
-test("a box that fell behind is reopened on the same session before the message, silently", { skip }, async (t) => {
-  // What makes a box fall behind is the box's own test; here it just says so.
+/** What makes a box fall behind is the box's own test; here it just says so, once. */
+function fallsBehind(t: TestContext): () => void {
   const real = Object.getOwnPropertyDescriptor(Engine.prototype, "stale")!;
   let stale = false;
   Object.defineProperty(Engine.prototype, "stale", { configurable: true, get: () => stale && !(stale = false) });
   t.after(() => Object.defineProperty(Engine.prototype, "stale", real));
+  return () => void (stale = true);
+}
+
+test("a box that fell behind is reopened on the same session before the message, silently", { skip }, async (t) => {
+  const behind = fallsBehind(t);
   const f = await fixture(t);
   await f.go("hello");
   await f.go("still the same box");
   assert.equal(f.notes("session/resume").length, 0);
-  stale = true;
+  behind();
   await f.go("after it fell behind");
   assert.equal(f.notes("session/resume").length, 1);
   assert.deepEqual(f.of("notice"), []);
+});
+
+test("a box that falls behind while the first message waits says nothing about a lost context", { skip }, async (t) => {
+  const behind = fallsBehind(t);
+  const f = await fixture(t);
+  f.put(".fake-fx/lose-session", "");
+  behind();
+  await f.go("hello");
+  assert.equal(f.notes("session/new").length, 2, "it did start over");
+  assert.deepEqual(f.of("notice"), []);
+  behind();
+  await f.go("again");
+  assert.match(f.of("notice").map((n: any) => n.text).join(), /could not resume/);
 });
 
 test("every result that is not good says why in one sentence", { skip }, async (t) => {

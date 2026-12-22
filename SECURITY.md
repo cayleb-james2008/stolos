@@ -63,7 +63,8 @@ While nothing else runs, Stolos repeats corrected requests on a copy of the proj
 Hiding goes by **names**, never by contents.
 
 - In the project: env files (not templates), private keys and certificates, credential files, keystores, password
-  databases, saved cookies, and anything but source code in a folder named like a key store. A committed file that
+  databases, saved cookies, `.txt` files with a word such as key, token or password in the name, and anything but
+  source code in a folder named like a key store. A committed file that
   has not changed stays readable, except env files. Logins are cut from git remote addresses.
 - In your other folders: the same, plus names with words such as secret, wallet or password (source code and media
   excepted). Key folders are empty. Git settings show only `[core]` and `[extensions]`.

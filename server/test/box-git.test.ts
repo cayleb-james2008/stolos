@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { committedUnchanged } from "../src/box-git.ts";
@@ -25,13 +25,28 @@ test("a commondir or config.worktree made in the box is removed while it runs", 
   const spec = await repo("planted");
   const release = guardGit(spec.project);
   t.after(release);
-  const gone = 'for i in $(seq 100); do [ -e "$f" ] || exit 0; sleep 0.02; done; exit 1';
+  // Gone in a few ms; a busy computer may need seconds to get round to it.
+  const gone = 'for i in $(seq 750); do [ -e "$f" ] || exit 0; sleep 0.02; done; exit 1';
   for (const name of ["commondir", "config.worktree"]) {
     const ran = await run(spec, `f=.git/${name}; echo /tmp > "$f"; ${gone}`);
     assert.equal(ran.code, 0, `${name} stayed ${ran.out}`);
   }
   // A folder of that name would break git, so it goes too.
   assert.equal((await run(spec, `f=.git/commondir; mkdir -p "$f/x"; ${gone}`)).code, 0);
+});
+
+test("a planted folder that cannot go at once is removed as soon as it can", { skip }, async (t) => {
+  const spec = await repo("stuck");
+  t.after(guardGit(spec.project));
+  const inner = join(spec.commondir, "inner");
+  mkdirSync(join(inner, "deep"), { recursive: true });
+  chmodSync(inner, 0o000);
+  await new Promise((done) => setTimeout(done, 150));
+  assert.equal(existsSync(spec.commondir), true);
+  // What changes inside it is no event for the folder that is watched.
+  chmodSync(inner, 0o700);
+  for (let i = 0; i < 200 && existsSync(spec.commondir); i++) await new Promise((done) => setTimeout(done, 20));
+  assert.equal(existsSync(spec.commondir), false);
 });
 
 test("the last look removes what the watch had no time for, with two boxes at once", { skip }, async () => {

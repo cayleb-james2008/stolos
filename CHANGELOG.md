@@ -6,17 +6,41 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.2] — 2026-12-22
+
 ### Added
 
+- **A used-up plan does not stop the work.** The same turn goes on with another ready model by itself
+  and one line says which one. It never picks a model that costs money per use. With nothing left to
+  switch to, the "Plan used up" card stays. Your default model is not changed.
 - A new run's start screen offers up to two open points from the project note's Next section, after a
   failing check and an unfinished plan and before the last run. A click writes the point into the
   message box without sending it.
 
+### Changed
+
+- **Big folders start at once.** The first look at a folder with gigabytes of pictures took minutes and
+  as much space again. Now code and text are always stored, then the smallest other files up to 500 MB,
+  and it starts when you add the project. A project of 13 GB answers after seconds instead of minutes.
+- A folder with too many files to follow, such as a whole home folder, is refused in words when you add
+  it. It would have filled the disk.
+- When only documents, pictures, sound or video changed, no test suite is started, and the answer ends
+  with "Done" instead of a warning that nothing was checked.
+- Taking a project off the list frees the space its snapshots used.
+
 ### Fixed
 
-- When a plan is used up, the same turn goes on with another ready model by itself and one line says
-  which one. With nothing left to switch to, the "Plan used up" card stays. His default model is
-  not changed, and practice runs never switch.
+- **A big new file counts as a change.** When the agent made a file over 20 MB, a film for example, the
+  answer said that no files had changed. Such a file is now listed, and Undo says that it leaves it.
+- "Check now" kept no note that another run had worked in the folder, so Undo could have taken back
+  that run's work too.
+- A server the agent started stays when you look at another run. It ended the moment you switched,
+  also when its page was open.
+- A text file with a pasted key, such as `site-key.txt` or `my token.txt`, is hidden from the agent
+  in the project too, and never stored in a snapshot.
+- Git files the agent may not plant (`commondir`, `config.worktree`) are removed while the box runs
+  even when one is a folder that is still being filled. It could stay until the end of the turn.
+- A first message no longer says that an earlier context was lost when there was none.
 - A wide table fades the edge where columns are hidden, so it shows that there is more sideways.
   The fade goes at the end and when everything fits.
 

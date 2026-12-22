@@ -165,6 +165,8 @@ export type Result = {
   limit?: boolean;
   /** Why it ended in an error or a stop with a cause, in plain words. */
   reason?: string;
+  /** Only documents, pictures, sound or video changed: there was nothing to check. */
+  noCode?: boolean;
   /** How many commands he approved ran on his computer. */
   outside?: number;
   /** Runs he let work in the folder at the same time, by title. */

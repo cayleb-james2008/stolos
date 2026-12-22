@@ -3,9 +3,10 @@ import { holdUnstored, withLost, type Hold } from "../attic.ts";
 import { verdict, type Facts } from "../verdict.ts";
 import type { FileChange } from "../snapshots.ts";
 import type { CheckFact } from "./proof.ts";
+import { canUndo } from "./changes.ts";
 import { brokenNow, repairMessage } from "./compare.ts";
 import { Evidence, type EvidenceHost } from "./evidence.ts";
-import { reasonFor } from "./reason.ts";
+import { NO_CODE, reasonFor } from "./reason.ts";
 import type { Release } from "./folders.ts";
 
 export type Block = { type: string; text?: string; data?: string; mimeType?: string };
@@ -211,6 +212,6 @@ export class Turn {
       outdated: outdated?.names,
       passed: this.evidence.alsoPassed(end),
     });
-    this.host.emit("result", { turnId: this.id, ...result, seconds: (Date.now() - this.startedAt) / 1000, undo: { ready: others.length ? files.some((f) => f.kept) : files.length > 0 }, ...shared, ...(outside ? { outside } : {}), ...(reason ? { reason } : {}) });
+    this.host.emit("result", { turnId: this.id, ...result, seconds: (Date.now() - this.startedAt) / 1000, undo: { ready: canUndo(files, others.length > 0) }, ...shared, ...(result.word === "UNCHECKED" && this.evidence.why === NO_CODE ? { noCode: true } : {}), ...(outside ? { outside } : {}), ...(reason ? { reason } : {}) });
   }
 }
