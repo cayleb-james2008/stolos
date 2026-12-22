@@ -18,6 +18,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- After a crash or a restart of the computer, Stolos comes back by itself: the systemd unit restarts on failure, so a
+  killed server is healthy again within a second. Without systemd the launcher works as before.
 - After a crash, files he changed himself before Stolos started again are listed as "Changed after Stolos had stopped",
   and Undo leaves them alone.
 - After a crash the app answers at once while it recovers the interrupted run, so the launcher no longer says "server did
