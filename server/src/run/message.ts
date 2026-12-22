@@ -1,21 +1,76 @@
 // What goes to the engine with one message of his.
+import path from "node:path";
+import { commandFile } from "../commands.ts";
 import { preloadPromptFiles } from "../preload.ts";
 import type { PromptImage, SessionRec } from "../types.ts";
 import type { Agent } from "./agent.ts";
 import { alongWith } from "./heard.ts";
 import { learnedPart, REMINDER } from "./prompt.ts";
 import type { Shared } from "./shared.ts";
-import { autoSkillNote } from "./skills.ts";
+import { autoSkillNote, skillAccess } from "./skills.ts";
 import type { Block } from "./turn.ts";
 
-/** The reminder, the rules as they are now, so a forgotten one is gone at once, and Fleet's note on the skills that
- *  fit. A practice run gets exactly the rules being tried and no skills; a coach or a judge gets neither. */
-async function beside(shared: Shared, agent: Agent, { id, projectId, practice }: SessionRec, message: string): Promise<string[]> {
+type Order = { name: string; where: string };
+
+/** A message that begins with `/NAME` of a skill or a command starts an order that stays in force. */
+function orderIn(text: string, skills: Map<string, string>): Order | null {
+  const match = /^\/([\w-]+)(?=$|\s|[,.:;!?](?:\s|$))/.exec(text.trim());
+  if (!match) return null;
+  const name = match[1]!;
+  const skill = skills.get(name);
+  if (skill) return { name, where: path.join(skill, "SKILL.md") };
+  const file = commandFile(name);
+  return file ? { name, where: file } : null;
+}
+
+/** Plain words that end the order: "normal mode", or "stop NAME" for the order it names. */
+function ends(text: string, name: string): boolean {
+  const clean = text.trim().replace(/[.!?]+$/, "").toLowerCase();
+  const say = `(?:normal mode|stop ${name.toLowerCase().replace(/[^\w-]/g, "\\$&")})`;
+  return new RegExp(`^(?:(?:ok|okay|please)[,\\s]+)?${say}(?:[,\\s]+(?:now|please))?$`).test(clean);
+}
+
+/** One line for each later message while an order from an earlier message holds: its name and where its text is. */
+function orderLine(shared: Shared, rec: SessionRec, project: string, message: string): string | null {
+  if (rec.practice) return null;
+  let log: { type: string; data: Record<string, unknown> }[] = [];
+  try {
+    log = shared.events.eventsFor(rec.id);
+  } catch {
+    log = [];
+  }
+  const seen = log.filter((e) => e.type === "user.message" || e.type === "turn.steered");
+  const current = message.trim();
+  // The log already holds this message when the first blocks are made. Drop that event, not a steer that came after it.
+  for (let i = seen.length - 1; i >= 0; i--) {
+    if (seen[i]!.type === "user.message" && String(seen[i]!.data.text ?? "").trim() === current) {
+      seen.splice(i, 1);
+      break;
+    }
+  }
+  const skills = skillAccess(project).names;
+  let order: Order | null = null;
+  for (const text of [...seen.map((e) => String(e.data.text ?? "")), current]) {
+    const start = orderIn(text, skills);
+    if (start) order = start;
+    else if (order && ends(text, order.name)) order = null;
+  }
+  // The message that begins the order carries its text, not this line.
+  if (!order || orderIn(current, skills)) return null;
+  return `[Stolos, not the user] The user's order /${order.name} still holds for this run. Its text is at ${order.where}. Read it again if it is not in your memory.`;
+}
+
+/** The reminder, the rules as they are now, so a forgotten one is gone at once, the order that still holds, and Fleet's
+ *  note on the skills that fit. A practice run gets exactly the rules being tried and no skills; a coach or a judge gets
+ *  neither. */
+async function beside(shared: Shared, agent: Agent, rec: SessionRec, message: string): Promise<string[]> {
+  const { id, projectId, practice } = rec;
   if (practice?.bare) return [];
   const rules = learnedPart(practice ? practice.rules : shared.learned.textFor(projectId));
   const project = agent.project();
+  const order = orderLine(shared, rec, project.path, message);
   const note = message && !practice ? await autoSkillNote({ prompt: message, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] }) : "";
-  return [...(message ? [REMINDER] : []), ...(rules ? [rules] : []), ...(note ? [note] : [])];
+  return [...(message ? [REMINDER] : []), ...(rules ? [rules] : []), ...(order ? [order] : []), ...(note ? [note] : [])];
 }
 
 /** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */

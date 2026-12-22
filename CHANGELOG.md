@@ -17,6 +17,9 @@ All notable changes to this project are documented here. The format follows
   computer go through `run_outside`.
 - **His OpenCode commands.** `/` lists the commands in `~/.config/opencode/commands` beside your skills. Sent, a command
   becomes the text of its file with `$ARGUMENTS` replaced by your words, and a skill of the same name wins.
+- **An order stays in force.** A message that starts with `/NAME` of a skill or a command starts an order. Each later
+  message carries one line that says the order still holds and where its text is, so it survives a summary. Another order
+  replaces it; "normal mode" or "stop NAME" ends it.
 
 ### Fixed
 

@@ -68,7 +68,9 @@ the box.
 
 ## Use
 
-1. Add a folder and type what you want, in your own words. `/` lists your skills and your commands.
+1. Add a folder and type what you want, in your own words. `/` lists your skills and your commands. An
+   order you begin with `/NAME` stays in force on later messages, also after a summary, until you say
+   "normal mode" or "stop NAME".
 2. Watch, or do something else. What you type while it works is passed on to it.
 3. Read the result line. Open the changes, see the check's output, or undo the whole thing. `Ctrl K`
    finds any run.

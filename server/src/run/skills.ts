@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { shownFolders } from "../box-home.ts";
+import { commandsRoot } from "../commands.ts";
 import { fleetScript } from "../fleet.ts";
 import { isSecretFile } from "../secret-files.ts";
 
@@ -62,6 +63,9 @@ export function skillAccess(project: string, home = os.homedir()): SkillAccess {
       if (!names.has(entry.name)) names.set(entry.name, real);
     }
   }
+  // His commands are readable in the box too, so an order that stays can be read again.
+  const commands = commandsRoot(home);
+  if (fs.existsSync(commands) && !inside(commands, project) && !inside(commands, path.join(home, ".agents")) && !holdsSecrets(commands)) mounts.set(commands, commands);
   return { names, mounts: [...mounts].map(([to, from]) => ({ from, to })), authorities: [...authorities].slice(0, 32) };
 }
 
