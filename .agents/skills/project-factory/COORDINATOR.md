@@ -23,8 +23,9 @@ A work chat ends and that wakes you.
 
 1. **Read** its report.
 2. **Look** on GitHub: the pull request is merged, both checks on `main` are green, the branch is gone.
-3. **Judge** it by the item's "Seen when", point by point. Did somebody watch it work in a running app with a real
-   model, or did only tests pass? When something is missing, send it back to the same chat and name it.
+3. **Judge** it by the "Seen when" sentences in the report, one by one. Where a sentence asks for a try in the running
+   app, passed tests are not enough. What is missing, or was not tried without a reason the item allows, goes back to the
+   same chat, by name.
 4. **Note** it in your plan, in one line.
 5. **Send** the next item in the same turn. The factory stands still only when he says so or the list is empty.
 
@@ -42,15 +43,16 @@ out in steps, and each step works by itself when it is merged.
 
 ```text
 Work in FOLDER. Read AGENTS.md and .agents/skills/project-factory/SKILL.md there to the end.
-Do item N of .factory/WORK.md, only this one. [What is new since it was written, if anything.]
+Do item N of .factory/WORK.md, step X only. [What the other chat has. What is new since the item was written.]
 Report the way the skill says.
 ```
 
-Keep it that short. The facts are in the item, and telling them again adds mistakes. Every item gets a new chat, because
+Keep it that short. The facts are in the item, and telling them again adds mistakes. Every step gets a new chat, because
 a long one forgets its rules. Stay in the same chat only to send something back.
 
-Two work chats at the same time are fine when their items name different files under "Where". Tell each one what the
-other has. Three are too many for one computer.
+The list has two lanes that touch different files, so one work chat can be in each at the same time. Tell each one what
+the other has. A lane goes on with its next step when the one before is merged and checked. Three chats are too many for
+one computer.
 
 ## When it does not work
 
@@ -59,10 +61,19 @@ other has. Three are too many for one computer.
 - **Three times:** the item is `stuck`. Take the next one.
 - **An hour of silence:** read its last steps. If the computer was off, write "go on" when it is back.
 
+## Releases
+
+His app is brought up to date after every merge. A release is for everybody else, and in his words it comes "when a
+meaningful set of items is in, not after every few". Then add to the message of one work chat: "Also make the release
+when your step is merged, as AGENTS.md says under Publishing."
+
+When a report says that his app could not be updated because a run was working, the next message to a work chat begins
+with: "First run ./scripts/update-live.sh in the main checkout."
+
 ## The watch
 
 One watch every two hours is the net under the loop. Is a chat working? Does one wait for an answer? Did one end
-unseen? Then do the loop. Otherwise say nothing. Never a second watch, never a second chat for the same item.
+unseen? Then do the loop. Otherwise say nothing. Never a second watch, never two chats on one item at the same time.
 
 ## What he can say
 
@@ -72,6 +83,7 @@ unseen? Then do the loop. Otherwise say nothing. Never a second watch, never a s
 | resume | The loop goes on. |
 | status | What runs, what came last, what is next, what waits for him. Five lines. |
 | priorities | The open items in order, each with its reason in one line. |
+| audit | "Refilling the list" goes out as soon as a lane is free, before the next step of that lane. Tell him so, and later the worst it found. |
 | stop | Like pause, and the watch is removed. |
 
 ## What he hears from you
@@ -86,10 +98,14 @@ When something came back or failed, ask which line in the item or in [SKILL.md](
 After every five items send one for the factory itself: the one line, command or test that would have saved the most
 time, and one line less that nobody needs. A check is never made easier in the same step as the work it checks.
 
-## When the list is empty
+## Refilling the list
 
-First `npm run work -- --days 7`. Then the replays with the newest version; the last item of the list says how. A task
-that loses twice becomes an item. When that brings nothing either, tell him in one line and rest. The watch goes on.
+His words: "Judge by use, not by self-audit", and "Never leave next_item empty". While there are still about three steps
+to go, send one work chat to refill it. It does jobs he really had in a test copy, the way he would, and
+`npm run work -- --days 7` shows what went wrong in his own runs. What was slower than in the app he uses today, asked
+more of him, or could not be done is a new item, the worst first. The last part of the list says how, and also how the
+replays are run once both lanes are empty; a task that loses there twice is an item too. When all of this brings
+nothing, tell him in one line and rest. The watch goes on.
 
 ## Limits
 
