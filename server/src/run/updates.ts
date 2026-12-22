@@ -13,10 +13,18 @@ export type UpdateOptions = {
   onCard: (change: CardChange) => void;
   onConfig: (options: any[]) => void;
   onRefused: (line: string, limit: boolean) => void;
+  /** What he typed for the turn that runs now. */
+  said: () => string;
 };
 
 /** fx's own wall of words when a model service says no; only the service's sentence is for him. */
 const REFUSED = /^API (?:request failed|access denied)(?: · HTTP (\d{3}))? · (?:[\w.-]+: )?([\s\S]+)$/;
+
+/** One is how the other starts; marks, capitals and the `$name` of a called skill aside. */
+function sameStart(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((s) => s.replace(/^[$/][\w-]+\s+/, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""));
+  return x.startsWith(y) || y.startsWith(x);
+}
 
 const PLAN_STATE: Record<string, string> = { completed: "done", in_progress: "doing" };
 
@@ -55,7 +63,7 @@ export class Updates {
         return;
       }
       case "session_info_update":
-        return; // fx's title is the first words of what he typed, and the run has those
+        return this.titled(oneLine(String(u.title ?? ""), 60));
       case "available_commands_update":
         return emit("commands", { commands: Array.isArray(u.availableCommands) ? u.availableCommands : [] });
       case "usage_update":
@@ -81,6 +89,15 @@ export class Updates {
         emit("notice", { text: `Unknown ACP session/update variant "${name}" was ignored.`, tone: "warn" });
       }
     }
+  }
+
+  /** fx names a run when its first turn ends. With some model services that is only how the request starts, which the
+   *  run is called already. */
+  private titled(title: string): void {
+    const { store, sessionId, emit, said } = this.opts;
+    const rec = store.getSession(sessionId);
+    if (!rec || rec.titleLocked || /^untitled session$/i.test(title) || sameStart(title, rec.title) || sameStart(title, said())) return;
+    emit("session.updated", { session: store.updateSession(sessionId, { title }) });
   }
 
   /** True when the text is only fx's wall about broken skill links, which gets one plain line, once. */

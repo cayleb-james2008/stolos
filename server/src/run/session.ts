@@ -146,7 +146,7 @@ export abstract class Session {
   async rename(title: string): Promise<{ ok: boolean; title: string }> {
     const clean = title.replace(/[\r\n]+/g, " ").trim().slice(0, 200);
     if (!clean) throw Object.assign(new Error("Empty title"), { status: 400 });
-    const rec = this.shared.store.updateSession(this.id, { title: clean, updatedAt: Date.now() });
+    const rec = this.shared.store.updateSession(this.id, { title: clean, titleLocked: true, updatedAt: Date.now() });
     if (!rec) throw new Error("Unknown session");
     this.emit("session.info", { title: clean, updatedAt: rec.updatedAt });
     this.emit("session.updated", { session: rec });

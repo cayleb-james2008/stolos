@@ -153,8 +153,10 @@ export class Runs {
   async create(projectId: string) {
     if (!this.store.getProject(projectId)) throw notFound("Unknown project");
     const now = Date.now();
-    const model = this.store.state.settings?.model;
-    const rec: SessionRec = { id: uid("ses"), projectId, fxSessionId: null, title: "Untitled run", createdAt: now, updatedAt: now, status: "idle", mode: "auto", turns: 0, ...(model ?? {}) };
+    // Before he has picked a model fx uses its own. The last run that did says which, so the screen can name it.
+    const own = this.store.state.sessions.findLast((s) => s.model && !s.connection);
+    const model = this.store.state.settings?.model ?? (own && { model: own.model, provider: own.provider });
+    const rec: SessionRec = { id: uid("ses"), projectId, fxSessionId: null, title: "Untitled run", createdAt: now, updatedAt: now, status: "idle", mode: "auto", turns: 0, ...model };
     this.store.addSession(rec);
     const run = this.run(rec.id);
     const { configOptions } = await run.attach();

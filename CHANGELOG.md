@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] — 2026-12-22
+
+### Fixed
+
+- A run on ChatGPT gets its short title back once the first answer is there. 0.11.0 kept the first
+  words of the request. A title you gave yourself is never replaced.
+- A new run names its model before the first message, not just "Model".
+- ChatGPT models have readable names, and a new file no longer shows "−0".
+
 ## [0.11.0] — 2026-12-22
 
 Rebuilt from the inside. The app no longer guesses from the text of a command what it will do: the
@@ -455,7 +464,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.11.1
 [0.11.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.11.0
 [0.10.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.10.0
 [0.9.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.9.0

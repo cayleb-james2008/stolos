@@ -52,6 +52,7 @@ export class Run extends Session {
       onRefused: (line, limit) => {
         this.delivery.refused = { line, limit };
       },
+      said: () => this.turn?.words[0] ?? "",
     });
     this.agent = new Agent(shared, id, {
       emit: this.emit,

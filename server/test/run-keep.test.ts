@@ -19,18 +19,22 @@ test("pictures go to fx as image blocks and stay in his message", { skip }, asyn
   assert.equal(f.of("user.message").length, 1);
 });
 
-test("a run is called by his first words until he renames it", { skip }, async (t) => {
+test("a run is called by his first words, then by fx's title for it, until he renames it", { skip }, async (t) => {
   const f = await fixture(t);
   const title = () => f.store.getSession(f.id)!.title;
-  const fxTitle = { do: [{ update: { sessionUpdate: "session_info_update", title: "$tidy make the" } }] };
+  const named = (name: string) => f.go({ do: [{ update: { sessionUpdate: "session_info_update", title: name } }] });
   await f.go("/tidy make the button blue");
   assert.equal(title(), "make the button blue");
-  await f.go(fxTitle);
+  // With some model services fx only repeats how the request starts, and ours has more of it.
+  for (const standIn of ["$tidy make the", "Make the button", "Untitled session", "…"]) await named(standIn);
   assert.equal(title(), "make the button blue");
+  await named("Blue Button for the Shop");
+  assert.equal(title(), "Blue Button for the Shop");
+  assert.equal(f.of("session.updated").at(-1).session.title, "Blue Button for the Shop");
   await f.runs.rename(f.id, "Mine");
-  await f.go("and the other one");
+  await named("Something Else");
   assert.equal(title(), "Mine");
-  assert.equal(f.store.getSession(f.id)!.turns, 3);
+  assert.equal(f.store.getSession(f.id)!.turns, 7);
 });
 
 test("usage is shown, and an unknown engine update is named once", { skip }, async (t) => {
