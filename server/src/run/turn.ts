@@ -109,9 +109,11 @@ export class Turn {
         start = this.evidence.start = await this.evidence.tree();
         if (!start) throw new Error(this.evidence.unread());
         hold = await holdUnstored(host.snapshots.dataDir, host.project, start, this.id);
-        const blocks = await first();
-        next = [...blocks, ...(this.waiting() ?? [])];
-        this.begun = true;
+        // Stopped meanwhile: nothing may start an engine for it again.
+        if (!this.stopped) {
+          next = [...(await first()), ...(this.waiting() ?? [])];
+          this.begun = true;
+        }
       }
       while (next && start && !this.stopped) {
         host.phase("working");
