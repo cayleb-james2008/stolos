@@ -36,9 +36,11 @@ for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
    gh pr checks --watch                            # all green, or fix it and push again
    gh pr merge --merge                             # GitHub deletes its branch itself
    ```
+   When GitHub sees a conflict, somebody else was faster: `git merge origin/main`, keep what both sides wanted, and run
+   the tests again.
    Then from the main checkout: `git worktree remove ~/Work/scratch/stolos-NAME && git branch -D fix/NAME`.
-8. In the main checkout: `./scripts/update-live.sh`. It refuses while a run is working; then try again after the
-   next item.
+8. In the main checkout: `./scripts/update-live.sh`. It waits while another chat does the same, and refuses while a run
+   is working; then say so in the report.
 9. Move the item to Done in `WORK.md` with the date and one line: what you saw before and after. Report. If you
    were sent for this one item, stop here. Otherwise take the next one.
 
@@ -62,10 +64,10 @@ npm run smoke -- --project DIR --ask "words"     # one real request on the free 
 
 ```sh
 npm run build
-npm run copy -- ~/Work/scratch/stolos-NAME-copy  # the whole app on port 4797: own data, own notes, the free model
+npm run copy -- ~/Work/scratch/stolos-NAME-copy  # the whole app on a free port: own data, own notes, the free model
 ```
 
-It prints its address and process id. The same folder again goes on with what is in it. Never start the app
+It prints its address and process id. Another chat may have a copy open too, so use the address you were given. The same folder again goes on with what is in it. Never start the app
 in another way for a try: it would write into the owner's own notes.
 
 ## Limits

@@ -49,8 +49,9 @@ Report the way the skill says.
 Keep it that short. The facts are in the item, and telling them again adds mistakes. Every item gets a new chat, because
 a long one forgets its rules. Stay in the same chat only to send something back.
 
-Two work chats at the same time are fine when their items name different files under "Where". Tell each one what the
-other has. Three are too many for one computer.
+The list has two lanes that touch different files, so one work chat can be in each at the same time. Tell each one what
+the other has. A lane goes on with its next step when the one before is merged and checked. Three chats are too many for
+one computer.
 
 ## When it does not work
 
@@ -58,6 +59,11 @@ other has. Three are too many for one computer.
 - **Twice:** a new chat, with what was tried so far.
 - **Three times:** the item is `stuck`. Take the next one.
 - **An hour of silence:** read its last steps. If the computer was off, write "go on" when it is back.
+
+## Releases
+
+His app is brought up to date after every merge. A release is for everybody else: when something is in that one would
+notice, at the latest after five items, the next work chat also makes the release. `AGENTS.md` says how, under Publishing.
 
 ## The watch
 

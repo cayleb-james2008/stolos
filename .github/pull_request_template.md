@@ -6,7 +6,7 @@
 
 ## Task
 
-<!-- Link the issue, backlog item (e.g. B21) or decision. Write "none" if there is no task. -->
+<!-- Link the issue, or name the item of the list and its step (e.g. 10a). Write "none" if there is no task. -->
 
 ## Checks run
 
