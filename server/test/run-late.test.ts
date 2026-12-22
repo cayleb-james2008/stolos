@@ -73,6 +73,17 @@ test("removing a run while fx is starting leaves no fx", { skip }, async (t) => 
   assert.deepEqual(alive(f), []);
 });
 
+test("a run removed while his files are looked at starts no engine again", { skip }, async (t) => {
+  const f = await fixture(t);
+  await f.go("First.");
+  const { agent } = (f.runs as any).runs.get(f.id);
+  let starts = 0;
+  agent.login = async () => void starts++;
+  await f.runs.prompt(f.id, "Second.");
+  await f.runs.remove(f.id);
+  assert.equal(starts, 0);
+});
+
 test("a turn that waited works from the files and the mode as they are then", { skip }, async (t) => {
   const f = await fixture(t);
   await f.runs.prompt(f.id, f.script({ do: [HOLD.do[0], { write: ["note.txt", "new words\n"] }] }));

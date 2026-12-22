@@ -78,6 +78,7 @@ test("the app goes down with his words: they go along with the next message", { 
   agent.login = () => new Promise(() => {});
   await f.runs.prompt(f.id, "Second.");
   await f.runs.steer(f.id, "And this.");
+  f.store.saveNow(); // on a fast computer all this takes less time than the list waits before it is saved
   const after = f.make();
   await after.runs.prompt(f.id, "Third.");
   await run({ ...f, runs: after.runs }).finished;

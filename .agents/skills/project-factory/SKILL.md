@@ -9,13 +9,16 @@ What the owner wants, in his words: "the simplest user experience, backed by the
 efficient system ready to proactively adapt and adjust". On the screen: "the fleet plugin side bar +
 main agent coordinator in chat."
 
+This page is for the chat that does the work. The one chat that sends it out and checks it reads
+[COORDINATOR.md](COORDINATOR.md) instead.
+
 `.factory/WORK.md` is the list. It is not in git: read and write the one in the main checkout, never look
 for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
 
 ## One item
 
-1. Run `npm run work`. A real run that went wrong since the last finished item comes before the list.
-   Otherwise take the first open item of `.factory/WORK.md`.
+1. Run `npm run work`. Something new that went wrong in a real run goes on top of `.factory/WORK.md`, with how
+   you saw it. Then take the item you were sent for, or without one the first open item.
 2. From the main checkout: `git fetch origin && git worktree add -b fix/NAME ~/Work/scratch/stolos-NAME origin/main`.
    Work in that folder. First there: `npm --prefix web ci`. When the item names a folder with work already
    in it, go on there instead.
@@ -36,7 +39,8 @@ for it in a worktree. `AGENTS.md` has the rules of the code; read it once.
    Then from the main checkout: `git worktree remove ~/Work/scratch/stolos-NAME && git branch -D fix/NAME`.
 8. In the main checkout: `./scripts/update-live.sh`. It refuses while a run is working; then try again after the
    next item.
-9. Move the item to Done in `WORK.md` with the date and one line: what you saw before and after. Next item.
+9. Move the item to Done in `WORK.md` with the date and one line: what you saw before and after. Report. If you
+   were sent for this one item, stop here. Otherwise take the next one.
 
 ## When to stop
 
@@ -68,11 +72,14 @@ in another way for a try: it would write into the owner's own notes.
 
 - Port 4780 and `~/.local/share/fleet-ide` are the owner's own app. Never test there; only
   `update-live.sh` touches it.
-- Models: the free one only (`npm run smoke` picks it). Never the owner's ChatGPT or paid allowance.
+- Models: real tries run on the free one, `npm run smoke` picks it. When its limit for the day is used up, or the item
+  is about Claude, take Haiku with normal effort: `npm run smoke -- --model claude/haiku`, or pick it in the copy.
+  Nothing else: no other Claude model, not his ChatGPT, nothing that is billed by use.
 - Change the look only when an item says so.
 - Never read env files, keys or logins. Never force-push. Stop only processes you started, by PID.
 
 ## Report
 
 After each item three plain lines, without git words: what was wrong; what happens now and how you saw
-it; what is not proven.
+it; what is not proven. Below that, for the coordinator: the pull request, the version the owner's app runs now, the
+open items of the list with number, title and mark, and what only the owner can decide.
