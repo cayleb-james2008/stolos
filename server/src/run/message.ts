@@ -10,7 +10,7 @@ import type { Block } from "./turn.ts";
 
 /** The reminder, the rules as they are now, so a forgotten one is gone at once, and Fleet's note on the skills that
  *  fit. A practice run gets exactly the rules being tried and no skills; a coach or a judge gets neither. */
-async function beside(shared: Shared, agent: Agent, { id, projectId, practice }: SessionRec, message: string): Promise<string[]> {
+export async function beside(shared: Shared, agent: Agent, { id, projectId, practice }: SessionRec, message: string): Promise<string[]> {
   if (practice?.bare) return [];
   const rules = learnedPart(practice ? practice.rules : shared.learned.textFor(projectId));
   const project = agent.project();

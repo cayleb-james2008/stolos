@@ -84,9 +84,12 @@ nothing else now is. The other copies are thrown away; the last 20 turns with lo
 keep theirs. Not covered: a new file over 20 MB (listed, and Undo leaves it), dependency, build and
 cache folders, anything past 5,000 files or about 0.3 seconds, secret-looking files (never copied), big
 files where the disk cannot share blocks (named, not restored), an ignored file that was rewritten
-rather than deleted, and links that Git ignores. A turn cut off by a restart is recovered at the next
-start: its changes since the turn began are listed and Undo works, while a file you changed after
-Stolos had stopped is listed as "Changed after Stolos had stopped" and Undo leaves it alone.
+rather than deleted, and links that Git ignores. A turn cut off by a restart goes on by itself at the
+next start, in the same turn, with one line in the chat; its changes since the turn began are listed
+and Undo takes all of them back, while a file you changed after Stolos had stopped is listed as
+"Changed after Stolos had stopped" and Undo leaves it alone. It goes on only once per turn: a second
+death, a turn you stopped, a practice run and a last sign of life over 12 hours old end as stopped
+instead (`run/recover.ts`, `run/resumed.ts`).
 
 Stop works in every phase. While the agent works, what you type steers the same turn; once the work is
 over it begins the next one.
@@ -95,9 +98,10 @@ Your words count as heard once an engine that had them ended its part alive and 
 (`run/heard.ts`, `run/delivery.ts`). All others are kept with the end of the turn (`unheard`) and go
 along with your next message, which says that they may not have arrived: better twice than never. The
 one exception is a message the model service turned down twice for what is in it. That one stays behind,
-or it would block the run for good. When the daemon dies in the middle of a turn, the next start marks
-the turn as stopped, keeps everything you said in it, lists what changed since the turn began and
-offers Undo for it. A file you changed after Stolos had stopped stays yours.
+or it would block the run for good. When the daemon dies in the middle of a turn, the next start goes on
+with the same turn by itself and carries along every word the engine never had; when it cannot (see
+above), it marks the turn as stopped, keeps everything you said in it, lists what changed since the
+turn began and offers Undo for it. A file you changed after Stolos had stopped stays yours.
 
 Every request of the screen that changes something carries a name (`x-request-id`). When its answer gets
 lost, the screen asks once more under the same name and gets the first answer; it is not done twice
@@ -160,7 +164,7 @@ All paths are under `server/src/`.
 | `run/listener.ts`, `run/door.ts`, `run/agent-tools.ts`, `run/outside.ts` | The agent's tools, and approved commands. |
 | `run/asks.ts`, `run/permission.ts` | Cards waiting for your answer. |
 | `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts` | Events, tool steps, helpers. |
-| `run/changes.ts`, `run/history.ts`, `run/recover.ts` | Diffs, undo, clean-up after a restart. |
+| `run/changes.ts`, `run/history.ts`, `run/recover.ts`, `run/resumed.ts` | Diffs, undo, clean-up after a restart, the turn that goes on. |
 | `run/prompt.ts`, `run/skills.ts` | The agent's instructions, helper roles, your skills. |
 | `box.ts`, `box-view.ts`, `box-home.ts`, `box-git.ts`, `box-cover.ts`, `box-port.ts` | The sealed box. |
 | `secret-files.ts` | The one list of secret-looking names. |
@@ -186,7 +190,7 @@ Each event is numbered, logged and sent over `GET /api/events`. Removal events a
 | Group | Types |
 | --- | --- |
 | Runs | `session.created`, `session.updated`, `session.info`, `session.error`, `session.removed`, `project.removed` |
-| Turn | `user.message`, `turn.started`, `turn.steered`, `turn.ended` |
+| Turn | `user.message`, `turn.started`, `turn.steered`, `turn.ended`, `turn.cancelled`, `turn.resumed` |
 | Agent | `message.delta`, `thought.delta`, `tool.call`, `tool.update`, `tool.pictures`, `plan`, `helper`, `memory`, `noted` |
 | Waiting | `ask`, `ask.done` |
 | Proof | `check`, `changes`, `result` |

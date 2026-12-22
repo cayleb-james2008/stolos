@@ -73,6 +73,8 @@ test("a restart closes an open turn, card, tool and helper", { skip }, async (t)
   await g.runs.prompt(g.id, g.script({ do: [{ door: ["run_outside", { command: "true", why: "w" }] }] }));
   await g.until(() => g.of("ask").length, "card");
   for (const live of [f, g]) {
+    // A turn that already went on once ends like before when Stolos dies again.
+    live.runs.events.emit(live.id, "turn.resumed", { turnId: live.of("turn.started").at(-1).turnId });
     live.store.saveNow();
     // What a killed app leaves behind: its data folder, nothing tidied.
     const copy = path.join(live.root, "after-crash");

@@ -62,9 +62,10 @@ test("a killed turn's three files are listed and all come back after restart", {
   ]);
   assert.equal(files.find((f) => f.path === "secret.db")?.kept, true);
   const result = page.events.findLast((e) => e.type === "result" && e.data.turnId === turnId)!;
-  assert.equal(result.data.word, "STOPPED");
+  // The killed turn went on by itself in the same turn and ended with its result.
+  assert.ok(page.events.some((e) => e.type === "notice" && e.data.text === "Stolos restarted. Going on where it stopped."));
+  assert.equal(result.data.word, "UNCHECKED");
   assert.equal(result.data.undo.ready, true);
-  assert.match(result.data.reason, /restarted before this finished\. Undo takes back what it had changed\. Your next message carries on/);
 
   const undone = await api<{ ok: boolean; restored: string[]; kept: unknown[] }>(d, "POST", `/api/sessions/${sessionId}/undo`, { turnId });
   assert.equal(undone.ok, true, JSON.stringify(undone));

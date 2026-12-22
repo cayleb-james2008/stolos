@@ -1,9 +1,9 @@
 import { uid } from "../util.ts";
-import { holdUnstored, withLost, type Hold } from "../attic.ts";
+import { holdUnstored, reopenHold, withLost, type Hold } from "../attic.ts";
 import { verdict, type Facts } from "../verdict.ts";
 import type { FileChange } from "../snapshots.ts";
 import type { CheckFact } from "./proof.ts";
-import { canUndo } from "./changes.ts";
+import { canUndo, keptLater } from "./changes.ts";
 import { brokenNow, repairMessage } from "./compare.ts";
 import { Evidence, type EvidenceHost } from "./evidence.ts";
 import { NO_CODE, reasonFor } from "./reason.ts";
@@ -35,8 +35,8 @@ const textBlock = (text: string): Block => ({ type: "text", text });
 
 /** One thing he asked, and everything it causes until the result line. */
 export class Turn {
-  readonly id = uid("turn");
-  readonly startedAt = Date.now();
+  readonly id: string = uid("turn");
+  readonly startedAt: number = Date.now();
   /** Everything he said during this turn, exactly. */
   readonly words: string[];
   /** What was checked, and on which files. */
@@ -55,8 +55,15 @@ export class Turn {
   private host: TurnHost;
   private release: Release | null = null;
 
-  /** `going`: all of his that the first message carries. */
-  constructor(host: TurnHost, words: string, going = [words]) {
+  private resume: { start: string; later: string[] } | null;
+
+  /** `going`: all of his that the first message carries. `resume`: a killed turn that goes on in the same turn. */
+  constructor(host: TurnHost, words: string, going = [words], resume?: { id: string; startedAt: number; start: string; later: string[] }) {
+    if (resume) {
+      this.id = resume.id;
+      this.startedAt = resume.startedAt;
+      this.resume = { start: resume.start, later: resume.later };
+    } else this.resume = null;
     this.host = host;
     this.words = [words];
     this.going = going;
@@ -108,11 +115,15 @@ export class Turn {
       let next: Block[] | null = null;
       if (this.release) {
         // Taken before the prompt leaves, so no tool can run ahead of it.
-        start = this.evidence.start = await this.evidence.tree();
-        if (!start) throw new Error(this.evidence.unread());
-        // Written down now, so a killed app can still find what changed since here.
-        host.emit("turn.snapshot", { turnId: this.id, start });
-        hold = await holdUnstored(host.snapshots.dataDir, host.project, start, this.id);
+        if (this.resume) {
+          start = this.evidence.start = this.resume.start;
+        } else {
+          start = this.evidence.start = await this.evidence.tree();
+          if (!start) throw new Error(this.evidence.unread());
+          // Written down now, so a killed app can still find what changed since here.
+          host.emit("turn.snapshot", { turnId: this.id, start });
+        }
+        hold = this.resume ? reopenHold(host.snapshots.dataDir, host.project, this.id) : await holdUnstored(host.snapshots.dataDir, host.project, start, this.id);
         // Stopped meanwhile: nothing may start an engine for it again.
         if (!this.stopped) {
           next = [...(await first()), ...(this.waiting() ?? [])];
@@ -214,6 +225,7 @@ export class Turn {
     if (start && end && start !== end) files = await this.host.snapshots.changes(this.host.project, start, end).catch(() => []);
     if (start && end && hold) files = await hold.settle(files, start);
     else hold?.drop();
+    if (this.resume?.later.length && files.length) files = keptLater(files, this.resume.later);
     this.release?.seal();
     const others = this.others;
     const shared = others.length ? { shared: others } : {};

@@ -85,6 +85,9 @@ export class Runs {
     };
     clearPractice(this.store, this.shared.snapshots);
     this.recovered = recover(this.store, this.events, this.shared.snapshots, (projectId) => this.learned.exams.trees(projectId))
+      .then(async (resumes) => {
+        for (const info of resumes) await this.run(info.sessionId).resume(info).catch(() => {});
+      })
       .catch((err) => {
         console.error("[fleet-ide] recovery failed:", String((err as Error)?.message || err));
         // Nothing may stay marked as working when recovery did not settle it.

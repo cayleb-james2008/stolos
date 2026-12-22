@@ -277,7 +277,7 @@ async function handle(msg) {
   if (method === "session/close") return reply({});
   if (method === "session/prompt") {
     const texts = (params.prompt || []).filter((b) => b.type === "text").map((b) => b.text);
-    const prompt = texts.find((text) => !text.startsWith("[Stolos")) ?? texts[0] ?? "";
+    const prompt = texts.find((text) => !text.startsWith("[Stolos") && !text.startsWith("# Preloaded")) ?? texts[0] ?? "";
     if (params._meta?.fx?.steer) {
       note("steer", { text: prompt });
       if (!turn || flag("refuse-steer")) return refuse("No turn is running");
