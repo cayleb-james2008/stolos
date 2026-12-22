@@ -70,11 +70,16 @@ async function startDaemon(dataDir: string, dir: string): Promise<Daemon> {
   child.stdout?.on("data", (d: Buffer) => (logs += d.toString()));
   child.stderr?.on("data", (d: Buffer) => (logs += d.toString()));
   const d: Daemon = { child, port, logs: () => logs };
-  await waitFor(async () => {
-    if (child.exitCode !== null || child.signalCode !== null) throw new Error("daemon exited: " + logs);
-    const res = await fetch(`http://127.0.0.1:${port}/api/health`);
-    return res.ok;
-  }, 10_000, "daemon health");
+  try {
+    await waitFor(async () => {
+      if (child.exitCode !== null || child.signalCode !== null) throw new Error("daemon exited: " + logs);
+      const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+      return res.ok;
+    }, 10_000, "daemon health");
+  } catch (err) {
+    child.kill("SIGKILL"); // on a busy computer it may still come up, and nobody would end it
+    throw err;
+  }
   return d;
 }
 
