@@ -159,14 +159,49 @@ export function saveNote(raw: string, file: string | null): { saved: string | nu
   return { saved: line, answer: "Saved in " + path.basename(file) + "." };
 }
 
-/** Put a line on the list every agent of his starts with, in all his apps. */
+const LESSON_LINE = /^\s*-\s+(?:\[\d+x,\s*\d{4}-\d\d-\d\d\]\s*)?(.+?)\s*$/;
+const lessonRows = (text: string): Array<{ raw: string; body: string }> => {
+  const out: Array<{ raw: string; body: string }> = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = LESSON_LINE.exec(line);
+    if (m) out.push({ raw: line.trim(), body: m[1]!.trim() });
+  }
+  return out;
+};
+const readRows = (file: string): Array<{ raw: string; body: string }> => {
+  try {
+    return lessonRows(fs.readFileSync(file, "utf8"));
+  } catch {
+    return [];
+  }
+};
+
+/** Put a line on the list every agent of his starts with, in all his apps. Fleet keeps its list short; the
+ *  older lessons it drops stay in lessons-archive.md, so the picker can still offer them without adding
+ *  them to every message of every app. */
 export async function keepLesson(raw: string, vault: string | null): Promise<void> {
   const line = redactSecrets(raw).replace(/\s+/g, " ").trim();
   const no = (message: string) => Object.assign(new Error(message), { status: 400 });
   if (!line) throw no("Nothing to keep.");
   if (line.length > LESSON_MAX) throw no("A lesson for every agent can be at most " + LESSON_MAX + " characters.");
-  const own: Record<string, string> = vault && vault !== defaultVaultPath() ? { HARNESS_LESSONS: path.join(vault, "lessons.md"), HARNESS_LESSONS_DIR: path.join(vault, "lessons") } : {};
+  const root = vault ?? defaultVaultPath();
+  const lessonFile = path.join(root, "lessons.md");
+  const archiveFile = path.join(root, "lessons-archive.md");
+  const before = readRows(lessonFile);
+  const archive = (rows: Array<{ raw: string; body: string }>) => {
+    if (!rows.length) return;
+    fs.mkdirSync(root, { recursive: true });
+    const header = fs.existsSync(archiveFile) ? "" : "# Older lessons, kept for the picker\n\n";
+    fs.appendFileSync(archiveFile, header + rows.map((row) => row.raw + "\n").join(""));
+  };
+  // Keep every current lesson before Fleet's add can push one out; the write is before the call so a crash cannot lose it.
+  const had = new Set(readRows(archiveFile).map((row) => row.body));
+  archive(before.filter((row) => !had.has(row.body)));
+  const own: Record<string, string> = vault && vault !== defaultVaultPath() ? { HARNESS_LESSONS: lessonFile, HARNESS_LESSONS_DIR: path.join(vault, "lessons") } : {};
   const run = fleetScript("lessons.py", ["add", line], { env: own });
   if (!run) throw no("Fleet is not on this computer, so there is no list for every agent.");
   await run;
+  const kept = new Set(readRows(lessonFile).map((row) => row.body));
+  const archived = new Set(readRows(archiveFile).map((row) => row.body));
+  archive(before.filter((row) => !kept.has(row.body) && !archived.has(row.body)));
 }

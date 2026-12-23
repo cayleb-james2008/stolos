@@ -100,3 +100,30 @@ test("a skill folder with a key, or one the box cannot show, is left out", async
   assert.match(unboxed, /motion\/SKILL\.md/);
   assert.doesNotMatch(unboxed, /leaky/);
 });
+
+test("a router that waits on skill updates still gives its note; the refresh runs apart", async () => {
+  const skill = path.join(home, ".agents", "skills", "pr", "SKILL.md");
+  write(skill, "---\nname: pr\n---\n");
+  const calls = path.join(root, "calls.jsonl");
+  router(
+    "import json, os, sys, time\n" +
+      `open(${JSON.stringify(calls)}, "a").write(json.dumps({"refresh": os.environ.get("HARNESS_SKILL_REFRESH")}) + "\\n")\n` +
+      "if os.environ.get('HARNESS_SKILL_REFRESH') != '0': time.sleep(3)\n" +
+      `print(json.dumps({"hookSpecificOutput": {"additionalContext": "SKILLS FOR THIS REQUEST:\\n- PR: ${skill}"}}))\n`,
+  );
+  const start = Date.now();
+  const out = await text("rewrite the pull request");
+  assert.ok(Date.now() - start < 1500, "the note does not wait for the refresh");
+  assert.match(out, /SKILLS FOR THIS REQUEST:\n- PR: .*pr\/SKILL\.md/m);
+  const deadline = Date.now() + 3000;
+  let rows: Array<{ refresh: string | null }> = [];
+  while (Date.now() < deadline) {
+    if (fs.existsSync(calls)) {
+      rows = fs.readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+      if (rows.some((r) => r.refresh !== "0")) break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.ok(rows.some((r) => r.refresh === "0"), "the note call skipped the refresh wait");
+  assert.ok(rows.some((r) => r.refresh !== "0"), "a separate refresh call ran");
+});

@@ -45,7 +45,9 @@ const read = (file: string): string | null => {
 };
 function skillCandidates(project: string): Candidate[] {
   const out: Candidate[] = [];
-  for (const [name, dir] of skillAccess(project).names) {
+  const access = skillAccess(project);
+  // Skills in old folders that fx no longer reads are still offered here, with their full text and path.
+  for (const [name, dir] of [...access.names, ...access.legacy]) {
     const file = path.join(dir, "SKILL.md");
     const text = read(file);
     if (text === null) continue;
@@ -77,16 +79,21 @@ function noteCandidates(vault: string | null): Candidate[] {
 }
 function lessonCandidates(vault: string | null, learned: string[]): Candidate[] {
   const out: Candidate[] = [];
-  const text = vault ? read(path.join(vault, "lessons.md")) : null;
-  if (text) {
-    let n = 0;
+  const seen = new Set<string>();
+  let n = 0;
+  // lessons.md is capped by Fleet; the ones it pushes out stay in lessons-archive.md for the picker.
+  for (const name of ["lessons.md", "lessons-archive.md"]) {
+    const file = vault ? path.join(vault, name) : null;
+    const text = file ? read(file) : null;
+    if (!text) continue;
     for (const line of text.split(/\r?\n/)) {
       const m = /^\s*-\s+(?:\[\d+x,\s*\d{4}-\d\d-\d\d\]\s*)?(.+?)\s*$/.exec(line);
       if (!m) continue;
       const body = m[1]!.trim();
-      if (body.length < 12) continue;
+      if (body.length < 12 || seen.has(body)) continue;
+      seen.add(body);
       n++;
-      out.push({ id: "lesson:vault:" + n, kind: "lesson", title: body.slice(0, 80), path: vault ? path.join(vault, "lessons.md") : undefined, text: body });
+      out.push({ id: "lesson:vault:" + n, kind: "lesson", title: body.slice(0, 80), path: file ?? undefined, text: body });
     }
   }
   learned.forEach((rule, i) => {
@@ -189,8 +196,9 @@ export function mentionHints(message: string, candidates: Candidate[]): string[]
     }
     if (c.kind === "note") {
       if (!name.includes("-") || name.length < 7) continue;
-      const phrase = name.replace(/-/g, "[- ]?");
-      if (new RegExp("(?:^|[^a-z0-9])" + phrase + "(?:$|[^a-z0-9])", "i").test(lower)) out.add(c.id);
+      const test = (raw: string) => new RegExp("(?:^|[^a-z0-9])" + raw.replace(/-/g, "[- ]?") + "(?:$|[^a-z0-9])", "i").test(lower);
+      const strip = name.replace(/^untitled-/, "");
+      if (test(name) || (strip !== name && test(strip))) out.add(c.id);
       continue;
     }
     if (c.kind === "run") {

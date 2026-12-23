@@ -61,7 +61,8 @@ export async function claudeEngine(shared: Shared, setup: EngineSetup): Promise<
     boxed,
     ask: setup.permission === "ask",
     rules: ownRules(),
-    skills: skills.names,
+    // Claude Code gets every skill Stolos found, including old folders fx no longer reads.
+    skills: new Map([...skills.names, ...skills.legacy]),
     prompt: [forClaude(setup.prompt), projectRules(project)].filter(Boolean).join("\n\n"),
     // The run's name stays in a command's environment: a program it starts is found by it when the run ends.
     env: Object.keys(env).filter((name) => name !== RUN_ENV),

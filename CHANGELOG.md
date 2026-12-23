@@ -9,6 +9,10 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - One local picker reads each message and offers up to three fitting skills, project notes, lessons, past runs, connected tools and helper roles by words and meaning, with Fleet's word patterns as a hint. It logs what was offered, what was opened and how the job ended. Step 1 of item 34.
+- The picker now puts a fitting skill ahead of a wide project note, corrects one-letter typos in its words, and name-matches a note whose name starts with "untitled". On his 60 real messages the fitting item is in the first three 90% of the time (36/40), and it offers nothing on all 20 messages that need nothing.
+- Older lessons that Fleet pushes out of its 12-line list are kept in `lessons-archive.md`, so the picker can still offer them without adding them to every message.
+- Fleet's skill note is no longer cut off by its 500 ms limit when the router waits on skill updates: the note skips that wait, and the refresh runs in a separate background call.
+- Skill roots match what fx 0.0.21 reads (`~/.fx/skills`, `~/.agents/skills`, `.fx/skills`, `.agents/skills`). Skills found in old folders (`.claude/skills`, `.codex/skills`, a bare `skills/` and the other old roots) are not counted as loadable, but the picker still offers their text and path, and Claude Code still gets them.
 
 ## [0.13.0] — 2026-12-23
 
