@@ -11,7 +11,7 @@ import { Learned, type Rule } from "../src/practice/learned.ts";
 import { findAll } from "../src/practice/find.ts";
 import { readAnswer } from "../src/practice/coach.ts";
 import type { FleetEvent } from "../src/types.ts";
-import { answer, COACH, JUDGE, MUST, right, RULE, WITH_RULE, WITHOUT, wrong } from "./practice-kit.ts";
+import { answer, COACH, JUDGE, MUST, right, RULE, SIMILAR, SIMILAR_MUST, WITH_RULE, WITHOUT, wrong } from "./practice-kit.ts";
 
 const slow = { skip, timeout: 240_000 };
 
@@ -88,6 +88,8 @@ async function seeded(t: Parameters<typeof fixture>[0], opts: { model?: string; 
   const behave = (list: unknown[]) => f.put(".fake-fx/behave.json", JSON.stringify(list));
   f.put("date.js", 'export const date = "";\n');
   f.put("date.test.js", 'import test from "node:test";\nimport assert from "node:assert";\nimport { date } from "./date.js";\ntest("date", () => assert.match(date, /31\\.12\\.2026/));\n');
+  const tree = (await f.runs.snapshots.take(f.project)).tree;
+  f.runs.learned.exams.saveJob({ ruleId: "job_earlier", projectId: f.projectId, message: SIMILAR, tree, must: SIMILAR_MUST, at: 1, sessionId: "ses_earlier", turn: 1 });
   f.store.updateSession(f.id, { connection: opts.connection ?? "opencode-go", model: opts.model ?? "m" });
   const practise = (runs = f.runs, idleMs = 100) => {
     const practice = new Practice(runs, { idleMs });
