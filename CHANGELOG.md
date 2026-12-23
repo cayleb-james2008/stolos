@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A request that names no file gets a short look at the project. When a run has looked for a minute and changed nothing, Stolos tells the agent to stop looking, open no docs or web pages, and either change the most likely file, answer, show a short plan or ask one short question. If it has still done nothing after about two minutes, Stolos stops it with a plain line instead of leaving it "Working".
 - When a request names a written description that the job builds to, such as a spec or a brief, the agent reads
   that file once more at the end and checks every sentence of it against what it built.
 

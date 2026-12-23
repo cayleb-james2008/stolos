@@ -27,6 +27,7 @@ export type Shared = {
   idleMs: number;
   cancelGraceMs: number;
   steerTimeoutMs: number;
+  lookMs: number;
   checkTimeoutMs: number;
   watching: () => boolean;
 };
