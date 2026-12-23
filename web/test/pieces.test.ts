@@ -77,6 +77,18 @@ test("limits and hostile input", () => {
   assert.ok(read({ piece: "chart", labels: ["a"], series: [{ values: [[1]] }] }).problem);
 });
 
+test("a long list of pictures keeps every one, and any over the limit are counted", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ path: "shots/card-" + (i + 1) + ".png", caption: "Card " + (i + 1) }));
+  const all = piece({ piece: "images", items: many(17) });
+  assert.equal(all.items.length, 17);
+  assert.equal(all.left, undefined);
+  const capped = piece({ piece: "images", items: [...many(200), ...Array.from({ length: 50 }, () => ({ path: "shots/rest.png" }))] });
+  assert.equal(capped.items.length, 200);
+  assert.equal(capped.left, 50);
+  const bad = piece({ piece: "images", items: [...many(200), { caption: "no path" }, null] });
+  assert.equal(bad.left, undefined);
+});
+
 test("layouts: every box gets one place, loops end, parts that do not connect stand side by side", () => {
   const e = (from: string, to: string) => ({ from, to });
   const loop = layoutFlow(["a", "b", "c"], [e("a", "b"), e("b", "c"), e("c", "a")]);
