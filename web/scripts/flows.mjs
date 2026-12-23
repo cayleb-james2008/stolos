@@ -81,6 +81,19 @@ try {
     assert.deepEqual(sent(calls, "/answer"), { id: "q1", choice: "Two columns" });
   });
 
+  await flow("a long picture list shows every one", "many-images", async (page) => {
+    await page.getByRole("button", { name: "Open Card 17 large" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /^Open Card \d+ large$/ }).count(), 17);
+  });
+
+  await flow("a picture list over 60 shows a way to open the rest", "too-many-images", async (page) => {
+    await page.getByRole("button", { name: "Show 10 more pictures" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /^Open Card \d+ large$/ }).count(), 60);
+    await page.getByRole("button", { name: "Show 10 more pictures" }).click();
+    await page.getByRole("button", { name: "Open Card 70 large" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /^Open Card \d+ large$/ }).count(), 70);
+  });
+
   await flow("a picture a tool sent stands small in the work line and opens large", "tool-picture", async (page) => {
     const thumb = page.getByRole("button", { name: "Open tool picture 1 large" });
     await thumb.waitFor();
