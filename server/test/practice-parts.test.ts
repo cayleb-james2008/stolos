@@ -32,6 +32,7 @@ const events = (...turns: Turn[]): FleetEvent[] => {
 test("a candidate needs a first turn and a later one that changed files and ended normally", () => {
   const found = find(events({ say: "do it", files: ["a"] }, { say: "why?" }, { say: "no, like this", files: ["b"] }));
   assert.deepEqual(found, {
+    kind: "correction", turn: 1,
     asked: "do it", reply: "did 0", before: "from0", firstEnd: "to0", after: "to2",
     later: [
       { n: 2, said: "why?", files: [], from: "to0", to: "to0", reply: "did 1" },

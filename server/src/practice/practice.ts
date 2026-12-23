@@ -1,10 +1,11 @@
-// When nothing is running, practise a request he had to correct. The moment he sends anything, stop.
+// When nothing is running, practise work he had to correct, or a check that failed and then passed. The moment he
+// sends anything, stop.
 import type { Runs } from "../run/runs.ts";
 import { boxStatus } from "../box.ts";
 import { serviceOf } from "../run/launch.ts";
 import type { ConnectionInfo } from "../connections.ts";
 import type { SessionRec } from "../types.ts";
-import { find, type Candidate } from "./find.ts";
+import { findAll, type Candidate } from "./find.ts";
 import { learnFrom } from "./lesson.ts";
 import type { Cost, Pending, Rule } from "./learned.ts";
 import type { Model } from "./rehearse.ts";
@@ -37,7 +38,18 @@ export function modelFor(rec: SessionRec): Model | null {
   return null;
 }
 
-type Found = { session: SessionRec; candidate: Candidate; model: Model };
+/** A free model of a connected keyed service, for a run that used Claude, ChatGPT or a paid model. */
+function freeOf(list: ConnectionInfo[]): Model | null {
+  for (const info of list) {
+    if (info.state !== "ready") continue;
+    if (info.id !== "opencode-go" && info.id !== "openrouter") continue;
+    const model = (info.models ?? []).find((m) => m.free || FREE.test(m.id) || (info.id === "openrouter" && m.id.endsWith(":free")));
+    if (model) return { connection: info.id, model: model.id };
+  }
+  return null;
+}
+
+type Found = { session: SessionRec; candidates: Candidate[]; model: Model };
 
 export class Practice {
   private runs: Runs;
@@ -48,7 +60,7 @@ export class Practice {
   private asked = Date.now();
   private waitUntil = 0;
   private closed = false;
-  /** Sessions already read that hold no correction. */
+  /** Sessions already read that hold nothing to learn from. */
   private empty = new Set<string>();
   private listed: { at: number; list: Promise<ConnectionInfo[]> } | null = null;
 
@@ -116,28 +128,49 @@ export class Practice {
     this.current = null;
   }
 
+  private async connectionList(): Promise<ConnectionInfo[]> {
+    const { connections } = this.runs;
+    if (!connections) return [];
+    if (!this.listed || Date.now() - this.listed.at >= USAGE_EVERY) this.listed = { at: Date.now(), list: connections.list() };
+    return this.listed.list;
+  }
+
   private async free(model: Model): Promise<boolean> {
     const { connections } = this.runs;
     if (!connections || FREE.test(model.model!)) return true;
-    if (!this.listed || Date.now() - this.listed.at >= USAGE_EVERY) this.listed = { at: Date.now(), list: connections.list() };
-    const info = (await this.listed.list).find((c) => c.id === model.connection);
+    const info = (await this.connectionList()).find((c) => c.id === model.connection);
     return info?.state === "ready" && !info.usage?.some((window) => window.percent > USAGE_MAX);
+  }
+
+  /** A model to practise this session with: its own when that is free, else a free model of a connected service. */
+  private async modelForSession(session: SessionRec, list: () => Promise<ConnectionInfo[]>): Promise<Model | null> {
+    const own = modelFor(session);
+    if (own && FREE.test(own.model!)) return own;
+    if (!this.runs.connections) return own;
+    // A run on Claude, ChatGPT or a paid model learns on a connected free model, never on that model.
+    return freeOf(await list());
   }
 
   /** What to go on with: an unfinished practice first, else the newest session with something to learn. */
   private async pick(): Promise<Found | null> {
     const { store, learned, events } = this.runs;
     const begun = (s: SessionRec) => Number(Boolean(learned.unfinished(s.id, s.turns)));
+    let connections: Promise<ConnectionInfo[]> | null = null;
+    const list = () => (connections ??= this.connectionList());
     for (const session of store.listSessions().sort((a, b) => begun(b) - begun(a))) {
       if (session.status === "running" || session.status === "attention" || learned.judged(session.id) === session.turns) continue;
       // The day's limit holds for new sessions; one already counted may be finished.
       if (learned.today().sessions >= SESSIONS_A_DAY && !learned.unfinished(session.id, session.turns)?.spent) continue;
       const key = session.id + "@" + session.turns;
-      const model = modelFor(session);
-      if (!model || this.empty.has(key)) continue;
-      const candidate = session.turns > 1 ? find(events.eventsFor(session.id)) : null;
-      if (!candidate) this.empty.add(key);
-      else if (await this.free(model)) return { session: { ...session }, candidate, model };
+      if (this.empty.has(key)) continue;
+      const candidates = session.turns > 0 ? findAll(events.eventsFor(session.id)) : [];
+      if (!candidates.length) {
+        this.empty.add(key);
+        continue;
+      }
+      const model = await this.modelForSession(session, list);
+      if (!model) continue;
+      if (await this.free(model)) return { session: { ...session }, candidates, model };
     }
     return null;
   }
@@ -146,13 +179,16 @@ export class Practice {
     const found = await this.pick();
     // He may have asked for something while the list was read.
     if (!found || signal.aborted || this.runs.working) return;
-    const { session, candidate } = found;
+    const { session, candidates } = found;
     const { learned } = this.runs;
     const pending: Pending = learned.unfinished(session.id, session.turns) ?? { turns: session.turns, errors: 0, spent: false, proof: {}, with: [0, 0], exams: {} };
+    const chosen = pending.turn === undefined
+      ? candidates[0]!
+      : candidates.find((c) => c.turn === pending.turn && (!pending.kind || c.kind === pending.kind)) ?? candidates.find((c) => c.turn === pending.turn) ?? candidates[0]!;
     this.practising = { title: session.title };
     this.tell();
     try {
-      await learnFrom({ runs: this.runs, ...found, pending, signal, limitMs: limitFor(candidate.seconds) });
+      await learnFrom({ runs: this.runs, session, candidates, model: found.model, pending, signal, limitMs: limitFor(chosen.seconds) });
       learned.finish(session.id, session.turns);
     } catch (err) {
       // Broken off by him or by a shutdown: what was measured is saved and no try is used up.

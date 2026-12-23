@@ -16,7 +16,7 @@ import { rehearse, withCopy, type Model, type Source } from "./rehearse.ts";
 const HIS_WORDS = 300;
 const OLD_EXAMS = 2;
 
-export type Job = { runs: Runs; session: SessionRec; candidate: Candidate; model: Model; signal: AbortSignal; limitMs: number; pending: Pending };
+export type Job = { runs: Runs; session: SessionRec; candidates: Candidate[]; model: Model; signal: AbortSignal; limitMs: number; pending: Pending };
 
 /** Each practice run has its own time limit. */
 const limited = (job: Job) => AbortSignal.any([job.signal, AbortSignal.timeout(job.limitMs)]);
@@ -28,20 +28,20 @@ const sourceOf = (runs: Runs, projectId: string): Source | null => {
   return project && fs.existsSync(project.path) ? { projectId, path: fs.realpathSync(project.path) } : null;
 };
 
-async function coach(job: Job, source: Source): Promise<Lesson | null> {
-  const { runs, candidate } = job;
+async function coach(job: Job, candidate: Candidate, source: Source): Promise<Lesson | null> {
+  const { runs } = job;
   const signal = limited(job);
   const message = coachPrompt(candidate, await diffText(runs.snapshots, source.path, candidate.firstEnd, candidate.after));
   return withCopy(runs, source, candidate.after, signal, async (copy) => {
     const { reply } = await rehearse(runs, copy, { message, rules: [], bare: true, model: job.model, signal });
-    return readAnswer(reply, candidate.later);
+    return readAnswer(reply, candidate.later, candidate.kind);
   });
 }
 
 /** The judge on an answer that is known: the files as `state` has them, put on a copy from before the request so
  *  that it looks like any other answer. */
-async function judgeKnown(job: Job, source: Source, state: string, reply: string): Promise<boolean> {
-  const { runs, candidate } = job;
+async function judgeKnown(job: Job, candidate: Candidate, source: Source, state: string, reply: string): Promise<boolean> {
+  const { runs } = job;
   return withCopy(runs, source, candidate.before, limited(job), async (copy) => {
     const base = (await runs.snapshots.take(copy.dir)).tree;
     await runs.snapshots.applyTo(copy.dir, source.path, candidate.before, state, (file) => !isSecretPath(file));
@@ -49,18 +49,24 @@ async function judgeKnown(job: Job, source: Source, state: string, reply: string
   });
 }
 
-/** It must say no to the answer the user corrected and yes to the corrected one, or its word is worth nothing. */
-async function proven(job: Job, source: Source): Promise<boolean> {
-  const { candidate, pending } = job;
+/** It must say no to the answer that failed and yes to the corrected or fixed one, or its word is worth nothing. */
+async function proven(job: Job, candidate: Candidate, source: Source): Promise<boolean> {
+  const { pending } = job;
   const { proof } = pending;
   if (!proof.first) {
-    if (await judgeKnown(job, source, candidate.firstEnd, candidate.reply)) return false;
+    if (await judgeKnown(job, candidate, source, candidate.firstEnd, candidate.reply)) return false;
     proof.first = true;
     save(job);
   }
   if (!proof.fixed) {
-    const last = candidate.later.find((l) => l.n === Math.max(...pending.lesson!.corrections))!;
-    if (!(await judgeKnown(job, source, last.to, last.reply))) return false;
+    let state = candidate.after;
+    let reply = candidate.fixedReply ?? candidate.reply;
+    if (candidate.kind === "correction") {
+      const last = candidate.later.find((l) => l.n === Math.max(...pending.lesson!.corrections))!;
+      state = last.to;
+      reply = last.reply;
+    }
+    if (!(await judgeKnown(job, candidate, source, state, reply))) return false;
     proof.fixed = true;
     save(job);
   }
@@ -102,18 +108,36 @@ async function oldExamsPass(job: Job, rule: string, projectId: string): Promise<
   return true;
 }
 
+/** The candidate an unfinished practice was working on. */
+function resumeCandidate(job: Job): Candidate | undefined {
+  const { pending, candidates } = job;
+  // A practice saved before lessons had a turn was about the first request and a correction.
+  if (pending.turn === undefined) return candidates.find((c) => c.turn === 1 && c.kind === "correction") ?? candidates[0];
+  return candidates.find((c) => c.turn === pending.turn && (!pending.kind || c.kind === pending.kind)) ?? candidates.find((c) => c.turn === pending.turn);
+}
+
 export async function learnFrom(job: Job): Promise<void> {
-  const { runs, session, candidate, pending } = job;
+  const { runs, session, pending } = job;
   const source = sourceOf(runs, session.projectId);
   if (!source) return;
+  let candidate: Candidate | undefined;
   if (!pending.lesson) {
-    const found = await coach(job, source);
-    if (!found) return;
-    pending.lesson = found;
-    save(job);
-  }
+    const list = pending.turn === undefined ? job.candidates : job.candidates.filter((c) => c.turn === pending.turn && (!pending.kind || c.kind === pending.kind));
+    for (const c of list) {
+      const found = await coach(job, c, source);
+      if (found) {
+        candidate = c;
+        pending.turn = c.turn;
+        pending.kind = c.kind;
+        pending.lesson = found;
+        save(job);
+        break;
+      }
+    }
+  } else candidate = resumeCandidate(job);
+  if (!candidate || !pending.lesson) return;
   const lesson = pending.lesson;
-  if (!(await proven(job, source))) return;
+  if (!(await proven(job, candidate, source))) return;
   if (!pending.spent) {
     runs.learned.spend();
     pending.spent = true;
@@ -140,7 +164,9 @@ export async function learnFrom(job: Job): Promise<void> {
   job.signal.throwIfAborted();
   // He may have removed the project or the run while it was practised.
   if (!runs.store.getSession(session.id)) return;
-  const said = candidate.later.filter((l) => lesson.corrections.includes(l.n)).map((l) => l.said).join(" / ");
+  const said = candidate.kind === "repair"
+    ? "a check failed and the same check passed after the fix"
+    : candidate.later.filter((l) => lesson.corrections.includes(l.n)).map((l) => l.said).join(" / ");
   const words = (text: string) => redactSecrets(text).slice(0, HIS_WORDS);
   const rule: Rule = {
     id: uid("rule"), text: lesson.rule, projectId: source.projectId,
@@ -151,7 +177,7 @@ export async function learnFrom(job: Job): Promise<void> {
     right: { with: pending.with, without: [0, 2] },
     at: Date.now(),
   };
-  runs.learned.add(rule);
-  runs.learned.exams.save({ ...exam, ruleId: rule.id, projectId: source.projectId, at: rule.at });
-  runs.events.emit(session.id, "learned", { id: rule.id, text: rule.text, right: rule.right, general: lesson.general });
+  const kept = runs.learned.add(rule);
+  runs.learned.exams.save({ ...exam, ruleId: kept.id, projectId: source.projectId, at: kept.at });
+  runs.events.emit(session.id, "learned", { id: kept.id, text: kept.text, right: kept.right, general: lesson.general });
 }
