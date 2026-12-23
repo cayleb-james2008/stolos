@@ -1,0 +1,33 @@
+{
+ "fixture": "Made-up run for the screenshot script. Never part of the app.",
+ "title": "Card art",
+ "status": "done",
+ "events": [
+  [
+   "user.message",
+   {
+    "text": "Show me all the card art from the set."
+   }
+  ],
+  [
+   "turn.started",
+   {
+    "turnId": "t1"
+   }
+  ],
+  [
+   "message.delta",
+   {
+    "role": "agent",
+    "messageId": "m1",
+    "text": "Here are the cards.\n\n```ui\n{\"piece\":\"images\",\"title\":\"All 70 cards\",\"items\":[{\"path\":\"shots/card-1.svg\",\"caption\":\"Card 1\"},{\"path\":\"shots/card-2.svg\",\"caption\":\"Card 2\"},{\"path\":\"shots/card-3.svg\",\"caption\":\"Card 3\"},{\"path\":\"shots/card-4.svg\",\"caption\":\"Card 4\"},{\"path\":\"shots/card-5.svg\",\"caption\":\"Card 5\"},{\"path\":\"shots/card-6.svg\",\"caption\":\"Card 6\"},{\"path\":\"shots/card-7.svg\",\"caption\":\"Card 7\"},{\"path\":\"shots/card-8.svg\",\"caption\":\"Card 8\"},{\"path\":\"shots/card-9.svg\",\"caption\":\"Card 9\"},{\"path\":\"shots/card-10.svg\",\"caption\":\"Card 10\"},{\"path\":\"shots/card-11.svg\",\"caption\":\"Card 11\"},{\"path\":\"shots/card-12.svg\",\"caption\":\"Card 12\"},{\"path\":\"shots/card-13.svg\",\"caption\":\"Card 13\"},{\"path\":\"shots/card-14.svg\",\"caption\":\"Card 14\"},{\"path\":\"shots/card-15.svg\",\"caption\":\"Card 15\"},{\"path\":\"shots/card-16.svg\",\"caption\":\"Card 16\"},{\"path\":\"shots/card-17.svg\",\"caption\":\"Card 17\"},{\"path\":\"shots/card-1.svg\",\"caption\":\"Card 18\"},{\"path\":\"shots/card-2.svg\",\"caption\":\"Card 19\"},{\"path\":\"shots/card-3.svg\",\"caption\":\"Card 20\"},{\"path\":\"shots/card-4.svg\",\"caption\":\"Card 21\"},{\"path\":\"shots/card-5.svg\",\"caption\":\"Card 22\"},{\"path\":\"shots/card-6.svg\",\"caption\":\"Card 23\"},{\"path\":\"shots/card-7.svg\",\"caption\":\"Card 24\"},{\"path\":\"shots/card-8.svg\",\"caption\":\"Card 25\"},{\"path\":\"shots/card-9.svg\",\"caption\":\"Card 26\"},{\"path\":\"shots/card-10.svg\",\"caption\":\"Card 27\"},{\"path\":\"shots/card-11.svg\",\"caption\":\"Card 28\"},{\"path\":\"shots/card-12.svg\",\"caption\":\"Card 29\"},{\"path\":\"shots/card-13.svg\",\"caption\":\"Card 30\"},{\"path\":\"shots/card-14.svg\",\"caption\":\"Card 31\"},{\"path\":\"shots/card-15.svg\",\"caption\":\"Card 32\"},{\"path\":\"shots/card-16.svg\",\"caption\":\"Card 33\"},{\"path\":\"shots/card-17.svg\",\"caption\":\"Card 34\"},{\"path\":\"shots/card-1.svg\",\"caption\":\"Card 35\"},{\"path\":\"shots/card-2.svg\",\"caption\":\"Card 36\"},{\"path\":\"shots/card-3.svg\",\"caption\":\"Card 37\"},{\"path\":\"shots/card-4.svg\",\"caption\":\"Card 38\"},{\"path\":\"shots/card-5.svg\",\"caption\":\"Card 39\"},{\"path\":\"shots/card-6.svg\",\"caption\":\"Card 40\"},{\"path\":\"shots/card-7.svg\",\"caption\":\"Card 41\"},{\"path\":\"shots/card-8.svg\",\"caption\":\"Card 42\"},{\"path\":\"shots/card-9.svg\",\"caption\":\"Card 43\"},{\"path\":\"shots/card-10.svg\",\"caption\":\"Card 44\"},{\"path\":\"shots/card-11.svg\",\"caption\":\"Card 45\"},{\"path\":\"shots/card-12.svg\",\"caption\":\"Card 46\"},{\"path\":\"shots/card-13.svg\",\"caption\":\"Card 47\"},{\"path\":\"shots/card-14.svg\",\"caption\":\"Card 48\"},{\"path\":\"shots/card-15.svg\",\"caption\":\"Card 49\"},{\"path\":\"shots/card-16.svg\",\"caption\":\"Card 50\"},{\"path\":\"shots/card-17.svg\",\"caption\":\"Card 51\"},{\"path\":\"shots/card-1.svg\",\"caption\":\"Card 52\"},{\"path\":\"shots/card-2.svg\",\"caption\":\"Card 53\"},{\"path\":\"shots/card-3.svg\",\"caption\":\"Card 54\"},{\"path\":\"shots/card-4.svg\",\"caption\":\"Card 55\"},{\"path\":\"shots/card-5.svg\",\"caption\":\"Card 56\"},{\"path\":\"shots/card-6.svg\",\"caption\":\"Card 57\"},{\"path\":\"shots/card-7.svg\",\"caption\":\"Card 58\"},{\"path\":\"shots/card-8.svg\",\"caption\":\"Card 59\"},{\"path\":\"shots/card-9.svg\",\"caption\":\"Card 60\"},{\"path\":\"shots/card-10.svg\",\"caption\":\"Card 61\"},{\"path\":\"shots/card-11.svg\",\"caption\":\"Card 62\"},{\"path\":\"shots/card-12.svg\",\"caption\":\"Card 63\"},{\"path\":\"shots/card-13.svg\",\"caption\":\"Card 64\"},{\"path\":\"shots/card-14.svg\",\"caption\":\"Card 65\"},{\"path\":\"shots/card-15.svg\",\"caption\":\"Card 66\"},{\"path\":\"shots/card-16.svg\",\"caption\":\"Card 67\"},{\"path\":\"shots/card-17.svg\",\"caption\":\"Card 68\"},{\"path\":\"shots/card-1.svg\",\"caption\":\"Card 69\"},{\"path\":\"shots/card-2.svg\",\"caption\":\"Card 70\"}]}\n```"
+   }
+  ],
+  [
+   "turn.ended",
+   {
+    "stopReason": "end_turn"
+   }
+  ]
+ ]
+}

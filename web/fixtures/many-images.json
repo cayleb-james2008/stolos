@@ -1,0 +1,33 @@
+{
+ "fixture": "Made-up run for the screenshot script. Never part of the app.",
+ "title": "Card art",
+ "status": "done",
+ "events": [
+  [
+   "user.message",
+   {
+    "text": "Show me all the card art from the set."
+   }
+  ],
+  [
+   "turn.started",
+   {
+    "turnId": "t1"
+   }
+  ],
+  [
+   "message.delta",
+   {
+    "role": "agent",
+    "messageId": "m1",
+    "text": "Here are all 17 cards.\n\n```ui\n{\"piece\":\"images\",\"title\":\"All 17 cards\",\"items\":[{\"path\":\"shots/card-1.svg\",\"caption\":\"Card 1\"},{\"path\":\"shots/card-2.svg\",\"caption\":\"Card 2\"},{\"path\":\"shots/card-3.svg\",\"caption\":\"Card 3\"},{\"path\":\"shots/card-4.svg\",\"caption\":\"Card 4\"},{\"path\":\"shots/card-5.svg\",\"caption\":\"Card 5\"},{\"path\":\"shots/card-6.svg\",\"caption\":\"Card 6\"},{\"path\":\"shots/card-7.svg\",\"caption\":\"Card 7\"},{\"path\":\"shots/card-8.svg\",\"caption\":\"Card 8\"},{\"path\":\"shots/card-9.svg\",\"caption\":\"Card 9\"},{\"path\":\"shots/card-10.svg\",\"caption\":\"Card 10\"},{\"path\":\"shots/card-11.svg\",\"caption\":\"Card 11\"},{\"path\":\"shots/card-12.svg\",\"caption\":\"Card 12\"},{\"path\":\"shots/card-13.svg\",\"caption\":\"Card 13\"},{\"path\":\"shots/card-14.svg\",\"caption\":\"Card 14\"},{\"path\":\"shots/card-15.svg\",\"caption\":\"Card 15\"},{\"path\":\"shots/card-16.svg\",\"caption\":\"Card 16\"},{\"path\":\"shots/card-17.svg\",\"caption\":\"Card 17\"}]}\n```"
+   }
+  ],
+  [
+   "turn.ended",
+   {
+    "stopReason": "end_turn"
+   }
+  ]
+ ]
+}

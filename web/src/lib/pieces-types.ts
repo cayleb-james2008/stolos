@@ -21,5 +21,5 @@ export type AnyPiece =
   | { piece: "flow"; title?: string; nodes: FlowNode[]; edges: FlowEdge[] }
   | { piece: "steps"; title?: string; items: Step[] }
   | { piece: "compare"; title?: string; columns: Column[] }
-  | { piece: "images"; title?: string; items: Shot[] }
+  | { piece: "images"; title?: string; items: Shot[]; left?: number }
   | { piece: "page"; path: string; title?: string; height: number };
