@@ -65,6 +65,7 @@ export class Runs {
     const tell = (runId: string) => (text: string) => void this.events.emit(runId, "notice", { text, tone: "warn" });
     const listener = new Listener(connections && ((req, res, at) => connections.proxy(req, res, { ...at, tell: tell(at.runId) })));
     this.learned = new Learned(this.store.dir);
+    this.learned.projectDir = (id) => this.store.getProject(id)?.path ?? null;
     this.shared = {
       learned: this.learned,
       servers: new ToolServers(this.store),

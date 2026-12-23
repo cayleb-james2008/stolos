@@ -66,7 +66,11 @@ test("the coach's answer is taken only when it is as asked", () => {
   const later = [{ n: 2, said: "", files: [], from: "", to: "", reply: "" }];
   const good = { rule: "Say it plainly", general: false, corrections: [2], must: "It is said plainly" };
   const read = (value: unknown) => readAnswer("Here.\n```json\n" + JSON.stringify(value) + "\n```", later);
-  assert.deepEqual(read(good), good);
+  assert.deepEqual(read(good), { ...good, form: "lesson" });
+  assert.deepEqual(read({ ...good, form: "check", formText: "grep -q x a" }), { ...good, form: "check", formText: "grep -q x a" });
+  assert.equal(read({ ...good, form: "check" })?.form, "lesson", "a form without its text stays a lesson");
+  assert.equal(read({ ...good, form: "other", formText: "do it" })?.form, "lesson");
+  assert.equal(read({ ...good, form: "check", formText: "true; rm -rf /" })?.form, "lesson");
   assert.equal(read({ rule: null }), null);
   for (const part of ["rule", "must"]) {
     assert.equal(read({ ...good, [part]: "two\nlines" }), null);
