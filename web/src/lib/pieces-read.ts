@@ -112,11 +112,14 @@ const readers: Record<string, (p: Bag) => AnyPiece | null> = {
     return columns.length ? { piece: "compare", columns, ...opt("title", str(p.title)) } : null;
   },
   images: (p) => {
-    const items = each(p.items, 6, (s) => {
+    const all = Array.isArray(p.items) ? p.items : [];
+    const read = (s: Bag) => {
       const path = str(s.path, 500);
       return path ? { path, ...opt("caption", str(s.caption, 160)) } : null;
-    }, (path) => ({ path }));
-    return items.length ? { piece: "images", items, ...opt("title", str(p.title)) } : null;
+    };
+    const items = each(all.slice(0, 200), 200, read, (path) => ({ path }));
+    const tail = all.slice(200).filter((raw) => Boolean(bag(raw) ? read(bag(raw)!) : str(raw))).length;
+    return items.length ? { piece: "images", items, ...opt("title", str(p.title)), ...opt("left", tail || undefined) } : null;
   },
   page: (p) => {
     const path = str(p.path, 500);
