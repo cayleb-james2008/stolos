@@ -76,6 +76,17 @@ test("listed files in other folders show up empty; unscanned folders are not sho
   await readOnly(spec, 'echo x > "$HOME/Work/a/plain.txt"');
 });
 
+test("a Python module installed for the user is usable in the box, and stays read-only", { skip }, async () => {
+  const version = execFileSync("python3", ["-c", "import sys; print('%d.%d' % sys.version_info[:2])"], { encoding: "utf8" }).trim();
+  const site = join(home, `.local/lib/python${version}/site-packages`);
+  put(join(site, "stolostestmod.py"), "VALUE = 42\n");
+  const spec = await make("pythonmod");
+  const ran = await run(spec, "python3 -c 'import stolostestmod; print(stolostestmod.VALUE)'");
+  assert.equal(ran.code, 0, ran.out);
+  assert.equal(ran.out.trim(), "42");
+  await readOnly(spec, `echo x > '${site}/stolostestmod.py'`);
+});
+
 test("the environment is clean, also in process 1", { skip }, async () => {
   const spec = await make("env");
   process.env.STOLOS_PLANTED = "INHERITED";
