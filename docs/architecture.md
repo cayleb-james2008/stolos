@@ -47,7 +47,8 @@ installed, over its JSON streams, and tells everything on in the words of `fx` (
 Stolos need not know which of the two is at work.
 
 Claude Code gets a folder per run (`claude/folder.ts`): your rule file, your skills, the three helper roles, its settings
-and the conversation. Its commands go through a wrapper in there, which puts one more box around each. The project's
+and the conversation. The read-only roles (scout and reviewer) get only Read, never Bash, and say so in
+their role text. Its commands go through a wrapper in there, which puts one more box around each. The project's
 `AGENTS.md` and `CLAUDE.md` are handed to it as text, because with the project's own Claude settings would come hooks.
 
 When a run changes from one engine to the other, or a saved conversation is lost, `run/handover.ts` writes down what was
@@ -113,6 +114,12 @@ Every request of the screen that changes something carries a name (`x-request-id
 lost, the screen asks once more under the same name and gets the first answer; it is not done twice
 (`once.ts`).
 
+One agent does each job by default. Stolos itself decides when a helper joins: a fresh read-only reviewer when a big job
+(three or more files, or sixty changed lines) is ready to be checked, and a split only when the request lists three or
+more truly separate parts. On the measured jobs neither beat solo (solo 7/10 completely right in 2,661 s; helper 6/10 in
+4,228 s), so both decisions stay off by default; `FLEET_IDE_HELPERS=auto` turns them on for a measurement. The model
+does not start helpers on its own.
+
 A second run in the same folder waits for the first and asks whether to start anyway. If you say so,
 both work in it at once: both results name the other run (`shared`), Undo is left out except for lost
 files that no snapshot holds, neither repairs a check that broke, and practice leaves such turns out.
@@ -173,7 +180,7 @@ All paths are under `server/src/`.
 | `run/handover.ts`, `run/fallback.ts` | What a new engine is told; the next model when a plan is used up. |
 | `run/listener.ts`, `run/door.ts`, `run/agent-tools.ts`, `run/outside.ts` | The agent's tools, and approved commands. |
 | `run/asks.ts`, `run/permission.ts` | Cards waiting for your answer. |
-| `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts` | Events, tool steps, helpers. |
+| `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts`, `run/crew.ts` | Events, tool steps, helpers, and the app's decision when a helper joins. |
 | `run/changes.ts`, `run/history.ts`, `run/recover.ts`, `run/resumed.ts` | Diffs, undo, clean-up after a restart, the turn that goes on. |
 | `run/prompt.ts`, `run/skills.ts`, `commands.ts` | The agent's instructions, helper roles, your skills and commands. |
 | `run/look.ts` | A run that changed nothing gets a short look, then a change, answer, plan or one question; only a long quiet run with no tool running and nothing changed is stopped. |

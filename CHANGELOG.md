@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Helpers only where they win.** One agent does each job by default; the app, not the model, decides when a helper joins. Stolos can bring in a fresh reviewer when a big job is ready to be checked, and split a job only when the request lists truly separate parts. On the ten measured jobs, solo was 7 of 10 completely right with 28 of 31 checks in 2,661 s, and the app's helper was 6 of 10 with 28 of 31 in 4,228 s, so both helper decisions stay off by default (`FLEET_IDE_HELPERS=auto` turns them on for a measurement). On Claude, the read-only roles (scout and reviewer) lose Bash and get only Read, and their role text says they cannot run commands or edit. Step 1 of item 36.
+
 ### Added
 
 - Learning now comes from more than one-line rules corrected at the first request: a correction of any request in a run teaches, and so does work that proved itself when a check failed, the agent fixed it, and the same check passed (the lesson keeps what made the fix work). Runs on Claude, ChatGPT and other engines teach the same way on a free model when the evidence is there. Lessons on the same thing merge into one better lesson, and an edit changes one entry while the rest stay as they were. Step 1 of item 35.
