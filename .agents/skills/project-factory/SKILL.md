@@ -82,9 +82,8 @@ in another way for a try: it would write into the owner's own notes.
 
 - Port 4780 and `~/.local/share/fleet-ide` are the owner's own app. Never test there; only
   `update-live.sh` touches it.
-- Models: real tries run on the free one, `npm run smoke` picks it. When its limit for the day is used up, or the item
-  is about Claude, take Haiku with normal effort: `npm run smoke -- --model claude/haiku`, or pick it in the copy.
-  Nothing else: no other Claude model, not his ChatGPT, nothing that is billed by use.
+- Models: free models only for real runs; `npm run smoke` picks the free one. When its limit for the day
+  is used up, wait or ask Cayleb. Never use a paid model, his ChatGPT or anything billed by use.
 - Change the look only when an item says so.
 - Never read env files, keys or logins. Never force-push. Stop only processes you started, by PID.
 
