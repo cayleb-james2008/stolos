@@ -88,7 +88,7 @@ async function resumeBlocks(run: ResumeRun, info: ResumeTurn): Promise<Block[]> 
   const rec = run.shared.store.getSession(info.sessionId);
   const project = agent.project();
   const texts = [
-    agent.story(false),
+    agent.story(false, info.turnId),
     RESUME_NOTE,
     alongWith(info.unheard),
     info.message ? preloadPromptFiles(project.path, info.message) : null,
