@@ -6,8 +6,8 @@ import { serviceOf } from "../run/launch.ts";
 import type { ConnectionInfo } from "../connections.ts";
 import type { SessionRec } from "../types.ts";
 import { findAll, type Candidate } from "./find.ts";
-import { learnFrom } from "./lesson.ts";
-import type { Cost, Pending, Rule } from "./learned.ts";
+import { learnFrom, retestRule } from "./lesson.ts";
+import type { Cost, Pending, Retired, Rule } from "./learned.ts";
 import type { Model } from "./rehearse.ts";
 import { TooBig } from "./stage.ts";
 
@@ -20,7 +20,7 @@ const USAGE_EVERY = 10 * MINUTE;
 /** A free model takes nothing from a plan. */
 const FREE = /(-|:)free$/;
 
-export type State = { rules: Rule[]; practising: { title: string } | null; today: Cost };
+export type State = { rules: Rule[]; retired: Retired[]; practising: { title: string } | null; today: Cost };
 
 const idleSetting = (): number => {
   const n = Number(process.env.FLEET_IDE_PRACTICE_MS || IDLE_MS);
@@ -77,7 +77,7 @@ export class Practice {
   }
 
   state(): State {
-    return { rules: this.runs.learned.rules(), practising: this.practising, today: this.runs.learned.today() };
+    return { rules: this.runs.learned.rules(), retired: this.runs.learned.retired(), practising: this.practising, today: this.runs.learned.today() };
   }
 
   forget(id: string): boolean {
@@ -175,7 +175,40 @@ export class Practice {
     return null;
   }
 
+  /** An old rule becomes untrusted when the model changes: try it again on its saved real job before trusting it. */
+  private async retestStale(signal: AbortSignal): Promise<boolean> {
+    const { learned } = this.runs;
+    // Only a service the practice box can use: never his Claude or ChatGPT plan.
+    const runnable = (r: Rule) => {
+      const m = r.staleFor;
+      return Boolean(m && (m.connection === "opencode-go" || (m.connection === "openrouter" && /:free$/.test(m.model))));
+    };
+    const rule = learned.rules().find((r) => r.staleFor && runnable(r));
+    const model = rule?.staleFor;
+    if (!rule || !model) return false;
+    const exam = learned.exams.all().find((e) => e.ruleId === rule.id && !e.kind);
+    if (!exam) {
+      learned.retire(rule.id, "dropped", "The model changed and there was no saved job to try it again on.");
+      return true;
+    }
+    if (learned.today().sessions >= SESSIONS_A_DAY || !(await this.free(model))) return false;
+    this.practising = { title: "Checking an old lesson on " + model.model };
+    this.tell();
+    try {
+      learned.spend();
+      await retestRule(this.runs, rule, exam, model, signal, limitFor(60));
+    } catch (err) {
+      if (signal.aborted) return true;
+      throw err;
+    } finally {
+      this.practising = null;
+      this.tell();
+    }
+    return true;
+  }
+
   private async next(signal: AbortSignal): Promise<void> {
+    if (await this.retestStale(signal)) return;
     const found = await this.pick();
     // He may have asked for something while the list was read.
     if (!found || signal.aborted || this.runs.working) return;
