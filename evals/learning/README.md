@@ -11,11 +11,15 @@ what it learned. Nothing here changes the app. It calls the app as it is.
     tools (MIT).
   - `openro-tools`: failed-check names in art reports, adapted from Open-Ro's art run log tool (MIT).
 - Each family has an `early` set in `families.json`: the request, the owner's correction, and the lesson the
-  app keeps from that correction. The harness freezes those lessons into the learning-on arm's `learned.json`
-  through the app's own `Learned` store. The learning-off arm has no learned rules.
+  app keeps from that correction. By default the harness freezes those lessons into the learning-on arm's
+  `learned.json` through the app's own `Learned` store. With `--learn own`, the learning-on arm starts empty
+  instead: the harness runs each family's early requests and corrections as real app sessions, then lets the
+  app's own idle practice find the correction (or a proved repair), judge it, and keep what it earned. Only
+  the rules the app keeps, and any form files it proved, go into the later runs. The learning-off arm always
+  has no learned rules.
 - Each family has `later` jobs that are never shown to the work chats or the agent before they run. Each job is
   one real request in a fresh copy of the family project. Both arms run the same jobs, same model, same settings.
-  Only the frozen lessons differ. There are 20 unseen later jobs in total: 16 small and 4 large, spread over the
+  Only the lessons differ. There are 20 unseen later jobs in total: 16 small and 4 large, spread over the
   three families. `size` marks how many files a job touches.
 - A hidden grader scores each final folder without knowing the arm or run number. Checks are read from the
   grader: `completely right` means every check passed, `checks passed` is the count, `corrections needed` is the
@@ -27,6 +31,7 @@ what it learned. Nothing here changes the app. It calls the app as it is.
 ```sh
 npm run learn:measure              # 20 jobs, 3 runs per arm, saved to evals/learning/results.json
 npm run learn:measure -- --batch 10 # at most 10 new runs; run again to carry on
+npm run learn:measure -- --learn own --batch 10 # same with the app's own lessons, saved to results-own.json
 ```
 
 The whole run is 20 unseen jobs, three runs per arm (120 runs). `npm run learn:measure` runs the whole set.
@@ -38,7 +43,8 @@ missing. A stopped batch or a free-model limit does not lose finished runs or sp
 
 Free model only. The script refuses a model that the bundled catalog does not mark free. If the free limit
 runs out, or the model changes, it stops and reports the numbers measured so far (exit code 2). A batch stop
-with runs left exits with code 4.
+with runs left exits with code 4. `--learn own` saves each family's kept own lessons in the results file, so
+later batches reuse them; `--learn-timeout` limits each family's learning phase (default 7200 s).
 
 ## The results file
 
@@ -51,6 +57,8 @@ with runs left exits with code 4.
   learning on. `pendingRuns` and `complete` show whether the full set is finished.
 - `runs`: one entry per finished run with `jobId`, `familyId`, `arm`, `rep`, `seconds`, `word`, `line`, the
   model, `checks` (each hidden check and its result), `passed`, `total`, `right` and `corrections`.
+- `learning` (own mode only): each family's kept own rules, retired lessons, last practice line, proved form
+  files, and the early turns and candidates the app saw. `summary.lessons` is `frozen` or `own`.
 - `startedAt` and `updatedAt`: when the run started and when the file was last written.
 
 ## Grading rules
