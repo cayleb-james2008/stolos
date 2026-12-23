@@ -32,9 +32,12 @@ export type Pending = {
   lesson?: Lesson;
   /** The judge said no to the corrected answer, and yes to the one after the corrections. */
   proof: { first?: boolean; fixed?: boolean };
-  /** With the rule: [times right, times tried]. Without it: whether the one try was right. */
+  /** Own job, and a similar job, each [times right, times tried] with the rule and without it. */
   with: Right;
-  without?: boolean;
+  without?: Right;
+  /** The saved job exam tried as the similar job. */
+  near?: string;
+  similar?: { with: Right; without?: Right };
   /** Old exams: "passed", or how often failed. */
   exams: Record<string, "passed" | number>;
 };

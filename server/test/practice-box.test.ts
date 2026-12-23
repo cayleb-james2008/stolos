@@ -104,8 +104,8 @@ test("in a practice run asks are answered at once, only the given rules are told
   assert.deepEqual(attics(), []);
 });
 
-test("a run may take twice as long as the first did, within bounds, on a connection of ours", () => {
-  assert.deepEqual([limitFor(10), limitFor(600), limitFor(9000)], [600_000, 1_200_000, 2_400_000]);
+test("a run may take four times as long as the first did, within bounds, on a connection of ours", () => {
+  assert.deepEqual([limitFor(10), limitFor(600), limitFor(9000)], [600_000, 2_400_000, 3_600_000]);
   const rec = { id: "s", projectId: "p", fxSessionId: null, title: "t", createdAt: 1, updatedAt: 1, status: "idle" as const, turns: 2, model: "m" };
   assert.equal(modelFor({ ...rec, connection: "chatgpt" }), null);
   assert.equal(modelFor({ ...rec, connection: "openrouter", model: "a/paid" }), null);

@@ -7,6 +7,8 @@ import type { Rule } from "../src/practice/learned.ts";
 
 export const RULE = "Dates in this project are written 31.12.2026";
 export const MUST = "The printed due date has the form 31.12.2026";
+export const SIMILAR = "please format the date on the invoice too";
+export const SIMILAR_MUST = "The printed invoice date has the form 31.12.2026";
 /** Each process words the line its own way. */
 export const right = { write: ["date.js", 'export const date = "Due 31.12.2026 (worded by $PID)";\n'] };
 export const wrong = { write: ["date.js", 'export const date = "Due 2026-12-31";\n'] };
@@ -28,7 +30,7 @@ export const ruleNamed = (id: string, projectId: string | null, text = "A KEPT R
 });
 
 /** A session he had to correct once, on a connection practice may use. fx's own folder is in a home of the test's. */
-export async function corrected(t: Parameters<typeof fixture>[0], opts: { model?: string } = {}) {
+export async function corrected(t: Parameters<typeof fixture>[0], opts: { model?: string; similar?: { message: string; must: string } } = {}) {
   const realHome = process.env.HOME;
   const f = await fixture(t);
   const home = path.join(f.root, "home");
@@ -38,6 +40,10 @@ export async function corrected(t: Parameters<typeof fixture>[0], opts: { model?
   const behave = (list: unknown[]) => f.put(".fake-fx/behave.json", JSON.stringify(list));
   behave(BEHAVE);
   f.put("date.js", 'export const date = "";\n');
+  // An earlier similar job of this project, with its own starting files and its own check.
+  const tree = (await f.runs.snapshots.take(f.project)).tree;
+  const near = opts.similar ?? { message: SIMILAR, must: SIMILAR_MUST };
+  f.runs.learned.exams.saveJob({ ruleId: "job_earlier", projectId: f.projectId, message: near.message, tree, must: near.must, at: 1, sessionId: "ses_earlier", turn: 1 });
   f.store.updateSession(f.id, { connection: "opencode-go", model: opts.model ?? "m" });
   await f.go("please format the date");
   await f.go("no, write it like 31.12.2026");

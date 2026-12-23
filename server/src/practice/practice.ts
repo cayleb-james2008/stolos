@@ -27,8 +27,8 @@ const idleSetting = (): number => {
   return Number.isFinite(n) && n >= 0 ? n : IDLE_MS;
 };
 
-/** Each practice run may take twice as long as the first real one did, between 10 and 40 minutes. */
-export const limitFor = (seconds: number): number => Math.min(Math.max(seconds * 2000, 10 * MINUTE), 40 * MINUTE);
+/** Each practice run may take four times as long as the first real one did, between 10 and 60 minutes. */
+export const limitFor = (seconds: number): number => Math.min(Math.max(seconds * 4000, 10 * MINUTE), 60 * MINUTE);
 
 /** Only a connection that goes through Stolos's own model proxy: the practice box has no internet. */
 export function modelFor(rec: SessionRec): Model | null {
@@ -181,7 +181,7 @@ export class Practice {
     if (!found || signal.aborted || this.runs.working) return;
     const { session, candidates } = found;
     const { learned } = this.runs;
-    const pending: Pending = learned.unfinished(session.id, session.turns) ?? { turns: session.turns, errors: 0, spent: false, proof: {}, with: [0, 0], exams: {} };
+    const pending: Pending = learned.unfinished(session.id, session.turns) ?? { turns: session.turns, errors: 0, spent: false, proof: {}, with: [0, 0], without: [0, 0], similar: { with: [0, 0], without: [0, 0] }, exams: {} };
     const chosen = pending.turn === undefined
       ? candidates[0]!
       : candidates.find((c) => c.turn === pending.turn && (!pending.kind || c.kind === pending.kind)) ?? candidates.find((c) => c.turn === pending.turn) ?? candidates[0]!;
