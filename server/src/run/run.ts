@@ -26,7 +26,7 @@ import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
 import { logEnded, logOpened } from "../picker-log.ts";
 import { hostOf, searchForRun } from "../picker-search.ts";
-import { reviewRequest } from "./crew.ts";
+import { rememberTurn, reviewRequest } from "./crew.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -50,7 +50,10 @@ export class Run extends Session {
     if (!dir) return;
     try {
       if (type === "tool.call") logOpened(dir, this.id, data.tool);
-      else if (type === "helper") logOpened(dir, this.id, data.helper, String((data.helper as any)?.agent ?? (data.helper as any)?.name ?? ""));
+      else if (type === "helper") {
+        this.turn?.markHelper();
+        logOpened(dir, this.id, data.helper, String((data.helper as any)?.agent ?? (data.helper as any)?.name ?? ""));
+      }
       else if (type === "result") logEnded(dir, { sessionId: this.id, turnId: String(data.turnId ?? ""), word: String(data.word ?? ""), line: typeof data.line === "string" ? data.line : undefined });
       else if (type === "turn.ended") logEnded(dir, { sessionId: this.id, turnId: String(data.turnId ?? ""), word: "", stopReason: String(data.stopReason ?? "") });
     } catch {
@@ -216,7 +219,10 @@ export class Run extends Session {
       had: () => this.delivery.had,
       cancel: () => this.cancelFx(),
       outsideCount: () => this.outside?.count ?? 0,
-      review: (files) => (this.rec().practice ? null : reviewRequest(files)),
+      review: (files) => (this.rec().practice ? null : reviewRequest(files, this.shared.store.dir)),
+      remember: (run) => {
+        if (!this.rec().practice) rememberTurn(this.shared.store.dir, run);
+      },
       earlierChecks: () => pastChecks(this.log),
       refused: (thisTurn) => refusedCommands(thisTurn ? this.log.slice(this.log.findLastIndex((e) => e.type === "turn.started") + 1) : this.log),
     };

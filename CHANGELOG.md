@@ -8,7 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- **Helpers only where they win.** One agent does each job by default; the app, not the model, decides when a helper joins. Stolos can bring in a fresh reviewer when a big job is ready to be checked, and split a job only when the request lists truly separate parts. On the ten measured jobs, solo was 7 of 10 completely right with 28 of 31 checks in 2,661 s, and the app's helper was 6 of 10 with 28 of 31 in 4,228 s, so both helper decisions stay off by default (`FLEET_IDE_HELPERS=auto` turns them on for a measurement). On Claude, the read-only roles (scout and reviewer) lose Bash and get only Read, and their role text says they cannot run commands or edit. Step 1 of item 36.
+- **Helpers only where they win.** One agent does each job by default; the app, not the model, decides when a helper joins. Stolos can bring in a fresh reviewer when a big job is ready to be checked, and split a job only when the request lists truly separate parts. On the ten measured jobs, solo was 7 of 10 completely right with 28 of 31 checks in 2,661 s, and the app's helper was 6 of 10 with 28 of 31 in 4,228 s, so both helper decisions stay off by default. On Claude, the read-only roles (scout and reviewer) lose Bash and get only Read, and their role text says they cannot run commands or edit. Step 1 of item 36.
+- **Helpers come in only by measured numbers.** A helper joins a big job or a split only when the app's own measured record for that job shape shows a helper beat solo (more jobs ended clean (VERIFIED or ANSWERED), not slower, on at least three real runs each side). The record lives in the data folder as `helper-record.json`, is tallied from finished turns, survives a restart, and starts with every new project; with no winning record the job stays solo. The `FLEET_IDE_HELPERS` switch is gone. Step 2 of item 36.
 
 ### Added
 

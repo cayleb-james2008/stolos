@@ -29,9 +29,9 @@ checked.
   passed on exactly the final files. If the check fails, Stolos runs it on the files from before too,
   so you know whether your change broke it.
 - **Helpers only where they win.** Solo is the default. Stolos decides when a helper joins and keeps
-  one only where it beats working alone; on the measured jobs a fresh reviewer and a split did not
-  beat solo, so both stay off. The side panel shows the steps, who is working on what, and what needs
-  you.
+  one only where the measured record in its data folder shows a helper beat solo for that job shape;
+  on the measured jobs a fresh reviewer and a split did not beat solo, so workers stay solo. The side
+  panel shows the steps, who is working on what, and what needs you.
 - **Answers you can click.** A reply can hold a chart, a table, a diagram, the page it just built, or
   a form with the likely answers filled in. A click on an option is your next message. When the agent
   starts your dev server in the box, a click on its address opens it in your browser.
