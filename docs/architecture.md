@@ -167,7 +167,7 @@ All paths are under `server/src/`.
 | `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts` | Events, tool steps, helpers. |
 | `run/changes.ts`, `run/history.ts`, `run/recover.ts`, `run/resumed.ts` | Diffs, undo, clean-up after a restart, the turn that goes on. |
 | `run/prompt.ts`, `run/skills.ts`, `commands.ts` | The agent's instructions, helper roles, your skills and commands. |
-| `run/look.ts` | A run that changed nothing gets a short look, then a change, answer, plan or one question; else Stolos stops it before two minutes. |
+| `run/look.ts` | A run that changed nothing gets a short look, then a change, answer, plan or one question; only a long quiet run with no tool running and nothing changed is stopped. |
 | `box.ts`, `box-view.ts`, `box-home.ts`, `box-git.ts`, `box-cover.ts`, `box-port.ts` | The sealed box. |
 | `secret-files.ts` | The one list of secret-looking names. |
 | `snapshots.ts`, `snapshots-take.ts` and siblings | Shadow git: record, compare, restore. |

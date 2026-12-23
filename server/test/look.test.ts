@@ -47,6 +47,31 @@ test("a turn that still changed nothing is stopped before two minutes", { skip }
   assert.match(f.of("notice").at(-1).text, /found no place.*stopped it/);
 });
 
+test("a turn that keeps reporting work is not stopped while it goes on", { skip }, async (t) => {
+  const f = await fixture(t, { lookMs: 100 });
+  const { result } = await f.go({
+    do: [{ sleep: 70 }, { say: "a" }, { sleep: 70 }, { say: "b" }, { sleep: 70 }, { say: "c" }, { sleep: 70 }, { say: "Done." }],
+  });
+  assert.equal(result.word, "ANSWERED");
+  assert.equal(f.of("notice").some((n: any) => /found no place/.test(n.text)), false);
+});
+
+test("a slow model that then makes a change is not stopped while it thinks", { skip }, async (t) => {
+  const f = await fixture(t, { lookMs: 100 });
+  const { result } = await f.go({
+    do: [{ sleep: 250 }, { write: ["value.js", "export const value = \"good\";\n"] }, { say: "Done." }],
+  });
+  assert.equal(result.word, "ANSWERED");
+  assert.equal(f.of("notice").some((n: any) => /found no place/.test(n.text)), false);
+});
+
+test("a long check is not stopped while it runs", { skip }, async (t) => {
+  const f = await fixture(t, { lookMs: 100 });
+  const { result } = await f.go({ do: [{ sh: "sleep 0.35" }, { say: "Done." }] });
+  assert.equal(result.word, "ANSWERED");
+  assert.equal(f.of("notice").some((n: any) => /found no place/.test(n.text)), false);
+});
+
 test("a request that names a file is not told to stop looking", { skip }, async (t) => {
   const f = await fixture(t, { lookMs: 100 });
   await f.go({ do: [{ sleep: 300 }, { say: "Done." }], file: "value.js" });
