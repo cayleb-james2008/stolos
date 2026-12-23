@@ -50,7 +50,11 @@ export class Run extends Session {
     try {
       if (type === "tool.call") logOpened(dir, this.id, data.tool);
       else if (type === "helper") logOpened(dir, this.id, data.helper, String((data.helper as any)?.agent ?? (data.helper as any)?.name ?? ""));
-      else if (type === "result") logEnded(dir, { sessionId: this.id, turnId: String(data.turnId ?? ""), word: String(data.word ?? ""), line: typeof data.line === "string" ? data.line : undefined });
+      else if (type === "result") {
+        logEnded(dir, { sessionId: this.id, turnId: String(data.turnId ?? ""), word: String(data.word ?? ""), line: typeof data.line === "string" ? data.line : undefined });
+        const rec = this.shared.store.getSession(this.id);
+        if (rec && !rec.practice) this.shared.learned.result(this.id, data.word === "VERIFIED" || data.word === "ANSWERED");
+      }
       else if (type === "turn.ended") logEnded(dir, { sessionId: this.id, turnId: String(data.turnId ?? ""), word: "", stopReason: String(data.stopReason ?? "") });
     } catch {
       // the picker log must never break a run

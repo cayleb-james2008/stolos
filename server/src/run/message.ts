@@ -69,7 +69,10 @@ function orderLine(shared: Shared, rec: SessionRec, project: string, message: st
 export async function beside(shared: Shared, agent: Agent, rec: SessionRec, message: string, turnId = ""): Promise<string[]> {
   const { id, projectId, practice } = rec;
   if (practice?.bare) return [];
-  const rules = learnedPart(practice ? practice.rules : shared.learned.textFor(projectId));
+  const learned = shared.learned;
+  const sent = practice ? null : learned.forMessage(projectId, { connection: rec.connection, model: rec.model, effort: rec.effort });
+  const rules = learnedPart(sent ? sent.map((r) => r.text) : practice!.rules);
+  if (sent && message) learned.recordUse(id, sent.map((r) => r.id));
   const project = agent.project();
   const order = orderLine(shared, rec, project.path, message);
   const note = message && !practice ? await autoSkillNote({ prompt: message, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] }) : "";
