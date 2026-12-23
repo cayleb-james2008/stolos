@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Mid-job, the agent can search his past runs, project notes, lessons and skills with the same picker and index that offers things beside a message (`mcp_stolos_search`), and it gets up to three results with where their text is. The search is logged like an offer (stage "search"), so later steps can learn from it.
+- When a long run is summed up for a new or resumed engine, the picker picks again from the run's requests and keeps the fitting skill, note or lesson at the end of the summary, outside the length cut, without growing the instructions. That pick is logged too (stage "summary"). Step 3 of item 34.
 - One local picker reads each message and offers up to three fitting skills, project notes, lessons, past runs, connected tools and helper roles by words and meaning, with Fleet's word patterns as a hint. It logs what was offered, what was opened and how the job ended. Step 1 of item 34.
 - The picker now puts a fitting skill ahead of a wide project note, corrects one-letter typos in its words, and name-matches a note whose name starts with "untitled". On his 60 real messages the fitting item is in the first three 90% of the time (36/40), and it offers nothing on all 20 messages that need nothing.
 - Older lessons that Fleet pushes out of its 12-line list are kept in `lessons-archive.md`, so the picker can still offer them without adding them to every message.

@@ -13,6 +13,8 @@ export type DoorTools = {
   plan(steps: PlanStep[]): void;
   /** Only there when he has a folder with notes. */
   note?(text: string): string;
+  /** Mid-job search of past runs, notes, lessons and skills; not in a practice run. */
+  search?(query: string): Promise<string> | string;
   /** One of his tool servers, when this run may see it. */
   server?(name: string): Served | null;
 };
@@ -55,6 +57,12 @@ const TOOLS = [
     },
   },
 ];
+const SEARCH_TOOL = {
+  name: "search",
+  description: "Search his past runs, project notes, lessons and skills for what fits the job. Give a few plain words; you get up to three results and where their text is. Use it mid-job when the job needs something you do not have.",
+  inputSchema: { type: "object", properties: { query: { type: "string", description: "A few plain words about what you need" } }, required: ["query"] },
+};
+
 const NOTE_TOOL = {
   name: "note",
   description: "Write one line into his note on this project, for the next agent: a decision he made, a trap you hit, or what is left to do. Not what you changed.",
@@ -100,13 +108,14 @@ async function call(tools: DoorTools, name: string, args: any): Promise<{ text: 
     return { text: "Shown." };
   }
   if (name === "note" && tools.note && typeof args?.text === "string") return { text: tools.note(args.text.replace(HIDDEN, "").slice(0, 4000)) };
+  if (name === "search" && tools.search && typeof args?.query === "string" && args.query.trim()) return { text: await tools.search(plain(args.query, 300)) };
   return { text: "Unknown tool or arguments.", isError: true };
 }
 
 /** Stolos's own tools as the agent sees them: the only way from inside the box to him. */
 export const ownTools = (tools: DoorTools): Served => ({
   name: "stolos",
-  tools: tools.note ? [...TOOLS, NOTE_TOOL] : TOOLS,
+  tools: [...TOOLS, ...(tools.search ? [SEARCH_TOOL] : []), ...(tools.note ? [NOTE_TOOL] : [])],
   call: async (name, args) => {
     const { text, isError } = await call(tools, name, args);
     return { content: [{ type: "text", text }], isError: Boolean(isError) };
