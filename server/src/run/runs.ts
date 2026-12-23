@@ -31,6 +31,7 @@ import { ToolServers } from "../tool-servers/servers.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
 import { setting, type RunsOptions } from "./options.ts";
+import { endRunChildren } from "./run-children.ts";
 
 export type { RunsOptions };
 
@@ -283,7 +284,7 @@ export class Runs {
   async remove(id: string): Promise<boolean> {
     const run = this.runs.get(id);
     const hidden = this.store.getSession(id)?.hidden;
-    await run?.close(true);
+    await Promise.all([run?.close(true), endRunChildren(id)]);
     this.runs.delete(id);
     forgetFolder(this.store.dir, id); forgetPictures(this.store.dir, id);
     const ok = this.store.removeSession(id);

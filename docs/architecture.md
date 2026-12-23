@@ -139,7 +139,7 @@ already measured is kept, and it goes on from there later. A copy has a git hist
 | --- | --- |
 | Auto | Default. In the box; only outside commands ask. |
 | Ask first | In the box; each change and command asks. |
-| Whole computer | No box: it can change anything you can. |
+| Whole computer | No box: it can change anything you can. Programs it starts in the background end with the run. |
 
 Without a working box, Auto asks like Ask first, and Stolos says so.
 
@@ -155,6 +155,7 @@ All paths are under `server/src/`.
 | `run/compare.ts`, `run/old-tests.ts`, `run/manual.ts` | New or old failure, old tests, "Check now". |
 | `run/folders.ts` | One run at a time in a folder, unless you let two. |
 | `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `rpc.ts`, `lines.ts` | The engine of a run, its box, `fx` over ACP. |
+| `run/run-children.ts` | Ends the programs a run started in "Whole computer", which can leave its process group. |
 | `claude/engine.ts`, `claude/launch.ts`, `claude/wire.ts` | Your Claude Code as the engine. |
 | `claude/stream.ts`, `claude/tools.ts` | What it reports, in the words of `fx`. |
 | `claude/folder.ts`, `claude/skills.ts`, `claude/prompt.ts`, `box-claude.ts` | What it gets and what it sees. |

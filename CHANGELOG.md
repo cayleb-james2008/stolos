@@ -28,6 +28,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- In "Whole computer" mode, programs the agent started in the background now end with their run: when the run is
+  removed and when Stolos stops. Programs the run did not start are left alone.
 - After a crash or a restart of the computer, Stolos comes back by itself: the systemd unit restarts on failure, so a
   killed server is healthy again within a second. Without systemd the launcher works as before.
 - After a crash, files he changed himself before Stolos started again are listed as "Changed after Stolos had stopped",
