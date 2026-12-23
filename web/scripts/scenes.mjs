@@ -100,6 +100,7 @@ export const SCENES = [
   } },
   { name: "32-shown", fixture: "shown" },
   { name: "39-wide-table", fixture: "wide-table" },
+  { name: "43-many-images", fixture: "many-images" },
   { name: "40-next-note", fixture: "next-note" },
   { name: "41-film", fixture: "film", act: tab(/Changes/) },
   { name: "42-no-project", fixture: "no-projects" },

@@ -8,7 +8,8 @@ const picture = (w, h) => {
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><rect width="100%" height="100%" fill="#eef0f3"/><rect x="24" y="24" width="' + w / 3 + '" height="20" rx="6" fill="#8b92a0"/>' + rows + "</svg>";
 };
 const demo = '<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:16px system-ui;background:#fff;color:#16181d"><main style="padding:48px 32px"><h1 style="margin:0 0 8px">Quiet software</h1><p style="color:#555b67">A page from the project, running in a frame.</p><button style="padding:10px 16px;border:0;border-radius:8px;background:#16181d;color:#fff">Try it</button></main>';
-const files = { "shots/wide.svg": picture(960, 540), "shots/tall.svg": picture(390, 700), "shots/square.svg": picture(500, 500), "demo/index.html": demo };
+const cards = Object.fromEntries(Array.from({ length: 17 }, (_, i) => ["shots/card-" + (i + 1) + ".svg", picture([480, 360, 420][i % 3], [640, 480, 560][i % 3])]));
+const files = { "shots/wide.svg": picture(960, 540), "shots/tall.svg": picture(390, 700), "shots/square.svg": picture(500, 500), ...cards, "demo/index.html": demo };
 
 export const BASE = "/preview/demo/";
 /** The stand-in for a path, or undefined. */

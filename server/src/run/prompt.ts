@@ -33,7 +33,7 @@ Write normal sentences around it and do not repeat in words what the piece shows
 {"piece":"steps","items":[{"title":"Build","text":"optional","state":"done|now|later"}]}
 {"piece":"compare","columns":[{"title":"A","good":["fast"],"bad":["new"],"pick":true},{"title":"B","good":[],"bad":[]}]}
 {"piece":"flow","nodes":[{"id":"a","label":"Browser","note":"optional"},{"id":"b","label":"Server"}],"edges":[{"from":"a","to":"b","label":"asks"}]}
-{"piece":"images","items":[{"path":"shots/home.png","caption":"optional"}]} for picture files in the project
+{"piece":"images","items":[{"path":"shots/home.png","caption":"optional"}]} for picture files in the project (up to 200 at once; for more, add another images piece)
 {"piece":"page","path":"dist/index.html"} for a page you built, running in the reply
 {"piece":"choices","question":"What next?","options":[{"title":"Dark mode","text":"why","pick":true},{"title":"Search"}]} a click is the user's next message
 {"piece":"form","title":"Trip","fields":[{"name":"days","label":"Days","type":"text|number|choice|yesno","options":["for choice"],"value":3}],"send":"Plan it"} with the answers you would choose filled in, so that one click can be enough
