@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- When a request says that naming a thing a certain way is special (a skill named by `/name` or by a path to its folder or `SKILL.md`), the agent treats every name of that kind the same, not only names a catalog or test fixture lists, checks the folders the program itself scans, and keeps the rest of the behavior as it was.
 - A reply's picture list no longer stops at six without a sign. Up to 60 pictures show at once, a longer list shows a button to open the rest (up to 200), and any pictures past that are named as not shown.
 - When a request names a screen, panel or place the project does not have, the agent says it is not here and asks one short question (keep it simple in existing files, or add the screen), or changes only files that already exist and says which files it used. It never adds a new screen for a place the project does not have, and never edits test or support files to make its change pass. The short-look steer now allows "not here, asking him".
 - A request that names no file gets a short look at the project. When a run has looked for a minute and changed nothing, Stolos tells the agent to stop looking, open no docs or web pages, and either change the most likely file, answer, show a short plan or ask one short question. If it has still done nothing after a long quiet spell with no tool running, Stolos stops it with a plain line instead of leaving it "Working"; a turn that keeps working or waits on a check is not cut.
