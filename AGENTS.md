@@ -27,8 +27,10 @@ skill. To send the work out to other chats and check it, read its
 - **The look is settled:** graphite and paper, the crown without a box, colour only for state. Change
   it only when he asks. Colours come from `web/src/tokens.css`, the rules are in
   [docs/DESIGN.md](docs/DESIGN.md).
-- **What the agent must do every time goes next to the message** (`REMINDER` in
-  `server/src/run/prompt.ts`), not into the long instructions: small models follow it there.
+- **Fix a lesson at the highest place that works**, in this order: product code, then a check or
+  the tool's own answer, then a skill that loads when it fits, and the prompt last. That is pstack's
+  `correct` and Matt Pocock's `retro`. Only what the agent must do every time goes next to the
+  message (`REMINDER` in `server/src/run/prompt.ts`), and keep it short: small models follow it here.
 - **Rattle decides, TypeScript mirrors.** `core/rattle/src/main.rt` and `server/src/verdict.ts`
   change together. Say "proved" only for a binary built by `npm run core:prove`. Never commit one.
 - **Security:** the app listens on `127.0.0.1` only. Keys never enter the box, a log, an event or
