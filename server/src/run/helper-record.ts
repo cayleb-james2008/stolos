@@ -1,0 +1,97 @@
+// What the app has measured for each job shape: how solo and a helper did on real runs. Kept in the data folder,
+// so it survives a restart and a new project starts with it. Missing or unreadable means no helper is allowed.
+import fs from "node:fs";
+import path from "node:path";
+import { ensurePrivateDir, writePrivateFileSync } from "../util.ts";
+
+export type Tally = { runs: number; right: number; seconds: number };
+export type Side = "solo" | "helper";
+export type ShapeTally = Record<Side, Tally>;
+export type HelperRecord = { version: 1; shapes: Record<string, ShapeTally> };
+
+/** At least this many measured runs on each side, so one lucky or unlucky job cannot turn a helper on. */
+const MIN_RUNS = 3;
+
+export const emptyRecord = (): HelperRecord => ({ version: 1, shapes: {} });
+export const recordFile = (dir: string): string => path.join(dir, "helper-record.json");
+const emptyTally = (): Tally => ({ runs: 0, right: 0, seconds: 0 });
+const finite = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : 0);
+
+function validTally(raw: unknown): Tally {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return { runs: finite(o.runs), right: Math.min(finite(o.right), finite(o.runs)), seconds: finite(o.seconds) };
+}
+
+/** Parse a record's text. Null when it is not a record this version can trust. */
+function parse(text: string): HelperRecord | null {
+  try {
+    const raw = JSON.parse(text) as { version?: unknown; shapes?: unknown };
+    if (raw.version !== 1 || !raw.shapes || typeof raw.shapes !== "object" || Array.isArray(raw.shapes)) return null;
+    const rec = emptyRecord();
+    for (const [shape, row] of Object.entries(raw.shapes as Record<string, unknown>)) {
+      const o = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
+      rec.shapes[shape] = { solo: validTally(o.solo), helper: validTally(o.helper) };
+    }
+    return rec;
+  } catch {
+    return null;
+  }
+}
+
+/** The measured record, or an empty one when it is missing or not ours to trust. Never throws. */
+export function loadRecord(dir: string): HelperRecord {
+  if (!dir) return emptyRecord();
+  try {
+    return parse(fs.readFileSync(recordFile(dir), "utf8")) ?? emptyRecord();
+  } catch {
+    return emptyRecord();
+  }
+}
+
+/** Add one finished run for a shape and side, and keep it on disk. An unreadable old file is moved aside, not lost. */
+export function rememberRun(dir: string, shape: string, side: Side, right: boolean, seconds: number): void {
+  const file = recordFile(dir);
+  let rec = emptyRecord();
+  let old: string | null = null;
+  try {
+    old = fs.readFileSync(file, "utf8");
+  } catch {
+    old = null;
+  }
+  if (old !== null) {
+    const parsed = parse(old);
+    if (parsed) rec = parsed;
+    else {
+      try {
+        fs.renameSync(file, file + ".corrupt-" + Date.now());
+      } catch {
+        // a file we cannot rename is replaced below
+      }
+    }
+  }
+  const row = (rec.shapes[shape] ??= { solo: emptyTally(), helper: emptyTally() });
+  row[side].runs += 1;
+  if (right) row[side].right += 1;
+  row[side].seconds += finite(seconds);
+  ensurePrivateDir(dir);
+  const tmp = file + ".tmp-" + process.pid;
+  writePrivateFileSync(tmp, JSON.stringify(rec, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+/** A helper comes in only when its measured record beats solo for this shape: more jobs ended clean (VERIFIED or ANSWERED), and not slower. */
+export function helperBeatsSolo(rec: HelperRecord, shape: string): boolean {
+  const row = rec.shapes[shape];
+  if (!row) return false;
+  const { solo, helper } = row;
+  if (solo.runs < MIN_RUNS || helper.runs < MIN_RUNS) return false;
+  const soloRate = solo.right / solo.runs;
+  const helperRate = helper.right / helper.runs;
+  return helperRate > soloRate && helper.seconds / helper.runs <= solo.seconds / solo.runs;
+}
+
+/** Whether the app's own record lets a helper join for this shape. */
+export function helperAllowed(dir: string, shape: string): boolean {
+  if (!dir) return false;
+  return helperBeatsSolo(loadRecord(dir), shape);
+}

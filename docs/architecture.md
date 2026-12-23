@@ -116,8 +116,11 @@ lost, the screen asks once more under the same name and gets the first answer; i
 
 One agent does each job by default. Stolos itself decides when a helper joins: a fresh read-only reviewer when a big job
 (three or more files, or sixty changed lines) is ready to be checked, and a split only when the request lists three or
-more truly separate parts. On the measured jobs neither beat solo (solo 7/10 completely right in 2,661 s; helper 6/10 in
-4,228 s), so both decisions stay off by default; `FLEET_IDE_HELPERS=auto` turns them on for a measurement. The model
+more truly separate parts. A helper joins only when the app's own measured record (`run/helper-record.ts`, kept in the
+data folder as `helper-record.json`) shows a helper beat solo for that job shape on at least three real runs each side:
+more jobs ended clean (VERIFIED or ANSWERED), and not slower. The app tallies every finished turn under its shape, so the record
+survives a restart and a new project starts with it; with no winning record the job stays solo. On the measured jobs
+neither shape won (solo 7/10 completely right in 2,661 s; helper 6/10 in 4,228 s), so helpers stay off. The model
 does not start helpers on its own.
 
 A second run in the same folder waits for the first and asks whether to start anyway. If you say so,
@@ -189,7 +192,7 @@ All paths are under `server/src/`.
 | `run/handover.ts`, `run/fallback.ts` | What a new engine is told; the next model when a plan is used up. |
 | `run/listener.ts`, `run/door.ts`, `run/agent-tools.ts`, `run/outside.ts` | The agent's tools, and approved commands. |
 | `run/asks.ts`, `run/permission.ts` | Cards waiting for your answer. |
-| `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts`, `run/crew.ts` | Events, tool steps, helpers, and the app's decision when a helper joins. |
+| `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts`, `run/crew.ts`, `run/helper-record.ts` | Events, tool steps, helpers, the app's decision when a helper joins, and its measured record by job shape. |
 | `run/changes.ts`, `run/history.ts`, `run/recover.ts`, `run/resumed.ts` | Diffs, undo, clean-up after a restart, the turn that goes on. |
 | `run/prompt.ts`, `run/skills.ts`, `commands.ts` | The agent's instructions, helper roles, your skills and commands. |
 | `run/look.ts` | A run that changed nothing gets a short look, then a change, answer, plan or one question; only a long quiet run with no tool running and nothing changed is stopped. |
