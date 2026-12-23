@@ -7,9 +7,9 @@ what it learned. Nothing here changes the app. It calls the app as it is.
 
 - Three families of similar work in three projects, taken from public work:
   - `stolos-board`: date labels for board cards, adapted from Stolos `web/src/lib/format.ts` (MIT).
-  - `fleet-scripts`: small Python health tools and their error lines, adapted from Fleet `scripts/status.py`
-    and `scripts/guard.py` (MIT).
-  - `openro-tools`: failed-check names in art reports, adapted from Open-Ro `scripts/art_runlog.py` (MIT).
+  - `fleet-scripts`: small Python health tools and their error lines, adapted from Fleet's status and guard
+    tools (MIT).
+  - `openro-tools`: failed-check names in art reports, adapted from Open-Ro's art run log tool (MIT).
 - Each family has an `early` set in `families.json`: the request, the owner's correction, and the lesson the
   app keeps from that correction. The harness freezes those lessons into the learning-on arm's `learned.json`
   through the app's own `Learned` store. The learning-off arm has no learned rules.
@@ -28,7 +28,8 @@ node scripts/learn-measure.mjs --runs 2 --out /tmp/learn-pilot.json
 ```
 
 Free model only. The script refuses a model that the bundled catalog does not mark free. If the free limit
-runs out, it stops and reports the numbers measured so far. Use `--jobs` or `--family` to select jobs.
+runs out, or the model changes, it stops and reports the numbers measured so far. Use `--jobs` or `--family`
+to select jobs.
 
 The full run described in item 37 is about 20 unseen jobs, three runs per arm (120 runs). The script prints
 the estimate at the measured rate.
