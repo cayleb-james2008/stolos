@@ -78,7 +78,7 @@ export function missingLine(command: string, output: string): string {
   return path.basename(program) + " is not installed here";
 }
 
-type Asked = { by?: "agent" | "stolos"; timeoutMs?: number };
+type Asked = { by?: "agent" | "stolos"; timeoutMs?: number; marks?: { from: string; to: () => Promise<string> } };
 
 async function shown(ctx: ProofContext, turnId: string, command: string, when: "after" | "before" | "old-tests", box: BoxSpec, run: string, signal: AbortSignal, asked: Asked = {}): Promise<CheckRun> {
   const id = uid("check");
@@ -88,7 +88,8 @@ async function shown(ctx: ProofContext, turnId: string, command: string, when: "
   const result = await runCheck({ box, command: run, timeoutMs, signal });
   const s = result.summary;
   const line = result.timedOut ? "Still not finished after " + Math.round(timeoutMs / 60_000) + " minutes" : signal.aborted ? "Stopped" : result.missing ? missingLine(command, result.tail) : s.line;
-  ctx.emit("check", { ...base, state: signal.aborted ? "failed" : result.missing ? "missing" : checkState(result.exit, result.timedOut), exit: result.exit, seconds: result.seconds, line, names: s.names.slice(0, SHOWN_NAMES), tail: result.tail });
+  const marks = asked.marks ? { from: asked.marks.from, to: await asked.marks.to() } : {};
+  ctx.emit("check", { ...base, state: signal.aborted ? "failed" : result.missing ? "missing" : checkState(result.exit, result.timedOut), exit: result.exit, seconds: result.seconds, line, names: s.names.slice(0, SHOWN_NAMES), tail: result.tail, ...marks });
   return result;
 }
 
@@ -96,9 +97,9 @@ async function shown(ctx: ProofContext, turnId: string, command: string, when: "
 export async function runOnCurrent(ctx: ProofContext, turnId: string, command: string, end: string, signal: AbortSignal, asked: Asked = {}): Promise<CheckFact | null> {
   if (!boxStatus().ready) return null;
   const release = guardGit(ctx.box.project);
-  const result = await shown(ctx, turnId, command, "after", ctx.box, command, signal, asked).finally(release);
-  const post = (await ctx.snapshots.take(ctx.project)).tree;
-  const after = (await onlyAdded(ctx, end, post)) ? end : post;
+  let after = end;
+  const marks = { from: end, to: async () => { const post = (await ctx.snapshots.take(ctx.project)).tree; after = (await onlyAdded(ctx, end, post)) ? end : post; return after; } };
+  const result = await shown(ctx, turnId, command, "after", ctx.box, command, signal, { ...asked, marks }).finally(release);
   const exit = result.exit === 0 && (result.summary.failed ?? 0) > 0 ? 1 : result.exit;
   const { seconds, tail, output, timedOut, missing, summary } = result;
   const named = exit !== 0 && summary.failed === null && moduleError(output);

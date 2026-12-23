@@ -1,5 +1,5 @@
-// What Stolos learned from his corrections: the rules, which sessions were looked at, how far an unfinished practice
-// got, and what practice cost each day.
+// What Stolos learned from his corrections and proved fixes: the rules, which sessions were looked at, how far an
+// unfinished practice got, and what practice cost each day.
 import fs from "node:fs";
 import path from "node:path";
 import { writePrivateFileSync } from "../util.ts";
@@ -26,6 +26,9 @@ export type Pending = {
   errors: number;
   /** Already counted as one of the day's sessions. */
   spent: boolean;
+  /** Which request of the session this unfinished practice is for. */
+  turn?: number;
+  kind?: "correction" | "repair";
   lesson?: Lesson;
   /** The judge said no to the corrected answer, and yes to the one after the corrections. */
   proof: { first?: boolean; fixed?: boolean };
@@ -42,8 +45,52 @@ type Data = { version: 1; rules: Rule[]; judged: Record<string, number>; days: R
 const OF_PROJECT = 12;
 const GENERAL = 8;
 const DAYS_KEPT = 30;
+const LINE_MAX = 240;
 
 const day = () => new Date().toLocaleDateString("sv-SE");
+
+const STOP = new Set(["a", "an", "the", "and", "or", "to", "of", "in", "on", "at", "for", "is", "are", "be", "it", "this", "that", "with", "as", "by", "from", "not", "do", "does", "never", "always", "use", "using", "used", "write", "written"]);
+const wordList = (text: string): string[] => {
+  const all = text.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, " ").split(" ").filter((w) => w.length > 1 && !STOP.has(w));
+  return all.length ? all : text.toLowerCase().split(/\s+/).filter(Boolean);
+};
+const words = (text: string): Set<string> => new Set(wordList(text));
+const sameThing = (a: string, b: string): boolean => {
+  const na = a.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, " ").trim();
+  const nb = b.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, " ").trim();
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if ((na.includes(nb) || nb.includes(na)) && Math.min(na.length, nb.length) >= 8) return true;
+  const la = wordList(a);
+  const lb = wordList(b);
+  if (la.length >= 2 && lb.length >= 2 && la[0] === lb[0] && la[1] === lb[1]) return true;
+  const wa = words(a);
+  const wb = words(b);
+  let common = 0;
+  for (const w of wa) if (wb.has(w)) common++;
+  const union = wa.size + wb.size - common;
+  return union > 0 && common / union >= 0.5;
+};
+const clauses = (text: string): string[] => text.split(/\s*;\s*|(?<=\.)\s+|,\s+(?=[a-z])/).map((c) => c.trim()).filter(Boolean);
+/** One better line that holds what both said, without saying the same thing twice. */
+function mergeText(a: string, b: string): string {
+  if (a.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() === b.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()) return a;
+  const out: { text: string; words: Set<string> }[] = [];
+  const seen = new Set<string>();
+  for (const clause of [...clauses(a), ...clauses(b)]) {
+    const w = words(clause);
+    if (!w.size) continue;
+    let covered = 0;
+    for (const word of w) if (seen.has(word)) covered++;
+    if (covered / w.size >= 0.7) continue;
+    out.push({ text: clause, words: w });
+    for (const word of w) seen.add(word);
+  }
+  if (!out.length) return a.length >= b.length ? a : b;
+  let merged = out.map((c) => c.text).join("; ").slice(0, LINE_MAX);
+  if (!merged) merged = a.length >= b.length ? a : b;
+  return merged.slice(0, LINE_MAX);
+}
 
 export class Learned {
   readonly exams: Exams;
@@ -88,10 +135,33 @@ export class Learned {
     return [...mine, ...general].map((r) => r.text);
   }
 
-  add(rule: Rule): void {
+  /** Another kept lesson on the same thing in the same place, if there is one. */
+  private sibling(rule: Pick<Rule, "text" | "projectId">): Rule | undefined {
+    return this.data.rules.find((r) => r.projectId === rule.projectId && sameThing(r.text, rule.text));
+  }
+
+  /** Adds one lesson. A lesson on the same thing merges into the kept one instead of piling up. */
+  add(rule: Rule): Rule {
+    const sibling = this.sibling(rule);
+    if (sibling) {
+      const text = mergeText(sibling.text, rule.text);
+      if (text !== sibling.text) this.edit(sibling.id, { text });
+      return this.data.rules.find((r) => r.id === sibling.id) ?? sibling;
+    }
     this.data.rules.push(rule);
     this.save();
     this.onChange();
+    return rule;
+  }
+
+  /** Changes one entry only. Every other lesson stays exactly as it was. */
+  edit(id: string, patch: Partial<Pick<Rule, "text" | "projectId" | "everywhere" | "right" | "from">>): boolean {
+    const rule = this.data.rules.find((r) => r.id === id);
+    if (!rule) return false;
+    Object.assign(rule, patch);
+    this.save();
+    this.onChange();
+    return true;
   }
 
   forget(id: string): boolean {
