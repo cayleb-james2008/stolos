@@ -111,7 +111,6 @@ function settings({ login, own }: ClaudeFolder, servers: string[]): string {
   });
 }
 
-const READERS = "Read, Bash";
 
 export function fillFolder(folder: ClaudeFolder, given: { boxed: boolean; ask: boolean; rules: string | null; skills: Map<string, string>; prompt: string; env: string[]; servers?: string[] }): void {
   const { config, run } = folder;
@@ -123,8 +122,8 @@ export function fillFolder(folder: ClaudeFolder, given: { boxed: boolean; ask: b
   }
   giveSkills(join(config, "skills"), given.skills, given.ask);
   for (const [name, { description, tools, prompt }] of Object.entries(PROFILES)) {
-    // The plan and the note belong to the main agent.
-    const may = tools ? "tools: " + READERS : "disallowedTools: mcp__stolos__plan, mcp__stolos__note";
+    // The plan and the note belong to the main agent. A read-only role gets only Read, never shell.
+    const may = tools ? "tools: Read" : "disallowedTools: mcp__stolos__plan, mcp__stolos__note";
     writePrivateFileSync(join(config, "agents", name + ".md"), `---\nname: ${name}\ndescription: ${description}\n${may}\n---\n${prompt}\n`);
   }
   // A copy: nothing can be mounted on a link.
