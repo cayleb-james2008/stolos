@@ -23,8 +23,6 @@ All notable changes to this project are documented here. The format follows
 - If Stolos stops or the computer restarts in the middle of a job, Stolos comes back by itself and the job goes on once in the same turn. It looks at what was already done and keeps your words that the agent never got. A second stop, Stop, or a turn left waiting for more than half a day still ends as stopped.
 - A request that names no file no longer wanders. The agent takes a short look, then changes the most likely file, answers, shows a short plan or asks one short question. If it still does nothing, Stolos stops it with a plain line instead of leaving it "Working".
 - Stolos no longer stops a turn that is still working at two minutes. The stop waits for a long quiet spell with no tool running, and a question waits while a tool runs.
-- Stolos now tells the agent to ask one short question when a request names a place the project does not have, instead of building a new screen, and never to edit test or support files to make a change pass.
-- Stolos now tells the agent to read a written description named by a big job once more before it finishes and to check every point against what it built.
 - The start screen finds the folder your words name. Words that name no project start a run in an empty folder of its own, listed under "No project".
 - The start screen offers the next step of the project, taken from its notes, beside the last run.
 - When a plan you use is used up, the same turn moves on to another service or the free model, with one line in the chat. You get a card only when a paid plan is the only one left or all are used up.
@@ -36,27 +34,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Wrong answers about its own checks
 
-- When a message asks about code, Stolos now adds a reminder that tells the agent to look in the open project first, read its rules, hooks, skills, config and plugin, and name what it found before it answers.
 - When a project check fails or needs something that is not installed, the result says so. A passing smaller check no longer turns it into "Done and checked". A missing Python module says the check could not run here and gives the one command to install it.
 - Python packages you installed for your own user now work in project checks inside Stolos, so a check that needs them can pass.
 - The same failing or unrunnable check is asked to run once only, and a shell check that repeats gets one word from Stolos to stop.
-- Stolos now tells the agent to refuse bad values when a request asks for a stricter rule for bad input, and to name the field in the reason. This covers a fractional token count, a result that does not say which eval set it ran on, and keeping the original error for a file that cannot be read.
-- Stolos now tells the agent to keep moving a corrupt state file aside, to stop the load with the original error for an unreadable file without touching its bytes or mode, and never to edit old tests to agree with a change.
-- Stolos now tells the agent to do pane cleanup right: ignore markdown table rows in question detection, set the "Working" label from whether the turn ended, keep screenshot captions to their plain name without the timestamp and hash, fix a value a pane shows where it is built including the built bundle, and name the action of a Code Mode step.
-- Stolos now tells the agent to report the named failed row without also reporting a generic failure when another real row is what is broken.
 
 ### Lost or hidden work
 
 - After a crash or a killed turn, the result lists what changed since the turn began, including ignored deleted files. Undo brings them back and leaves files you changed after Stolos had stopped alone. The app answers at once while it recovers, and a message sent to the run waits.
-- Stolos now tells the agent to take a restore point for a write that waits at the moment the write runs, not when its preview is shown: read the file again before sending the allow response, restore a file changed in the meantime to its bytes at that moment, and save nothing for previews, rejected, failed or unchanged writes.
 - A long list of pictures no longer stops at six without a sign. Up to 60 show at once, a button opens the rest, and any pictures past the limit are named as not shown.
 - A wide table shows there is more to the right with a fading edge.
-
-### Private files
-
-- Stolos now tells the agent to keep private app files and folders owner-only, to tighten ones that already exist too, and to catch a permission error while tightening so it does not stop startup or logging.
-- Stolos now tells the agent to create a private engine log owner-only before another program can write to it.
-- Stolos now tells the agent to block only the exact named secret stores, leaving ordinary files with similar paths, like a GitHub hosts file, readable.
 
 ### Speed
 
