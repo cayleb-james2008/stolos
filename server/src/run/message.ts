@@ -13,7 +13,7 @@ import { pickerNote } from "../picker.ts";
 import { pickForMessage } from "../picker-sources.ts";
 import { logOffered } from "../picker-log.ts";
 import type { Block } from "./turn.ts";
-import { formNote } from "../practice/forms.ts";
+import { ensureForm, formNote } from "../practice/forms.ts";
 
 type Order = { name: string; where: string };
 
@@ -76,6 +76,13 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   const rules = learnedPart(sent ? sent.map((r) => r.text) : practice!.rules);
   if (sent && message) learned.recordUse(id, sent.map((r) => r.id));
   const project = agent.project();
+  // A check, skill, tool or role is in every project it applies to, including one it was just proved for.
+  if (!practice && typeof learned.rules === "function") {
+    for (const rule of learned.rules()) {
+      if (rule.projectId !== null && rule.projectId !== projectId) continue;
+      if (rule.form && rule.form !== "lesson") ensureForm(project.path, rule);
+    }
+  }
   const order = orderLine(shared, rec, project.path, message);
   const note = message && !practice ? await autoSkillNote({ prompt: message, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] }) : "";
   let picked = "";

@@ -5,7 +5,7 @@ import { isSecretPath } from "../secret-files.ts";
 import { redactSecrets } from "../project-memory.ts";
 import type { Snapshots } from "../snapshots.ts";
 import type { Form } from "./types.ts";
-import { isForm } from "./forms.ts";
+import { isForm, safeCommand } from "./forms.ts";
 
 const DIFF_MAX = 12_000;
 export const REPLY_MAX = 4000;
@@ -113,7 +113,7 @@ export function readAnswer(reply: string, later: Candidate["later"], kind: Candi
   const must = line(raw?.must);
   if (!raw || !rule || !must) return null;
   const asked = isForm(raw.form) ? raw.form : "lesson";
-  const formText = asked === "lesson" ? null : line(raw.formText);
+  const formText = asked === "check" || asked === "tool" ? safeCommand(raw.formText) : asked === "lesson" ? null : line(raw.formText);
   const form = formText ? asked : "lesson";
   const rest = { general: raw.general === true, must, form, ...(formText ? { formText } : {}) };
   // A fix that made a check pass has no message of his to point at, and its lesson must not describe the failure.

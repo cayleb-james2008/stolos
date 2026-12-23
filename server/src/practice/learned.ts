@@ -184,6 +184,7 @@ export class Learned {
     this.sweep(now);
     let changed = false;
     for (const rule of this.data.rules) {
+      if (!Learned.isLine(rule)) continue;
       if (rule.projectId !== projectId && rule.projectId !== null) continue;
       if (!model?.model || rule.model === model.model) continue;
       if (rule.staleFor?.model === model.model && rule.staleFor.connection === model.connection) continue;
@@ -216,7 +217,7 @@ export class Learned {
   private provedOf(rule: Rule, other?: Rule): Proved[] {
     const list = [...(rule.provedIn ?? [])];
     if (!list.length && rule.from?.projectId) {
-      const name = other?.provedIn?.find((p) => p.projectId === rule.from.projectId)?.name ?? rule.from.projectId;
+      const name = other?.provedIn?.find((p) => p.projectId === rule.from.projectId)?.name ?? "an earlier project";
       list.push({ projectId: rule.from.projectId, name });
     }
     return list;
