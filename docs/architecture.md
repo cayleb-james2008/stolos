@@ -64,6 +64,8 @@ said and done so far, from the event log, and that goes out with your next messa
    otherwise Stolos runs one in a box, with a limit of 3 minutes.
 5. If the check fails, it is run again on the files from before, in a box that keeps nothing. The
    failures are compared by name. One that your change caused goes back to the agent, at most twice.
+   A missing Python module in the project's own check output is a failure, not a missing check, and
+   the result names it. The same failing check is not run again in a loop.
 6. If the agent changed or removed lines of tests from before, those tests are put back as they were
    and run against the new code. The agent hears of it once, and the result line names what no
    longer passes.

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { uid } from "../util.ts";
 import { boxStatus, guardGit, type BoxSpec } from "../box.ts";
-import { bareCheck, projectChecks, runCheck, summarize, type CheckRun } from "../checks.ts";
+import { bareCheck, projectChecks, verifyChecks, runCheck, summarize, type CheckRun } from "../checks.ts";
 import type { Snapshots } from "../snapshots.ts";
 
 export const CHECK_TIMEOUT_MS = 180_000;
@@ -19,6 +19,8 @@ export type ProofContext = {
   box: BoxSpec;
   emit: (type: string, data: Record<string, unknown>) => void;
   timeoutMs?: number;
+  /** A message to the agent that is not the user's, such as a check that keeps failing the same way. */
+  nudge?: (text: string) => void;
 };
 
 /** What a check leaves behind (caches, reports) is new files only; anything else is a change. */
@@ -31,7 +33,7 @@ export function agentFact(command: string, exit: number, output: string, before:
   const s = summarize(output);
   // An exit code of 0 with reported failures is a failure.
   const real = exit === 0 && (s.failed ?? 0) > 0 ? 1 : exit;
-  return { command, exit: real, before, after, by: "agent", seconds, line: s.line, tail: output.slice(-8192), output, names: s.names, failed: s.failed, timedOut: false };
+  return { command, exit: real, before, after, by: "agent", seconds, line: (real !== 0 && s.failed === null && moduleError(output)) || s.line, tail: output.slice(-8192), output, names: s.names, failed: s.failed, timedOut: false };
 }
 
 export function checkState(exit: number | null, timedOut: boolean): string {
@@ -47,6 +49,12 @@ export function checkCandidates(turn: string[], earlier: string[], project: stri
 
 /** The program a shell or env could not find: "sh: line 1: ./node_modules/.bin/tsc: No such file or directory". */
 const NOT_FOUND = /(?:^|\n)\S*(?:sh|env):\s*(?:(?:line )?\d+:\s*)?['"‘]?([^\s:'"’]+)['"’]?:\s*(?:command not found|not found|No such file or directory)/;
+
+/** The Python module a failing check said it needs, if it named one. */
+export function moduleError(output: string): string {
+  const module = /No module named ['"]?([\w.-]+)/.exec(output)?.[1];
+  return module ? "No module named '" + module + "'" : "";
+}
 
 /** Why a check could not run at all, in plain words. */
 export function missingLine(command: string, output: string): string {
@@ -80,7 +88,8 @@ export async function runOnCurrent(ctx: ProofContext, turnId: string, command: s
   const after = (await onlyAdded(ctx, end, post)) ? end : post;
   const exit = result.exit === 0 && (result.summary.failed ?? 0) > 0 ? 1 : result.exit;
   const { seconds, tail, output, timedOut, missing, summary } = result;
-  return { command, exit, before: end, after, by: asked.by ?? "stolos", seconds, line: missing ? missingLine(command, tail) : summary.line, tail, output, names: summary.names, failed: summary.failed, timedOut, missing };
+  const named = exit !== 0 && summary.failed === null && moduleError(output);
+  return { command, exit, before: end, after, by: asked.by ?? "stolos", seconds, line: missing ? missingLine(command, tail) : named || summary.line, tail, output, names: summary.names, failed: summary.failed, timedOut, missing };
 }
 
 const quote = (text: string) => "'" + text.replaceAll("'", "'\\''") + "'";

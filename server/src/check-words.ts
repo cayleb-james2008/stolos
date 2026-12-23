@@ -50,9 +50,11 @@ function parts(command: string): string[][] {
 
 /** A file with Node's own tests runs them when started directly: calc.test.js, calc-spec.mts. (A pytest file does not.) */
 const NODE_TEST = /[._-](test|spec)\.[cm]?[jt]sx?$|^test[._-].*\.[cm]?[jt]sx?$/;
-const CHECK_NAME = /^(test|tests|check|lint|typecheck|type-check|build)([:_-].*)?$/;
+const CHECK_NAME = /^(test|tests|check|verify|lint|typecheck|type-check|build)([:_-].*)?$/;
 /** A script of the project's own that says it lints: vault_lint.py, lint.sh. */
 const LINT = /(^|[-_.])lint([-_.]|$)/;
+/** A script of the project's own that verifies the project: verify.sh, tools/verify.py. */
+const VERIFY = /(^|[-_.])verify([-_.]|$)/;
 const scriptName = (name = ""): boolean => CHECK_NAME.test(name) && !/[:_-](fix|write|watch|update)\b/.test(name);
 
 /** Runners where the first word that is not an option decides. */
@@ -133,7 +135,7 @@ function isCheck(words: string[], depth: number): boolean {
     const m = rest.indexOf("-m");
     if (m >= 0) return ["pytest", "unittest", "mypy", "ruff", "pyright"].includes(rest[m + 1]);
     const script = path.basename(sub ?? "");
-    return LINT.test(script) || (script === "manage.py" && after[0] === "test");
+    return LINT.test(script) || VERIFY.test(script) || (script === "manage.py" && after[0] === "test");
   }
   if (name === "node") {
     // Only options in front of the script are node's own.
@@ -152,7 +154,7 @@ function isCheck(words: string[], depth: number): boolean {
   if (Object.hasOwn(SUBCOMMANDS, name)) return SUBCOMMANDS[name].includes(sub ?? "");
   if (ALWAYS.includes(name)) return true;
   // A project's own runner, such as ./run_tests.sh. A bare "test" is the shell's own builtin.
-  return first.includes("/") && (/^((run[-_])?(tests?|check)|test[-_]\w+|\w+[-_](tests?|check))(\.sh)?$/.test(name) || LINT.test(name));
+  return first.includes("/") && (/^((run[-_])?(tests?|check|verify)|test[-_]\w+|\w+[-_](tests?|check|verify))(\.sh)?$/.test(name) || LINT.test(name) || VERIFY.test(name));
 }
 
 export function looksLikeCheck(command: string): boolean {

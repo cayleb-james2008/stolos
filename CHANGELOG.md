@@ -31,6 +31,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A failing project check is never shown as "Done and checked" because a smaller check passed. A missing Python module
+  in the project's own check output (such as PIL) counts as a failure and is named in the result. The same failing check,
+  or a check that cannot run on this computer, is asked to run once only, and a shell check that repeats gets one word
+  from Stolos to stop.
 - In "Whole computer" mode, programs the agent started in the background now end with their run: when the run is
   removed and when Stolos stops. Programs the run did not start are left alone.
 - After a crash or a restart of the computer, Stolos comes back by itself: the systemd unit restarts on failure, so a

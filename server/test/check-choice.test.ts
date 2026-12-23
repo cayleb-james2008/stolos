@@ -59,6 +59,9 @@ test("a check that is not installed is missing, a check that fails is not", asyn
   const run = (command: string) => runCheck({ box: { project: dir, tmp: os.tmpdir() }, command, wrap: ([, ...args]) => ({ command: "bash", args }) });
   assert.equal((await run("no-such-runner --all")).missing, true);
   assert.equal((await run("echo '/usr/bin/python3: No module named pytest'; exit 1")).missing, true);
+  assert.equal((await run("python3 -m foo_mod -q; echo '/usr/bin/python3: No module named foo_mod' >&2; exit 1")).missing, true);
+  assert.equal((await run("bash tools/verify.sh; echo '/usr/bin/python3: No module named foo_mod' >&2; exit 1")).missing, false);
+  assert.equal((await run("printf \"Traceback (most recent call last):\\n  File \\\"tools/verify.py\\\", line 3\\n    from PIL import Image\\nModuleNotFoundError: No module named 'PIL'\\n\" >&2; exit 1")).missing, false);
   assert.equal((await run("printf '1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\ncommand not found\\n'; exit 1")).missing, false);
   assert.equal((await run("printf '=== 1 failed, 2 passed in 0.10s ===\\nNo module named x\\n'; exit 1")).missing, false);
   assert.equal((await run("true")).missing, false);
