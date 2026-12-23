@@ -23,6 +23,7 @@
     "core:prove": "bash scripts/build-rattle-core-proved.sh",
     "smoke": "node scripts/smoke.mjs",
     "copy": "node scripts/copy.mjs",
-    "work": "node scripts/work.mjs"
+    "work": "node scripts/work.mjs",
+    "picker:measure": "node scripts/picker-measure.mjs"
   }
 }

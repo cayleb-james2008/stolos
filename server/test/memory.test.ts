@@ -141,3 +141,14 @@ test("a kept lesson goes through Fleet to the list of the vault in use", async (
   fs.rmSync(fleet, { recursive: true });
   await assert.rejects(keepLesson("measure twice", vault), /Fleet is not on this computer/);
 });
+
+test("a lesson Fleet pushes out of its short list is kept for the picker", async () => {
+  write(path.join(vault, "lessons.md"), "# Top lessons\n\n- [1x, 2026-01-01] First old lesson here.\n- [1x, 2026-01-02] Second old lesson here.\n");
+  script(
+    "lessons.py",
+    "import os, sys\nfrom pathlib import Path\nf = Path(os.environ['HARNESS_LESSONS'])\nlines = [l for l in f.read_text().splitlines() if l.startswith('- ')]\nlines = ['- [1x, 2026-02-01] ' + sys.argv[2]] + lines[:1]\nf.write_text('# Top lessons\\n\\n' + '\\n'.join(lines) + '\\n')\n",
+  );
+  await keepLesson("A new lesson here.", vault);
+  assert.doesNotMatch(fs.readFileSync(path.join(vault, "lessons.md"), "utf8"), /Second old lesson here/);
+  assert.match(fs.readFileSync(path.join(vault, "lessons-archive.md"), "utf8"), /Second old lesson here/);
+});
