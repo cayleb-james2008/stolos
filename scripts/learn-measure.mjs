@@ -1,35 +1,40 @@
-// Measure whether frozen learning makes Stolos better on unseen repeat work.
-// Two arms, same jobs, same free model, nothing else differs: learning "on" has the rules learned from each
-// family's early jobs, learning "off" has none. Later jobs are unseen, graded blind by hidden checks.
+// Measure whether learning makes Stolos better on unseen repeat work.
+// Two arms, same jobs, same free model, nothing else differs: learning "on" has learned rules, learning "off"
+// has none. Frozen lessons (default) seed the early rules directly; own lessons (--learn own) start empty and
+// let the app's own practice extract and prove them from each family's early jobs first.
 // Every finished run is graded and saved to the results file, so a stopped batch can carry on from it without
-// repeating a run. Usage: node scripts/learn-measure.mjs [--runs 3] [--batch N] [--jobs id,id] [--family id,id]
-//   [--out FILE] [--keep] [--timeout 600] [--families FILE]
-import { spawn } from "node:child_process";
+// repeating a run. Usage: node scripts/learn-measure.mjs [--learn frozen|own] [--runs 3] [--batch N]
+//   [--jobs id,id] [--family id,id] [--out FILE] [--keep] [--timeout 600] [--learn-timeout 7200] [--families FILE]
 import crypto from "node:crypto";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { bundled } from "../server/src/model-catalog.ts";
 import { Learned } from "../server/src/practice/learned.ts";
 import { START_WEIGHT } from "../server/src/practice/odds.ts";
+import { api, freePort, seedBase, startApp } from "./learn-app.mjs";
+import { learnFamily } from "./learn-own.mjs";
 import { gradeOne, summarize } from "./learn-grade.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
   options: {
+    learn: { type: "string", default: "frozen" },
     runs: { type: "string", default: "3" },
     batch: { type: "string", default: "0" },
     jobs: { type: "string" },
     family: { type: "string" },
-    out: { type: "string", default: "evals/learning/results.json" },
+    out: { type: "string" },
     keep: { type: "boolean", default: false },
     timeout: { type: "string", default: "600" },
+    "learn-timeout": { type: "string", default: "7200" },
     families: { type: "string", default: "evals/learning/families.json" },
   },
 });
 
+const lessonsMode = String(values.learn);
+if (lessonsMode !== "frozen" && lessonsMode !== "own") fail("--learn must be frozen or own.");
 const spec = JSON.parse(fs.readFileSync(path.resolve(root, values.families), "utf8"));
 const connection = "opencode-go";
 const model = spec.model || bundled(connection).find((m) => m.free)?.id;
@@ -38,9 +43,10 @@ if (!model || !modelInfo?.free) fail("Only a free model may be used. " + String(
 const runsPerArm = Math.max(1, Number(values.runs) || 3);
 const batchLimit = Math.max(0, Number(values.batch) || 0);
 const timeoutMs = Math.max(30, Number(values.timeout) || 600) * 1000;
+const learnTimeoutMs = Math.max(60, Number(values["learn-timeout"]) || 7200) * 1000;
 const jobFilter = values.jobs ? new Set(values.jobs.split(",").filter(Boolean)) : null;
 const familyFilter = values.family ? new Set(values.family.split(",").filter(Boolean)) : null;
-const outPath = path.resolve(root, values.out);
+const outPath = path.resolve(root, values.out || (lessonsMode === "own" ? "evals/learning/results-own.json" : "evals/learning/results.json"));
 
 const families = spec.families.filter((f) => !familyFilter || familyFilter.has(f.id));
 if (!families.length) fail("No families selected.");
@@ -56,8 +62,11 @@ const runKey = (r) => `${r.jobId}|${r.arm}|${r.rep}`;
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-learn-"));
 const keyStore = process.env.STOLOS_KEY_STORE || path.join(os.homedir(), ".local/share/fleet-ide");
-const appEntry = path.join(root, "server/src/main.ts");
+const ownWorkRoot = path.join(os.tmpdir(), "stolos-learn-own", crypto.createHash("sha1").update(outPath).digest("hex").slice(0, 12));
 const record = [];
+const learning = {};
+let stopped = false;
+let stoppedReason = "";
 let prior = null;
 if (fs.existsSync(outPath)) {
   try {
@@ -69,11 +78,20 @@ if (fs.existsSync(outPath)) {
   if (priorModel && priorModel !== connection + "/" + model) {
     fail("Results file " + outPath + " is for " + priorModel + ", not " + connection + "/" + model + ".");
   }
+  const priorMode = prior?.summary?.lessons ?? "frozen";
+  if (priorMode !== lessonsMode) {
+    fail("Results file " + outPath + " was made with " + priorMode + " lessons, not " + lessonsMode + ".");
+  }
   for (const r of Array.isArray(prior.runs) ? prior.runs : []) {
     // A limit or model change run did not finish; a record without checks was never graded. Neither is kept.
     if (!r || typeof r.jobId !== "string" || !r.arm) continue;
     if (r.limit || !Array.isArray(r.checks)) continue;
     record.push(r);
+  }
+  if (lessonsMode === "own" && prior?.learning && typeof prior.learning === "object") {
+    for (const [id, value] of Object.entries(prior.learning)) {
+      if (value && Array.isArray(value.rules)) learning[id] = value;
+    }
   }
 }
 const startedAt = prior?.startedAt ? Date.parse(prior.startedAt) || Date.now() : Date.now();
@@ -88,102 +106,58 @@ for (let rep = 1; rep <= runsPerArm; rep++) {
   }
 }
 const plannedTotal = jobs.length * runsPerArm * 2;
-let stopped = false;
 
 function fail(message) {
   console.error(message);
   process.exit(1);
 }
 
-function freePort() {
-  return new Promise((donePort, reject) => {
-    const probe = net.createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address();
-      probe.close(() => donePort(port));
-    });
-  });
-}
-
-async function api(port, url, body, timeout = 120_000) {
-  const res = await fetch("http://127.0.0.1:" + port + url, {
-    method: body ? "POST" : "GET",
-    headers: { "content-type": "application/json" },
-    body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(timeout),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || url + " answered " + res.status);
-  return json;
-}
-
-function seedRunDir(runRoot, family, arm) {
-  const projectDir = path.join(runRoot, "project");
-  fs.cpSync(path.resolve(root, family.project), projectDir, { recursive: true });
-  const data = path.join(runRoot, "data");
-  const vault = path.join(runRoot, "vault");
-  fs.mkdirSync(data, { recursive: true, mode: 0o700 });
-  fs.mkdirSync(vault, { recursive: true });
-  const state = {
-    version: 1,
-    projects: [{ id: "p_" + family.id, path: projectDir, name: family.id, addedAt: 1 }],
-    sessions: [],
-    settings: { model: { connection, model } },
-  };
-  fs.writeFileSync(path.join(data, "state.json"), JSON.stringify(state));
+function seedRunDir(runRoot, family, arm, ownLessons) {
+  const { projectDir, data, vault } = seedBase(runRoot, root, family, connection, model);
   if (arm === "on") {
     const learned = new Learned(data);
-    const seen = new Set();
-    for (const early of family.early) {
-      if (seen.has(early.rule)) continue;
-      seen.add(early.rule);
-      const now = Date.now();
-      learned.add({
-        id: "rule_" + family.id + "_" + (seen.size - 1),
-        text: early.rule,
-        projectId: "p_" + family.id,
-        from: { projectId: "p_" + family.id, sessionId: "early_" + early.id, title: early.id, asked: early.prompt, said: early.correction },
-        right: { with: [2, 2], without: [0, 2] },
-        at: now,
-        model,
-        weight: START_WEIGHT,
-        usedAt: now,
-      });
+    if (lessonsMode === "frozen") {
+      const seen = new Set();
+      for (const early of family.early) {
+        if (seen.has(early.rule)) continue;
+        seen.add(early.rule);
+        const now = Date.now();
+        learned.add({
+          id: "rule_" + family.id + "_" + (seen.size - 1),
+          text: early.rule,
+          projectId: "p_" + family.id,
+          from: { projectId: "p_" + family.id, sessionId: "early_" + early.id, title: early.id, asked: early.prompt, said: early.correction },
+          right: { with: [2, 2], without: [0, 2] },
+          at: now,
+          model,
+          weight: START_WEIGHT,
+          usedAt: now,
+        });
+      }
+    } else {
+      for (const rule of ownLessons?.rules ?? []) learned.add(structuredClone(rule));
+      for (const [rel, content] of Object.entries(ownLessons?.forms ?? {})) {
+        if (!rel || path.isAbsolute(rel) || rel.includes("..")) continue;
+        const dest = path.resolve(projectDir, rel);
+        if (!dest.startsWith(projectDir + path.sep)) continue;
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, String(content));
+        if (rel.endsWith(".sh")) fs.chmodSync(dest, 0o755);
+      }
     }
   }
   return { projectDir, data, vault };
 }
 
-async function runOne({ family, job, arm, rep }) {
+async function runOne({ family, job, arm, rep, ownLessons }) {
   const token = crypto.randomBytes(4).toString("hex");
   const runRoot = path.join(tempRoot, "runs", token);
-  const { projectDir, data, vault } = seedRunDir(runRoot, family, arm);
+  const { projectDir, data, vault } = seedRunDir(runRoot, family, arm, ownLessons);
   const port = await freePort();
-  const app = spawn(process.execPath, [appEntry], {
-    env: {
-      ...process.env,
-      FLEET_IDE_KEY_STORE: keyStore,
-      FLEET_IDE_PORT: String(port),
-      FLEET_IDE_DATA: data,
-      FLEET_IDE_VAULT: vault,
-      FLEET_IDE_PRACTICE_MS: "86400000",
-    },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  let appErr = "";
-  app.stderr.on("data", (chunk) => (appErr = (appErr + String(chunk)).slice(-4000)));
   const base = { jobId: job.id, familyId: family.id, arm, rep };
+  let app = null;
   try {
-    for (let i = 0; ; i++) {
-      try {
-        await api(port, "/api/health", undefined, 2000);
-        break;
-      } catch (err) {
-        if (i > 150 || app.exitCode !== null) throw new Error("app did not start: " + appErr.slice(-500));
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    }
+    app = await startApp({ root, keyStore, data, vault, port, practiceMs: 86400000 });
     const { session } = await api(port, "/api/sessions", { projectId: "p_" + family.id });
     const started = Date.now();
     await api(port, "/api/sessions/" + session.id + "/prompt", { text: job.prompt }, 120_000);
@@ -191,7 +165,7 @@ async function runOne({ family, job, arm, rep }) {
     for (;;) {
       if (Date.now() - started > timeoutMs || app.exitCode !== null) {
         await api(port, "/api/sessions/" + session.id + "/cancel", {}, 10_000).catch(() => {});
-        throw new Error(app.exitCode !== null ? "app exited: " + appErr.slice(-400) : "job timed out after " + Math.round(timeoutMs / 1000) + "s");
+        throw new Error(app.exitCode !== null ? "app exited: " + app.stderr.slice(-400) : "job timed out after " + Math.round(timeoutMs / 1000) + "s");
       }
       events = (await api(port, "/api/sessions/" + session.id, undefined, 15_000)).events ?? [];
       if (events.some((e) => e.type === "turn.ended")) break;
@@ -215,6 +189,8 @@ async function runOne({ family, job, arm, rep }) {
     };
     if (out.limit) {
       out.error = "free model limit reached";
+    } else if (out.word === "STOPPED" || /deprecated/i.test(out.line)) {
+      out.error = "free model stopped: " + (out.line || out.word);
     } else if (out.model !== model || out.connection !== connection) {
       out.error = "model changed to " + out.connection + "/" + out.model;
     }
@@ -222,9 +198,7 @@ async function runOne({ family, job, arm, rep }) {
   } catch (err) {
     return { ...base, seconds: 0, word: "", line: "", limit: false, error: String(err?.message ?? err), notices: [], runRoot, projectDir };
   } finally {
-    app.kill("SIGTERM");
-    await Promise.race([new Promise((doneApp) => app.once("exit", doneApp)), new Promise((doneApp) => setTimeout(doneApp, 3000))]);
-    if (app.exitCode === null) app.kill("SIGKILL");
+    if (app) await app.stop();
   }
 }
 
@@ -233,17 +207,20 @@ function writeReport() {
   const summary = {
     model: connection + "/" + model,
     runsPerArm,
+    lessons: lessonsMode,
     ...summarize(record, model, laterJobsAvailable),
     plannedRuns: plannedTotal,
     pendingRuns: pending,
     complete: pending === 0,
     stopped,
+    ...(stopped && stoppedReason ? { stoppedReason } : {}),
     wallSeconds: +((Date.now() - startedAt) / 1000).toFixed(1),
   };
   const report = {
     startedAt: new Date(startedAt).toISOString(),
     updatedAt: new Date().toISOString(),
     summary,
+    ...(lessonsMode === "own" ? { learning } : {}),
     runs: record,
   };
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -255,15 +232,31 @@ function writeReport() {
 try {
   const todo = batchLimit ? plan.slice(0, batchLimit) : plan;
   console.log(
-    `learning test: model ${connection}/${model}, ${jobs.length} later jobs, ${runsPerArm} run(s) per arm, 2 arms (${plannedTotal} runs total, ${record.length} already saved, ${plan.length} to do)`,
+    `learning test (${lessonsMode} lessons): model ${connection}/${model}, ${jobs.length} later jobs, ${runsPerArm} run(s) per arm, 2 arms (${plannedTotal} runs total, ${record.length} already saved, ${plan.length} to do)`,
   );
   if (todo.length) console.log(`this batch: ${todo.length} run(s)${batchLimit ? " (limit " + batchLimit + ")" : ""}`);
   let newlyDone = 0;
   for (const item of todo) {
     if (stopped) break;
-    const result = await runOne({ family: item.job.family, job: item.job, arm: item.arm, rep: item.rep });
-    if (result.limit || /^model changed to /.test(result.error ?? "")) {
+    const family = item.job.family;
+    if (lessonsMode === "own" && item.arm === "on" && !learning[family.id]) {
+      console.log(`  learning ${family.id} from its early jobs (no frozen lessons)`);
+      const got = await learnFamily({ root, family, connection, model, keyStore, workRoot: ownWorkRoot, timeoutMs: learnTimeoutMs, log: console.log });
+      if (got.stopped) {
+        stopped = true;
+        stoppedReason = got.reason;
+        console.log(`  learning ${family.id}: STOPPED ${got.reason}`);
+        break;
+      }
+      learning[family.id] = got;
+      writeReport();
+      const texts = got.rules.map((r) => r.text);
+      console.log(`  learning ${family.id}: kept ${texts.length} lesson(s)${texts.length ? ": " + texts.join(" | ") : ""}`);
+    }
+    const result = await runOne({ family, job: item.job, arm: item.arm, rep: item.rep, ownLessons: learning[family.id] });
+    if (result.limit || result.word === "STOPPED" || /^(free model stopped|model changed to) /.test(result.error ?? "")) {
       stopped = true;
+      stoppedReason = result.error || "free model stopped";
       console.log(`  rep ${item.rep} ${item.job.id} ${item.arm}: STOPPED ${result.error}`);
       break;
     }
@@ -289,7 +282,7 @@ try {
   }
   console.log("\nWrote " + outPath);
   if (stopped) {
-    console.log("\nStopped early: " + (record.some((r) => r.limit) ? "the free model limit ran out" : "the model changed or the free model limit ran out") + ". " + left + " run(s) are left. Run the same command again later to carry on.");
+    console.log("\nStopped early: " + (stoppedReason || "the model changed or the free model limit ran out") + ". " + left + " run(s) are left. Run the same command again later to carry on.");
     process.exitCode = 2;
   } else if (left > 0) {
     console.log("\nBatch done. " + left + " run(s) are left. Run the same command again to carry on.");
