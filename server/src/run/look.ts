@@ -28,10 +28,12 @@ function settled(u: any): boolean {
 }
 
 export class LookWatch {
-  private timers: NodeJS.Timeout[] = [];
+  private timers = new Set<NodeJS.Timeout>();
+  private stopTimer: NodeJS.Timeout | null = null;
   private engine: Engine | null = null;
   private ms: number;
   private emit: (text: string) => void;
+  private busy = new Set<string>();
 
   constructor(ms: number, emit: (text: string) => void = () => {}) {
     this.ms = ms;
@@ -60,9 +62,12 @@ export class LookWatch {
     const at = (ratio: number, fn: () => void) => {
       const t = setTimeout(fn, Math.round(this.ms * ratio));
       t.unref?.();
+      this.timers.add(t);
       return t;
     };
-    this.timers = [at(1, () => this.nudge(LOOK_NUDGE)), at(1.4, () => this.nudge(LOOK_STOP)), at(1.8, () => this.stop())];
+    at(1, () => this.nudge(LOOK_NUDGE));
+    at(1.4, () => this.nudge(LOOK_STOP));
+    this.armStop();
     try {
       return await send();
     } finally {
@@ -72,27 +77,61 @@ export class LookWatch {
 
   /** What the engine reports while the prompt runs. */
   see(u: any): void {
-    if (this.engine && settled(u)) this.end();
+    if (!this.engine) return;
+    if (settled(u)) return this.end();
+    this.track(u);
+    // Any sign of work keeps the stop away: it only fires on a quiet engine with no tool running.
+    this.armStop();
   }
 
   end(): void {
     for (const t of this.timers) clearTimeout(t);
-    this.timers = [];
+    this.timers.clear();
+    this.stopTimer = null;
+    this.busy.clear();
     this.engine = null;
+  }
+
+  /** A tool call that is still running is writing or checking; it must not be cut. */
+  private track(u: any): void {
+    const id = String(u?.toolCallId ?? "");
+    if (!id || (u?.sessionUpdate !== "tool_call" && u?.sessionUpdate !== "tool_call_update")) return;
+    const status = String(u?.status ?? "");
+    if (!status) return;
+    if (status === "completed" || status === "failed") this.busy.delete(id);
+    else this.busy.add(id);
+  }
+
+  /** The stop waits until the engine has been quiet for a long while and no tool is running. */
+  private armStop(): void {
+    if (this.stopTimer) {
+      clearTimeout(this.stopTimer);
+      this.timers.delete(this.stopTimer);
+    }
+    const t = setTimeout(() => {
+      this.timers.delete(t);
+      this.stopTimer = null;
+      if (!this.engine) return;
+      if (this.busy.size) return this.armStop();
+      this.stop();
+    }, Math.round(this.ms * 4));
+    t.unref?.();
+    this.stopTimer = t;
+    this.timers.add(t);
   }
 
   private nudge(text: string): void {
     const engine = this.engine;
-    if (!engine?.alive || !engine.steering) return;
+    if (!engine?.alive || !engine.steering || this.busy.size) return;
     void engine.steer(text, 0).catch(() => {});
   }
 
-  /** Still nothing near two minutes: end the turn rather than stay on "Working". */
+  /** Quiet for a long while with nothing changed, planned or asked: end the turn rather than stay on "Working". */
   private stop(): void {
     const engine = this.engine;
     if (!engine?.alive) return;
     this.end();
-    this.emit("It found no place for this change in about two minutes, so Stolos stopped it. Name the file or the screen to change.");
+    this.emit("It found no place for this change and stayed quiet for a long while, so Stolos stopped it. Name the file or the screen to change.");
     engine.cancel();
   }
 }
