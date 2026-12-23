@@ -101,7 +101,7 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
 /** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */
 export async function messageBlocks(shared: Shared, agent: Agent, rec: SessionRec, message: string, images: PromptImage[], unheard: string[], turnId = ""): Promise<Block[]> {
   const files = message ? preloadPromptFiles(agent.project().path, message) : null;
-  const texts = [agent.story(false), alongWith(unheard), message && agent.typed(message), files, ...(await beside(shared, agent, rec, message, turnId))];
+  const texts = [agent.story(false, turnId), alongWith(unheard), message && agent.typed(message), files, ...(await beside(shared, agent, rec, message, turnId))];
   return [
     ...texts.filter((text): text is string => Boolean(text)).map((text) => ({ type: "text", text })),
     ...images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType })),

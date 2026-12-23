@@ -25,6 +25,7 @@ import { messageBlocks } from "./message.ts";
 import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
 import { logEnded, logOpened } from "../picker-log.ts";
+import { hostOf, searchForRun } from "../picker-search.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -100,6 +101,9 @@ export class Run extends Session {
           outside: () => (this.outside ??= new Outside(this.agent.project().path, this.asks)),
           note: () => this.agent.note,
           alone: () => Boolean(shared.store.getSession(id)?.practice),
+          ...(shared.store.getSession(id)?.practice
+            ? {}
+            : { search: (query: string) => searchForRun(query, hostOf(this.shared, this.rec().projectId, this.agent.project().path, id, this.turn?.id ?? "")) }),
         }),
         server: (name) => serverTools.served(name),
       },
