@@ -3,6 +3,10 @@ import type { Lesson } from "./coach.ts";
 
 /** [times right, times tried] */
 export type Right = [number, number];
+/** What a lesson can become: a line, or the smallest thing that holds it. */
+export type Form = "lesson" | "check" | "skill" | "tool" | "role";
+/** A project where the lesson was proved on real jobs. */
+export type Proved = { projectId: string; name: string };
 export type Rule = {
   id: string;
   text: string;
@@ -21,9 +25,18 @@ export type Rule = {
   usedAt?: number;
   /** A model change to try it again on before it is trusted again. */
   staleFor?: { connection?: string; model: string; effort?: string };
+  /** Projects where it was proved on real jobs. Proved in two, it holds in every project. */
+  provedIn?: Proved[];
+  /** The smallest thing that holds it. Unset or "lesson": sent as a line in the agent's message. */
+  form?: Form;
+  /** What the form holds: a shell command for a check or tool, the instruction for a skill or role. */
+  formText?: string;
+  /** Where the form lives in the project, relative to its folder. */
+  formPath?: string;
 };
 /** A lesson that is no longer active, with the reason, shown where it was listed. */
 export type Retired = {
+  provedIn?: Proved[];
   id: string;
   text: string;
   projectId: string | null;

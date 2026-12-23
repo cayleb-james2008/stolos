@@ -139,8 +139,8 @@ failed, the agent fixed it, and the same check passed:
    same thing as a kept one merges into one better lesson; an edit changes one entry only.
 4. Up to two exams of earlier rules are repeated with the new rule. Two wrong answers to one of them drop it.
 
-A kept rule goes next to every later message of runs on that project, like the reminder. When the coach thinks it
-holds everywhere, it stays in its project until you say so.
+| `practice/learned.ts`, `practice/exams.ts` | The kept rules, unfinished practice, daily cost and the exams. |
+| `practice/forms.ts` | A lesson as a check, skill, tool or role in the project folder, and its delivery. |
 
 A kept rule rises and fades by use. A message that ends right (`VERIFIED` or `ANSWERED`) keeps it fresh and brings it
 back up to its start weight at most. It is tried again on a real job twice with it and twice without it under a blind

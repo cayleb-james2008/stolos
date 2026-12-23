@@ -7,7 +7,8 @@ import { Exams } from "./exams.ts";
 import type { Model } from "./rehearse.ts";
 import { mergeText, sameThing } from "./same.ts";
 import { decayed, FADE_BELOW, MAX_WEIGHT, START_WEIGHT } from "./odds.ts";
-import type { Cost, Pending, Retired, Right, Rule } from "./types.ts";
+import { formOf, removeForm } from "./forms.ts";
+import type { Cost, Pending, Proved, Retired, Right, Rule } from "./types.ts";
 
 export type { Cost, Pending, Retired, Right, Rule };
 
@@ -30,6 +31,8 @@ export class Learned {
   private file: string;
   private data: Data = { version: 1, rules: [], retired: [], uses: {}, judged: {}, days: {}, pending: {} };
   onChange: () => void = () => {};
+  /** Where a project folder is, for taking away a check, skill or tool when its lesson is dropped. */
+  projectDir: (projectId: string) => string | null = () => null;
 
   constructor(dir: string) {
     this.file = path.join(dir, "learned.json");
@@ -89,12 +92,23 @@ export class Learned {
     if (!rule) return false;
     this.data.rules = this.data.rules.filter((r) => r.id !== id);
     this.data.retired.push({
-      id: rule.id, text: rule.text, projectId: rule.projectId, from: rule.from, right: rule.right, how, reason, at: now,
+      id: rule.id, text: rule.text, projectId: rule.projectId, ...(rule.provedIn ? { provedIn: rule.provedIn } : {}), from: rule.from, right: rule.right, how, reason, at: now,
     });
+    this.dropArtifact(rule);
     this.save();
     this.exams.remove(id);
     this.onChange();
     return true;
+  }
+
+  /** Takes a check, skill, tool or role out of every project it was proved in. */
+  private dropArtifact(rule: Rule): void {
+    if (!rule.form || rule.form === "lesson") return;
+    const ids = new Set<string>([...(rule.provedIn ?? []).map((p) => p.projectId), rule.from.projectId, ...(rule.projectId ? [rule.projectId] : [])]);
+    for (const id of ids) {
+      const dir = this.projectDir(id);
+      if (dir) removeForm(dir, rule);
+    }
   }
 
   /** Unused ones, or ones that stopped helping, lose weight and fade out of the agent's messages. */
@@ -160,7 +174,12 @@ export class Learned {
     return [...this.data.rules].sort((a, b) => this.weightOf(b, now) - this.weightOf(a, now) || b.at - a.at);
   }
 
-  /** Rules ready for an agent's message: active, trusted on this model, strongest first. */
+  /** Only plain lessons go into the agent's message; a check, skill, tool or role lives in the project. */
+  private static isLine(rule: Rule): boolean {
+    return !rule.form || rule.form === "lesson";
+  }
+
+  /** Rules ready for an agent's message: active, trusted on this model, plain lines only, strongest first. */
   forMessage(projectId: string, model?: { connection?: string; model?: string; effort?: string }, now = Date.now()): Rule[] {
     this.sweep(now);
     let changed = false;
@@ -172,16 +191,16 @@ export class Learned {
       changed = true;
     }
     if (changed) this.save();
-    const all = this.ranked(now).filter((r) => !r.staleFor);
+    const all = this.ranked(now).filter((r) => !r.staleFor && Learned.isLine(r));
     return [
       ...all.filter((r) => r.projectId === projectId).slice(0, OF_PROJECT),
       ...all.filter((r) => r.projectId === null).slice(0, GENERAL),
     ];
   }
 
-  /** All active rules of this project and general ones, strongest first, without one. */
+  /** All active lesson lines of this project and general ones, strongest first, without one. */
   textFor(projectId: string, excludeId?: string, now = Date.now()): string[] {
-    const all = this.ranked(now).filter((r) => !r.staleFor);
+    const all = this.ranked(now).filter((r) => !r.staleFor && Learned.isLine(r));
     return [
       ...all.filter((r) => r.projectId === projectId && r.id !== excludeId).slice(0, OF_PROJECT),
       ...all.filter((r) => r.projectId === null && r.id !== excludeId).slice(0, GENERAL),
@@ -193,12 +212,29 @@ export class Learned {
     return this.data.rules.find((r) => r.projectId === rule.projectId && sameThing(r.text, rule.text));
   }
 
-  /** Adds one lesson. A lesson on the same thing merges into the kept one instead of piling up. */
+  /** Every project where a rule was proved, with the one that came to this store when an old rule holds none yet. */
+  private provedOf(rule: Rule, other?: Rule): Proved[] {
+    const list = [...(rule.provedIn ?? [])];
+    if (!list.length && rule.from?.projectId) {
+      const name = other?.provedIn?.find((p) => p.projectId === rule.from.projectId)?.name ?? rule.from.projectId;
+      list.push({ projectId: rule.from.projectId, name });
+    }
+    return list;
+  }
+
+  private mergeProved(a: Rule, b: Rule): Proved[] {
+    const out = this.provedOf(a, b);
+    for (const p of this.provedOf(b, a)) if (!out.some((x) => x.projectId === p.projectId)) out.push(p);
+    return out;
+  }
+
+  /** Adds one lesson. On the same thing it merges into one; proved in two projects, it holds in every project. */
   add(rule: Rule): Rule {
     const sibling = this.sibling(rule);
     if (sibling) {
       const text = mergeText(sibling.text, rule.text);
-      if (text !== sibling.text) this.edit(sibling.id, { text });
+      const provedIn = this.mergeProved(sibling, rule);
+      this.edit(sibling.id, { text, ...(provedIn.length ? { provedIn } : {}) });
       // The merged lesson is proved again now: it is trusted on the model that proved it.
       if (rule.model) {
         sibling.model = rule.model;
@@ -209,6 +245,29 @@ export class Learned {
       }
       return this.data.rules.find((r) => r.id === sibling.id) ?? sibling;
     }
+    // The same lesson proved on real jobs in another project: it goes everywhere by itself.
+    const other = this.data.rules.find((r) => r.projectId !== rule.projectId && sameThing(r.text, rule.text));
+    if (other) {
+      const provedIn = this.mergeProved(other, rule);
+      other.text = mergeText(other.text, rule.text);
+      other.projectId = null;
+      other.provedIn = provedIn;
+      delete other.everywhere;
+      if (rule.form && rule.form !== "lesson") {
+        other.form = rule.form;
+        other.formText = rule.formText;
+        other.formPath = formOf(other)?.path;
+      }
+      if (rule.model) {
+        other.model = rule.model;
+        delete other.staleFor;
+        other.weight = Math.max(other.weight ?? START_WEIGHT, rule.weight ?? START_WEIGHT);
+        other.usedAt = rule.usedAt ?? rule.at;
+      }
+      this.save();
+      this.onChange();
+      return other;
+    }
     this.data.rules.push(rule);
     this.save();
     this.onChange();
@@ -216,7 +275,7 @@ export class Learned {
   }
 
   /** Changes one entry only. Every other lesson stays exactly as it was. */
-  edit(id: string, patch: Partial<Pick<Rule, "text" | "projectId" | "everywhere" | "right" | "from">>): boolean {
+  edit(id: string, patch: Partial<Pick<Rule, "text" | "projectId" | "everywhere" | "right" | "from" | "provedIn" | "form" | "formText" | "formPath">>): boolean {
     const rule = this.data.rules.find((r) => r.id === id);
     if (!rule) return false;
     Object.assign(rule, patch);
@@ -226,9 +285,11 @@ export class Learned {
   }
 
   forget(id: string): boolean {
+    const rule = this.data.rules.find((r) => r.id === id);
     const rules = this.data.rules.filter((r) => r.id !== id);
     if (rules.length === this.data.rules.length) return false;
     this.data.rules = rules;
+    if (rule) this.dropArtifact(rule);
     this.save();
     this.exams.remove(id);
     this.onChange();
@@ -240,6 +301,7 @@ export class Learned {
     const rule = this.data.rules.find((r) => r.id === id);
     if (!rule) return false;
     rule.projectId = null;
+    rule.provedIn = this.provedOf(rule);
     delete rule.everywhere;
     this.save();
     this.onChange();

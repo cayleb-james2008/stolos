@@ -13,6 +13,7 @@ import { pickerNote } from "../picker.ts";
 import { pickForMessage } from "../picker-sources.ts";
 import { logOffered } from "../picker-log.ts";
 import type { Block } from "./turn.ts";
+import { formNote } from "../practice/forms.ts";
 
 type Order = { name: string; where: string };
 
@@ -100,7 +101,8 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
   const split = message && !practice ? splitRequest(message) : "";
   const reminder = [REMINDER, look, picked].filter(Boolean).join("\n");
-  return [...(message ? [reminder] : []), ...(rules ? [rules] : []), ...(order ? [order] : []), ...(note ? [note] : []), ...(split ? [split] : [])];
+  const form = practice?.form ? formNote(practice.form) : "";
+  return [...(message ? [reminder] : []), ...(rules ? [rules] : []), ...(form ? [form] : []), ...(order ? [order] : []), ...(note ? [note] : []), ...(split ? [split] : [])];
 }
 
 /** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */
