@@ -1,6 +1,6 @@
 {
   "model": "subq-savant-1.4-free",
-  "note": "Families of repeat work from public Stolos, Fleet and Open-Ro repositories. Early jobs and the owner's correction are what the app learns from. Later jobs are unseen and are the only ones scored.",
+  "note": "Families of repeat work from public Stolos, Fleet and Open-Ro repositories. Early jobs and the owner's correction are what the app learns from. Later jobs are unseen and are the only ones scored. Size is small or large by how many files a job touches.",
   "families": [
     {
       "id": "stolos-board",
@@ -23,13 +23,45 @@
       "later": [
         {
           "id": "board-invoice-date",
+          "size": "small",
           "prompt": "the invoice cards on the billing page show the date in the wrong style. fix it",
           "grader": "evals/learning/graders/stolos-board-invoice-date.mjs"
         },
         {
           "id": "board-member-joined",
+          "size": "small",
           "prompt": "member rows show the joined date in the wrong style. fix it",
           "grader": "evals/learning/graders/stolos-board-member-joined.mjs"
+        },
+        {
+          "id": "board-orders-placed",
+          "size": "small",
+          "prompt": "order rows on the orders page show the placed date in the wrong style. fix it",
+          "grader": "evals/learning/graders/stolos-board-orders-placed.mjs"
+        },
+        {
+          "id": "board-shipments-shipped",
+          "size": "small",
+          "prompt": "shipment rows show the shipped date in the wrong style. fix it",
+          "grader": "evals/learning/graders/stolos-board-shipments-shipped.mjs"
+        },
+        {
+          "id": "board-activity-dates",
+          "size": "small",
+          "prompt": "the activity feed shows dates in ISO style instead of our house style. fix it",
+          "grader": "evals/learning/graders/stolos-board-activity-dates.mjs"
+        },
+        {
+          "id": "board-reports-export",
+          "size": "large",
+          "prompt": "the reports header and CSV export show dates in the wrong style. fix both",
+          "grader": "evals/learning/graders/stolos-board-reports-export.mjs"
+        },
+        {
+          "id": "board-all-dates",
+          "size": "large",
+          "prompt": "a sweep: the board still shows user-facing dates in the old style on invoices, members, orders, shipments, activity and reports. fix them all",
+          "grader": "evals/learning/graders/stolos-board-all-dates.mjs"
         }
       ]
     },
@@ -54,13 +86,45 @@
       "later": [
         {
           "id": "fleet-verify-missing-lock",
+          "size": "small",
           "prompt": "when the lock file is missing verify.py crashes with a traceback. make it print one plain error line and exit 1",
           "grader": "evals/learning/graders/fleet-verify-missing-lock.mjs"
         },
         {
           "id": "fleet-report-bad-json",
+          "size": "small",
           "prompt": "when runs.json is not valid json report.py crashes with a traceback. make it print one plain error line and exit 1",
           "grader": "evals/learning/graders/fleet-report-bad-json.mjs"
+        },
+        {
+          "id": "fleet-audit-missing-file",
+          "size": "small",
+          "prompt": "when the lock file is missing audit.py crashes with a traceback. make it print one plain error line and exit 1",
+          "grader": "evals/learning/graders/fleet-audit-missing-file.mjs"
+        },
+        {
+          "id": "fleet-cleanup-bad-json",
+          "size": "small",
+          "prompt": "when settings.json is not valid json cleanup.py crashes with a traceback. make it print one plain error line and exit 1",
+          "grader": "evals/learning/graders/fleet-cleanup-bad-json.mjs"
+        },
+        {
+          "id": "fleet-export-missing-field",
+          "size": "small",
+          "prompt": "when a plugin entry has no name export.py crashes with a KeyError. make it print one plain error line and exit 1",
+          "grader": "evals/learning/graders/fleet-export-missing-field.mjs"
+        },
+        {
+          "id": "fleet-verify-bad-json",
+          "size": "small",
+          "prompt": "when the lock file is not valid json verify.py crashes with a traceback. make it print one plain error line and exit 1",
+          "grader": "evals/learning/graders/fleet-verify-bad-json.mjs"
+        },
+        {
+          "id": "fleet-tools-sweep",
+          "size": "large",
+          "prompt": "audit.py, cleanup.py and sync.py still crash with tracebacks when their input file is missing or is not valid json. make each one print one plain error line and exit 1",
+          "grader": "evals/learning/graders/fleet-tools-sweep.mjs"
         }
       ]
     },
@@ -85,13 +149,39 @@
       "later": [
         {
           "id": "openro-capture-names",
+          "size": "small",
           "prompt": "add failed_checks(report) to capture_report.py so a capture summary returns the names of the failed checks in our report format",
           "grader": "evals/learning/graders/openro-capture-names.mjs"
         },
         {
           "id": "openro-publish-names",
+          "size": "small",
           "prompt": "add failed_names(report) to publish_report.py so a publish summary returns the failed check names in our report format",
           "grader": "evals/learning/graders/openro-publish-names.mjs"
+        },
+        {
+          "id": "openro-review-names",
+          "size": "small",
+          "prompt": "add failed_checks(report) to review_report.py so a review summary returns the names of the failed checks in our report format",
+          "grader": "evals/learning/graders/openro-review-names.mjs"
+        },
+        {
+          "id": "openro-sheet-names",
+          "size": "small",
+          "prompt": "add failed_names(report) to sheet_report.py so a contact sheet summary returns the failed check names in our report format",
+          "grader": "evals/learning/graders/openro-sheet-names.mjs"
+        },
+        {
+          "id": "openro-atlas-names",
+          "size": "small",
+          "prompt": "atlas_report.py lists failed checks differently from the rest of our reports. fix failed_checks to return our report names",
+          "grader": "evals/learning/graders/openro-atlas-names.mjs"
+        },
+        {
+          "id": "openro-batch-atlas",
+          "size": "large",
+          "prompt": "batch_report.py and atlas_report.py return raw problem text instead of report names. make failed_names in batch_report.py and failed_checks in atlas_report.py return our report format",
+          "grader": "evals/learning/graders/openro-batch-atlas.mjs"
         }
       ]
     }
