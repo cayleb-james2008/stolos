@@ -14,6 +14,7 @@ import type { DoorTools } from "./door.ts";
 import type { ServerTools } from "./server-tools.ts";
 import type { Loaded } from "../memory.ts";
 import { systemPrompt } from "./prompt.ts";
+import { LookWatch } from "./look.ts";
 import { folderGone } from "./reason.ts";
 import type { Shared } from "./shared.ts";
 
@@ -44,6 +45,7 @@ export class Agent {
   private shared: Shared;
   private sessionId: string;
   private handlers: AgentHandlers;
+  private look: LookWatch | null = null;
 
   constructor(shared: Shared, sessionId: string, handlers: AgentHandlers) {
     this.shared = shared;
@@ -120,6 +122,7 @@ export class Agent {
     const kind = engineOf(rec);
     const servers = await this.handlers.serverTools.offered();
     const system = await systemPrompt({ boxed, given: kind === "claude", project, notesOf: about, sessionId: rec.id, store: this.shared.store, vaultPath: this.shared.store.getVaultPath(), servers });
+    const look = new LookWatch(this.shared.lookMs, (text) => this.handlers.emit("notice", { text, tone: "warn" }));
     const skills = skillAccess(project.path);
     this.memory = { ...system.memory.loaded, skills: skills.names.size };
     this.note = practice ? null : system.memory.note;
@@ -130,7 +133,7 @@ export class Agent {
       rec, project: project.path, boxed, permission, skills, token: this.token,
       prompt: system.text, servers,
       on: {
-        update: this.handlers.onUpdate,
+        update: (u: any) => (look.see(u), this.handlers.onUpdate(u)),
         permission: this.handlers.onPermission,
         exit: () => {
           forgetPorts(this.control);
@@ -140,6 +143,9 @@ export class Agent {
     } as const;
     const engine: Engine = kind === "claude" ? await claudeEngine(this.shared, setup) : await fxEngine(this.shared, setup);
     this.engine = engine;
+    this.look?.end();
+    this.look = look;
+    if (!practice) look.attach(engine);
     // pasta makes a fresh one; only the run's own engine owns this socket.
     fs.rmSync(this.control, { force: true });
     // Neither engine can open what the other has saved.
@@ -281,6 +287,7 @@ export class Agent {
   }
 
   private async drop(forget = false): Promise<void> {
+    this.look?.end();
     const engine = this.engine;
     this.engine = null;
     if (this.token) this.shared.listener.forget(this.token);

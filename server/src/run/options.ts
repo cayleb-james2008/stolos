@@ -9,6 +9,8 @@ export type RunsOptions = {
   idleMs?: number;
   cancelGraceMs?: number;
   steerTimeoutMs?: number;
+  /** How long a run that changed nothing may look before Stolos stops it. */
+  lookMs?: number;
   checkTimeoutMs?: number;
   /** His ChatGPT login file; only its expiry time is read. */
   chatgptAuth?: string;

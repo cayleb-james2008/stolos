@@ -81,6 +81,7 @@ export class Runs {
       idleMs: setting(opts.idleMs, "FLEET_IDE_IDLE_MS", 10 * 60_000),
       cancelGraceMs: setting(opts.cancelGraceMs, "FLEET_IDE_CANCEL_GRACE_MS", 15_000),
       steerTimeoutMs: setting(opts.steerTimeoutMs, "FLEET_IDE_STEER_TIMEOUT_MS", 15_000),
+      lookMs: setting(opts.lookMs, "FLEET_IDE_LOOK_MS", 60_000),
       checkTimeoutMs: opts.checkTimeoutMs ?? 180_000,
       watching: () => this.watchers > 0,
     };
