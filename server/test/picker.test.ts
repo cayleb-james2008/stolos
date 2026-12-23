@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { pick, pickerNote, type Candidate } from "../src/picker.ts";
 import { clearSourceCache, fleetHints, pickForMessage } from "../src/picker-sources.ts";
+import { skillAccess } from "../src/run/skills.ts";
 import { logEnded, logOffered, logOpened } from "../src/picker-log.ts";
 import { messageBlocks } from "../src/run/message.ts";
 import type { Agent } from "../src/run/agent.ts";
@@ -160,4 +161,39 @@ test("a message's blocks carry the picker note and the log, and practice gets ne
   const bare = (await messageBlocks(shared, agent, practice, "write a failing test first", [], [])).filter((b) => b.type === "text").map((b) => b.text).join("\n");
   assert.doesNotMatch(bare, /PICKED FOR THIS MESSAGE/);
   assert.equal(fs.existsSync(path.join(dir, "picker.jsonl")), false);
+});
+
+test("a fitting skill beats a broad project note, and a typo still reads as its word", () => {
+  const skill = { id: "skill:video-production", kind: "skill" as const, title: "video-production: video ads", path: "/skills/video-production/SKILL.md", text: "Make and check video ads, characters and shots for a game." };
+  const wide = { id: "note:wide", kind: "note" as const, title: "wide", path: "/vault/wide.md", text: "The shop sells hats and coats. video ads characters game shots. " + "other words about many things in this project ".repeat(400) };
+  assert.equal(pick("make the video ads characters in our game", [wide, skill]).items[0]?.id, "skill:video-production");
+  assert.ok(pick("be sure to reveiw the changes and list the gaps", DOCS).items.some((i) => i.id === "role:reviewer"));
+});
+
+test("skills in old folders are not counted, but the picker still offers them", () => {
+  const old = path.join(home, ".claude", "skills", "old-one", "SKILL.md");
+  write(path.join(project, ".agents", "skills", "new-one", "SKILL.md"), "---\nname: new-one\ndescription: new\n---\nNew body.\n");
+  write(old, "---\nname: old-one\ndescription: old\n---\nOld body phrase: polish the brass lantern.\n");
+  write(path.join(home, ".codex", "skills", "old-two", "SKILL.md"), "---\nname: old-two\ndescription: old\n---\nOld body.\n");
+  write(path.join(project, "skills", "old-three", "SKILL.md"), "---\nname: old-three\ndescription: old\n---\nOld body.\n");
+  const access = skillAccess(project);
+  assert.deepEqual([...access.names.keys()], ["new-one"]);
+  assert.deepEqual([...access.legacy.keys()].sort(), ["old-one", "old-three", "old-two"]);
+  assert.ok(access.mounts.some((m) => m.to === path.join(home, ".claude", "skills")), "the old folder is still readable in the box");
+  const offered = pickForMessage("polish the brass lantern", { project, vault, fresh: true });
+  assert.equal(offered.items[0]?.id, "skill:old-one");
+  assert.equal(offered.items[0]?.path, old);
+});
+
+test("a note named untitled is still named by the rest of its name", () => {
+  write(path.join(vault, "projects", "untitled-card-game.md"), "---\nname: untitled-card-game\n---\n# Card game\n\nLook at the card art of each set.\n");
+  const offered = pickForMessage("look at the anime card game card art from one set", { project, vault, fresh: true });
+  assert.equal(offered.items[0]?.id, "note:untitled-card-game");
+});
+
+test("older lessons kept outside Fleet's cap are still offered", () => {
+  write(path.join(vault, "lessons.md"), "# Top lessons\n\n- [1x, 2026-01-01] Never commit a wallet key.\n");
+  write(path.join(vault, "lessons-archive.md"), "# Older lessons, kept for the picker\n\n- [2x, 2025-12-01] Always warm the flux capacitor before takeoff.\n");
+  const offered = pickForMessage("warm the flux capacitor before takeoff", { project, vault, fresh: true });
+  assert.ok(offered.items.some((i) => i.kind === "lesson" && i.text.includes("flux capacitor")));
 });

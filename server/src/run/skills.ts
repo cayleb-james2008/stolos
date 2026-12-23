@@ -1,18 +1,24 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { shownFolders } from "../box-home.ts";
 import { commandsRoot } from "../commands.ts";
-import { fleetScript } from "../fleet.ts";
+import { fleetRepo, fleetScript } from "../fleet.ts";
 import { isSecretFile } from "../secret-files.ts";
 
-// His skills, as fx would find them in a terminal. Where fx looks: fx.sh/docs/capabilities/skills.
-const USER_ROOTS = [".config/opencode/skills", ".codex/skills", ".claude/skills", ".agents/skills", ".claw/skills"];
-const PROJECT_ROOTS = [".fx/skills", "skills", ".opencode/skills", ".codex/skills", ".claude/skills", ".agents/skills", ".claw/skills"];
+// fx 0.0.21 reads skills only from ~/.fx/skills, ~/.agents/skills, <project>/.fx/skills and <project>/.agents/skills.
+const USER_ROOTS = [".fx/skills", ".agents/skills"];
+const PROJECT_ROOTS = [".fx/skills", ".agents/skills"];
+// Earlier versions also read these. fx no longer loads them, so they are not counted; the picker still offers them.
+const OLD_USER_ROOTS = [".config/opencode/skills", ".codex/skills", ".claude/skills", ".claw/skills"];
+const OLD_PROJECT_ROOTS = ["skills", ".opencode/skills", ".codex/skills", ".claude/skills", ".claw/skills"];
 
 export type SkillAccess = {
-  /** The skills the agent can load, and where each one is. */
+  /** The skills fx can load by name, and where each one is. */
   names: Map<string, string>;
+  /** Skills found in old folders fx no longer reads. The picker still offers their text and path. */
+  legacy: Map<string, string>;
   /** Read-only mounts the box needs to show his skills and what their links point at. */
   mounts: { from: string; to: string }[];
   /** Folders outside home that links point into; fx refuses them unless its settings list them. */
@@ -33,51 +39,76 @@ function holdsSecrets(dir: string, depth = 0): boolean {
 
 export function skillAccess(project: string, home = os.homedir()): SkillAccess {
   const names = new Map<string, string>();
+  const legacy = new Map<string, string>();
   const mounts = new Map<string, string>();
   const authorities = new Set<string>();
-  const roots = [...USER_ROOTS.map((r) => path.join(home, r)), ...PROJECT_ROOTS.map((r) => path.join(project, r))];
-  for (const root of roots) {
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(root, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    // The box already shows ~/.agents and the project.
-    const shown = inside(root, project) || inside(root, path.join(home, ".agents"));
-    if (!shown) mounts.set(root, root);
-    for (const entry of entries) {
-      const link = path.join(root, entry.name);
-      if (!fs.existsSync(path.join(link, "SKILL.md"))) continue;
-      let real = link;
-      if (entry.isSymbolicLink()) {
-        const target = (real = fs.realpathSync(link));
-        if (!inside(target, home)) authorities.add(path.dirname(target));
-        else if (!inside(target, project)) {
-          // A skill folder that holds a key is left out rather than shown.
-          if (holdsSecrets(target)) continue;
-          // Mounted where it really is: a link cannot be mounted on.
-          mounts.set(target, target);
-        }
+  const scan = (roots: string[], into: Map<string, string>, skip?: Map<string, string>) => {
+    for (const root of roots) {
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(root, { withFileTypes: true });
+      } catch {
+        continue;
       }
-      if (!names.has(entry.name)) names.set(entry.name, real);
+      // The box already shows ~/.agents and the project.
+      const shown = inside(root, project) || inside(root, path.join(home, ".agents"));
+      if (!shown) mounts.set(root, root);
+      for (const entry of entries) {
+        const link = path.join(root, entry.name);
+        if (!fs.existsSync(path.join(link, "SKILL.md"))) continue;
+        let real = link;
+        if (entry.isSymbolicLink()) {
+          const target = (real = fs.realpathSync(link));
+          if (!inside(target, home)) authorities.add(path.dirname(target));
+          else if (!inside(target, project)) {
+            // A skill folder that holds a key is left out rather than shown.
+            if (holdsSecrets(target)) continue;
+            // Mounted where it really is: a link cannot be mounted on.
+            mounts.set(target, target);
+          }
+        }
+        if (into.has(entry.name) || skip?.has(entry.name)) continue;
+        into.set(entry.name, real);
+      }
     }
-  }
+  };
+  scan([...USER_ROOTS.map((r) => path.join(home, r)), ...PROJECT_ROOTS.map((r) => path.join(project, r))], names);
+  scan([...OLD_USER_ROOTS.map((r) => path.join(home, r)), ...OLD_PROJECT_ROOTS.map((r) => path.join(project, r))], legacy, names);
   // His commands are readable in the box too, so an order that stays can be read again.
   const commands = commandsRoot(home);
   if (fs.existsSync(commands) && !inside(commands, project) && !inside(commands, path.join(home, ".agents")) && !holdsSecrets(commands)) mounts.set(commands, commands);
-  return { names, mounts: [...mounts].map(([to, from]) => ({ from, to })), authorities: [...authorities].slice(0, 32) };
+  return { names, legacy, mounts: [...mounts].map(([to, from]) => ({ from, to })), authorities: [...authorities].slice(0, 32) };
 }
 
 // Fleet's skill router names the skills that fit a request. Longer than this and the message goes without its note.
 const ROUTER_MS = 500;
 
+/** Ask Fleet to check stale skill sources in the background, without holding up the note. */
+function refreshSkills(input: string): void {
+  const file = path.join(fleetRepo(), "scripts", "skill_router.py");
+  if (!fs.existsSync(file)) return;
+  const env = { ...process.env };
+  delete env.HARNESS_SKILL_REFRESH;
+  try {
+    const child = spawn("python3", [file, "--format", "claude"], { detached: true, stdio: ["pipe", "ignore", "ignore"], env });
+    child.on("error", () => {});
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(input);
+    child.unref();
+  } catch {
+    // a refresh must never break a message
+  }
+}
+
 /** Fleet's note on the skills that fit this message, cut down to what the box shows and to folders without keys. */
 export async function autoSkillNote(o: { prompt: string; sessionId: string; project: string; boxed: boolean; reads: string[] }): Promise<string> {
   if (!o.prompt.trim()) return "";
+  const input = JSON.stringify({ prompt: o.prompt, cwd: o.project, session_id: o.sessionId });
+  // Refresh waits up to 3 seconds inside the router; keep that wait out of the note so the note lands.
   const run = fleetScript("skill_router.py", ["--format", "claude"], {
-    input: JSON.stringify({ prompt: o.prompt, cwd: o.project, session_id: o.sessionId }),
+    input,
     timeoutMs: ROUTER_MS,
+    env: { HARNESS_SKILL_REFRESH: "0" },
   });
   if (!run) return "";
   let text = "";
@@ -87,7 +118,10 @@ export async function autoSkillNote(o: { prompt: string; sessionId: string; proj
   } catch {
     return "";
   }
-  return text ? visibleNote(text, o) : "";
+  if (!text) return "";
+  const note = visibleNote(text, o);
+  if (note) refreshSkills(input);
+  return note;
 }
 
 /** Drops each skill file the box cannot show, or whose folder holds a key; the rest of the note stays. */
