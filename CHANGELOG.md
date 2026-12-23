@@ -4,57 +4,52 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.13.0] — 2026-12-23
 
-### Added
+### Runs that finish by themselves
 
-- **Connected tools.** The tool servers you set up in OpenCode (your browser, Blender and Fleet) are offered to runs
-  with fx and with Claude, outside the box and with your rights. A run asks once at the first use, and Settings lists
-  each one with how many tools it offers, or why it does not answer, and Ask, Always or Off. Pictures they send back
-  show in the work line and open big on a click. See `docs/adr/0016-connected-tools.md` and `SECURITY.md`.
-- **A run with no folder.** When his words name none of his projects and none is open, Stolos starts the run in an empty
-  folder of its own and lists it under "No project". The agent is told that his projects can be read and that changes on the
-  computer go through `run_outside`.
-- **His OpenCode commands.** `/` lists the commands in `~/.config/opencode/commands` beside your skills. Sent, a command
-  becomes the text of its file with `$ARGUMENTS` replaced by your words, and a skill of the same name wins.
-- **An order stays in force.** A message that starts with `/NAME` of a skill or a command starts an order. Each later
-  message carries one line that says the order still holds and where its text is, so it survives a summary. Another order
-  replaces it; "normal mode" or "stop NAME" ends it.
+- If Stolos stops or the computer restarts in the middle of a job, Stolos comes back by itself and the job goes on once in the same turn. It looks at what was already done and keeps your words that the agent never got. A second stop, Stop, or a turn left waiting for more than half a day still ends as stopped.
+- A request that names no file no longer wanders. The agent takes a short look, then changes the most likely file, answers, shows a short plan or asks one short question. If it still does nothing, Stolos stops it with a plain line instead of leaving it "Working".
+- Stolos no longer stops a turn that is still working at two minutes. The stop waits for a long quiet spell with no tool running, and a question waits while a tool runs.
+- A request that names a place the project does not have now gets one short question instead of a new screen built for it. The agent does not edit tests or support files to make a change pass.
+- A big job from a written description reads that description once more before it finishes and checks every point against what it built.
+- The start screen finds the folder your words name. Words that name no project start a run in an empty folder of its own, listed under "No project".
+- The start screen offers the next step of the project, taken from its notes, beside the last run.
+- When a plan you use is used up, the same turn moves on to another service or the free model, with one line in the chat. You get a card only when a paid plan is the only one left or all are used up.
+- A request that starts with a skill or command name stays in force through a long run and a summary. Another one replaces it; "normal mode" or "stop NAME" ends it. Your OpenCode commands now sit beside your skills when you type a slash.
+- The right skill is suggested beside your message by itself, so you do not have to type it.
+- Your browser, Blender and Fleet tools from OpenCode work inside Stolos. A run asks once at first use, and Settings keeps Ask, Always or Off for each one. Pictures show in the work line and open big on a click.
+- In "Whole computer" mode, programs a run started in the background now end with the run. Programs the run did not start stay.
+- Two updates of the installed app at the same time no longer get in each other's way: the second waits. A second copy of the app takes the next free port.
 
-### Changed
+### Wrong answers about its own checks
 
-- When a request asks for a value a pane shows, such as a screenshot caption, the agent fixes the store of the project that builds the pane snapshot and every other place that builds the value, not only a frontend source file; where the pane serves a prebuilt bundle, it makes the value right in the built bundle too instead of relying on a rebuilt bundle it cannot make. The rule also appears in the reminder beside every message.
-- When a request asks to refuse results that do not say which eval set they ran on, the agent refuses in the comparison function callers and tests use, even when both sides omit the field, and names the field and each missing side; an old test helper that builds records without the new required field gets the field added to its default record while every assertion and expected result stays as it was.
-- When a request asks for private files and folders and to fix ones that already exist, the agent tightens existing files on every write and append path and existing folders on open, creates each private file itself with its 0600 mode before another program can write it with its own default (such as an engine log opened empty with 0600 first), catches a permission error while tightening so it does not stop startup or logging, and blocks only the exact named secret store such as `.config/gh` without blocking look-alike paths such as `config/gh/hosts.yml`.
-- When a request asks for pane cleanup, the agent ignores markdown table rows and headings in question detection, decides the working versus finished label from whether the turn has ended instead of whether a tool is running, and strips a screenshot caption's timestamp and hash wherever they sit in the file name (including a leading `shot-<digits>-` prefix) to keep the plain name, and Code Mode steps name the action they run (such as Search web followed by its query, Edit file via Code Mode, Run shell command via Code Mode) instead of the setup `const` lines. The rules also appear in the reminder beside every message.
-- When a request says to refuse, fail or stop on an error or a bad input (a file that cannot be read at all, such as a read or permission error), the agent keeps the error the code already threw and its fields such as its code, instead of replacing it with a new error that drops them, and keeps a different existing case working: a file that can be read but holds corrupt content is still moved aside or quarantined unless the request says it changes. The agent also leaves existing tests as they were: the old tests are run again exactly as written, so editing one to agree with the change does not hide what it broke.
-- When a request says something must happen at a certain moment (for example a snapshot of a file taken when its write runs, not when its preview is shown), that moment alone decides the snapshot: the agent reads the file fresh then, never stages or reuses bytes from the preview, deletes the old preview path, and reads at execution on every write path that saves one (approval before a tool write runs, client file writes); a file changed while the write waited is restored to the bytes read at execution, previews save nothing, rejected, failed or unchanged writes save nothing, and moving where something is saved keeps every path that used the old place working as before (binary bytes kept exactly, created files removed, symlink and secret targets refused).
-- When a request says that naming a thing a certain way is special (a skill named by `/name` or by a path to its folder or `SKILL.md`), the agent treats every name of that kind the same, not only names a catalog or test fixture lists, checks the folders the program itself scans, and keeps the rest of the behavior as it was.
-- A reply's picture list no longer stops at six without a sign. Up to 60 pictures show at once, a longer list shows a button to open the rest (up to 200), and any pictures past that are named as not shown.
-- When a request names a screen, panel or place the project does not have, the agent says it is not here and asks one short question (keep it simple in existing files, or add the screen), or changes only files that already exist and says which files it used. It never adds a new screen for a place the project does not have, and never edits test or support files to make its change pass. The short-look steer now allows "not here, asking him".
-- A request that names no file gets a short look at the project. When a run has looked for a minute and changed nothing, Stolos tells the agent to stop looking, open no docs or web pages, and either change the most likely file, answer, show a short plan or ask one short question. If it has still done nothing after a long quiet spell with no tool running, Stolos stops it with a plain line instead of leaving it "Working"; a turn that keeps working or waits on a check is not cut.
-- A question about code, a trace or why a coding agent did something now starts with a look in the open project: the agent reads its rules, hooks, skills, config and plugin and names what it found, and says the project has no answer only after looking.
-- When a request names a written description that the job builds to, such as a spec or a brief, the agent reads
-  that file once more at the end and checks every sentence of it against what it built.
+- A question about code now starts with a look at the open project. The agent reads its rules, hooks, skills, config and plugin, and names what it found before it answers.
+- When a project check fails or needs something that is not installed, the result says so. A passing smaller check no longer turns it into "Done and checked". A missing Python module says the check could not run here and gives the one command to install it.
+- Python packages you installed for your own user now work in project checks inside Stolos, so a check that needs them can pass.
+- The same failing or unrunnable check is asked to run once only, and a shell check that repeats gets one word from Stolos to stop.
+- When a request asks for a stricter rule for bad input, the agent refuses bad values and names the field in the reason. This covers a fractional token count and a result that does not say which eval set it ran on, and keeps the original error for a file that cannot be read.
+- A corrupt state file is still moved aside safely. An unreadable one stops the load with its original error and leaves its bytes and mode alone. The agent no longer edits old tests to agree with a change.
+- Pane cleanup is right: tables are not taken for questions, "Working" follows whether the turn ended, and screenshot captions keep their plain name without the timestamp and hash. A value a pane shows is fixed where it is built, including the built bundle.
+- A check that names its own failed row no longer also reports a generic failure when another real row is what is broken.
 
-### Fixed
+### Lost or hidden work
 
-- Python packages installed for your user in `~/.local/lib/pythonX.Y` are now readable in the sealed box, so a project check
-  that needs Pillow or another user-installed module runs there and can end VERIFIED. A module that is still missing
-  makes the check one that could not run in Stolos: the result names the module and one `pip install --user` command,
-  never says it was already failing before, and never says VERIFIED; a smaller passing check does not cover it. The
-  same failing or unrunnable check is asked to run once only, and a shell check that repeats gets one word from Stolos
-  to stop.
-- In "Whole computer" mode, programs the agent started in the background now end with their run: when the run is
-  removed and when Stolos stops. Programs the run did not start are left alone.
-- After a crash or a restart of the computer, Stolos comes back by itself: the systemd unit restarts on failure, so a
-  killed server is healthy again within a second. Without systemd the launcher works as before.
-- After a crash, files he changed himself before Stolos started again are listed as "Changed after Stolos had stopped",
-  and Undo leaves them alone.
-- After a crash the app answers at once while it recovers the interrupted run, so the launcher no longer says "server did
-  not come up" on a big folder. The run shows as working until recovery is done, and a message sent to it waits.
-- Two updates of the installed app at the same time no longer get in each other's way: the second one waits. A second
-  test copy (`npm run copy`) takes the next free port.
+- After a crash or a killed turn, the result lists what changed since the turn began, including ignored deleted files. Undo brings them back and leaves files you changed after Stolos had stopped alone. The app answers at once while it recovers, and a message sent to the run waits.
+- A restore point for a write that waits is taken at the moment the write runs, not when its preview is shown. A file changed in the meantime is restored to its bytes at that moment, and rejected, failed or unchanged writes save nothing.
+- A long list of pictures no longer stops at six without a sign. Up to 60 show at once, a button opens the rest, and any pictures past the limit are named as not shown.
+- A wide table shows there is more to the right with a fading edge.
+
+### Private files
+
+- Private app files and folders keep owner-only permissions, and ones that already exist are tightened too. A permission error while tightening no longer stops startup or logging.
+- A private engine log is created owner-only before another program can write to it.
+- Only the exact named secret stores are blocked. Ordinary files with similar paths, like a GitHub hosts file, stay readable.
+
+### Speed
+
+- Jobs finish instead of being cut off while they are still working, and a one-line request no longer spends minutes reading without making a change.
+- The full 18-job replay on the free model now finishes far more jobs completely right, and passes almost every check, where 0.12.0 lost many of them.
 
 ## [0.12.0] — 2026-12-22
 
@@ -602,7 +597,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.13.0
 [0.11.1]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.11.1
 [0.11.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.11.0
 [0.10.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.10.0
