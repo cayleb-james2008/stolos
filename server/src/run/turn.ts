@@ -27,6 +27,8 @@ export type TurnHost = EvidenceHost & {
   outsideCount: () => number;
   /** What Stolos tells the agent when a big job is ready for a fresh reviewer; null when none is due. */
   review: (files: FileChange[]) => string | null;
+  /** Save the turn's outcome under its job shape, so the next helper decision rests on real numbers. */
+  remember: (run: { message: string; files: FileChange[]; helper: boolean; word: string; seconds: number }) => void;
 };
 
 export type Outcome = { stopReason: string; usage: unknown; error?: string };
@@ -56,6 +58,7 @@ export class Turn {
   private stopped: string | null = null;
   private host: TurnHost;
   private release: Release | null = null;
+  private usedHelper = false;
 
   private resume: { start: string; later: string[] } | null;
 
@@ -74,6 +77,11 @@ export class Turn {
 
   get signal(): AbortSignal {
     return this.abort.signal;
+  }
+
+  /** A helper joined this turn (started by the agent or asked for by the app). */
+  markHelper(): void {
+    this.usedHelper = true;
   }
 
   stop(why = "cancelled"): void {
@@ -255,6 +263,11 @@ export class Turn {
       outside,
     };
     const result = await verdict(withLost(facts, files));
+    try {
+      this.host.remember({ message: this.words[0] ?? "", files, helper: this.usedHelper, word: result.word, seconds: (Date.now() - this.startedAt) / 1000 });
+    } catch {
+      // the measured record must never break a run
+    }
     const seen = this.evidence.last(end);
     const outdated = result.word === "VERIFIED" && end && seen ? await this.evidence.oldTests(end, seen.command) : null;
     const reason = reasonFor(result.word, result.line, {
