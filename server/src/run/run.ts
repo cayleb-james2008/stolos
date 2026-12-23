@@ -187,6 +187,10 @@ export class Run extends Session {
         this.emit(type, no ? { ...data, line: no.line, reason: no.line, ...(no.limit ? { limit: true } : {}) } : data);
       },
       timeoutMs: this.shared.checkTimeoutMs,
+      nudge: (text) => {
+        const engine = this.agent.engine;
+        if (engine?.alive && engine.steering) void engine.steer(text, 0).catch(() => {});
+      },
       phase: (phase) => this.move(phase),
       send: (blocks, signal, left) => this.delivery.send(blocks, signal, left),
       had: () => this.delivery.had,

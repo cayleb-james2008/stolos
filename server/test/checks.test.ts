@@ -43,6 +43,7 @@ test("commands that are checks", () => {
     "nice -n 10 cargo test", "env CI=1 jest", "npm test | tail -20", "npm test 2>&1 | head", "pytest 2>&1 | grep -c FAIL", "node --test > out.log 2>&1",
     "npm test || true", "npm -s test", "npm --silent run lint", "pnpm -w test", "make -s test", "make -k check", "node --import tsx --test",
     "if npm test; then echo ok; fi", "rm -rf dist && npm run build", "bash -c 'cd web && npm test'", "./run_tests.sh", "bash scripts/check.sh",
+    "bash tools/verify.sh", "./tools/verify.sh", "python3 tools/verify.py",
     "python3 scripts/vault_lint.py", "node tools/lint.mjs --all", "bash lint.sh", "./scripts/lint-docs",
     "cat <<EOF > a\nhello\nEOF\nnpm test",
   ];

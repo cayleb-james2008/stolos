@@ -61,11 +61,19 @@ function pythonTests(dir: string): string[] {
   return [...(pytest ? ["python3 -m pytest -q"] : []), ...unittest];
 }
 
+/** A project's own verify script, when it has one at a usual place. */
+export function verifyChecks(project: string): string[] {
+  return ["tools/verify.sh", "scripts/verify.sh", "verify.sh"]
+    .filter((file) => fs.existsSync(path.join(project, file)))
+    .map((file) => "bash " + file);
+}
+
 export function projectChecks(project: string): string[] {
   const has = (file: string) => fs.existsSync(path.join(project, file));
   const script = packageScript(project);
   return [
     ...(script ? [script] : nodeTests(project)),
+    ...verifyChecks(project),
     ...pythonTests(project),
     ...(has("Cargo.toml") ? ["cargo test"] : []),
     ...(has("go.mod") ? ["go test ./..."] : []),
