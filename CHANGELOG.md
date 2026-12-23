@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Learning now comes from more than one-line rules corrected at the first request: a correction of any request in a run teaches, and so does work that proved itself when a check failed, the agent fixed it, and the same check passed (the lesson keeps what made the fix work). Runs on Claude, ChatGPT and other engines teach the same way on a free model when the evidence is there. Lessons on the same thing merge into one better lesson, and an edit changes one entry while the rest stay as they were. Step 1 of item 35.
 - One local picker reads each message and offers up to three fitting skills, project notes, lessons, past runs, connected tools and helper roles by words and meaning, with Fleet's word patterns as a hint. It logs what was offered, what was opened and how the job ended. Step 1 of item 34.
 - The picker now puts a fitting skill ahead of a wide project note, corrects one-letter typos in its words, and name-matches a note whose name starts with "untitled". On his 60 real messages the fitting item is in the first three 90% of the time (36/40), and it offers nothing on all 20 messages that need nothing.
 - Older lessons that Fleet pushes out of its 12-line list are kept in `lessons-archive.md`, so the picker can still offer them without adding them to every message.

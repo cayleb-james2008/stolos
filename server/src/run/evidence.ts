@@ -96,7 +96,7 @@ export class Evidence {
       this.add(fact);
       // What counts toward the result must be there for him to read.
       const { line, names, tail } = fact;
-      this.host.emit("check", { ...check, state: checkState(fact.exit, false), exit: fact.exit, seconds, line, names: names.slice(0, SHOWN_NAMES), tail });
+      this.host.emit("check", { ...check, state: checkState(fact.exit, false), exit: fact.exit, seconds, line, names: names.slice(0, SHOWN_NAMES), tail, from: fact.before, to: fact.after });
     }).catch(() => {});
   }
 
