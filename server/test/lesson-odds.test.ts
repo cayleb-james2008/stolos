@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { skip } from "./run-harness.ts";
-import { earnsPlace, TRIES, type Right } from "../src/practice/odds.ts";
+import { earnsPlace, FADE_BELOW, MAX_WEIGHT, START_WEIGHT, TRIES, verdict, type Counts, type Right } from "../src/practice/odds.ts";
 import { RULE, SIMILAR_MUST, answer, corrected, JUDGE, right, wrong } from "./practice-kit.ts";
 
 /** Mulberry32: the same trials every time. */
@@ -59,6 +59,62 @@ test("a lesson that changes nothing is kept under 1 in 10 times, by simulation",
   t.diagnostic("after worst over p: " + (worst * 100).toFixed(2) + "% at p=" + worstP + " (" + N + " trials each)");
   assert.ok(old > 0.23 && old < 0.27, "the old test kept about 1 in 4: " + old);
   assert.ok(worst < 0.1, "a lesson that changes nothing is kept " + (worst * 100).toFixed(2) + "% of the time");
+});
+
+/** One real use of a kept lesson: tried twice with it and twice without it, then judged. */
+function oneUse(pWith: number, pWithout: number, next: () => number): Counts {
+  const withRule: Right = [0, 0];
+  const withoutRule: Right = [0, 0];
+  for (let i = 0; i < TRIES; i++) {
+    if (next() < pWith) withRule[0]++;
+    withRule[1]++;
+  }
+  for (let i = 0; i < TRIES; i++) {
+    if (next() < pWithout) withoutRule[0]++;
+    withoutRule[1]++;
+  }
+  return { with: withRule, without: withoutRule };
+}
+
+/** A kept lesson put to work `uses` times: it loses weight on a use that does not help, and drops when it hurts. */
+function keptAfterUses(pWith: number, pWithout: number, next: () => number, uses: number): boolean {
+  let weight = START_WEIGHT;
+  for (let i = 0; i < uses; i++) {
+    const said = verdict(oneUse(pWith, pWithout, next));
+    if (said === "hurts") return false;
+    if (said === "helps") weight = Math.min(MAX_WEIGHT, weight + 1);
+    else weight -= 1;
+    if (weight < FADE_BELOW) return false;
+  }
+  return true;
+}
+
+test("a kept lesson that changes nothing or hurts the job does not stay kept, by simulation", (t) => {
+  const N = 100_000;
+  const USES = 6;
+  // Before: a kept lesson was never removed, so every one stayed kept for good (100%).
+  const next = rng(35);
+  let worst = 0;
+  let worstP = 0;
+  for (const p of [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]) {
+    let count = 0;
+    for (let i = 0; i < N; i++) if (keptAfterUses(p, p, next, USES)) count++;
+    const got = count / N;
+    if (got > worst) { worst = got; worstP = p; }
+  }
+  // A lesson that hurts: 25% right with it, 75% right without it.
+  const hurtNext = rng(36);
+  let hurtCount = 0;
+  for (let i = 0; i < N; i++) if (keptAfterUses(0.25, 0.75, hurtNext, USES)) hurtCount++;
+  const hurt = hurtCount / N;
+  t.diagnostic("a lesson that changes nothing, still kept before: 100%");
+  t.diagnostic("a lesson that changes nothing, still kept after " + USES + " tries on a real job: " + (worst * 100).toFixed(2) + "% at p=" + worstP + " (" + N + " trials each)");
+  t.diagnostic("a lesson that hurts the job, still kept before: 100%");
+  t.diagnostic("a lesson that hurts the job, still kept after " + USES + " tries on a real job: " + (hurt * 100).toFixed(2) + "% (" + N + " trials)");
+  assert.ok(worst < 1, "a lesson that changes nothing is still kept for good");
+  assert.ok(hurt < 1, "a lesson that hurts is still kept for good");
+  assert.ok(worst < 0.25, "a lesson that changes nothing is kept too often: " + (worst * 100).toFixed(2) + "%");
+  assert.ok(hurt < 0.25, "a lesson that hurts is kept too often: " + (hurt * 100).toFixed(2) + "%");
 });
 
 test("a rule that only helps the job it came from is dropped", { skip, timeout: 240_000 }, async (t) => {

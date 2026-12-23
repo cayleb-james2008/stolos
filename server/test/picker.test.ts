@@ -144,7 +144,7 @@ test("a message's blocks carry the picker note and the log, and practice gets ne
   const dir = path.join(root, "data2");
   fs.mkdirSync(dir, { recursive: true });
   const shared = {
-    learned: { textFor: () => [] },
+    learned: { textFor: () => [], forMessage: () => [], recordUse: () => {} },
     store: { dir, getVaultPath: () => vault, listSessions: () => [], readEvents: () => [] },
     servers: { cached: () => [] },
   } as unknown as Shared;

@@ -27,6 +27,7 @@ function RuleRow({ rule, onOpenRun, onProblem }: { rule: Rule; onOpenRun?: (id: 
         {!rule.projectId && " Holds in every project."}
         {rule.from.said && <>{" "}You had said: <q>{rule.from.said}</q></>}
       </p>
+      {rule.staleFor && <p className="text-meta break-words text-ink-3">Waiting to be tried again on {rule.staleFor.model}.</p>}
       <div className="flex flex-wrap gap-x-1 gap-y-1 -ml-2">
         {rule.everywhere === "suggested" && (
           <Button variant="ghost" disabled={busy} onClick={() => void act("everywhere")}>
@@ -51,6 +52,7 @@ export function LearnedCard({ learned, projectId, sessions, onOpenRun }: {
 }) {
   const [problem, setProblem] = useState("");
   const rules = learned.rules.filter((r) => !r.projectId || r.projectId === projectId);
+  const gone = (learned.retired ?? []).filter((r) => !r.projectId || r.projectId === projectId);
   return (
     <section aria-label="Learned from your corrections" className="card p-4">
       <h3 className="mb-2.5 font-medium">Learned from your corrections</h3>
@@ -60,6 +62,19 @@ export function LearnedCard({ learned, projectId, sessions, onOpenRun }: {
         </ul>
       ) : (
         <p className="text-ink-2">When you correct a run, Stolos practises that request later, while nothing else runs. The rule that makes it right the first time is kept here.</p>
+      )}
+      {gone.length > 0 && (
+        <div className="mt-3 space-y-1.5 border-t border-hairline pt-3">
+          <p className="text-meta text-ink-3">No longer active</p>
+          <ul className="space-y-1.5">
+            {gone.map((r) => (
+              <li key={r.id} className="space-y-0.5">
+                <p className="break-words text-ink-2">{r.text}</p>
+                <p className="text-meta break-words text-ink-3">{(r.how === "dropped" ? "Dropped: " : "Faded: ") + r.reason}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {learned.practising && (
         <p className="mt-3 flex items-start gap-2 border-t border-hairline pt-3 text-meta text-ink-2">

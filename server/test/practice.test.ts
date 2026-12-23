@@ -82,6 +82,8 @@ test("a rule meant for everywhere stays in its project until he says so", slow, 
   assert.equal(practice.state().rules[0]!.projectId, null);
   assert.equal(practice.state().rules[0]!.everywhere, undefined);
   assert.equal(practice.state().rules[0]!.from.projectId, f.projectId);
+  // The rule was proved on model m; the fake engine names its own unless the run's model is set.
+  f.store.updateSession(elsewhere, { model: "m" });
   assert.match(await say("hello again"), new RegExp(RULE));
   await removeProject(f.runs, f.projectId);
   assert.deepEqual(f.runs.learned.textFor("another"), [RULE], "it outlives the project it came from");

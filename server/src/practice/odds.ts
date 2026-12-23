@@ -1,10 +1,18 @@
 // When a lesson has earned its place: it must be right every time with the rule, wrong every time without it, on
 // the job it came from and on a similar job. A rule that does nothing passes one job with probability
 // p^2 * (1-p)^2 <= 1/16 at any chance p of a right answer, under 1 in 10; passing both jobs can only lower it.
+// The same test tells a later use apart: helps, hurts (the job was right without it and wrong with it), or neither.
 
 /** Tries with the rule, and tries without it, on one job. */
 export const TRIES = 2;
 export const MIN_RIGHT = 2;
+
+/** A lesson's weight at birth. Use that goes right raises it; a wrong use or a long rest lowers it. */
+export const START_WEIGHT = 3;
+export const MAX_WEIGHT = 8;
+/** Below this, or after this many days without use, it fades out of the agent's messages. */
+export const FADE_BELOW = 0.5;
+export const HALF_LIFE_DAYS = 30;
 
 /** [times right, times tried] */
 export type Right = [number, number];
@@ -15,3 +23,15 @@ export const passJob = (counts: Counts): boolean =>
 
 /** Kept only when it made the difference on its own job and on a similar job. */
 export const earnsPlace = (own: Counts, similar: Counts): boolean => passJob(own) && passJob(similar);
+
+/** The job was right every time without the rule and wrong every time with it. */
+export const hurts = (counts: Counts): boolean =>
+  counts.with[1] >= TRIES && counts.without[1] >= TRIES && counts.without[0] >= MIN_RIGHT && counts.with[0] === 0;
+
+export type Verdict = "helps" | "hurts" | "none";
+
+/** What one real job says about a lesson tried on it: it made the difference, it hurt, or neither. */
+export const verdict = (counts: Counts): Verdict => (passJob(counts) ? "helps" : hurts(counts) ? "hurts" : "none");
+
+/** Weight left after `days` without use. */
+export const decayed = (weight: number, days: number): number => weight * 0.5 ** (Math.max(0, days) / HALF_LIFE_DAYS);

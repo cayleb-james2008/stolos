@@ -11,17 +11,18 @@ import { coachPrompt, diffText, readAnswer, type Lesson } from "./coach.ts";
 import type { Exam } from "./exams.ts";
 import { judge } from "./judge.ts";
 import type { Pending, Right, Rule } from "./learned.ts";
-import { MIN_RIGHT, TRIES, type Counts } from "./odds.ts";
+import { MIN_RIGHT, START_WEIGHT, TRIES, verdict, type Counts } from "./odds.ts";
 import { tokens } from "../picker.ts";
 import { rehearse, withCopy, type Model, type Source } from "./rehearse.ts";
 
 const HIS_WORDS = 300;
 const OLD_EXAMS = 2;
 
-export type Job = { runs: Runs; session: SessionRec; candidates: Candidate[]; model: Model; signal: AbortSignal; limitMs: number; pending: Pending };
+export type Try = { runs: Runs; model: Model; signal: AbortSignal; limitMs: number };
+export type Job = Try & { session: SessionRec; candidates: Candidate[]; pending: Pending };
 
 /** Each practice run has its own time limit. */
-const limited = (job: Job) => AbortSignal.any([job.signal, AbortSignal.timeout(job.limitMs)]);
+const limited = (job: Try) => AbortSignal.any([job.signal, AbortSignal.timeout(job.limitMs)]);
 
 const save = (job: Job) => job.runs.learned.keep(job.session.id, job.pending);
 
@@ -76,7 +77,7 @@ async function proven(job: Job, candidate: Candidate, source: Source): Promise<b
 }
 
 /** One request repeated with these rules, then judged. */
-async function attempt(job: Job, source: Source, exam: Pick<Exam, "tree" | "message" | "must">, rules: string[]): Promise<boolean> {
+async function attempt(job: Try, source: Source, exam: Pick<Exam, "tree" | "message" | "must">, rules: string[]): Promise<boolean> {
   const { runs } = job;
   const signal = limited(job);
   return withCopy(runs, source, exam.tree, signal, async (copy) => {
@@ -175,6 +176,45 @@ async function earn(job: Job, source: Source, exam: Pick<Exam, "tree" | "message
   return counts.with[0] >= MIN_RIGHT && counts.without[0] === 0;
 }
 
+/** One job tried twice with a rule and twice without it, ready for a verdict. */
+async function measure(job: Job, source: Source, exam: Pick<Exam, "tree" | "message" | "must">, rule: string, known: string[]): Promise<Counts> {
+  const counts: Counts = { with: [0, 0], without: [0, 0] };
+  for (let i = 0; i < TRIES; i++) {
+    counts.with[0] += Number(await attempt(job, source, exam, [rule, ...known]));
+    counts.with[1]++;
+  }
+  for (let i = 0; i < TRIES; i++) {
+    counts.without[0] += Number(await attempt(job, source, exam, known));
+    counts.without[1]++;
+  }
+  return counts;
+}
+
+/** An old rule tried again on its saved real job under a new model: it is trusted there only if it still helps. */
+export async function retestRule(runs: Runs, rule: Rule, exam: Exam, model: Model, signal: AbortSignal, limitMs: number): Promise<void> {
+  const source = sourceOf(runs, exam.projectId);
+  if (!source) {
+    runs.learned.retire(rule.id, "dropped", "Its saved job is gone, so it could not be tried again after the model changed.");
+    return;
+  }
+  const job: Try = { runs, model, signal, limitMs };
+  const known = () => runs.learned.textFor(exam.projectId, rule.id);
+  const counts: Counts = { with: [0, 0], without: [0, 0] };
+  for (let i = 0; i < TRIES; i++) {
+    counts.with[0] += Number(await attempt(job, source, exam, [rule.text, ...known()]));
+    counts.with[1]++;
+  }
+  for (let i = 0; i < TRIES; i++) {
+    counts.without[0] += Number(await attempt(job, source, exam, known()));
+    counts.without[1]++;
+  }
+  const said = verdict(counts);
+  const on = model.model ?? "the new model";
+  if (said === "helps") runs.learned.reproved(rule.id, model);
+  else if (said === "hurts") runs.learned.retire(rule.id, "dropped", "Tried again on " + on + ": the job was right without it and wrong with it.");
+  else runs.learned.retire(rule.id, "dropped", "Tried again on " + on + ": it no longer helped.");
+}
+
 /** The candidate an unfinished practice was working on. */
 function resumeCandidate(job: Job): Candidate | undefined {
   const { pending, candidates } = job;
@@ -220,9 +260,20 @@ export async function learnFrom(job: Job): Promise<void> {
     save(job);
   }
 
-  const known = runs.learned.textFor(source.projectId);
   const exam = { tree: candidate.before, message: candidate.asked, must: lesson.must };
   const near = { tree: similar.tree, message: similar.message, must: similar.must };
+  // Rules used on the job that then went wrong are tried again on it: a rule that hurt it drops itself.
+  for (const id of runs.learned.usedIn(session.id)) {
+    const rule = runs.learned.find(id);
+    if (!rule) continue;
+    const counts = await measure(job, source, exam, rule.text, runs.learned.textFor(source.projectId, rule.id));
+    const said = verdict(counts);
+    if (said === "hurts") runs.learned.retire(rule.id, "dropped", "Used on a job that then went wrong: tried again, the job was right without it and wrong with it.");
+    else if (said === "helps") runs.learned.rise(rule.id);
+    else runs.learned.fall(rule.id);
+  }
+  runs.learned.clearUse(session.id);
+  const known = runs.learned.textFor(source.projectId);
   // It must make the difference on its own job and on a similar job, or it is not kept.
   if (!(await earn(job, source, exam, ownTries(pending), lesson.rule, known))) return;
   if (!(await earn(job, source, near, similarTries(pending), lesson.rule, known))) return;
@@ -238,13 +289,17 @@ export async function learnFrom(job: Job): Promise<void> {
   const own = ownTries(pending);
   const sim = similarTries(pending);
   const plus = (a: Right, b: Right): Right => [a[0] + b[0], a[1] + b[1]];
+  const now = Date.now();
   const rule: Rule = {
     id: uid("rule"), text: lesson.rule, projectId: source.projectId,
     // Written by a model from one project: it reaches others only when the user says so.
     ...(lesson.general ? { everywhere: "suggested" as const } : {}),
     from: { projectId: source.projectId, sessionId: session.id, title: session.title, asked: words(candidate.asked), said: words(said) },
     right: { with: plus(own.with, sim.with), without: plus(own.without, sim.without) },
-    at: Date.now(),
+    at: now,
+    ...(job.model.model ? { model: job.model.model } : {}),
+    weight: START_WEIGHT,
+    usedAt: now,
   };
   const kept = runs.learned.add(rule);
   runs.learned.exams.save({ ...exam, ruleId: kept.id, projectId: source.projectId, at: kept.at });
