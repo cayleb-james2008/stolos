@@ -205,6 +205,7 @@ try {
     const card = page.getByRole("region", { name: "Learned from your corrections" });
     await card.getByText("Right 2 of 3 times with it, 0 of 2 without it.").waitFor();
     await card.getByText("Dropped: Tried again on the new model: it no longer helped.").waitFor();
+    await card.getByText("Practised “Why the PDF is cut off”: no lesson kept.").waitFor();
     await card.getByRole("button", { name: "Use in every project" }).click();
     await card.getByText("Holds in every project.").waitFor();
     await card.getByRole("button", { name: /^Forget: Dates/ }).click();

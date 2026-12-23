@@ -6,16 +6,16 @@ import { writePrivateFileSync } from "../util.ts";
 import { Exams } from "./exams.ts";
 import type { Model } from "./rehearse.ts";
 import { mergeText, sameThing } from "./same.ts";
-import { decayed, FADE_BELOW, MAX_WEIGHT, START_WEIGHT } from "./odds.ts";
+import { decayed, FADE_BELOW, FADING_AT, MAX_WEIGHT, START_WEIGHT } from "./odds.ts";
 import { formOf, removeForm } from "./forms.ts";
-import type { Cost, Pending, Proved, Retired, Right, Rule } from "./types.ts";
+import type { Cost, Last, Pending, Proved, Retired, Right, Rule } from "./types.ts";
 
-export type { Cost, Pending, Retired, Right, Rule };
+export type { Cost, Last, Pending, Retired, Right, Rule };
 
 type Use = { ids: string[]; at: number };
 type Data = {
   version: 1; rules: Rule[]; retired: Retired[]; uses: Record<string, Use>;
-  judged: Record<string, number>; days: Record<string, Cost>; pending: Record<string, Pending>;
+  judged: Record<string, number>; days: Record<string, Cost>; pending: Record<string, Pending>; last?: Last;
 };
 
 /** At most this many rules reach an agent: of its project, and general ones. */
@@ -172,6 +172,23 @@ export class Learned {
   /** Strongest first, then newest. */
   private ranked(now: number): Rule[] {
     return [...this.data.rules].sort((a, b) => this.weightOf(b, now) - this.weightOf(a, now) || b.at - a.at);
+  }
+
+  /** Active, trusted lesson lines whose weight has fallen to the fading mark: try them again before they go. */
+  fading(now = Date.now()): Rule[] {
+    this.sweep(now);
+    return this.ranked(now).filter((r) => !r.staleFor && Learned.isLine(r) && this.weightOf(r, now) <= FADING_AT);
+  }
+
+  /** The last practice that ran, if any. */
+  last(): Last | null {
+    return this.data.last ?? null;
+  }
+
+  /** Remembers the last practice for the one quiet line in the Memory tab. */
+  noteLast(last: Last): void {
+    this.data.last = last;
+    this.save();
   }
 
   /** Only plain lessons go into the agent's message; a check, skill, tool or role lives in the project. */

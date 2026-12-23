@@ -88,6 +88,9 @@ export function LearnedCard({ learned, projectId, sessions, onOpenRun }: {
           <span className="min-w-0 break-words">Practising “{learned.practising.title}”. It stops when you send something.</span>
         </p>
       )}
+      {learned.last && (
+        <p className="mt-3 border-t border-hairline pt-3 text-meta break-words text-ink-3">{learned.last.line}</p>
+      )}
       {problem && <p role="alert" className="mt-2 break-words text-bad">{problem}</p>}
     </section>
   );

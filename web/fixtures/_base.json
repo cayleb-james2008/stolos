@@ -429,6 +429,10 @@
     "today": {
       "sessions": 2,
       "tokens": 1240000
+    },
+    "last": {
+      "at": 0,
+      "line": "Practised “Why the PDF is cut off”: no lesson kept."
     }
   }
 }
