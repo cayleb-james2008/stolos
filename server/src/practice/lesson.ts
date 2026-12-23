@@ -14,7 +14,8 @@ import type { Exam } from "./exams.ts";
 import { judge } from "./judge.ts";
 import type { Pending, Right, Rule } from "./learned.ts";
 import { MIN_RIGHT, START_WEIGHT, TRIES, verdict, type Counts } from "./odds.ts";
-import { formOf, writeForm, type FormSpec } from "./forms.ts";
+import { ensureForm, formOf, writeForm, type FormSpec } from "./forms.ts";
+import { checkouts } from "./worktrees.ts";
 import { tokens } from "../picker.ts";
 import { rehearse, withCopy, type Model, type Source } from "./rehearse.ts";
 
@@ -206,7 +207,8 @@ async function formAttempt(job: Job, source: Source, exam: Pick<Exam, "tree" | "
     if (spec.kind !== "check") return true;
     const tmp = path.join(runs.store.dir, "tmp", "form-" + draft.id);
     fs.mkdirSync(tmp, { recursive: true });
-    const run = await runCheck({ box: { project: copy.dir, tmp, offline: true }, command: "sh " + spec.path, timeoutMs: 30_000, signal });
+    const box = { project: copy.dir, tmp, offline: true as const, hide: checkouts(source.path), ownSessions: true as const, low: true as const };
+    const run = await runCheck({ box, command: "sh " + spec.path, timeoutMs: 30_000, signal });
     return run.exit === 0;
   });
 }
@@ -340,7 +342,13 @@ export async function learnFrom(job: Job): Promise<void> {
   const keptForm = spec && (await formEarns(job, source, exam, draft)) ? spec : null;
   const rule: Rule = keptForm ? { ...base, form: keptForm.kind, formText: draft.formText, formPath: keptForm.path } : base;
   const kept = runs.learned.add(rule);
-  if (kept.form && kept.form !== "lesson") writeForm(source.path, kept);
+  if (kept.form && kept.form !== "lesson") {
+    const ids = new Set([source.projectId, ...(kept.provedIn ?? []).map((p) => p.projectId), ...(kept.projectId ? [kept.projectId] : [])]);
+    for (const id of ids) {
+      const project = runs.store.getProject(id);
+      if (project) ensureForm(project.path, kept);
+    }
+  }
   runs.learned.exams.save({ ...exam, ruleId: kept.id, projectId: source.projectId, at: kept.at });
   runs.events.emit(session.id, "learned", { id: kept.id, text: kept.text, right: kept.right, general: lesson.general, ...(kept.form ? { form: kept.form } : {}) });
 }

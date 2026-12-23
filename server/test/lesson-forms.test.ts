@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { skip } from "./run-harness.ts";
 import { Learned, type Rule } from "../src/practice/learned.ts";
-import { formOf, lessonLines, removeForm, writeForm } from "../src/practice/forms.ts";
+import { formOf, lessonLines, removeForm, safeCommand, writeForm } from "../src/practice/forms.ts";
 import { passJob, START_WEIGHT, TRIES, type Right } from "../src/practice/odds.ts";
 import { learnedPart } from "../src/run/prompt.ts";
 import { verifyChecks } from "../src/check-project.ts";
@@ -90,8 +90,19 @@ test("a lesson turned into a check, skill, tool or role leaves the message and l
   // Forget takes the form out of the project too.
   learned.forget("c1");
   assert.ok(!fs.existsSync(path.join(p, ".stolos/checks/c1.sh")));
-  removeForm(p, { id: "s1", text: "Lesson s1", form: "skill", formText: "x", formPath: ".fx/skills/stolos-s1/SKILL.md" });
+  removeForm(p, { id: "s1", form: "skill", formPath: ".fx/skills/stolos-s1/SKILL.md" });
   assert.ok(!fs.existsSync(path.join(p, ".fx/skills/stolos-s1")));
+  // A command with chaining is not kept, a link out of the project is not followed, and a strange path deletes nothing.
+  assert.equal(safeCommand("rm -rf /; echo x"), null);
+  const outside = path.join(path.dirname(p), "outside");
+  fs.mkdirSync(outside, { recursive: true });
+  const linked = path.join(path.dirname(p), "linked");
+  fs.mkdirSync(linked, { recursive: true });
+  fs.symlinkSync(outside, path.join(linked, ".stolos"));
+  assert.equal(writeForm(linked, rule("x1", { form: "check", formText: "true" })), null);
+  assert.ok(!fs.existsSync(path.join(outside, "checks/x1.sh")));
+  removeForm(p, { id: "c1", form: "check", formPath: ".stolos/../../outside" });
+  assert.ok(fs.existsSync(outside));
 });
 
 test("lessons that fit a check, skill, tool or role leave fewer lines in the agent's message", (t) => {
@@ -146,9 +157,9 @@ test("two-project spread and how often a lesson helps where it was not learned, 
   // Before: a lesson stayed in its own project, so a job in a third project never had it (20% right by luck).
   const before = 0.2;
   const after = 0.2 + (spread / N) * (0.8 - 0.2);
-  t.diagnostic("a helping lesson (80% right with it, 20% without) proved in a second project: " + ((spread / N) * 100).toFixed(2) + "% of trials");
-  t.diagnostic("a job in a third project, right before: " + (before * 100).toFixed(1) + "%, right after: " + (after * 100).toFixed(1) + "%");
-  t.diagnostic("of the lessons that spread, right on the third project's job: " + ((helpedWhere / Math.max(1, spread)) * 100).toFixed(1) + "%");
+  t.diagnostic("model: a helping lesson (80% right with it, 20% without) proved in a second project: " + ((spread / N) * 100).toFixed(2) + "% of trials");
+  t.diagnostic("model: a job in a third project, right before: " + (before * 100).toFixed(1) + "%, right after: " + (after * 100).toFixed(1) + "%");
+  t.diagnostic("model: of the lessons that spread, right on the third project's job: " + ((helpedWhere / Math.max(1, spread)) * 100).toFixed(1) + "%");
   // A lesson that does nothing (50% right with and without it) passes one project 1 in 256 and two projects 1 in 65,536.
   const idle = rng(36);
   let falseSpread = 0;
