@@ -25,6 +25,8 @@ export type TurnHost = EvidenceHost & {
   /** Ask fx to stop; closes it when it does not answer in time. */
   cancel: () => Promise<void>;
   outsideCount: () => number;
+  /** What Stolos tells the agent when a big job is ready for a fresh reviewer; null when none is due. */
+  review: (files: FileChange[]) => string | null;
 };
 
 export type Outcome = { stopReason: string; usage: unknown; error?: string };
@@ -108,6 +110,7 @@ export class Turn {
     // What fails now may be half-done work of a run beside it, which is not this one's to repair.
     const mayRepair = () => repairs < MAX_REPAIRS && !this.others.length;
     let repairs = 0;
+    let reviewed = false;
     try {
       host.phase("working");
       this.release = await host.folder(this.signal);
@@ -172,6 +175,15 @@ export class Turn {
         }
         // He steered while something else ran: it must not be dropped.
         next = this.waiting();
+        // A big job that came out clean gets one fresh reviewer, decided here and not by the model.
+        if (!next && !reviewed && changed && (!check || check.exit === 0)) {
+          const files = await this.host.snapshots.changes(this.host.project, start, end).catch(() => []);
+          const review = this.host.review(files);
+          if (review) {
+            reviewed = true;
+            next = [textBlock(review)];
+          }
+        }
       }
     } catch (err) {
       if (!this.stopped) {

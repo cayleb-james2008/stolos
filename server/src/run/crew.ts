@@ -1,0 +1,43 @@
+// Stolos decides when a helper joins a run: solo by default, a fresh reviewer only when a big job is ready to be
+// checked, and a split only when the request itself lists truly separate parts. The model does not choose.
+import type { FileChange } from "../snapshots.ts";
+
+/** A big job changes at least three files, or sixty lines in all. */
+const BIG_FILES = 3;
+const BIG_LINES = 60;
+
+/** Solo is the default: on the measured jobs neither the reviewer nor the split beat solo. `FLEET_IDE_HELPERS=auto`
+ *  turns the app's own decisions on for a measurement of the same jobs. */
+export const helpersEnabled = (): boolean => process.env.FLEET_IDE_HELPERS === "auto";
+
+/** The explicit list items of a request, when it lists at least three separate parts of twelve characters each. */
+export function separateParts(message: string): string[] {
+  const lines = message.replace(/\r/g, "").split("\n").flatMap((line) => line.split(/\s+(?=\d+[.)]\s)/));
+  const items = lines
+    .map((line) => line.trim())
+    .filter((line) => /^(?:\d+[.)]|[-*•])\s+\S/.test(line))
+    .map((line) => line.replace(/^(?:\d+[.)]|[-*•])\s+/, "").trim())
+    .filter((line) => line.length >= 12);
+  return items.length >= 3 ? items : [];
+}
+
+export function bigJob(files: FileChange[]): boolean {
+  const lines = files.reduce((n, file) => n + (file.added || 0) + (file.removed || 0), 0);
+  return files.length >= BIG_FILES || lines >= BIG_LINES;
+}
+
+/** What Stolos tells the agent when a big job is ready to be checked, or null when no reviewer is due. */
+export function reviewRequest(files: FileChange[]): string | null {
+  if (!helpersEnabled() || !bigJob(files)) return null;
+  const lines = files.reduce((n, file) => n + (file.added || 0) + (file.removed || 0), 0);
+  const names = files.slice(0, 12).map((file) => file.path).join(", ");
+  return `[Stolos, not the user] This is a big job (${files.length} files changed, ${lines} lines). The work is ready to check. Start ONE fresh reviewer helper now on this turn's change, compared with the user's request, with no shared history; use the reviewer role. Wait for its report. Fix any real gap it finds and run the covering tests again. Start no other helper. Changed files: ${names}.`;
+}
+
+/** What Stolos tells the agent when the request itself lists truly separate parts, or null. */
+export function splitRequest(message: string): string | null {
+  if (!helpersEnabled()) return null;
+  const parts = separateParts(message);
+  if (!parts.length) return null;
+  return `[Stolos, not the user] This request lists ${parts.length} separate parts. Split them across builder helpers now: one helper for each part, each in its own files with its own finish line. Check each report before building.`;
+}
