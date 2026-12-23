@@ -21,9 +21,11 @@ things were measured first, with a small free model, because he uses such models
   Stolos's own parser. No package: one we tried added text to a small fix and reported installs to a
   third party, another produced 7 valid answers in 28. What cannot be read is shown as text.
 - **A rule is kept only when it made the difference.** After a correction, while nothing else runs, a
-  model names the rule and what any good answer must fulfil. A blind judge must first tell the
-  corrected answer from the uncorrected one. Then the first request is repeated on a copy: it has to
-  come out right with the rule and wrong without it, and earlier rules must still hold.
+  model names the rule, what any good answer must fulfil, and a similar request. A blind judge must
+  first tell the corrected answer from the uncorrected one. Then the request and the similar request
+  are each repeated twice on a copy with the rule and twice without it: both jobs must come out right
+  both times with the rule and wrong both times without it, so a rule that does nothing passes one
+  job at most 1 time in 16, and earlier rules must still hold.
 - **A judge, not a hidden test.** The first real try had a perfect rule and three right answers, and a
   fixed test refused two of them for their wording. Open requests have many right answers.
 - **A rule stays in the project it came from** until the user makes it general. It is written by a
@@ -34,4 +36,4 @@ things were measured first, with a small free model, because he uses such models
 - Practice costs model time. It runs only on services that go through Stolos's own proxy, leaves a plan
   alone that is more than 60% used, takes at most three requests a day, and can be switched off.
 - The judge is a model and can be wrong. The numbers on the screen say how often it was tried, not more.
-- Only the first request of a run is practised. A correction of a later one is not learned from yet.
+- A correction of any request in a run is practised, as is a check that failed, was fixed, and the same check passed.

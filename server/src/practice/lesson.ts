@@ -10,7 +10,9 @@ import type { Candidate } from "./find.ts";
 import { coachPrompt, diffText, readAnswer, type Lesson } from "./coach.ts";
 import type { Exam } from "./exams.ts";
 import { judge } from "./judge.ts";
-import type { Pending, Rule } from "./learned.ts";
+import type { Pending, Right, Rule } from "./learned.ts";
+import { MIN_RIGHT, TRIES, type Counts } from "./odds.ts";
+import { tokens } from "../picker.ts";
 import { rehearse, withCopy, type Model, type Source } from "./rehearse.ts";
 
 const HIS_WORDS = 300;
@@ -84,10 +86,42 @@ async function attempt(job: Job, source: Source, exam: Pick<Exam, "tree" | "mess
   });
 }
 
+/** How close two requests are: shared meaningful words over all of theirs. */
+function closeness(a: string, b: string): { shared: number; score: number } {
+  const left = new Set(tokens(a));
+  const right = new Set(tokens(b));
+  let shared = 0;
+  for (const word of left) if (right.has(word)) shared++;
+  const union = left.size + right.size - shared;
+  return { shared, score: union ? shared / union : 0 };
+}
+
+/** The closest earlier job of this project that is not the one this lesson came from. */
+function similarJob(job: Job, candidate: Candidate, projectId: string): Exam | undefined {
+  const jobs = job.runs.learned.exams.jobs().filter((e) =>
+    e.projectId === projectId && !(e.sessionId === job.session.id && e.turn === candidate.turn));
+  let best: { exam: Exam; score: number } | undefined;
+  for (const exam of jobs) {
+    const { shared, score } = closeness(candidate.asked, exam.message);
+    if (shared === 0 || score < 0.25) continue;
+    if (!best || score > best.score) best = { exam, score };
+  }
+  return best?.exam;
+}
+
+/** The job exam remembered for a coached candidate, so a later lesson can be tried on it. */
+function remember(job: Job, candidate: Candidate, projectId: string, must: string): void {
+  const key = [job.session.id, candidate.turn, candidate.kind].join("-").replace(/[^A-Za-z0-9_-]+/g, "_");
+  job.runs.learned.exams.saveJob({
+    ruleId: "job_" + key, projectId, message: candidate.asked, tree: candidate.before,
+    must, at: Date.now(), sessionId: job.session.id, turn: candidate.turn,
+  });
+}
+
 /** Old exams must still be passed with the new rule among the others. A failure is tried once more. */
 async function oldExamsPass(job: Job, rule: string, projectId: string): Promise<boolean> {
   const { runs, pending } = job;
-  const exams = runs.learned.exams.all().filter((e) => e.projectId === projectId);
+  const exams = runs.learned.exams.all().filter((e) => e.projectId === projectId && !e.kind);
   for (const exam of exams.slice(0, OLD_EXAMS)) {
     const source = sourceOf(runs, exam.projectId);
     if (!source) continue;
@@ -108,6 +142,39 @@ async function oldExamsPass(job: Job, rule: string, projectId: string): Promise<
   return true;
 }
 
+/** Counts of the job the lesson came from and of the similar job, ready to measure. */
+function ownTries(pending: Pending): Counts {
+  // Older saved practices held one boolean here.
+  if (!Array.isArray(pending.without)) pending.without = [0, 0];
+  return { with: pending.with, without: pending.without };
+}
+function similarTries(pending: Pending): Counts {
+  const saved = pending.similar;
+  if (!saved || !Array.isArray(saved.with) || !Array.isArray(saved.without)) {
+    pending.similar = { with: Array.isArray(saved?.with) ? saved!.with : [0, 0], without: [0, 0] };
+  }
+  return pending.similar as Counts;
+}
+
+/** One job earns the rule only when every try with it is right and every try without it is wrong. */
+async function earn(job: Job, source: Source, exam: Pick<Exam, "tree" | "message" | "must">, counts: Counts, rule: string, known: string[]): Promise<boolean> {
+  while (counts.with[1] < TRIES) {
+    if (counts.with[0] + (TRIES - counts.with[1]) < MIN_RIGHT) return false;
+    const right = await attempt(job, source, exam, [rule, ...known]);
+    counts.with[0] += Number(right);
+    counts.with[1]++;
+    save(job);
+  }
+  while (counts.without[1] < TRIES) {
+    const right = await attempt(job, source, exam, known);
+    counts.without[0] += Number(right);
+    counts.without[1]++;
+    save(job);
+    if (counts.without[0] > 0) return false;
+  }
+  return counts.with[0] >= MIN_RIGHT && counts.without[0] === 0;
+}
+
 /** The candidate an unfinished practice was working on. */
 function resumeCandidate(job: Job): Candidate | undefined {
   const { pending, candidates } = job;
@@ -126,6 +193,7 @@ export async function learnFrom(job: Job): Promise<void> {
     for (const c of list) {
       const found = await coach(job, c, source);
       if (found) {
+        remember(job, c, source.projectId, found.must);
         candidate = c;
         pending.turn = c.turn;
         pending.kind = c.kind;
@@ -137,6 +205,14 @@ export async function learnFrom(job: Job): Promise<void> {
   } else candidate = resumeCandidate(job);
   if (!candidate || !pending.lesson) return;
   const lesson = pending.lesson;
+  const similar = pending.near
+    ? runs.learned.exams.jobs().find((e) => e.ruleId === pending.near)
+    : similarJob(job, candidate, source.projectId);
+  if (!similar) return;
+  if (!pending.near) {
+    pending.near = similar.ruleId;
+    save(job);
+  }
   if (!(await proven(job, candidate, source))) return;
   if (!pending.spent) {
     runs.learned.spend();
@@ -146,19 +222,10 @@ export async function learnFrom(job: Job): Promise<void> {
 
   const known = runs.learned.textFor(source.projectId);
   const exam = { tree: candidate.before, message: candidate.asked, must: lesson.must };
-  // Right twice, unless it is wrong twice first.
-  while (pending.with[0] < 2 && pending.with[1] - pending.with[0] < 2) {
-    const right = await attempt(job, source, exam, [lesson.rule, ...known]);
-    pending.with = [pending.with[0] + Number(right), pending.with[1] + 1];
-    save(job);
-  }
-  if (pending.with[0] < 2) return;
-  if (pending.without === undefined) {
-    pending.without = await attempt(job, source, exam, known);
-    save(job);
-  }
-  // Right without the rule too: the rule is not what made the difference.
-  if (pending.without) return;
+  const near = { tree: similar.tree, message: similar.message, must: similar.must };
+  // It must make the difference on its own job and on a similar job, or it is not kept.
+  if (!(await earn(job, source, exam, ownTries(pending), lesson.rule, known))) return;
+  if (!(await earn(job, source, near, similarTries(pending), lesson.rule, known))) return;
   if (!(await oldExamsPass(job, lesson.rule, source.projectId))) return;
 
   job.signal.throwIfAborted();
@@ -168,13 +235,15 @@ export async function learnFrom(job: Job): Promise<void> {
     ? "a check failed and the same check passed after the fix"
     : candidate.later.filter((l) => lesson.corrections.includes(l.n)).map((l) => l.said).join(" / ");
   const words = (text: string) => redactSecrets(text).slice(0, HIS_WORDS);
+  const own = ownTries(pending);
+  const sim = similarTries(pending);
+  const plus = (a: Right, b: Right): Right => [a[0] + b[0], a[1] + b[1]];
   const rule: Rule = {
     id: uid("rule"), text: lesson.rule, projectId: source.projectId,
     // Written by a model from one project: it reaches others only when the user says so.
     ...(lesson.general ? { everywhere: "suggested" as const } : {}),
     from: { projectId: source.projectId, sessionId: session.id, title: session.title, asked: words(candidate.asked), said: words(said) },
-    // The first real run counts as one wrong try without it.
-    right: { with: pending.with, without: [0, 2] },
+    right: { with: plus(own.with, sim.with), without: plus(own.without, sim.without) },
     at: Date.now(),
   };
   const kept = runs.learned.add(rule);
