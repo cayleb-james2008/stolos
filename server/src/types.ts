@@ -36,7 +36,7 @@ export type SessionRec = {
   /** A run with no project: its own empty folder in Stolos's data folder. */
   noProject?: true;
   /** A practice run: the rules it is given (and no others) and the project it practises for. */
-  practice?: { rules: string[]; memoryOf: string; hide: string[]; bare?: true };
+  practice?: { rules: string[]; memoryOf: string; hide: string[]; bare?: true; form?: { kind: "lesson" | "check" | "skill" | "tool" | "role"; text: string; path: string } };
   lastStopReason?: string | null;
 };
 

@@ -61,11 +61,26 @@ function pythonTests(dir: string): string[] {
   return [...(pytest ? ["python3 -m pytest -q"] : []), ...unittest];
 }
 
-/** A project's own verify script, when it has one at a usual place. */
+/** Checks Stolos turned a proved lesson into: small scripts in the project's own .stolos folder. */
+function lessonChecks(project: string): string[] {
+  try {
+    return fs.readdirSync(path.join(project, ".stolos", "checks"))
+      .filter((f) => f.endsWith(".sh"))
+      .sort()
+      .map((f) => "bash .stolos/checks/" + f);
+  } catch {
+    return [];
+  }
+}
+
+/** A project's own verify script, when it has one at a usual place, and the checks made from lessons. */
 export function verifyChecks(project: string): string[] {
-  return ["tools/verify.sh", "scripts/verify.sh", "verify.sh"]
-    .filter((file) => fs.existsSync(path.join(project, file)))
-    .map((file) => "bash " + file);
+  return [
+    ...["tools/verify.sh", "scripts/verify.sh", "verify.sh"]
+      .filter((file) => fs.existsSync(path.join(project, file)))
+      .map((file) => "bash " + file),
+    ...lessonChecks(project),
+  ];
 }
 
 export function projectChecks(project: string): string[] {

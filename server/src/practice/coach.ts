@@ -4,12 +4,16 @@ import type { Candidate } from "./find.ts";
 import { isSecretPath } from "../secret-files.ts";
 import { redactSecrets } from "../project-memory.ts";
 import type { Snapshots } from "../snapshots.ts";
+import type { Form } from "./types.ts";
+import { isForm, safeCommand } from "./forms.ts";
 
 const DIFF_MAX = 12_000;
 export const REPLY_MAX = 4000;
 const LINE_MAX = 240;
 
-export type Lesson = { rule: string; general: boolean; corrections: number[]; must: string };
+export type Lesson = { rule: string; general: boolean; corrections: number[]; must: string; form: Form; formText?: string };
+
+const FORM_WORDS = `"form" is the smallest thing that fully holds this rule in this project: "check" when a shell command can fail when the rule is broken, "tool" when one small shell command is the help, "skill" when it is a short procedure to follow, "role" when it is how a helper should work, else "lesson". Choose "lesson" unless that form is clearly better. "formText" is the single line that holds it in that form: the shell command for check or tool, the instruction for skill or role; leave it out for lesson.`;
 
 /** What changed between two snapshots. Secret files are not named. */
 export async function diffText(snapshots: Snapshots, project: string, from: string, to: string): Promise<string> {
@@ -46,10 +50,11 @@ What made the fix work? Keep the working change itself, not a description of the
 
 Answer with one fenced json block:
 \`\`\`json
-{"rule": "...", "general": false, "must": "..."}
+{"rule": "...", "general": false, "form": "lesson", "must": "..."}
 \`\`\`
 "rule" is one line of at most ${LINE_MAX} characters in plain words that states what to do so the work passes.
 "general" is true only when it holds in every project.
+${FORM_WORDS}
 "must" is one line of at most ${LINE_MAX} characters that says what has to be true of any good answer to the request, taken only from what the request asked and what the passing check showed ("The printed due date has the form 31.12.2026, day.month.year"). Never ask for names, wording or files the request left open.`;
 }
 
@@ -76,9 +81,10 @@ If none is, answer exactly: {"rule": null}
 
 Otherwise answer with one fenced json block:
 \`\`\`json
-{"rule": "...", "general": false, "corrections": [${Math.min(c.turn + 1, c.later.at(-1)?.n ?? c.turn + 1)}], "must": "..."}
+{"rule": "...", "general": false, "corrections": [${Math.min(c.turn + 1, c.later.at(-1)?.n ?? c.turn + 1)}], "form": "lesson", "must": "..."}
 \`\`\`
 "rule" is one line of at most ${LINE_MAX} characters in plain words that the agent could have followed the first time, said generally enough to help with the next similar request and never the answer to this one ("Dates in this project are written 31.12.2026", not "Change line 12"). It may not forbid anything the user did not forbid. "general" is true only when it holds in every project. "corrections" lists the message numbers.
+${FORM_WORDS}
 "must" is one line of at most ${LINE_MAX} characters that says what has to be true of any good answer to that request, taken only from what the user asked and corrected ("The printed due date has the form 31.12.2026, day.month.year"). Never ask for names, wording or files the user left open.`;
 }
 
@@ -106,13 +112,17 @@ export function readAnswer(reply: string, later: Candidate["later"], kind: Candi
   const rule = line(raw?.rule);
   const must = line(raw?.must);
   if (!raw || !rule || !must) return null;
+  const asked = isForm(raw.form) ? raw.form : "lesson";
+  const formText = asked === "check" || asked === "tool" ? safeCommand(raw.formText) : asked === "lesson" ? null : line(raw.formText);
+  const form = formText ? asked : "lesson";
+  const rest = { general: raw.general === true, must, form, ...(formText ? { formText } : {}) };
   // A fix that made a check pass has no message of his to point at, and its lesson must not describe the failure.
   if (kind === "repair") {
     if (/\b(?:the\s+)?(?:check|test|tests|build|lint|suite)\s+(?:failed|fails|was failing|is failing|broke)\b/i.test(rule)) return null;
     if (/^it failed\b/i.test(rule)) return null;
-    return { rule, general: raw.general === true, corrections: [], must };
+    return { rule, ...rest, corrections: [] };
   }
   if (!Array.isArray(raw.corrections)) return null;
   const corrections = raw.corrections.filter((n): n is number => later.some((l) => l.n === n));
-  return corrections.length ? { rule, general: raw.general === true, corrections, must } : null;
+  return corrections.length ? { rule, ...rest, corrections } : null;
 }

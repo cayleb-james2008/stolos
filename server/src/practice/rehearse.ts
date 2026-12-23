@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Runs } from "../run/runs.ts";
 import { forgetProject } from "../box.ts";
 import type { FleetEvent, SessionRec } from "../types.ts";
+import type { Form } from "./types.ts";
 import { uid } from "../util.ts";
 import { practiceRoot, removeFolder } from "./leftovers.ts";
 import { stage } from "./stage.ts";
@@ -43,7 +44,7 @@ export function tokensOf(events: FleetEvent[]): number {
 
 /** Send one message to a hidden run in the copy, with exactly these rules. A `bare` run (coach, judge) gets no
  *  rules and no reminder. */
-export async function rehearse(runs: Runs, copy: Copy, opts: { message: string; rules: string[]; bare?: true; model: Model; signal: AbortSignal }): Promise<Ran> {
+export async function rehearse(runs: Runs, copy: Copy, opts: { message: string; rules: string[]; bare?: true; form?: { kind: Form; text: string; path: string }; model: Model; signal: AbortSignal }): Promise<Ran> {
   const { store } = runs;
   const { signal } = opts;
   signal.throwIfAborted();
@@ -51,7 +52,7 @@ export async function rehearse(runs: Runs, copy: Copy, opts: { message: string; 
   const now = Date.now();
   const rec: SessionRec = {
     ...opts.model, id: uid("ses"), projectId: project.id, fxSessionId: null, title: "Practice", createdAt: now, updatedAt: now,
-    status: "idle", mode: "auto", turns: 0, hidden: true, practice: { rules: opts.rules, memoryOf: copy.source.projectId, hide: checkouts(copy.source.path), ...(opts.bare ? { bare: true } : {}) },
+    status: "idle", mode: "auto", turns: 0, hidden: true, practice: { rules: opts.rules, memoryOf: copy.source.projectId, hide: checkouts(copy.source.path), ...(opts.bare ? { bare: true } : {}), ...(opts.form ? { form: opts.form } : {}) },
   };
   store.addSession(rec);
   let gone: Promise<unknown> | null = null;

@@ -141,6 +141,28 @@ function runCandidates(opts: PickOptions): Candidate[] {
   }
   return out;
 }
+/** Small tools and helper roles a proved lesson became, kept in the project's own .stolos folder. */
+function projectFormCandidates(project: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const [dir, kind] of [[".stolos/tools", "tool"], [".stolos/roles", "role"]] as const) {
+    let files: string[] = [];
+    try {
+      files = fs.readdirSync(path.join(project, dir)).filter((f) => /\.(sh|md)$/.test(f)).sort();
+    } catch {
+      continue;
+    }
+    for (const file of files) {
+      const full = path.join(project, dir, file);
+      const text = read(full);
+      if (!text) continue;
+      const heading = text.split(/\r?\n/).find((l) => l.startsWith("# "))?.slice(2).trim();
+      const name = file.replace(/\.[^.]+$/, "");
+      out.push({ id: kind + ":" + name, kind, title: (kind + ": " + (heading || name)).slice(0, 90), path: full, text });
+    }
+  }
+  return out;
+}
+
 function toolCandidates(servers: PickOptions["servers"]): Candidate[] {
   const out: Candidate[] = [];
   for (const server of servers ?? []) {
@@ -300,6 +322,7 @@ export function loadSources(opts: PickOptions): Candidate[] {
     ...noteCandidates(opts.vault),
     ...lessonCandidates(opts.vault, opts.learned ?? []),
     ...runCandidates(opts),
+    ...projectFormCandidates(opts.project),
     ...toolCandidates(opts.servers),
     ...roleCandidates(),
   ];
