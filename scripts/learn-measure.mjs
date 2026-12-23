@@ -1,7 +1,9 @@
 // Measure whether frozen learning makes Stolos better on unseen repeat work.
 // Two arms, same jobs, same free model, nothing else differs: learning "on" has the rules learned from each
 // family's early jobs, learning "off" has none. Later jobs are unseen, graded blind by hidden checks.
-// Usage: node scripts/learn-measure.mjs [--runs 2] [--jobs id,id] [--family id,id] [--out FILE] [--keep]
+// Every finished run is graded and saved to the results file, so a stopped batch can carry on from it without
+// repeating a run. Usage: node scripts/learn-measure.mjs [--runs 3] [--batch N] [--jobs id,id] [--family id,id]
+//   [--out FILE] [--keep] [--timeout 600] [--families FILE]
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -12,15 +14,16 @@ import { parseArgs } from "node:util";
 import { bundled } from "../server/src/model-catalog.ts";
 import { Learned } from "../server/src/practice/learned.ts";
 import { START_WEIGHT } from "../server/src/practice/odds.ts";
-import { gradeAll, summarize } from "./learn-grade.mjs";
+import { gradeOne, summarize } from "./learn-grade.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
   options: {
-    runs: { type: "string", default: "2" },
+    runs: { type: "string", default: "3" },
+    batch: { type: "string", default: "0" },
     jobs: { type: "string" },
     family: { type: "string" },
-    out: { type: "string" },
+    out: { type: "string", default: "evals/learning/results.json" },
     keep: { type: "boolean", default: false },
     timeout: { type: "string", default: "600" },
     families: { type: "string", default: "evals/learning/families.json" },
@@ -32,10 +35,12 @@ const connection = "opencode-go";
 const model = spec.model || bundled(connection).find((m) => m.free)?.id;
 const modelInfo = bundled(connection).find((m) => m.id === model);
 if (!model || !modelInfo?.free) fail("Only a free model may be used. " + String(model) + " is not marked free.");
-const runsPerArm = Math.max(1, Number(values.runs) || 2);
+const runsPerArm = Math.max(1, Number(values.runs) || 3);
+const batchLimit = Math.max(0, Number(values.batch) || 0);
 const timeoutMs = Math.max(30, Number(values.timeout) || 600) * 1000;
 const jobFilter = values.jobs ? new Set(values.jobs.split(",").filter(Boolean)) : null;
 const familyFilter = values.family ? new Set(values.family.split(",").filter(Boolean)) : null;
+const outPath = path.resolve(root, values.out);
 
 const families = spec.families.filter((f) => !familyFilter || familyFilter.has(f.id));
 if (!families.length) fail("No families selected.");
@@ -47,12 +52,42 @@ for (const family of families) {
 }
 if (!jobs.length) fail("No later jobs selected.");
 const laterJobsAvailable = spec.families.reduce((n, f) => n + f.later.length, 0);
+const runKey = (r) => `${r.jobId}|${r.arm}|${r.rep}`;
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-learn-"));
 const keyStore = process.env.STOLOS_KEY_STORE || path.join(os.homedir(), ".local/share/fleet-ide");
 const appEntry = path.join(root, "server/src/main.ts");
-const startedAt = Date.now();
 const record = [];
+let prior = null;
+if (fs.existsSync(outPath)) {
+  try {
+    prior = JSON.parse(fs.readFileSync(outPath, "utf8"));
+  } catch (err) {
+    fail("Could not read results file " + outPath + ": " + String(err?.message ?? err));
+  }
+  const priorModel = prior?.summary?.model;
+  if (priorModel && priorModel !== connection + "/" + model) {
+    fail("Results file " + outPath + " is for " + priorModel + ", not " + connection + "/" + model + ".");
+  }
+  for (const r of Array.isArray(prior.runs) ? prior.runs : []) {
+    // A limit or model change run did not finish; a record without checks was never graded. Neither is kept.
+    if (!r || typeof r.jobId !== "string" || !r.arm) continue;
+    if (r.limit || !Array.isArray(r.checks)) continue;
+    record.push(r);
+  }
+}
+const startedAt = prior?.startedAt ? Date.parse(prior.startedAt) || Date.now() : Date.now();
+const done = new Set(record.map(runKey));
+const plan = [];
+for (let rep = 1; rep <= runsPerArm; rep++) {
+  for (const job of jobs) {
+    for (const arm of ["off", "on"]) {
+      const item = { job, arm, rep };
+      if (!done.has(runKey({ jobId: job.id, arm, rep }))) plan.push(item);
+    }
+  }
+}
+const plannedTotal = jobs.length * runsPerArm * 2;
 let stopped = false;
 
 function fail(message) {
@@ -61,12 +96,12 @@ function fail(message) {
 }
 
 function freePort() {
-  return new Promise((done, reject) => {
+  return new Promise((donePort, reject) => {
     const probe = net.createServer();
     probe.once("error", reject);
     probe.listen(0, "127.0.0.1", () => {
       const { port } = probe.address();
-      probe.close(() => done(port));
+      probe.close(() => donePort(port));
     });
   });
 }
@@ -180,55 +215,86 @@ async function runOne({ family, job, arm, rep }) {
     };
     if (out.limit) {
       out.error = "free model limit reached";
-      stopped = true;
     } else if (out.model !== model || out.connection !== connection) {
       out.error = "model changed to " + out.connection + "/" + out.model;
-      stopped = true;
     }
     return out;
   } catch (err) {
     return { ...base, seconds: 0, word: "", line: "", limit: false, error: String(err?.message ?? err), notices: [], runRoot, projectDir };
   } finally {
     app.kill("SIGTERM");
-    await Promise.race([new Promise((done) => app.once("exit", done)), new Promise((done) => setTimeout(done, 3000))]);
+    await Promise.race([new Promise((doneApp) => app.once("exit", doneApp)), new Promise((doneApp) => setTimeout(doneApp, 3000))]);
     if (app.exitCode === null) app.kill("SIGKILL");
   }
 }
 
-try {
-  console.log(
-    `learning test: model ${connection}/${model}, ${jobs.length} later jobs, ${runsPerArm} run(s) per arm, 2 arms (${jobs.length * runsPerArm * 2} runs)`,
-  );
-  for (let rep = 1; rep <= runsPerArm && !stopped; rep++) {
-    for (const job of jobs) {
-      for (const arm of ["off", "on"]) {
-        if (stopped) break;
-        const result = await runOne({ family: job.family, job, arm, rep });
-        record.push(result);
-        console.log(`  rep ${rep} ${job.id} ${arm}: ${result.error ? "ERROR " + result.error : result.word + " " + result.seconds + "s"}`);
-      }
-    }
-  }
-
-  gradeAll(root, record, jobs, tempRoot);
-  const summary = { model: connection + "/" + model, runsPerArm, ...summarize(record, model, laterJobsAvailable), stopped, wallSeconds: +((Date.now() - startedAt) / 1000).toFixed(1) };
+function writeReport() {
+  const pending = Math.max(0, plannedTotal - record.length);
+  const summary = {
+    model: connection + "/" + model,
+    runsPerArm,
+    ...summarize(record, model, laterJobsAvailable),
+    plannedRuns: plannedTotal,
+    pendingRuns: pending,
+    complete: pending === 0,
+    stopped,
+    wallSeconds: +((Date.now() - startedAt) / 1000).toFixed(1),
+  };
   const report = {
     startedAt: new Date(startedAt).toISOString(),
+    updatedAt: new Date().toISOString(),
     summary,
-    runs: record.map(({ runRoot: _a, projectDir: _b, ...rest }) => rest),
+    runs: record,
   };
-  if (values.out) fs.writeFileSync(path.resolve(values.out), JSON.stringify(report, null, 2));
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath + ".tmp", JSON.stringify(report, null, 2));
+  fs.renameSync(outPath + ".tmp", outPath);
+  return summary;
+}
+
+try {
+  const todo = batchLimit ? plan.slice(0, batchLimit) : plan;
+  console.log(
+    `learning test: model ${connection}/${model}, ${jobs.length} later jobs, ${runsPerArm} run(s) per arm, 2 arms (${plannedTotal} runs total, ${record.length} already saved, ${plan.length} to do)`,
+  );
+  if (todo.length) console.log(`this batch: ${todo.length} run(s)${batchLimit ? " (limit " + batchLimit + ")" : ""}`);
+  let newlyDone = 0;
+  for (const item of todo) {
+    if (stopped) break;
+    const result = await runOne({ family: item.job.family, job: item.job, arm: item.arm, rep: item.rep });
+    if (result.limit || /^model changed to /.test(result.error ?? "")) {
+      stopped = true;
+      console.log(`  rep ${item.rep} ${item.job.id} ${item.arm}: STOPPED ${result.error}`);
+      break;
+    }
+    gradeOne(root, result, item.job, tempRoot);
+    delete result.runRoot;
+    delete result.projectDir;
+    record.push(result);
+    newlyDone++;
+    writeReport();
+    console.log(
+      `  rep ${item.rep} ${item.job.id} ${item.arm}: ${result.error ? "ERROR " + result.error : result.word + " " + result.seconds + "s"} (${result.passed}/${result.total} checks)`,
+    );
+  }
+  const summary = writeReport();
+  const left = Math.max(0, plannedTotal - record.length);
   console.log("\nSUMMARY");
   console.log(JSON.stringify(summary, null, 2));
-  console.log("\nPER RUN");
-  for (const r of record) {
+  console.log("\nPER RUN (this batch)");
+  for (const r of record.slice(record.length - newlyDone)) {
     console.log(
       `${r.jobId} ${r.arm} rep${r.rep}: ${r.right ? "RIGHT" : "NOT RIGHT"} ${r.passed ?? 0}/${r.total ?? 0} checks, corrections ${r.corrections ?? "-"}, ${r.seconds}s${r.error ? " ERROR " + r.error : ""}`,
     );
   }
-  if (values.out) console.log("\nWrote " + path.resolve(values.out));
-  if (stopped) console.log("\nStopped early: " + (record.some((r) => r.limit) ? "the free model limit ran out" : "the model changed") + ". The numbers above are what was measured so far.");
-  process.exitCode = stopped ? 2 : 0;
+  console.log("\nWrote " + outPath);
+  if (stopped) {
+    console.log("\nStopped early: " + (record.some((r) => r.limit) ? "the free model limit ran out" : "the model changed or the free model limit ran out") + ". " + left + " run(s) are left. Run the same command again later to carry on.");
+    process.exitCode = 2;
+  } else if (left > 0) {
+    console.log("\nBatch done. " + left + " run(s) are left. Run the same command again to carry on.");
+    process.exitCode = 4;
+  }
 } finally {
   if (!values.keep) fs.rmSync(tempRoot, { recursive: true, force: true });
   else console.log("Kept temporary files in " + tempRoot);
