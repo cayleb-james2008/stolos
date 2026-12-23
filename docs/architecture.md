@@ -120,24 +120,27 @@ files that no snapshot holds, neither repairs a check that broke, and practice l
 ## Practice
 
 When no run is working and nothing was asked for 3 minutes (`FLEET_IDE_PRACTICE_MS`, 0 turns it off), Stolos takes a
-session in which you had to correct the agent:
+session with something to learn from: a correction of any request in the run, or work that proved itself when a check
+failed, the agent fixed it, and the same check passed:
 
-1. A hidden run reads it and names the rule that would have avoided the correction, and what any good answer to your
-   first request has to meet.
+1. A hidden run reads it and names the rule that would have avoided the correction (or the change that made the fix
+   work), and what any good answer to that request has to meet.
 2. A judge, another hidden run that is told neither why it is asked nor whether a rule was used, must say no to the
-   answer you corrected and yes to the corrected one. Otherwise nothing is learned.
-3. Your first request is repeated on a copy of the project from before it and judged: with the rule until it is right
-   twice (two wrong answers end it), then once without. The rule is kept only when that one is wrong.
+   answer that failed and yes to the corrected or fixed one. Otherwise nothing is learned.
+3. That request is repeated on a copy of the project from before it and judged: with the rule until it is right
+   twice (two wrong answers end it), then once without. The rule is kept only when that one is wrong. A lesson on the
+   same thing as a kept one merges into one better lesson; an edit changes one entry only.
 4. Up to two exams of earlier rules are repeated with the new rule. Two wrong answers to one of them drop it.
 
 A kept rule goes next to every later message of runs on that project, like the reminder. When the coach thinks it
 holds everywhere, it stays in its project until you say so.
 
-Practice runs are normal runs in boxes without internet and at low priority, so it only uses OpenCode Go, or a free
-OpenRouter model, never your ChatGPT or Claude plan. A model whose name ends in `free` is used whatever your plan's usage is; another is left alone when
-more than 60% of a usage window is gone. It practises at most 3 sessions a day, and each run may take twice as long as
-your first one did (10 to 40 minutes). Anything you send, typing in a run, or the `practice` setting stops it. What was
-already measured is kept, and it goes on from there later. A copy has a git history of one commit, not yours.
+Practice runs are normal runs in boxes without internet and at low priority, so learning uses a free model of a
+connected keyed service, never your ChatGPT or Claude plan and never a metered model. A run on Claude, ChatGPT or
+another engine teaches the same way when the evidence is there. It practises at most 3 sessions a day, and each run
+may take twice as long as your first one did (10 to 40 minutes). Anything you send, typing in a run, or the `practice`
+setting stops it. What was already measured is kept, and it goes on from there later. A copy has a git history of one
+commit, not yours.
 
 ## Modes
 
