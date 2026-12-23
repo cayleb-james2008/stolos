@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- One local picker reads each message and offers up to three fitting skills, project notes, lessons, past runs, connected tools and helper roles by words and meaning, with Fleet's word patterns as a hint. It logs what was offered, what was opened and how the job ended. Step 1 of item 34.
+
 ## [0.13.0] — 2026-12-23
 
 ### Runs that finish by themselves

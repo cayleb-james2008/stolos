@@ -8,6 +8,9 @@ import { alongWith } from "./heard.ts";
 import { asksAboutProject, learnedPart, LOOK_FIRST, REMINDER } from "./prompt.ts";
 import type { Shared } from "./shared.ts";
 import { autoSkillNote, skillAccess } from "./skills.ts";
+import { pickerNote } from "../picker.ts";
+import { pickForMessage } from "../picker-sources.ts";
+import { logOffered } from "../picker-log.ts";
 import type { Block } from "./turn.ts";
 
 type Order = { name: string; where: string };
@@ -63,22 +66,42 @@ function orderLine(shared: Shared, rec: SessionRec, project: string, message: st
 /** The reminder, the rules as they are now, so a forgotten one is gone at once, the order that still holds, and Fleet's
  *  note on the skills that fit. A practice run gets exactly the rules being tried and no skills; a coach or a judge gets
  *  neither. */
-export async function beside(shared: Shared, agent: Agent, rec: SessionRec, message: string): Promise<string[]> {
+export async function beside(shared: Shared, agent: Agent, rec: SessionRec, message: string, turnId = ""): Promise<string[]> {
   const { id, projectId, practice } = rec;
   if (practice?.bare) return [];
   const rules = learnedPart(practice ? practice.rules : shared.learned.textFor(projectId));
   const project = agent.project();
   const order = orderLine(shared, rec, project.path, message);
   const note = message && !practice ? await autoSkillNote({ prompt: message, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] }) : "";
+  let picked = "";
+  if (message && !practice) {
+    try {
+      const store = shared.store as Shared["store"] | undefined;
+      const servers = shared.servers?.cached?.() ?? [];
+      const offered = pickForMessage(message, {
+        project: project.path,
+        vault: store?.getVaultPath?.() ?? null,
+        learned: shared.learned?.textFor?.(projectId) ?? [],
+        store,
+        projectId,
+        excludeSessionId: id,
+        servers,
+      });
+      picked = pickerNote(offered);
+      if (store?.dir) logOffered(store.dir, { sessionId: id, turnId, projectId, message, offered });
+    } catch {
+      picked = "";
+    }
+  }
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
-  const reminder = [REMINDER, look].filter(Boolean).join("\n");
+  const reminder = [REMINDER, look, picked].filter(Boolean).join("\n");
   return [...(message ? [reminder] : []), ...(rules ? [rules] : []), ...(order ? [order] : []), ...(note ? [note] : [])];
 }
 
 /** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */
-export async function messageBlocks(shared: Shared, agent: Agent, rec: SessionRec, message: string, images: PromptImage[], unheard: string[]): Promise<Block[]> {
+export async function messageBlocks(shared: Shared, agent: Agent, rec: SessionRec, message: string, images: PromptImage[], unheard: string[], turnId = ""): Promise<Block[]> {
   const files = message ? preloadPromptFiles(agent.project().path, message) : null;
-  const texts = [agent.story(false), alongWith(unheard), message && agent.typed(message), files, ...(await beside(shared, agent, rec, message))];
+  const texts = [agent.story(false), alongWith(unheard), message && agent.typed(message), files, ...(await beside(shared, agent, rec, message, turnId))];
   return [
     ...texts.filter((text): text is string => Boolean(text)).map((text) => ({ type: "text", text })),
     ...images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType })),
