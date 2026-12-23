@@ -28,7 +28,7 @@ A click on a local address in a reply opens that one port of the box on this com
 stays, for up to 8 hours after the last click.
 
 From inside the box the one host port reaches two things: a small MCP server, and a proxy that adds
-the key for OpenCode Go or OpenRouter. The MCP server has five tools:
+the key for OpenCode Go or OpenRouter. The MCP server has six tools:
 
 | Tool | What it does for the agent |
 | --- | --- |
@@ -37,6 +37,7 @@ the key for OpenCode Go or OpenRouter. The MCP server has five tools:
 | `ask_him` | Puts a question that only you can answer on a card, and waits. |
 | `plan` | Shows the steps of a big job. |
 | `note` | Adds one dated line to the project's note in your notes folder. |
+| `search` | Searches past runs, project notes, lessons and skills with the picker, mid-job. |
 
 ## Two engines
 
@@ -50,7 +51,8 @@ and the conversation. Its commands go through a wrapper in there, which puts one
 `AGENTS.md` and `CLAUDE.md` are handed to it as text, because with the project's own Claude settings would come hooks.
 
 When a run changes from one engine to the other, or a saved conversation is lost, `run/handover.ts` writes down what was
-said and done so far, from the event log, and that goes out with your next message.
+said and done so far, from the event log, and that goes out with your next message. The picker picks again from the run's
+requests, and the fitting skill, note or lesson goes at the end of that summary, outside its length cut.
 
 ## One message, from Enter to the result line
 
