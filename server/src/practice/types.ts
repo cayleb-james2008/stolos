@@ -69,3 +69,5 @@ export type Pending = {
   exams: Record<string, "passed" | number>;
 };
 export type Cost = { sessions: number; tokens: number };
+/** The last practice that ran, for one quiet line in the Memory tab. */
+export type Last = { at: number; line: string };

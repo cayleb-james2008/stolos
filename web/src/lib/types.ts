@@ -52,7 +52,7 @@ export type Retired = {
   reason: string;
   at: number;
 };
-export type Learned = { rules: Rule[]; retired?: Retired[]; practising: { title: string } | null; today?: { sessions: number; tokens: number } };
+export type Learned = { rules: Rule[]; retired?: Retired[]; practising: { title: string } | null; today?: { sessions: number; tokens: number }; last?: { at: number; line: string } | null };
 
 export type AppState = {
   app: { name: string; version: string };

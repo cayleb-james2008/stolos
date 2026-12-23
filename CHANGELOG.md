@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Idle practice now tries fading lessons again on their saved real job on a free connection and keeps or drops them on the result, stops quietly for the day when its free limit is used up or a free service refuses, and shows the last practice and what it kept or dropped in one quiet line in the Memory tab. Step 5 of item 35.
 - A lesson proved on real jobs in two projects now applies in every project by itself and names both projects in the Memory tab. A lesson that is really a check, a skill, a small tool or a helper role becomes that thing in the project instead of a line in every message, only when it does at least as well on the lesson's own real job without the line. Step 4 of item 35.
 - A kept lesson now rises and fades by use, drops itself when it hurts the job, and is tried again on a real job before it is trusted after the model changes. A lesson that fades or drops shows its reason in the Memory tab where it was listed. Step 3 of item 35.
 - Learning now comes from more than one-line rules corrected at the first request: a correction of any request in a run teaches, and so does work that proved itself when a check failed, the agent fixed it, and the same check passed (the lesson keeps what made the fix work). Runs on Claude, ChatGPT and other engines teach the same way on a free model when the evidence is there. Lessons on the same thing merge into one better lesson, and an edit changes one entry while the rest stay as they were. Step 1 of item 35.
