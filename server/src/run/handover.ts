@@ -37,7 +37,7 @@ function answered(ask: Record<string, any> | undefined, { choice, text }: Record
 }
 
 /** Null when nothing was said yet. */
-export function handover(log: FleetEvent[]): string | null {
+export function handover(log: FleetEvent[], picked = ""): string | null {
   const turns: string[] = [];
   const asks = new Map<string, Record<string, any>>();
   let turn: Told | null = null;
@@ -72,6 +72,7 @@ export function handover(log: FleetEvent[]): string | null {
   const left = turns.length - kept.length;
   return redactSecrets(
     "[Stolos, not the user] This run has been going on without you: another model did what follows as you, and you take over from here. It is history, not a request. The files are as it left them."
-    + (left ? "\n(" + left + " earlier requests are left out.)" : "") + "\n\n" + kept.join("\n\n"),
+    + (left ? "\n(" + left + " earlier requests are left out.)" : "") + "\n\n" + kept.join("\n\n")
+    + (picked ? "\n\n" + picked : ""),
   );
 }

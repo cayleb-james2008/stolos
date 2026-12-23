@@ -11,6 +11,8 @@ export type OfferedRow = {
   turnId: string;
   projectId: string;
   message: string;
+  /** Absent for the message picker; search is the agent's mid-job search, summary is a long run picked again. */
+  stage?: "search" | "summary";
   ms: number;
   offered: Array<{ id: string; kind: string; title: string; path?: string; score: number; lexical: number; semantic: number; hint: boolean }>;
 };
@@ -31,7 +33,13 @@ const append = (dir: string, row: object) => {
   }
 };
 
-export function logOffered(dir: string, o: { sessionId: string; turnId: string; projectId: string; message: string; offered: Offered }): void {
+const merge = (a: Offered["items"], b: Offered["items"]): Offered["items"] => {
+  const out = [...a];
+  for (const item of b) if (!out.some((x) => x.id === item.id)) out.push(item);
+  return out;
+};
+
+export function logOffered(dir: string, o: { sessionId: string; turnId: string; projectId: string; message: string; offered: Offered; stage?: "search" | "summary" }): void {
   const row: OfferedRow = {
     t: "offered",
     at: Date.now(),
@@ -39,6 +47,7 @@ export function logOffered(dir: string, o: { sessionId: string; turnId: string; 
     turnId: o.turnId,
     projectId: o.projectId,
     message: oneLine(o.message, 1000),
+    ...(o.stage ? { stage: o.stage } : {}),
     ms: Math.round(o.offered.ms * 100) / 100,
     offered: o.offered.items.map((i) => ({
       id: i.id,
@@ -51,7 +60,21 @@ export function logOffered(dir: string, o: { sessionId: string; turnId: string; 
       hint: i.hint,
     })),
   };
-  pending.set(o.sessionId, { at: row.at, turnId: o.turnId, items: o.offered.items, opened: new Set() });
+  const old = pending.get(o.sessionId);
+  if (o.stage) {
+    // A search or a summary joins the turn's offered set, so opened items are still logged.
+    if (old) {
+      old.items = merge(old.items, o.offered.items).slice(-24);
+      if (!old.turnId && o.turnId) old.turnId = o.turnId;
+    } else {
+      pending.set(o.sessionId, { at: row.at, turnId: o.turnId, items: o.offered.items, opened: new Set() });
+    }
+  } else {
+    // A summary picked before the message belongs to the same turn; an earlier turn's set is dropped.
+    const carry = old && (!old.turnId || !o.turnId || old.turnId === o.turnId);
+    const same = old && o.turnId && old.turnId === o.turnId;
+    pending.set(o.sessionId, { at: row.at, turnId: o.turnId || old?.turnId || "", items: merge(carry ? old!.items : [], o.offered.items), opened: same ? old!.opened : new Set() });
+  }
   append(dir, row);
 }
 

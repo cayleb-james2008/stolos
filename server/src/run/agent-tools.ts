@@ -17,6 +17,8 @@ type Here = {
   outside: () => Outside;
   /** This project's note in his vault. */
   note: () => string | null;
+  /** Mid-job search of past runs, notes, lessons and skills; absent in a practice run. */
+  search?: (query: string) => Promise<string> | string;
   /** A practice run: nobody is there to answer or to say yes. */
   alone: () => boolean;
 };
@@ -43,6 +45,7 @@ export function agentTools(here: Here): DoorTools {
     },
     check: async (command) => here.turn()?.evidence.check(command) ?? idle("it did not run"),
     plan: (steps) => here.emit("plan", { steps }),
+    ...(here.search ? { search: here.search } : {}),
     note: (text) => {
       const turn = here.turn();
       if (!turn) return idle("nothing was saved");
