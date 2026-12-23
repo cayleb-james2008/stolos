@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { boxCommand, guardGit, prepareBox, type BoxSpec } from "../box.ts";
 import type { Engine, Started } from "../run/engine.ts";
+import { endRunChildren } from "../run/run-children.ts";
 import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "../util.ts";
 import { notOnPlan } from "./account.ts";
 import { hasTalk, longOutput, type ClaudeFolder } from "./folder.ts";
@@ -15,6 +16,8 @@ export type ClaudeOptions = {
   program: string;
   args: string[];
   cwd: string;
+  /** The run this engine belongs to: its programs carry this name in their environment. */
+  runId?: string;
   /** null runs it on the computer itself ("Whole computer", or no box available). */
   box: BoxSpec | null;
   /** Its whole environment when there is no box. */
@@ -292,6 +295,7 @@ export class ClaudeEngine implements Engine {
     this.closed = true;
     this.end()?.reject(new Error("The run was closed"));
     await this.wire?.close();
+    await endRunChildren(this.opts.runId);
     this.unguard();
     if (forget) rmSync(this.opts.folder.own, { recursive: true, force: true });
   }

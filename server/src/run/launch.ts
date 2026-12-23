@@ -104,6 +104,7 @@ export async function fxEngine(shared: Shared, setup: EngineSetup): Promise<FxEn
   const more = servers.map((name) => ({ type: "http", name, url: url + "/" + name, headers, _meta: { fx: { alwaysLoaded: false } } }));
   return new FxEngine({
     fxPath: shared.fxPath,
+    runId: rec.id,
     box: boxed ? await engineBox(shared, rec, project, token, skills, servers) : null,
     unboxed: boxed ? undefined : await ownSettings(shared, rec, token, skills, servers),
     permission: setup.permission,

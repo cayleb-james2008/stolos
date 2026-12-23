@@ -5,6 +5,7 @@ import { boxOf, controlOf, type EngineSetup } from "../run/launch.ts";
 import { INSIDE_PORT } from "../run/listener.ts";
 import type { Shared } from "../run/shared.ts";
 import { ownRules } from "../memory.ts";
+import { RUN_ENV } from "../run/run-children.ts";
 import { ensurePrivateDir } from "../util.ts";
 import { ClaudeEngine } from "./engine.ts";
 import { fillFolder, folderOf } from "./folder.ts";
@@ -53,6 +54,7 @@ export async function claudeEngine(shared: Shared, setup: EngineSetup): Promise<
     CLAUDE_SECURESTORAGE_CONFIG_DIR: folder.login,
     CLAUDE_CODE_SHELL_PREFIX: path.join(folder.run, "shell"),
     STOLOS_RUN_TOKEN: token,
+    [RUN_ENV]: rec.id,
     ...(boxed ? { CLAUDE_CODE_TMPDIR: "/tmp" } : {}),
   };
   fillFolder(folder, {
@@ -61,7 +63,8 @@ export async function claudeEngine(shared: Shared, setup: EngineSetup): Promise<
     rules: ownRules(),
     skills: skills.names,
     prompt: [forClaude(setup.prompt), projectRules(project)].filter(Boolean).join("\n\n"),
-    env: Object.keys(env),
+    // The run's name stays in a command's environment: a program it starts is found by it when the run ends.
+    env: Object.keys(env).filter((name) => name !== RUN_ENV),
     servers,
   });
   // The token is named, not written: other programs can read a command line.
@@ -93,6 +96,7 @@ export async function claudeEngine(shared: Shared, setup: EngineSetup): Promise<
     : null;
   return new ClaudeEngine({
     program,
+    runId: rec.id,
     args,
     cwd: project,
     box,

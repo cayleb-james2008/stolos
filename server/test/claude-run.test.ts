@@ -117,8 +117,9 @@ test("Whole computer: no box, and never the paid API", { skip }, async (t) => {
   process.env.ANTHROPIC_API_KEY = "made up";
   t.after(() => delete process.env.ANTHROPIC_API_KEY);
   await f.runs.setConfig(f.id, "mode", "full-access");
-  await f.go({ do: [{ sh: `compgen -e > names.txt; echo free > ${f.root}/outside.txt` }] });
+  await f.go({ do: [{ sh: `compgen -e > names.txt; echo free > ${f.root}/outside.txt; echo $STOLOS_RUN_ID > id.txt` }] });
   assert.equal(fs.readFileSync(path.join(f.root, "outside.txt"), "utf8"), "free\n");
+  assert.equal(f.read("id.txt"), f.id + "\n", "a program it starts can be found by the run's name");
   assert.ok(!f.notes("start")[0].vars.includes("ANTHROPIC_API_KEY"));
   assert.doesNotMatch(f.read("names.txt"), /^(?:STOLOS_RUN_TOKEN|CLAUDE_|ANTHROPIC)/m);
 });

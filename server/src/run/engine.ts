@@ -4,6 +4,7 @@ import { APP_VERSION } from "../version.ts";
 import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "../util.ts";
 import { boxCommand, guardGit, prepareBox } from "../box.ts";
 import type { BoxSpec } from "../box.ts";
+import { endRunChildren, RUN_ENV } from "./run-children.ts";
 
 /** For an fx outside the box: one file it sees in place of another, and what it needs in its environment. */
 export type Unboxed = { from: string; to: string; env: Record<string, string> };
@@ -11,6 +12,8 @@ export type Unboxed = { from: string; to: string; env: Record<string, string> };
 export type EngineOptions = {
   fxPath: string;
   cwd: string;
+  /** The run this engine belongs to: its programs carry this name in their environment. */
+  runId?: string;
   /** null runs fx on the computer itself ("Whole computer", or no box available). */
   box: (BoxSpec & { extraReadOnly?: { from: string; to: string }[] }) | null;
   permission: "full-access" | "ask";
@@ -96,7 +99,8 @@ export class FxEngine implements Engine {
     }
     if (this.closed) throw new Error("The run was closed");
     if (o.box) this.unguard = guardGit(o.box.project);
-    const conn = new RpcProcess("fx acp", { command, args: argv, cwd: o.cwd, ...(o.unboxed && !o.box ? { env: { ...process.env, ...o.unboxed.env } } : {}) });
+    const env = o.box ? undefined : { ...process.env, ...o.unboxed?.env, ...(o.runId ? { [RUN_ENV]: o.runId } : {}) };
+    const conn = new RpcProcess("fx acp", { command, args: argv, cwd: o.cwd, ...(env ? { env } : {}) });
     this.conn = conn;
     let said = "";
     conn.onLog = (line) => {
@@ -212,6 +216,7 @@ export class FxEngine implements Engine {
     }
     this.closed = true;
     await conn.close();
+    await endRunChildren(this.opts.runId);
     this.unguard();
   }
 }
