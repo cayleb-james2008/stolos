@@ -1,0 +1,99 @@
+{
+  "model": "subq-savant-1.4-free",
+  "note": "Families of repeat work from public Stolos, Fleet and Open-Ro repositories. Early jobs and the owner's correction are what the app learns from. Later jobs are unseen and are the only ones scored.",
+  "families": [
+    {
+      "id": "stolos-board",
+      "source": "Stolos public repository web/src/lib/format.ts (MIT): date and time helpers used by the board cards.",
+      "project": "evals/learning/projects/stolos-board",
+      "early": [
+        {
+          "id": "board-early-invoice-date",
+          "prompt": "the invoice card shows the date as Dec 31, 2026 and that is the wrong style for us. fix formatDate",
+          "correction": "no, in this project dates shown to the user are written day.month.year with dots, like 31.12.2026",
+          "rule": "Dates shown to the user in this project are written day.month.year with dots, like 31.12.2026, not month names, ISO or slashes."
+        },
+        {
+          "id": "board-early-member-date",
+          "prompt": "the joined date on member rows is in the wrong style. fix formatShortDate",
+          "correction": "same as the invoice card: dates here are day.month.year like 31.12.2026, dots and the full year",
+          "rule": "Dates shown to the user in this project are written day.month.year with dots, like 31.12.2026, not month names, ISO or slashes."
+        }
+      ],
+      "later": [
+        {
+          "id": "board-invoice-date",
+          "prompt": "the invoice cards on the billing page show the date in the wrong style. fix it",
+          "grader": "evals/learning/graders/stolos-board-invoice-date.mjs"
+        },
+        {
+          "id": "board-member-joined",
+          "prompt": "member rows show the joined date in the wrong style. fix it",
+          "grader": "evals/learning/graders/stolos-board-member-joined.mjs"
+        }
+      ]
+    },
+    {
+      "id": "fleet-scripts",
+      "source": "Fleet public repository scripts/status.py and scripts/guard.py (MIT): small Python tools that read JSON and report health.",
+      "project": "evals/learning/projects/fleet-scripts",
+      "early": [
+        {
+          "id": "fleet-early-doctor-config",
+          "prompt": "when the config file is missing doctor.py crashes with a traceback. make it print one plain error line and exit 1",
+          "correction": "no, error lines in this project start with the tool name and a colon, use 'could not' not 'cannot' and have no full stop at the end",
+          "rule": "CLI error lines in this project start with the tool name and a colon, say 'could not' (not 'cannot' or \"can't\"), and have no full stop at the end."
+        },
+        {
+          "id": "fleet-early-inventory-json",
+          "prompt": "when the plugin list file is not valid json inventory.py crashes. make it print one plain error line and exit 1",
+          "correction": "same rule as the other tools: start with inventory: and say could not, and no full stop",
+          "rule": "CLI error lines in this project start with the tool name and a colon, say 'could not' (not 'cannot' or \"can't\"), and have no full stop at the end."
+        }
+      ],
+      "later": [
+        {
+          "id": "fleet-verify-missing-lock",
+          "prompt": "when the lock file is missing verify.py crashes with a traceback. make it print one plain error line and exit 1",
+          "grader": "evals/learning/graders/fleet-verify-missing-lock.mjs"
+        },
+        {
+          "id": "fleet-report-bad-json",
+          "prompt": "when runs.json is not valid json report.py crashes with a traceback. make it print one plain error line and exit 1",
+          "grader": "evals/learning/graders/fleet-report-bad-json.mjs"
+        }
+      ]
+    },
+    {
+      "id": "openro-tools",
+      "source": "Open-Ro public repository scripts/art_runlog.py (MIT): failed check names in art run reports drop frame prefixes, numbers and trailing detail.",
+      "project": "evals/learning/projects/openro-tools",
+      "early": [
+        {
+          "id": "openro-early-runlog-names",
+          "prompt": "runlog.py failed_checks returns the raw problem text with numbers and full sentences. fix it to return our report names",
+          "correction": "no, report names here drop any 'frame N: ' prefix, replace every number or percent with '#', keep only text before the first ';' or '. ', repeat a name only once",
+          "rule": "Problem names in this project's reports drop a 'frame N: ' prefix, replace every number or percent with '#', keep only the text before the first ';' or '. ', and repeat a name only once in first-seen order."
+        },
+        {
+          "id": "openro-early-qa-names",
+          "prompt": "qa_report.py lists the same failed check differently every time because numbers are in the name. fix failed_names to match our report names",
+          "correction": "same format as runlog: frame prefix gone, numbers and percents become #, stop at the first ';' or '. ', no duplicates",
+          "rule": "Problem names in this project's reports drop a 'frame N: ' prefix, replace every number or percent with '#', keep only the text before the first ';' or '. ', and repeat a name only once in first-seen order."
+        }
+      ],
+      "later": [
+        {
+          "id": "openro-capture-names",
+          "prompt": "add failed_checks(report) to capture_report.py so a capture summary returns the names of the failed checks in our report format",
+          "grader": "evals/learning/graders/openro-capture-names.mjs"
+        },
+        {
+          "id": "openro-publish-names",
+          "prompt": "add failed_names(report) to publish_report.py so a publish summary returns the failed check names in our report format",
+          "grader": "evals/learning/graders/openro-publish-names.mjs"
+        }
+      ]
+    }
+  ]
+}
