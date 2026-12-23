@@ -24,6 +24,7 @@ import { leftOver, retold, unheardIn } from "./heard.ts";
 import { messageBlocks } from "./message.ts";
 import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
+import { logEnded, logOpened } from "../picker-log.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -40,6 +41,20 @@ export class Run extends Session {
   private starting: Promise<unknown> | null = null;
   private grant: TurnGrant = { all: false };
   private delivery: Delivery;
+
+  protected emit = (type: string, data: Record<string, unknown>): void => {
+    this.shared.events.emit(this.id, type, data);
+    const dir = (this.shared.store as Shared["store"] | undefined)?.dir;
+    if (!dir) return;
+    try {
+      if (type === "tool.call") logOpened(dir, this.id, data.tool);
+      else if (type === "helper") logOpened(dir, this.id, data.helper, String((data.helper as any)?.agent ?? (data.helper as any)?.name ?? ""));
+      else if (type === "result") logEnded(dir, { sessionId: this.id, turnId: String(data.turnId ?? ""), word: String(data.word ?? ""), line: typeof data.line === "string" ? data.line : undefined });
+      else if (type === "turn.ended") logEnded(dir, { sessionId: this.id, turnId: String(data.turnId ?? ""), word: "", stopReason: String(data.stopReason ?? "") });
+    } catch {
+      // the picker log must never break a run
+    }
+  };
 
   constructor(shared: Shared, id: string) {
     super(shared, id);
@@ -166,7 +181,7 @@ export class Run extends Session {
   private async blocks(message: string, images: PromptImage[], unheard: string[]): Promise<Block[]> {
     // Starts the engine again when the mode or the files that must be covered changed during a wait.
     await this.agent.ensure();
-    return messageBlocks(this.shared, this.agent, this.rec(), message, images, unheard);
+    return messageBlocks(this.shared, this.agent, this.rec(), message, images, unheard, this.turn?.id ?? "");
   }
 
   /** A turn killed with the app goes on by itself: same turn, same start, all words it never had. */
