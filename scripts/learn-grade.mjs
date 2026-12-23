@@ -39,6 +39,26 @@ export function gradeBlind(root, graderFile, projectDir, tempRoot) {
   return [{ name: "grader ran", ok: false, detail: String(res.stderr || res.stdout || "no JSON").slice(0, 400) }];
 }
 
+/** Copy one final folder under a random name with no arm or job in the path, grade it, and score it. */
+export function gradeOne(root, run, job, tempRoot) {
+  let checks;
+  const projectDir = run.projectDir;
+  if (projectDir && fs.existsSync(projectDir)) {
+    const dest = path.join(tempRoot, "blind", crypto.randomBytes(8).toString("hex"), "project");
+    fs.cpSync(projectDir, dest, { recursive: true });
+    checks = gradeBlind(root, job.grader, dest, tempRoot);
+  } else {
+    checks = [{ name: "job produced a project", ok: false, detail: run.error || "missing project copy" }];
+  }
+  if (run.error) checks = [...checks, { name: "job finished without error", ok: false, detail: run.error }];
+  run.checks = checks;
+  run.passed = checks.filter((c) => c.ok).length;
+  run.total = checks.length;
+  run.right = !run.error && run.total > 0 && run.passed === run.total;
+  run.corrections = Math.max(0, run.total - run.passed);
+  return run;
+}
+
 /** Copy final folders under random names with no arm or job in the path, grade them shuffled, and score them. */
 export function gradeAll(root, record, jobs, tempRoot) {
   const blind = record.map((r) => ({ r, token: crypto.randomBytes(8).toString("hex") }));

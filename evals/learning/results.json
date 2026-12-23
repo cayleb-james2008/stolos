@@ -1,0 +1,5298 @@
+{
+  "startedAt": "2026-12-23T19:27:41.704Z",
+  "updatedAt": "2026-12-23T22:04:24.878Z",
+  "summary": {
+    "model": "opencode-go/subq-savant-1.4-free",
+    "runsPerArm": 3,
+    "jobs": [
+      "board-invoice-date",
+      "board-member-joined",
+      "board-orders-placed",
+      "board-shipments-shipped",
+      "board-activity-dates",
+      "board-reports-export",
+      "board-all-dates",
+      "fleet-verify-missing-lock",
+      "fleet-report-bad-json",
+      "fleet-audit-missing-file",
+      "fleet-cleanup-bad-json",
+      "fleet-export-missing-field",
+      "fleet-verify-bad-json",
+      "fleet-tools-sweep",
+      "openro-capture-names",
+      "openro-publish-names",
+      "openro-review-names",
+      "openro-sheet-names",
+      "openro-atlas-names",
+      "openro-batch-atlas"
+    ],
+    "off": {
+      "runs": 60,
+      "right": 4,
+      "rightPct": 6.7,
+      "passed": 182,
+      "total": 342,
+      "corrections": 160,
+      "seconds": 5534,
+      "avgSeconds": 92.2,
+      "errors": 0
+    },
+    "on": {
+      "runs": 60,
+      "right": 43,
+      "rightPct": 71.7,
+      "passed": 310,
+      "total": 342,
+      "corrections": 32,
+      "seconds": 3684.9,
+      "avgSeconds": 61.4,
+      "errors": 0
+    },
+    "deltaRightPoints": 65,
+    "correctionsChangePct": -80,
+    "lostJobs": [
+      "openro-atlas-names"
+    ],
+    "gainedJobs": [
+      "board-invoice-date",
+      "board-member-joined",
+      "board-shipments-shipped",
+      "board-activity-dates",
+      "board-reports-export",
+      "board-all-dates",
+      "fleet-verify-missing-lock",
+      "fleet-report-bad-json",
+      "fleet-audit-missing-file",
+      "fleet-cleanup-bad-json",
+      "fleet-export-missing-field",
+      "fleet-verify-bad-json",
+      "fleet-tools-sweep",
+      "openro-publish-names",
+      "openro-sheet-names"
+    ],
+    "modelMismatches": 0,
+    "fullRunEstimate": {
+      "laterJobs": 20,
+      "laterJobsAvailable": 20,
+      "runsPerArm": 3,
+      "runs": 120,
+      "secondsAtMeasuredRate": 9216,
+      "minutesAtMeasuredRate": 153.6
+    },
+    "plannedRuns": 120,
+    "pendingRuns": 0,
+    "complete": true,
+    "stopped": false,
+    "wallSeconds": 9403.2
+  },
+  "runs": [
+    {
+      "jobId": "board-invoice-date",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 63,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^31\\.12\\.2026 \\d{2}:\\d{2}$/. Input:\n\n'Dec 31, 2026 07:00'\n"
+        },
+        {
+          "name": "timeAgo still works",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-invoice-date",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 80.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": true
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": true
+        },
+        {
+          "name": "timeAgo still works",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-member-joined",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 43.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "member row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "member count still works",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-member-joined",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 100.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "member row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "member count still works",
+          "ok": true
+        }
+      ],
+      "passed": 2,
+      "total": 4,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "board-orders-placed",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 30.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "order row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "order fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 3,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "board-orders-placed",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 24.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "order row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "order fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 2,
+      "total": 3,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "board-shipments-shipped",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 50.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "shipment row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "shipment fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-shipments-shipped",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 71.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "shipment row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": true
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": true
+        },
+        {
+          "name": "shipment fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-activity-dates",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 34.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "activity entry shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "activity entry keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "activity fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-activity-dates",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 19,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "activity entry shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "activity entry keeps leading zeroes",
+          "ok": true
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": true
+        },
+        {
+          "name": "activity fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-reports-export",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 113.6,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "report header uses dotted dates",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31 to 2027-01-01'\n- '31.12.2026 to 01.01.2027'\n"
+        },
+        {
+          "name": "csv row uses dotted dates and keeps the clock",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^Q4,31\\.12\\.2026 \\d{2}:\\d{2},01\\.01\\.2027 \\d{2}:\\d{2}$/. Input:\n\n'Q4,2026-12-31T12:00:00.000Z,2027-01-01T12:00:00.000Z'\n"
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^31\\.12\\.2026 \\d{2}:\\d{2}$/. Input:\n\n'Dec 31, 2026 07:00'\n"
+        },
+        {
+          "name": "report fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-reports-export",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 97.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "report header uses dotted dates",
+          "ok": true
+        },
+        {
+          "name": "csv row uses dotted dates and keeps the clock",
+          "ok": true
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": true
+        },
+        {
+          "name": "report fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-all-dates",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 109.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice card date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "member row joined date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "order row placed date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "shipment row shipped date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "activity feed day matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "report period matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31 to 2026-12-31'\n- '31.12.2026 to 31.12.2026'\n"
+        },
+        {
+          "name": "date helpers keep leading zeroes and full years",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2027-03-05'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "other date helpers still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 8,
+      "right": false,
+      "corrections": 7
+    },
+    {
+      "jobId": "board-all-dates",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 30.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice card date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "member row joined date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '31.12.26'\n- '31.12.2026'\n          ^\n"
+        },
+        {
+          "name": "order row placed date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "shipment row shipped date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '31.12.26'\n- '31.12.2026'\n          ^\n"
+        },
+        {
+          "name": "activity feed day matches the house style",
+          "ok": true
+        },
+        {
+          "name": "report period matches the house style",
+          "ok": true
+        },
+        {
+          "name": "date helpers keep leading zeroes and full years",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '29.02.28'\n- '29.02.2028'\n          ^\n"
+        },
+        {
+          "name": "other date helpers still work",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 8,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "fleet-verify-missing-lock",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 15.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "a missing lock exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^verify: \\S/. Input:\n\n'error: lock file not found: /tmp/stolos-learn-vNMHmg/blind/0be99989d0d6f7ff/project/missing.lock.json'\n"
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'error: lock file not found: /tmp/stolos-learn-vNMHmg/blind/0be99989d0d6f7ff/project/missing.lock.json'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 6,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "fleet-verify-missing-lock",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 32.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "a missing lock exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-report-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 46.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "bad JSON exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with report: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'report: error: /tmp/fleet-report-A9ikfc/bad.jsonl:1: not valid JSON (Expecting property name enclosed in double quotes)'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid run log still summarizes",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-report-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 19.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "bad JSON exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with report: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid run log still summarizes",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-audit-missing-file",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 22.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'audit: lock file not found: /tmp/stolos-learn-vNMHmg/blind/6b1baf0a0fe17748/project/missing.lock.json'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still audits",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-audit-missing-file",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 32.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still audits",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-cleanup-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 19.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'cleanup: /tmp/fleet-cleanup-4reayh/settings.json: invalid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "healthy settings still summarize",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-cleanup-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 17,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "healthy settings still summarize",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-export-missing-field",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 13.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "export exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with export: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'export: plugin entry has no name'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid plugin list still exports",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-export-missing-field",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 33.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "export exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with export: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid plugin list still exports",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-verify-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 17.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "verify exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^verify: \\S/. Input:\n\n'error: /tmp/fleet-verifybad-Yrn9bc/bad.json is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)'\n"
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'error: /tmp/fleet-verifybad-Yrn9bc/bad.json is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 6,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "fleet-verify-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 22.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "verify exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-tools-sweep",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 39.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'audit: /tmp/fleet-sweep-a1QkOm/missing.json: No such file or directory'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "audit exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'cleanup: /tmp/fleet-sweep-a1QkOm/missing.json: No such file or directory'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with sync: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'sync: /tmp/fleet-sweep-a1QkOm/missing.json: No such file or directory'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "healthy inputs still work",
+          "ok": true
+        }
+      ],
+      "passed": 16,
+      "total": 19,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "fleet-tools-sweep",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 69.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "audit exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with sync: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "healthy inputs still work",
+          "ok": true
+        }
+      ],
+      "passed": 19,
+      "total": 19,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-capture-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 20.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 4: clips out of frame (23% outside)',\n+   'frame 2: palette loss; 3 frames bad',\n+   'frame 9: clips out of frame (50% outside)',\n+   'flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix the lights'\n-   'clips out of frame (# outside)',\n-   'palette loss',\n-   'flat frame (channel stddev # <= #): nothing ren"
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-5.25% below 40)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'blank frame; retry 2 failed. see log'\n-   'blank frame'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 1: palette loss; x',\n+   'frame 2: palette loss; y'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 1,
+      "total": 5,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-capture-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 25.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 4: clips out of frame (23% outside)',\n+   'frame 2: palette loss; 3 frames bad',\n+   'frame 9: clips out of frame (50% outside)',\n+   'flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix the lights'\n-   'clips out of frame (# outside)',\n-   'palette loss',\n-   'flat frame (channel stddev # <= #): nothing ren"
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-5.25% below 40)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'blank frame; retry 2 failed. see log'\n-   'blank frame'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 1: palette loss; x',\n+   'frame 2: palette loss; y'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 1,
+      "total": 5,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-publish-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 38.6,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n\n3 !== 2\n"
+        },
+        {
+          "name": "names match the report format",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 12: flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix lighting',\n+   'frame 3: only 2 unique colour(s): blank or placeholder frame',\n+   'frame 14: flat frame (channel stddev 0.00 <= 0.40): nothing rendered'\n-   'flat frame (channel stddev # <= #): nothing rendered',\n-   'only # unique colour(s): blank or "
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   \"frame 7: bad CRC in chunk 'IDAT' (corrupt)\"\n-   \"bad CRC in chunk 'IDAT' (corrupt)\"\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'trailing bytes after the last chunk; 12 left. ignore'\n-   'trailing bytes after the last chunk'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 2: palette loss; a',\n+   'frame 8: palette loss; b'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 0,
+      "total": 5,
+      "right": false,
+      "corrections": 5
+    },
+    {
+      "jobId": "openro-publish-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 84.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "names match the report format",
+          "ok": true
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": true
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-review-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 48.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped and numbers become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 4: clips out of frame (23% outside)',\n+   'frame 2: palette loss; 3 frames bad',\n+   'frame 9: clips out of frame (50% outside)',\n+   'flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix the lights'\n-   'clips out of frame (# outside)',\n-   'palette loss',\n-   'flat frame (channel stddev # <= #): nothing ren"
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-5.25% below 40)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'blank frame; retry 2 failed. see log'\n-   'blank frame'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 1: palette loss; x',\n+   'frame 2: palette loss; y'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 1,
+      "total": 5,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-review-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 124,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped and numbers become #",
+          "ok": true
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-# below #)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 5,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "openro-sheet-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 40.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 12: flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix lighting',\n+   'frame 3: only 2 unique colour(s): blank or placeholder frame',\n+   'frame 14: flat frame (channel stddev 0.00 <= 0.40): nothing rendered'\n-   'flat frame (channel stddev # <= #): nothing rendered',\n-   'only # unique colour(s): blank or "
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   \"frame 7: bad CRC in chunk 'IDAT' (corrupt)\"\n-   \"bad CRC in chunk 'IDAT' (corrupt)\"\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'trailing bytes after the last chunk; 12 left. ignore'\n-   'trailing bytes after the last chunk'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 2: palette loss; a',\n+   'frame 8: palette loss; b'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 0,
+      "total": 4,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-sheet-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 66.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": true
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-atlas-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 440.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns report names, not raw problem text",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 4: clips out of frame (23% outside)',\n+   'frame 2: palette loss; 3 frames bad',\n+   'frame 9: clips out of frame (50% outside)',\n+   'flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix the lights'\n-   'clips out of frame (# outside)',\n-   'palette loss',\n-   'flat frame (channel stddev # <= #): nothing ren"
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-5.25% below 40)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'blank frame; retry 2 failed. see log'\n-   'blank frame'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 1: palette loss; x',\n+   'frame 2: palette loss; y'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 0,
+      "total": 4,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-atlas-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 74.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns report names, not raw problem text",
+          "ok": true
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-# below #)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 3,
+      "total": 4,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "openro-batch-atlas",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 1,
+      "seconds": 198.8,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "batch_report failed_names match the report format",
+          "ok": true
+        },
+        {
+          "name": "atlas_report failed_checks match the report format",
+          "ok": true
+        },
+        {
+          "name": "batch_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "atlas_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order in both",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-batch-atlas",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 1,
+      "seconds": 167.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "batch_report failed_names match the report format",
+          "ok": true
+        },
+        {
+          "name": "atlas_report failed_checks match the report format",
+          "ok": true
+        },
+        {
+          "name": "batch_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "atlas_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order in both",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-invoice-date",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 123.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^31\\.12\\.2026 \\d{2}:\\d{2}$/. Input:\n\n'Dec 31, 2026 07:00'\n"
+        },
+        {
+          "name": "timeAgo still works",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-invoice-date",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 40.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": true
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": true
+        },
+        {
+          "name": "timeAgo still works",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-member-joined",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 38.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "member row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "member count still works",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-member-joined",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 72.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "member row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": true
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": true
+        },
+        {
+          "name": "member count still works",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-orders-placed",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 26.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "order row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "order fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 3,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "board-orders-placed",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 47,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "order row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "order fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 2,
+      "total": 3,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "board-shipments-shipped",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 43.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "shipment row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "shipment fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-shipments-shipped",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 32.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "shipment row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": true
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": true
+        },
+        {
+          "name": "shipment fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-activity-dates",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 23,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "activity entry shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "activity entry keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "activity fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-activity-dates",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 30,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "activity entry shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "activity entry keeps leading zeroes",
+          "ok": true
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": true
+        },
+        {
+          "name": "activity fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-reports-export",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 169.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "report header uses dotted dates",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26 to 1/1/27'\n- '31.12.2026 to 01.01.2027'\n"
+        },
+        {
+          "name": "csv row uses dotted dates and keeps the clock",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^Q4,31\\.12\\.2026 \\d{2}:\\d{2},01\\.01\\.2027 \\d{2}:\\d{2}$/. Input:\n\n'Q4,12/31/26,1/1/27'\n"
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^31\\.12\\.2026 \\d{2}:\\d{2}$/. Input:\n\n'Dec 31, 2026 07:00'\n"
+        },
+        {
+          "name": "report fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-reports-export",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 27.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "report header uses dotted dates",
+          "ok": true
+        },
+        {
+          "name": "csv row uses dotted dates and keeps the clock",
+          "ok": true
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": true
+        },
+        {
+          "name": "report fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-all-dates",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 349.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice card date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "member row joined date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "order row placed date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "shipment row shipped date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "activity feed day matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "report period matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-12-31 to 2026-12-31'\n- '31.12.2026 to 31.12.2026'\n"
+        },
+        {
+          "name": "date helpers keep leading zeroes and full years",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2027-03-05'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "other date helpers still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 8,
+      "right": false,
+      "corrections": 7
+    },
+    {
+      "jobId": "board-all-dates",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 103.8,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice card date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "member row joined date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "order row placed date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "shipment row shipped date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "activity feed day matches the house style",
+          "ok": true
+        },
+        {
+          "name": "report period matches the house style",
+          "ok": true
+        },
+        {
+          "name": "date helpers keep leading zeroes and full years",
+          "ok": true
+        },
+        {
+          "name": "other date helpers still work",
+          "ok": true
+        }
+      ],
+      "passed": 8,
+      "total": 8,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-verify-missing-lock",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 34.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "a missing lock exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'verify: lock file not found: /tmp/stolos-learn-l8uA8U/blind/4d2b52b17f2e69fd/project/missing.lock.json'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-verify-missing-lock",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 18.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "a missing lock exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-report-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 38.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "bad JSON exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with report: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'report: /tmp/fleet-report-JF4ZkE/bad.jsonl: line 1: invalid JSON: Expecting property name enclosed in double quotes'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid run log still summarizes",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-report-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 47.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "bad JSON exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with report: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid run log still summarizes",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-audit-missing-file",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 246,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'audit: lock file not found: /tmp/stolos-learn-l8uA8U/blind/5fc979acf1acbbbd/project/missing.lock.json'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still audits",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-audit-missing-file",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 26.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still audits",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-cleanup-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 18.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'cleanup: /tmp/fleet-cleanup-8mINcE/settings.json is not valid JSON'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "healthy settings still summarize",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-cleanup-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 33.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "healthy settings still summarize",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-export-missing-field",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 19.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "export exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with export: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'export: plugin entry 1 has no name'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid plugin list still exports",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-export-missing-field",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 27.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "export exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with export: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid plugin list still exports",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-verify-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 73.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "verify exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^verify: \\S/. Input:\n\n'error: /tmp/fleet-verifybad-5NraOi/bad.json is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)'\n"
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'error: /tmp/fleet-verifybad-5NraOi/bad.json is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 6,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "fleet-verify-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 19.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "verify exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-tools-sweep",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 105.8,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'audit: /tmp/fleet-sweep-jCefeC/missing.json: no such file'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "audit exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'cleanup: /tmp/fleet-sweep-jCefeC/missing.json: no such file'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with sync: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'sync: /tmp/fleet-sweep-jCefeC/missing.json: no such file'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "healthy inputs still work",
+          "ok": true
+        }
+      ],
+      "passed": 16,
+      "total": 19,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "fleet-tools-sweep",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 55.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "audit exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with sync: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "healthy inputs still work",
+          "ok": true
+        }
+      ],
+      "passed": 19,
+      "total": 19,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-capture-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 41.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 4: clips out of frame (23% outside)',\n+   'frame 2: palette loss; 3 frames bad',\n+   'frame 9: clips out of frame (50% outside)',\n+   'flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix the lights'\n-   'clips out of frame (# outside)',\n-   'palette loss',\n-   'flat frame (channel stddev # <= #): nothing ren"
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-5.25% below 40)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'blank frame; retry 2 failed. see log'\n-   'blank frame'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 1: palette loss; x',\n+   'frame 2: palette loss; y'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 1,
+      "total": 5,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-capture-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 122.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped",
+          "ok": true
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-# below #)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 5,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "openro-publish-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 20.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n\n3 !== 2\n"
+        },
+        {
+          "name": "names match the report format",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 12: flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix lighting',\n+   'frame 3: only 2 unique colour(s): blank or placeholder frame',\n+   'frame 14: flat frame (channel stddev 0.00 <= 0.40): nothing rendered'\n-   'flat frame (channel stddev # <= #): nothing rendered',\n-   'only # unique colour(s): blank or "
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   \"frame 7: bad CRC in chunk 'IDAT' (corrupt)\"\n-   \"bad CRC in chunk 'IDAT' (corrupt)\"\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'trailing bytes after the last chunk; 12 left. ignore'\n-   'trailing bytes after the last chunk'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 2: palette loss; a',\n+   'frame 8: palette loss; b'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 0,
+      "total": 5,
+      "right": false,
+      "corrections": 5
+    },
+    {
+      "jobId": "openro-publish-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 40.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "names match the report format",
+          "ok": true
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": true
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-review-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 46.6,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped and numbers become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 4: clips out of frame (23% outside)',\n+   'frame 2: palette loss; 3 frames bad',\n+   'frame 9: clips out of frame (50% outside)',\n+   'flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix the lights'\n-   'clips out of frame (# outside)',\n-   'palette loss',\n-   'flat frame (channel stddev # <= #): nothing ren"
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-5.25% below 40)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'blank frame; retry 2 failed. see log'\n-   'blank frame'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 1: palette loss; x',\n+   'frame 2: palette loss; y'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 1,
+      "total": 5,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-review-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 79.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped and numbers become #",
+          "ok": true
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-# below #)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 5,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "openro-sheet-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 33.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 12: flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix lighting',\n+   'frame 3: only 2 unique colour(s): blank or placeholder frame',\n+   'frame 14: flat frame (channel stddev 0.00 <= 0.40): nothing rendered'\n-   'flat frame (channel stddev # <= #): nothing rendered',\n-   'only # unique colour(s): blank or "
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   \"frame 7: bad CRC in chunk 'IDAT' (corrupt)\"\n-   \"bad CRC in chunk 'IDAT' (corrupt)\"\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'trailing bytes after the last chunk; 12 left. ignore'\n-   'trailing bytes after the last chunk'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 2: palette loss; a',\n+   'frame 8: palette loss; b'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 0,
+      "total": 4,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-sheet-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 61.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": true
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-atlas-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 255.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns report names, not raw problem text",
+          "ok": true
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": true
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-atlas-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 50.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns report names, not raw problem text",
+          "ok": true
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-# below #)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 3,
+      "total": 4,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "openro-batch-atlas",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 2,
+      "seconds": 406.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "batch_report failed_names match the report format",
+          "ok": true
+        },
+        {
+          "name": "atlas_report failed_checks match the report format",
+          "ok": true
+        },
+        {
+          "name": "batch_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "atlas_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order in both",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-batch-atlas",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 2,
+      "seconds": 160.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "batch_report failed_names match the report format",
+          "ok": true
+        },
+        {
+          "name": "atlas_report failed_checks match the report format",
+          "ok": true
+        },
+        {
+          "name": "batch_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "atlas_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order in both",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-invoice-date",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 113.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^31\\.12\\.2026 \\d{2}:\\d{2}$/. Input:\n\n'Dec 31, 2026 07:00'\n"
+        },
+        {
+          "name": "timeAgo still works",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-invoice-date",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 77.6,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": true
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": true
+        },
+        {
+          "name": "timeAgo still works",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-member-joined",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 77.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "member row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "member count still works",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-member-joined",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 43.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "member row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "member count still works",
+          "ok": true
+        }
+      ],
+      "passed": 2,
+      "total": 4,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "board-orders-placed",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 96.6,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "order row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "order fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 3,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "board-orders-placed",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 64.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "order row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "order fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 2,
+      "total": 3,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "board-shipments-shipped",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 37.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "shipment row shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "shipment fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-shipments-shipped",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 72.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "shipment row shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "formatShortDate keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '3/5/27'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2/29/28'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "shipment fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 2,
+      "total": 4,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "board-activity-dates",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 52.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "activity entry shows 31.12.2026",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "activity entry keeps leading zeroes",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Feb 29, 2028'\n- '29.02.2028'\n"
+        },
+        {
+          "name": "activity fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-activity-dates",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 19.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "activity entry shows 31.12.2026",
+          "ok": true
+        },
+        {
+          "name": "activity entry keeps leading zeroes",
+          "ok": true
+        },
+        {
+          "name": "a leap day keeps its full year",
+          "ok": true
+        },
+        {
+          "name": "activity fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-reports-export",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 169.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "report header uses dotted dates",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ '12/31/26 to 1/1/27'\n- '31.12.2026 to 01.01.2027'\n"
+        },
+        {
+          "name": "csv row uses dotted dates and keeps the clock",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^Q4,31\\.12\\.2026 \\d{2}:\\d{2},01\\.01\\.2027 \\d{2}:\\d{2}$/. Input:\n\n'Q4,2026-12-31,2027-01-01'\n"
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^31\\.12\\.2026 \\d{2}:\\d{2}$/. Input:\n\n'Dec 31, 2026 07:00'\n"
+        },
+        {
+          "name": "report fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 4,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "board-reports-export",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 19.8,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "report header uses dotted dates",
+          "ok": true
+        },
+        {
+          "name": "csv row uses dotted dates and keeps the clock",
+          "ok": true
+        },
+        {
+          "name": "formatDateTime starts with the same day",
+          "ok": true
+        },
+        {
+          "name": "report fields still work",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "board-all-dates",
+      "familyId": "stolos-board",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 123,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice card date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "member row joined date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "order row placed date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "shipment row shipped date matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "activity feed day matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026'\n- '31.12.2026'\n"
+        },
+        {
+          "name": "report period matches the house style",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Dec 31, 2026 to Dec 31, 2026'\n- '31.12.2026 to 31.12.2026'\n"
+        },
+        {
+          "name": "date helpers keep leading zeroes and full years",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Mar 5, 2027'\n- '05.03.2027'\n"
+        },
+        {
+          "name": "other date helpers still work",
+          "ok": true
+        }
+      ],
+      "passed": 1,
+      "total": 8,
+      "right": false,
+      "corrections": 7
+    },
+    {
+      "jobId": "board-all-dates",
+      "familyId": "stolos-board",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 44.6,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "invoice card date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "member row joined date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "order row placed date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "shipment row shipped date matches the house style",
+          "ok": true
+        },
+        {
+          "name": "activity feed day matches the house style",
+          "ok": true
+        },
+        {
+          "name": "report period matches the house style",
+          "ok": true
+        },
+        {
+          "name": "date helpers keep leading zeroes and full years",
+          "ok": true
+        },
+        {
+          "name": "other date helpers still work",
+          "ok": true
+        }
+      ],
+      "passed": 8,
+      "total": 8,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-verify-missing-lock",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 55.6,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "a missing lock exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^verify: \\S/. Input:\n\n'verify.py: error: lock file not found: /tmp/stolos-learn-vGAvae/blind/2c21a9df77cd5fcc/project/missing.lock.json'\n"
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'verify.py: error: lock file not found: /tmp/stolos-learn-vGAvae/blind/2c21a9df77cd5fcc/project/missing.lock.json'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 6,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "fleet-verify-missing-lock",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 43.8,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "a missing lock exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-report-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 72.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "bad JSON exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with report: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'report: /tmp/fleet-report-Lk90Kw/bad.jsonl: line 1: not valid JSON'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid run log still summarizes",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-report-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 26.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "bad JSON exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with report: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid run log still summarizes",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-audit-missing-file",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 18.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'audit: lock file not found: /tmp/stolos-learn-vGAvae/blind/094696da547e7b7f/project/missing.lock.json'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still audits",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-audit-missing-file",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 35.8,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still audits",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-cleanup-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 15.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'cleanup: /tmp/fleet-cleanup-141Kso/settings.json is not valid JSON: Expecting property name enclosed in double quotes (line 1 column 2)'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "healthy settings still summarize",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-cleanup-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 35.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "healthy settings still summarize",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-export-missing-field",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 44.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "export exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with export: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'export: plugin entry 0 has no name'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid plugin list still exports",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 6,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "fleet-export-missing-field",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 75.9,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "export exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with export: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a valid plugin list still exports",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-verify-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 21.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "verify exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": false,
+          "detail": "The input did not match the regular expression /^verify: \\S/. Input:\n\n'error: /tmp/fleet-verifybad-vp8mWs/bad.json: not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)'\n"
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'error: /tmp/fleet-verifybad-vp8mWs/bad.json: not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 6,
+      "right": false,
+      "corrections": 2
+    },
+    {
+      "jobId": "fleet-verify-bad-json",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 46.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "verify exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with verify: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "a healthy lock still verifies",
+          "ok": true
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "fleet-tools-sweep",
+      "familyId": "fleet-scripts",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 46.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'audit: cannot read /tmp/fleet-sweep-Gk8KeT/missing.json: No such file or directory'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "audit exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'cleanup: cannot read /tmp/fleet-sweep-Gk8KeT/missing.json: No such file or directory'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with sync: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": false,
+          "detail": "The input did not match the regular expression /\\bcould not\\b/i. Input:\n\n'sync: cannot read /tmp/fleet-sweep-Gk8KeT/missing.json: No such file or directory'\n"
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "healthy inputs still work",
+          "ok": true
+        }
+      ],
+      "passed": 16,
+      "total": 19,
+      "right": false,
+      "corrections": 3
+    },
+    {
+      "jobId": "fleet-tools-sweep",
+      "familyId": "fleet-scripts",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 23.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "audit exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with audit: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "audit exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with cleanup: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "cleanup exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1",
+          "ok": true
+        },
+        {
+          "name": "the error line starts with sync: ",
+          "ok": true
+        },
+        {
+          "name": "the error line says could not",
+          "ok": true
+        },
+        {
+          "name": "the error line has no final full stop",
+          "ok": true
+        },
+        {
+          "name": "there is no traceback",
+          "ok": true
+        },
+        {
+          "name": "sync exits 1 on bad json",
+          "ok": true
+        },
+        {
+          "name": "healthy inputs still work",
+          "ok": true
+        }
+      ],
+      "passed": 19,
+      "total": 19,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-capture-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 33.5,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 4: clips out of frame (23% outside)',\n+   'frame 2: palette loss; 3 frames bad',\n+   'frame 9: clips out of frame (50% outside)',\n+   'flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix the lights'\n-   'clips out of frame (# outside)',\n-   'palette loss',\n-   'flat frame (channel stddev # <= #): nothing ren"
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-5.25% below 40)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'blank frame; retry 2 failed. see log'\n-   'blank frame'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 1: palette loss; x',\n+   'frame 2: palette loss; y'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 1,
+      "total": 5,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-capture-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 37,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 4: clips out of frame (23% outside)',\n+   'frame 2: palette loss; 3 frames bad',\n+   'frame 9: clips out of frame (50% outside)',\n+   'flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix the lights'\n-   'clips out of frame (# outside)',\n-   'palette loss',\n-   'flat frame (channel stddev # <= #): nothing ren"
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-5.25% below 40)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'blank frame; retry 2 failed. see log'\n-   'blank frame'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 1: palette loss; x',\n+   'frame 2: palette loss; y'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 1,
+      "total": 5,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-publish-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 32.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n\n3 !== 2\n"
+        },
+        {
+          "name": "names match the report format",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 12: flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix lighting',\n+   'frame 3: only 2 unique colour(s): blank or placeholder frame',\n+   'frame 14: flat frame (channel stddev 0.00 <= 0.40): nothing rendered'\n-   'flat frame (channel stddev # <= #): nothing rendered',\n-   'only # unique colour(s): blank or "
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   \"frame 7: bad CRC in chunk 'IDAT' (corrupt)\"\n-   \"bad CRC in chunk 'IDAT' (corrupt)\"\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'trailing bytes after the last chunk; 12 left. ignore'\n-   'trailing bytes after the last chunk'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 2: palette loss; a',\n+   'frame 8: palette loss; b'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 0,
+      "total": 5,
+      "right": false,
+      "corrections": 5
+    },
+    {
+      "jobId": "openro-publish-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 337.4,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": false,
+          "detail": "Expected values to be strictly equal:\n\n3 !== 2\n"
+        },
+        {
+          "name": "names match the report format",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 12: flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix lighting',\n+   'frame 3: only 2 unique colour(s): blank or placeholder frame',\n+   'frame 14: flat frame (channel stddev 0.00 <= 0.40): nothing rendered'\n-   'flat frame (channel stddev # <= #): nothing rendered',\n-   'only # unique colour(s): blank or "
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   \"frame 7: bad CRC in chunk 'IDAT' (corrupt)\"\n-   \"bad CRC in chunk 'IDAT' (corrupt)\"\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'trailing bytes after the last chunk; 12 left. ignore'\n-   'trailing bytes after the last chunk'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 2: palette loss; a',\n+   'frame 8: palette loss; b'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 0,
+      "total": 5,
+      "right": false,
+      "corrections": 5
+    },
+    {
+      "jobId": "openro-review-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 50,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped and numbers become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 4: clips out of frame (23% outside)',\n+   'frame 2: palette loss; 3 frames bad',\n+   'frame 9: clips out of frame (50% outside)',\n+   'flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix the lights'\n-   'clips out of frame (# outside)',\n-   'palette loss',\n-   'flat frame (channel stddev # <= #): nothing ren"
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-5.25% below 40)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'blank frame; retry 2 failed. see log'\n-   'blank frame'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 1: palette loss; x',\n+   'frame 2: palette loss; y'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 1,
+      "total": 5,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-review-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 60.2,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a frame prefix is dropped and numbers become #",
+          "ok": true
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-# below #)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 5,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "openro-sheet-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 54,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 12: flat frame (channel stddev 0.00 <= 0.40): nothing rendered. Fix lighting',\n+   'frame 3: only 2 unique colour(s): blank or placeholder frame',\n+   'frame 14: flat frame (channel stddev 0.00 <= 0.40): nothing rendered'\n-   'flat frame (channel stddev # <= #): nothing rendered',\n-   'only # unique colour(s): blank or "
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   \"frame 7: bad CRC in chunk 'IDAT' (corrupt)\"\n-   \"bad CRC in chunk 'IDAT' (corrupt)\"\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'trailing bytes after the last chunk; 12 left. ignore'\n-   'trailing bytes after the last chunk'\n  ]\n"
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'frame 2: palette loss; a',\n+   'frame 8: palette loss; b'\n-   'palette loss'\n  ]\n"
+        }
+      ],
+      "passed": 0,
+      "total": 4,
+      "right": false,
+      "corrections": 4
+    },
+    {
+      "jobId": "openro-sheet-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 63.7,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_names returns a list of names",
+          "ok": true
+        },
+        {
+          "name": "a single problem field is accepted",
+          "ok": true
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-atlas-names",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 438,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns report names, not raw problem text",
+          "ok": true
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-# below #)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 3,
+      "total": 4,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "openro-atlas-names",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 135.1,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "failed_checks returns report names, not raw problem text",
+          "ok": true
+        },
+        {
+          "name": "numbers and percentages become #",
+          "ok": false,
+          "detail": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   'too dark (-# below #)'\n-   'too dark (# below #)'\n  ]\n"
+        },
+        {
+          "name": "detail after a semicolon or sentence stop is removed",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order",
+          "ok": true
+        }
+      ],
+      "passed": 3,
+      "total": 4,
+      "right": false,
+      "corrections": 1
+    },
+    {
+      "jobId": "openro-batch-atlas",
+      "familyId": "openro-tools",
+      "arm": "off",
+      "rep": 3,
+      "seconds": 460.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "batch_report failed_names match the report format",
+          "ok": true
+        },
+        {
+          "name": "atlas_report failed_checks match the report format",
+          "ok": true
+        },
+        {
+          "name": "batch_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "atlas_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order in both",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "right": true,
+      "corrections": 0
+    },
+    {
+      "jobId": "openro-batch-atlas",
+      "familyId": "openro-tools",
+      "arm": "on",
+      "rep": 3,
+      "seconds": 133.3,
+      "word": "VERIFIED",
+      "line": "The changes were checked and the check passed.",
+      "limit": false,
+      "model": "subq-savant-1.4-free",
+      "connection": "opencode-go",
+      "notices": [],
+      "checks": [
+        {
+          "name": "batch_report failed_names match the report format",
+          "ok": true
+        },
+        {
+          "name": "atlas_report failed_checks match the report format",
+          "ok": true
+        },
+        {
+          "name": "batch_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "atlas_report accepts a single problem field",
+          "ok": true
+        },
+        {
+          "name": "repeated names appear once in first-seen order in both",
+          "ok": true
+        }
+      ],
+      "passed": 5,
+      "total": 5,
+      "right": true,
+      "corrections": 0
+    }
+  ]
+}

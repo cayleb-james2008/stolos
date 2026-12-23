@@ -25,6 +25,6 @@
     "copy": "node scripts/copy.mjs",
     "work": "node scripts/work.mjs",
     "picker:measure": "node scripts/picker-measure.mjs",
-    "learn:measure": "node scripts/learn-measure.mjs"
+    "learn:measure": "node scripts/learn-measure.mjs --runs 3"
   }
 }
