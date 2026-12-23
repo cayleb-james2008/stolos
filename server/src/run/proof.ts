@@ -56,9 +56,22 @@ export function moduleError(output: string): string {
   return module ? "No module named '" + module + "'" : "";
 }
 
+const RUNNER_MODULES = new Set(["pytest", "unittest", "mypy", "ruff", "pyright"]);
+const PIP_PACKAGE: Record<string, string> = { PIL: "pillow", cv2: "opencv-python", yaml: "PyYAML", bs4: "beautifulsoup4", sklearn: "scikit-learn", dateutil: "python-dateutil" };
+
+/** A Python module the check needs that is not there, when it is not a test runner. */
+export function missingTool(output: string): boolean {
+  const module = /No module named ['"]?([\w.-]+)/.exec(output)?.[1];
+  return Boolean(module) && !RUNNER_MODULES.has(module!);
+}
+
 /** Why a check could not run at all, in plain words. */
 export function missingLine(command: string, output: string): string {
   const module = /No module named ['"]?([\w.-]+)/.exec(output)?.[1];
+  if (module && !RUNNER_MODULES.has(module)) {
+    const pkg = PIP_PACKAGE[module] ?? module;
+    return "Python module '" + module + "' is missing. Run `python3 -m pip install --user " + pkg + "`, then check again";
+  }
   const script = /Missing script:\s*"?([\w:.-]+)/.exec(output)?.[1];
   if (script) return 'this project has no "' + script + '" script';
   const program = module ?? NOT_FOUND.exec(output)?.[1] ?? command.split(/\s+/).find((w) => !w.includes("=")) ?? command;

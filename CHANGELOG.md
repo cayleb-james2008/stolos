@@ -31,10 +31,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- A failing project check is never shown as "Done and checked" because a smaller check passed. A missing Python module
-  in the project's own check output (such as PIL) counts as a failure and is named in the result. The same failing check,
-  or a check that cannot run on this computer, is asked to run once only, and a shell check that repeats gets one word
-  from Stolos to stop.
+- Python packages installed for your user in `~/.local/lib/pythonX.Y` are now readable in the sealed box, so a project check
+  that needs Pillow or another user-installed module runs there and can end VERIFIED. A module that is still missing
+  makes the check one that could not run in Stolos: the result names the module and one `pip install --user` command,
+  never says it was already failing before, and never says VERIFIED; a smaller passing check does not cover it. The
+  same failing or unrunnable check is asked to run once only, and a shell check that repeats gets one word from Stolos
+  to stop.
 - In "Whole computer" mode, programs the agent started in the background now end with their run: when the run is
   removed and when Stolos stops. Programs the run did not start are left alone.
 - After a crash or a restart of the computer, Stolos comes back by itself: the systemd unit restarts on failure, so a

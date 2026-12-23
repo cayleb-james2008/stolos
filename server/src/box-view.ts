@@ -1,5 +1,5 @@
 // What is visible inside the box, as bubblewrap mounts. Later mounts hide earlier ones.
-import { existsSync, lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { claudeMounts } from "./box-claude.ts";
@@ -143,6 +143,15 @@ function home(shown: string[], reach: string[], scratch: Scratch | null): { args
     if (path === agents) show(agents);
     else args.push(...layered(["--ro-bind-try", path, path]));
   }
+  // Python packages installed for the user: only the interpreter folders, not other libraries in ~/.local/lib.
+  const pyLib = join(root, ".local/lib");
+  try {
+    for (const entry of readdirSync(pyLib, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith("python")) continue;
+      const path = join(pyLib, entry.name);
+      args.push(...layered(["--ro-bind-try", path, path]));
+    }
+  } catch {}
   const gitSecrets = join(root, ".config/git/credentials");
   args.push(...mask([gitSecrets]));
   // NuGet.Config can hold feed passwords.

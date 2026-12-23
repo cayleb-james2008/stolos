@@ -26,8 +26,6 @@ const TAIL_BYTES = 8 * 1024;
 /** A longer output keeps its end. */
 const MAX_OUTPUT = 4 * 1024 * 1024;
 const NOT_THERE = /No module named|command not found|Missing script:|could not determine executable to run|No rule to make target|no such command/i;
-/** Python modules that are check runners themselves when they are missing. */
-const RUNNER_MODULES = new Set(["pytest", "unittest", "mypy", "ruff", "pyright"]);
 const ANSI = /\x1b(?:\[[0-9;?]*[ -\/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[()][A-Z0-9]|[=>78])/g;
 
 function lastBytes(text: string): string {
@@ -38,17 +36,17 @@ function lastBytes(text: string): string {
   return bytes.toString("utf8", from);
 }
 
-/** The check itself is not there, so nothing ran. A missing module that the project's own code imports is a failure. */
-export function isMissing(exit: number | null, tail: string, command = ""): boolean {
+/** The check itself is not there, so nothing ran. A missing Python module is a missing tool, not a failure of the change. */
+export function isMissing(exit: number | null, tail: string): boolean {
   if (exit === 127) return true;
-  if (!exit || summarize(tail).failed !== null) return false;
+  if (!exit) return false;
+  const summary = summarize(tail);
+  if ((summary.failed ?? 0) > 0) return false;
+  if (/No module named ['"]?([\w.-]+)/.test(tail)) return true;
+  if (summary.failed !== null) return false;
   if (/^npm (error|ERR!) Missing script:/m.test(tail)) return true;
   if (tail.trim().split("\n").length > 6 || !NOT_THERE.test(tail)) return false;
-  const module = /No module named ['"]?([\w.-]+)/.exec(tail)?.[1];
-  if (!module) return true;
-  if (RUNNER_MODULES.has(module)) return true;
-  const asked = new RegExp("\\b(?:python[\\d.]*|py)\\s+-m\\s+" + module.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b");
-  return asked.test(command);
+  return true;
 }
 
 export async function runCheck(opts: {
@@ -66,7 +64,7 @@ export async function runCheck(opts: {
   let timedOut = false;
   const done = (exit: number | null): CheckRun => {
     const output = raw.replace(ANSI, "").slice(-MAX_OUTPUT);
-    return { command: opts.command, exit, seconds: (Date.now() - started) / 1000, timedOut, missing: isMissing(exit, output, opts.command), tail: lastBytes(output), output, summary: summarize(output) };
+    return { command: opts.command, exit, seconds: (Date.now() - started) / 1000, timedOut, missing: isMissing(exit, output), tail: lastBytes(output), output, summary: summarize(output) };
   };
   if (opts.signal?.aborted) return done(null);
 

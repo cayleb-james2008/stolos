@@ -31,7 +31,8 @@ what is kept from it and where the protection stops. Read the gaps before you ru
 
 ## Inside the box
 
-- **Reads:** the system, your tool folders and git settings, and, read-only, Desktop, Documents, Downloads, Music,
+- **Reads:** the system, your tool folders and git settings (including Python packages installed for your user in
+  `~/.local/lib/pythonX.Y`), and, read-only, Desktop, Documents, Downloads, Music,
   Pictures, Videos, your notes folder and the folders holding your other projects. The rest of your home folder is
   not there.
 - **Writes:** the project folder (your real disk) and a `/tmp` of the run's own. Git hooks and git settings are
