@@ -19,12 +19,18 @@ function RuleRow({ rule, onOpenRun, onProblem }: { rule: Rule; onOpenRun?: (id: 
     }
     setBusy(false);
   };
+  const proved = (rule.provedIn ?? []).map((p) => p.name);
+  const where = !rule.projectId
+    ? proved.length >= 2 ? " Proved in " + proved.join(" and ") + ". Holds in every project." : " Holds in every project."
+    : "";
+  const form = rule.form && rule.form !== "lesson" && rule.formPath ? rule.form : null;
   return (
     <li className="space-y-1.5 border-t border-hairline pt-3 first:border-0 first:pt-0">
       <p className="break-words">{rule.text}</p>
       <p className="text-meta break-words text-ink-3">
         {rightLine(rule)}
-        {!rule.projectId && " Holds in every project."}
+        {where}
+        {form && <>{" "}Now a {form} at <code className="break-all">{rule.formPath}</code>.</>}
         {rule.from.said && <>{" "}You had said: <q>{rule.from.said}</q></>}
       </p>
       {rule.staleFor && <p className="text-meta break-words text-ink-3">Waiting to be tried again on {rule.staleFor.model}.</p>}

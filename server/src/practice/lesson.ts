@@ -1,6 +1,8 @@
 // From one corrected session to a kept rule, or to nothing. Every claim that is saved was measured here, and every
 // measurement is written down at once, so that a practice that is broken off goes on where it was.
 import fs from "node:fs";
+import path from "node:path";
+import { runCheck } from "../checks.ts";
 import type { Runs } from "../run/runs.ts";
 import type { SessionRec } from "../types.ts";
 import { redactSecrets } from "../project-memory.ts";
@@ -12,6 +14,7 @@ import type { Exam } from "./exams.ts";
 import { judge } from "./judge.ts";
 import type { Pending, Right, Rule } from "./learned.ts";
 import { MIN_RIGHT, START_WEIGHT, TRIES, verdict, type Counts } from "./odds.ts";
+import { formOf, writeForm, type FormSpec } from "./forms.ts";
 import { tokens } from "../picker.ts";
 import { rehearse, withCopy, type Model, type Source } from "./rehearse.ts";
 
@@ -190,6 +193,33 @@ async function measure(job: Job, source: Source, exam: Pick<Exam, "tree" | "mess
   return counts;
 }
 
+/** One try of a smaller form on a real job: the form lives in the copy and the lesson line is not in the message. */
+async function formAttempt(job: Job, source: Source, exam: Pick<Exam, "tree" | "message" | "must">, draft: Rule, spec: FormSpec, known: string[]): Promise<boolean> {
+  const { runs } = job;
+  const signal = limited(job);
+  return withCopy(runs, source, exam.tree, signal, async (copy) => {
+    if (!writeForm(copy.dir, draft)) return false;
+    const base = (await runs.snapshots.take(copy.dir)).tree;
+    const form = { kind: spec.kind, text: spec.text, path: spec.path };
+    const { reply } = await rehearse(runs, copy, { message: exam.message, rules: known, form, model: job.model, signal });
+    if (!(await judge(runs, copy, { message: exam.message, must: exam.must, reply, base }, job.model, () => limited(job)))) return false;
+    if (spec.kind !== "check") return true;
+    const tmp = path.join(runs.store.dir, "tmp", "form-" + draft.id);
+    fs.mkdirSync(tmp, { recursive: true });
+    const run = await runCheck({ box: { project: copy.dir, tmp, offline: true }, command: "sh " + spec.path, timeoutMs: 30_000, signal });
+    return run.exit === 0;
+  });
+}
+
+/** A form is kept only when it earns the job on its own: right every try with it and no lesson line in the message. */
+async function formEarns(job: Job, source: Source, exam: Pick<Exam, "tree" | "message" | "must">, draft: Rule): Promise<boolean> {
+  const spec = formOf(draft);
+  if (!spec) return false;
+  const known = job.runs.learned.textFor(source.projectId);
+  for (let i = 0; i < TRIES; i++) if (!(await formAttempt(job, source, exam, draft, spec, known))) return false;
+  return true;
+}
+
 /** An old rule tried again on its saved real job under a new model: it is trusted there only if it still helps. */
 export async function retestRule(runs: Runs, rule: Rule, exam: Exam, model: Model, signal: AbortSignal, limitMs: number): Promise<void> {
   const source = sourceOf(runs, exam.projectId);
@@ -290,10 +320,12 @@ export async function learnFrom(job: Job): Promise<void> {
   const sim = similarTries(pending);
   const plus = (a: Right, b: Right): Right => [a[0] + b[0], a[1] + b[1]];
   const now = Date.now();
-  const rule: Rule = {
+  const projectName = runs.store.getProject(source.projectId)?.name ?? source.projectId;
+  const base: Rule = {
     id: uid("rule"), text: lesson.rule, projectId: source.projectId,
     // Written by a model from one project: it reaches others only when the user says so.
     ...(lesson.general ? { everywhere: "suggested" as const } : {}),
+    provedIn: [{ projectId: source.projectId, name: projectName }],
     from: { projectId: source.projectId, sessionId: session.id, title: session.title, asked: words(candidate.asked), said: words(said) },
     right: { with: plus(own.with, sim.with), without: plus(own.without, sim.without) },
     at: now,
@@ -301,7 +333,14 @@ export async function learnFrom(job: Job): Promise<void> {
     weight: START_WEIGHT,
     usedAt: now,
   };
+  // The smallest thing that holds it is tried on the real job: only when it does at least as well as the line,
+  // without the line in the message, is the lesson turned into that form. Otherwise it stays a lesson.
+  const draft: Rule = lesson.form !== "lesson" && lesson.formText ? { ...base, form: lesson.form, formText: lesson.formText } : base;
+  const spec = formOf(draft);
+  const keptForm = spec && (await formEarns(job, source, exam, draft)) ? spec : null;
+  const rule: Rule = keptForm ? { ...base, form: keptForm.kind, formText: draft.formText, formPath: keptForm.path } : base;
   const kept = runs.learned.add(rule);
+  if (kept.form && kept.form !== "lesson") writeForm(source.path, kept);
   runs.learned.exams.save({ ...exam, ruleId: kept.id, projectId: source.projectId, at: kept.at });
-  runs.events.emit(session.id, "learned", { id: kept.id, text: kept.text, right: kept.right, general: lesson.general });
+  runs.events.emit(session.id, "learned", { id: kept.id, text: kept.text, right: kept.right, general: lesson.general, ...(kept.form ? { form: kept.form } : {}) });
 }

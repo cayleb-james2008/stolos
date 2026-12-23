@@ -36,6 +36,12 @@ export type Rule = {
   weight?: number;
   /** A model change to try it again on before it is trusted again. */
   staleFor?: { connection?: string; model: string };
+  /** Projects where it was proved on real jobs. Proved in two, it holds in every project. */
+  provedIn?: { projectId: string; name: string }[];
+  /** The smaller thing that holds it, when it is no longer a line in the agent's message. */
+  form?: "lesson" | "check" | "skill" | "tool" | "role";
+  /** Where that check, skill, tool or role lives in the project. */
+  formPath?: string;
 };
 /** A lesson that is no longer active, with the reason, shown where it was listed. */
 export type Retired = {
