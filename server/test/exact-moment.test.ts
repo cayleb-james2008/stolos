@@ -1,31 +1,34 @@
-// Where a request says a value must be read or saved at a certain moment, the agent reads the file again there on
-// every write path and keeps what the old place did.
+// A value the request reads or saves at a certain moment is decided only at that moment, on every write path:
+// the read at execution decides the snapshot, never bytes kept from the preview. A file changed while the write
+// waited is restored to the bytes read when the write ran, not to the preview's bytes.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { instructions, REMINDER } from "../src/run/prompt.ts";
 
-test("the instructions require acting at the moment the request names, on every write path", () => {
+test("a file changed while the write waited keeps the bytes read at execution, not the preview", () => {
   const text = instructions(true);
   const step2 = text.slice(text.indexOf("2. Find how the code does this today"), text.indexOf("3. Put each example"));
-  assert.match(step2, /certain moment/i);
-  assert.match(step2, /when its write runs, not when its preview is shown/i);
-  assert.match(step2, /read the file again at that moment/i);
-  assert.match(step2, /even if the preview already read its bytes/i);
-  assert.match(step2, /save those new bytes/i);
-  assert.match(step2, /every write path/i);
-  assert.match(step2, /every path that used the old place must still do it/i);
+  assert.match(step2, /that moment is the only thing that decides/i);
+  assert.match(step2, /never save, stage, copy or reuse bytes from the preview/i);
+  assert.match(step2, /delete the old path/i);
+  assert.match(step2, /changed while the write waited/i);
+  assert.match(step2, /bytes read when the write ran, not the preview's bytes/i);
+  assert.match(step2, /every write path that saves a snapshot/i);
+  assert.match(step2, /previews save nothing/i);
+  assert.match(step2, /rejected, failed or unchanged write saves no snapshot/i);
   assert.match(step2, /binary bytes kept exactly/i);
   assert.match(step2, /created files removed/i);
   assert.match(step2, /symlink and secret targets refused/i);
 });
 
-test("the reminder beside every message repeats the timing and path rule", () => {
-  assert.match(REMINDER, /certain moment/i);
-  assert.match(REMINDER, /when the write runs, not when its preview is shown/i);
-  assert.match(REMINDER, /read the file again at that moment/i);
-  assert.match(REMINDER, /even if the preview already read it/i);
-  assert.match(REMINDER, /every write path/i);
-  assert.match(REMINDER, /old place/i);
+test("the reminder beside every message repeats the execution-only snapshot rule", () => {
+  assert.match(REMINDER, /that moment alone decides/i);
+  assert.match(REMINDER, /never stage or reuse preview bytes/i);
+  assert.match(REMINDER, /delete the old path/i);
+  assert.match(REMINDER, /changed while the write waited/i);
+  assert.match(REMINDER, /bytes read at execution/i);
+  assert.match(REMINDER, /a preview saves nothing/i);
+  assert.match(REMINDER, /rejected, failed or unchanged writes save nothing/i);
   assert.match(REMINDER, /binary bytes kept exactly/i);
   assert.match(REMINDER, /created files removed/i);
   assert.match(REMINDER, /symlink and secret targets refused/i);
