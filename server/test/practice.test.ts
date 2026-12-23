@@ -22,7 +22,7 @@ test("a corrected request becomes a rule with its evidence, and it goes next to 
   // The two answers with the rule were worded differently, and both count.
   const [rule] = practice.state().rules;
   assert.equal(rule?.text, RULE);
-  assert.deepEqual(rule!.right, { with: [2, 2], without: [0, 2] });
+  assert.deepEqual(rule!.right, { with: [4, 4], without: [0, 4] });
   assert.equal(rule!.projectId, f.projectId);
   assert.equal(rule!.everywhere, undefined);
   assert.equal(rule!.from.said, "no, write it like 31.12.2026");
@@ -30,8 +30,8 @@ test("a corrected request becomes a rule with its evidence, and it goes next to 
   assert.equal(f.runs.learned.exams.all()[0]?.must, MUST);
   const today = practice.state().today;
   assert.equal(today.sessions, 1);
-  // Coach, two proofs, two attempts with the rule and one without, each judged: nine runs.
-  assert.equal(today.tokens, 900);
+  // Coach, two proofs, and two tries with the rule and two without on each of two jobs, each judged: nineteen runs.
+  assert.equal(today.tokens, 1900);
 
   // The screen never heard of the hidden runs, and nothing of them is left.
   assert.ok(f.events.some((e) => e.type === "learned.updated" && e.data.practising));
@@ -169,19 +169,19 @@ test("broken off in the middle, it goes on later without measuring anything agai
   const hang = [{ say: "thinking" }, { hang: true }];
   f.behave([JUDGE, COACH, WITH_RULE, { match: "format the date", do: hang }]);
   const first = f.practise();
-  await f.until(() => f.pending()?.with[0] === 2 && f.inCopies().length, "the try without the rule", 120_000);
+  await f.until(() => f.pending()?.with[0] === 2 && f.pending()?.with[1] === 2 && f.inCopies().length, "the try without the rule", 120_000);
   await first.close();
   const saved = f.pending()!;
   assert.equal(saved.errors, 0, "stopping it uses up no try");
-  assert.deepEqual([saved.proof, saved.with, saved.without, saved.spent], [{ first: true, fixed: true }, [2, 2], undefined, true]);
-  // From here on the coach would find nothing, the proof would fail and the rule would not help.
-  f.behave([{ match: "Practice review", do: [{ say: '{"rule": null}' }] }, JUDGE, { match: "format the date", do: [wrong] }]);
+  assert.deepEqual([saved.proof, saved.with, saved.without, saved.spent], [{ first: true, fixed: true }, [2, 2], [0, 0], true]);
+  // From here on the coach would find nothing and the proof would fail; the rest of the measurement goes on.
+  f.behave([{ match: "Practice review", do: [{ say: '{"rule": null}' }] }, JUDGE, WITH_RULE, { match: "format the date", do: [wrong] }]);
   await f.runs.dispose();
   const again = f.make();
   // The day is full: a session that was already counted is still finished.
   for (let i = 0; i < 2; i++) again.runs.learned.spend();
   await f.judged(f.practise(again.runs), again.runs);
-  assert.deepEqual(again.runs.learned.rules()[0]?.right, { with: [2, 2], without: [0, 2] });
+  assert.deepEqual(again.runs.learned.rules()[0]?.right, { with: [4, 4], without: [0, 4] });
   assert.equal(again.runs.learned.today().sessions, 3, "counted once");
 });
 
@@ -291,5 +291,6 @@ test("coach and judge get no rules and no reminder; attempts get exactly the rul
   };
   await f.judged(f.practise());
   assert.equal(f.runs.learned.rules()[0]?.text, RULE);
-  assert.deepEqual(given, [RULE + " + A KEPT RULE", RULE + " + A KEPT RULE", "A KEPT RULE"]);
+  const withRule = RULE + " + A KEPT RULE";
+  assert.deepEqual(given, [withRule, withRule, "A KEPT RULE", "A KEPT RULE", withRule, withRule, "A KEPT RULE", "A KEPT RULE"]);
 });
