@@ -7,12 +7,14 @@ import type { ConnectionInfo } from "../connections.ts";
 import type { SessionRec } from "../types.ts";
 import { findAll, type Candidate } from "./find.ts";
 import { learnFrom, retestRule } from "./lesson.ts";
-import type { Cost, Pending, Retired, Rule } from "./learned.ts";
-import type { Model } from "./rehearse.ts";
+import type { Cost, Last, Pending, Retired, Rule } from "./learned.ts";
+import { TOKENS_A_DAY } from "./odds.ts";
+import { Refused, type Model } from "./rehearse.ts";
 import { TooBig } from "./stage.ts";
 
 const IDLE_MS = 3 * 60_000;
 const MINUTE = 60_000;
+/** What practice may start in one day before it waits for tomorrow, on top of the service's own free limit. */
 const SESSIONS_A_DAY = 3;
 /** A connection is left alone when a usage window of it is fuller than this, and asked about it this seldom. */
 const USAGE_MAX = 60;
@@ -20,7 +22,14 @@ const USAGE_EVERY = 10 * MINUTE;
 /** A free model takes nothing from a plan. */
 const FREE = /(-|:)free$/;
 
-export type State = { rules: Rule[]; retired: Retired[]; practising: { title: string } | null; today: Cost };
+export type State = { rules: Rule[]; retired: Retired[]; practising: { title: string } | null; today: Cost; last: Last | null };
+
+/** The start of tomorrow, so a refused free call is not tried again today. */
+const tomorrow = (): number => {
+  const date = new Date();
+  date.setHours(24, 0, 0, 0);
+  return date.getTime();
+};
 
 const idleSetting = (): number => {
   const n = Number(process.env.FLEET_IDE_PRACTICE_MS || IDLE_MS);
@@ -77,7 +86,13 @@ export class Practice {
   }
 
   state(): State {
-    return { rules: this.runs.learned.rules(), retired: this.runs.learned.retired(), practising: this.practising, today: this.runs.learned.today() };
+    return { rules: this.runs.learned.rules(), retired: this.runs.learned.retired(), practising: this.practising, today: this.runs.learned.today(), last: this.runs.learned.last() };
+  }
+
+  /** Whether the day still has room for another practice, in sessions and tokens. */
+  private canSpend(): boolean {
+    const today = this.runs.learned.today();
+    return today.sessions < SESSIONS_A_DAY && today.tokens < TOKENS_A_DAY;
   }
 
   forget(id: string): boolean {
@@ -120,6 +135,11 @@ export class Practice {
     if (!this.quiet() || !boxStatus().ready) return;
     const abort = new AbortController();
     const done = this.next(abort.signal).catch((err) => {
+      // A free service that refused or is used up is not an error for him: practice waits quietly until tomorrow.
+      if (err instanceof Refused) {
+        this.waitUntil = tomorrow();
+        return;
+      }
       this.waitUntil = Date.now() + this.idleMs;
       console.error("[fleet-ide] practice: " + String((err as Error).message || err));
     });
@@ -151,6 +171,26 @@ export class Practice {
     return freeOf(await list());
   }
 
+  /** A free model for an old lesson: its own saved session's when that is free, else a connected free model. */
+  private async modelForRule(rule: Rule): Promise<Model | null> {
+    const session = this.runs.store.getSession(rule.from.sessionId);
+    const own = session ? modelFor(session) : null;
+    if (own && (FREE.test(own.model!) || !this.runs.connections)) return own;
+    if (!this.runs.connections) return null;
+    return freeOf(await this.connectionList());
+  }
+
+  /** The model to try a stale lesson on: the one he changed to, only when it is on a free connection and free. */
+  private async modelForStale(rule: Rule): Promise<Model | null> {
+    const m = rule.staleFor;
+    if (!m) return null;
+    const usable = m.connection === "opencode-go" || (m.connection === "openrouter" && /:free$/.test(m.model));
+    if (!usable) return null;
+    if (FREE.test(m.model) || !this.runs.connections) return m;
+    const info = (await this.connectionList()).find((c) => c.id === m.connection);
+    return info?.models.find((x) => x.id === m.model)?.free ? m : null;
+  }
+
   /** What to go on with: an unfinished practice first, else the newest session with something to learn. */
   private async pick(): Promise<Found | null> {
     const { store, learned, events } = this.runs;
@@ -160,7 +200,7 @@ export class Practice {
     for (const session of store.listSessions().sort((a, b) => begun(b) - begun(a))) {
       if (session.status === "running" || session.status === "attention" || learned.judged(session.id) === session.turns) continue;
       // The day's limit holds for new sessions; one already counted may be finished.
-      if (learned.today().sessions >= SESSIONS_A_DAY && !learned.unfinished(session.id, session.turns)?.spent) continue;
+      if (!this.canSpend() && !learned.unfinished(session.id, session.turns)?.spent) continue;
       const key = session.id + "@" + session.turns;
       if (this.empty.has(key)) continue;
       const candidates = session.turns > 0 ? findAll(events.eventsFor(session.id)) : [];
@@ -175,23 +215,23 @@ export class Practice {
     return null;
   }
 
-  /** An old rule becomes untrusted when the model changes: try it again on its saved real job before trusting it. */
-  private async retestStale(signal: AbortSignal): Promise<boolean> {
+  /**
+   * An old rule that is waiting: untrusted after a model change, or fading. Try it again on its saved real job on a
+   * free connection, and keep or drop it on the result. `kind` "model" first, then "fading".
+   */
+  private async retest(signal: AbortSignal, kind: "model" | "fading"): Promise<boolean> {
     const { learned } = this.runs;
-    // Only a service the practice box can use: never his Claude or ChatGPT plan.
-    const runnable = (r: Rule) => {
-      const m = r.staleFor;
-      return Boolean(m && (m.connection === "opencode-go" || (m.connection === "openrouter" && /:free$/.test(m.model))));
-    };
-    const rule = learned.rules().find((r) => r.staleFor && runnable(r));
-    const model = rule?.staleFor;
-    if (!rule || !model) return false;
-    const exam = learned.exams.all().find((e) => e.ruleId === rule.id && !e.kind);
+    if (!this.canSpend()) return false;
+    const exams = learned.exams.all().filter((e) => !e.kind);
+    const rule = kind === "model" ? learned.rules().find((r) => r.staleFor) : learned.fading().find((r) => exams.some((e) => e.ruleId === r.id));
+    if (!rule) return false;
+    const exam = exams.find((e) => e.ruleId === rule.id);
     if (!exam) {
       learned.retire(rule.id, "dropped", "The model changed and there was no saved job to try it again on.");
       return true;
     }
-    if (learned.today().sessions >= SESSIONS_A_DAY || !(await this.free(model))) return false;
+    const model = kind === "model" ? await this.modelForStale(rule) : await this.modelForRule(rule);
+    if (!model || !(await this.free(model))) return false;
     this.practising = { title: "Checking an old lesson on " + model.model };
     this.tell();
     try {
@@ -204,11 +244,21 @@ export class Practice {
       this.practising = null;
       this.tell();
     }
+    // He may have forgotten the lesson while it was tried: then there is nothing to report.
+    const kept = Boolean(learned.find(rule.id));
+    if (kept || learned.retired().some((r) => r.id === rule.id)) {
+      const line = kind === "fading"
+        ? "Practised “" + rule.text + "”: " + (kept ? "kept the lesson." : "dropped the lesson.")
+        : "Practised an old lesson on " + (model.model ?? "a new model") + ": " + (kept ? "kept the lesson." : "dropped the lesson.");
+      learned.noteLast({ at: Date.now(), line });
+      this.tell();
+    }
     return true;
   }
 
   private async next(signal: AbortSignal): Promise<void> {
-    if (await this.retestStale(signal)) return;
+    if (await this.retest(signal, "model")) return;
+    if (await this.retest(signal, "fading")) return;
     const found = await this.pick();
     // He may have asked for something while the list was read.
     if (!found || signal.aborted || this.runs.working) return;
@@ -221,11 +271,17 @@ export class Practice {
     this.practising = { title: session.title };
     this.tell();
     try {
-      await learnFrom({ runs: this.runs, session, candidates, model: found.model, pending, signal, limitMs: limitFor(chosen.seconds) });
+      const kept = await learnFrom({ runs: this.runs, session, candidates, model: found.model, pending, signal, limitMs: limitFor(chosen.seconds) });
       learned.finish(session.id, session.turns);
+      if (kept !== undefined) learned.noteLast({ at: Date.now(), line: "Practised “" + session.title + "”: " + (kept ? "kept a lesson." : "no lesson kept.") });
     } catch (err) {
       // Broken off by him or by a shutdown: what was measured is saved and no try is used up.
       if (signal.aborted) return;
+      // A free service that refused or is used up: keep what was measured and try again tomorrow, with no error.
+      if (err instanceof Refused) {
+        this.waitUntil = tomorrow();
+        return;
+      }
       pending.errors++;
       // Once more later; after that the session counts as judged.
       if (pending.errors > 1 || err instanceof TooBig) learned.finish(session.id, session.turns);

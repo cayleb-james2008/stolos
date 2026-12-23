@@ -5,6 +5,7 @@ import type { Runs } from "../run/runs.ts";
 import { forgetProject } from "../box.ts";
 import type { FleetEvent, SessionRec } from "../types.ts";
 import type { Form } from "./types.ts";
+import { TOKENS_A_DAY } from "./odds.ts";
 import { uid } from "../util.ts";
 import { practiceRoot, removeFolder } from "./leftovers.ts";
 import { stage } from "./stage.ts";
@@ -12,6 +13,8 @@ import { checkouts } from "./worktrees.ts";
 
 /** A run that did not come to a normal end says nothing about a rule. */
 export class Interrupted extends Error {}
+/** The free service refused the call, or its free limit is used up: practice waits quietly. */
+export class Refused extends Error {}
 
 /** The model to practise with: the one of the original run. */
 export type Model = Pick<SessionRec, "connection" | "model" | "effort">;
@@ -48,6 +51,7 @@ export async function rehearse(runs: Runs, copy: Copy, opts: { message: string; 
   const { store } = runs;
   const { signal } = opts;
   signal.throwIfAborted();
+  if (runs.learned.today().tokens >= TOKENS_A_DAY) throw new Refused("Practice has spent today's token limit.");
   const project = store.addHiddenProject(copy.dir);
   const now = Date.now();
   const rec: SessionRec = {
@@ -66,7 +70,8 @@ export async function rehearse(runs: Runs, copy: Copy, opts: { message: string; 
     const events = runs.events.eventsFor(rec.id);
     const ended = events.findLast((e) => e.type === "turn.ended")?.data.stopReason;
     const limit = events.findLast((e) => e.type === "result")?.data.limit;
-    if (ended !== "end_turn" || limit) throw new Interrupted("The practice run did not come to its end (" + (limit ? "limit reached" : String(ended)) + ").");
+    if (ended === "refusal" || limit) throw new Refused("The free model refused the request.");
+    if (ended !== "end_turn") throw new Interrupted("The practice run did not come to its end (" + String(ended) + ").");
     const reply = events.filter((e) => e.type === "message.delta" && e.data.role === "agent").map((e) => String(e.data.text)).join("");
     return { reply, events };
   } finally {

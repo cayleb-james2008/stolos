@@ -223,11 +223,11 @@ async function formEarns(job: Job, source: Source, exam: Pick<Exam, "tree" | "me
 }
 
 /** An old rule tried again on its saved real job under a new model: it is trusted there only if it still helps. */
-export async function retestRule(runs: Runs, rule: Rule, exam: Exam, model: Model, signal: AbortSignal, limitMs: number): Promise<void> {
+export async function retestRule(runs: Runs, rule: Rule, exam: Exam, model: Model, signal: AbortSignal, limitMs: number): Promise<"helps" | "hurts" | "none" | "gone"> {
   const source = sourceOf(runs, exam.projectId);
   if (!source) {
     runs.learned.retire(rule.id, "dropped", "Its saved job is gone, so it could not be tried again after the model changed.");
-    return;
+    return "gone";
   }
   const job: Try = { runs, model, signal, limitMs };
   const known = () => runs.learned.textFor(exam.projectId, rule.id);
@@ -245,6 +245,7 @@ export async function retestRule(runs: Runs, rule: Rule, exam: Exam, model: Mode
   if (said === "helps") runs.learned.reproved(rule.id, model);
   else if (said === "hurts") runs.learned.retire(rule.id, "dropped", "Tried again on " + on + ": the job was right without it and wrong with it.");
   else runs.learned.retire(rule.id, "dropped", "Tried again on " + on + ": it no longer helped.");
+  return said;
 }
 
 /** The candidate an unfinished practice was working on. */
@@ -255,10 +256,10 @@ function resumeCandidate(job: Job): Candidate | undefined {
   return candidates.find((c) => c.turn === pending.turn && (!pending.kind || c.kind === pending.kind)) ?? candidates.find((c) => c.turn === pending.turn);
 }
 
-export async function learnFrom(job: Job): Promise<void> {
+export async function learnFrom(job: Job): Promise<Rule | null | undefined> {
   const { runs, session, pending } = job;
   const source = sourceOf(runs, session.projectId);
-  if (!source) return;
+  if (!source) return undefined;
   let candidate: Candidate | undefined;
   if (!pending.lesson) {
     const list = pending.turn === undefined ? job.candidates : job.candidates.filter((c) => c.turn === pending.turn && (!pending.kind || c.kind === pending.kind));
@@ -275,17 +276,17 @@ export async function learnFrom(job: Job): Promise<void> {
       }
     }
   } else candidate = resumeCandidate(job);
-  if (!candidate || !pending.lesson) return;
+  if (!candidate || !pending.lesson) return null;
   const lesson = pending.lesson;
   const similar = pending.near
     ? runs.learned.exams.jobs().find((e) => e.ruleId === pending.near)
     : similarJob(job, candidate, source.projectId);
-  if (!similar) return;
+  if (!similar) return null;
   if (!pending.near) {
     pending.near = similar.ruleId;
     save(job);
   }
-  if (!(await proven(job, candidate, source))) return;
+  if (!(await proven(job, candidate, source))) return null;
   if (!pending.spent) {
     runs.learned.spend();
     pending.spent = true;
@@ -307,13 +308,13 @@ export async function learnFrom(job: Job): Promise<void> {
   runs.learned.clearUse(session.id);
   const known = runs.learned.textFor(source.projectId);
   // It must make the difference on its own job and on a similar job, or it is not kept.
-  if (!(await earn(job, source, exam, ownTries(pending), lesson.rule, known))) return;
-  if (!(await earn(job, source, near, similarTries(pending), lesson.rule, known))) return;
-  if (!(await oldExamsPass(job, lesson.rule, source.projectId))) return;
+  if (!(await earn(job, source, exam, ownTries(pending), lesson.rule, known))) return null;
+  if (!(await earn(job, source, near, similarTries(pending), lesson.rule, known))) return null;
+  if (!(await oldExamsPass(job, lesson.rule, source.projectId))) return null;
 
   job.signal.throwIfAborted();
   // He may have removed the project or the run while it was practised.
-  if (!runs.store.getSession(session.id)) return;
+  if (!runs.store.getSession(session.id)) return undefined;
   const said = candidate.kind === "repair"
     ? "a check failed and the same check passed after the fix"
     : candidate.later.filter((l) => lesson.corrections.includes(l.n)).map((l) => l.said).join(" / ");
@@ -351,4 +352,5 @@ export async function learnFrom(job: Job): Promise<void> {
   }
   runs.learned.exams.save({ ...exam, ruleId: kept.id, projectId: source.projectId, at: kept.at });
   runs.events.emit(session.id, "learned", { id: kept.id, text: kept.text, right: kept.right, general: lesson.general, ...(kept.form ? { form: kept.form } : {}) });
+  return kept;
 }

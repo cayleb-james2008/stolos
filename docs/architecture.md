@@ -148,18 +148,22 @@ failed, the agent fixed it, and the same check passed:
 A kept rule rises and fades by use. A message that ends right (`VERIFIED` or `ANSWERED`) keeps it fresh and brings it
 back up to its start weight at most. It is tried again on a real job twice with it and twice without it under a blind
 judge: a job it helped raises its weight, a job that did not help lowers it, and one that is right without it and
-wrong with it drops it. A rule that is not used loses weight over time (half every 30 days); below 0.25 it fades out
+wrong with it drops it. A rule that is not used loses weight over time (half every 30 days); below 0.5 it fades out
 of the agent's messages. When the model changes, the rule stops counting at once and is tried the same way on its
-saved real job on a service the practice box may use; only if it still helps is it trusted there again. A rule on a
-model the practice box cannot run stays waiting and is not sent. A faded or dropped rule leaves the active list and
-appears in the Memory tab with its reason next to it.
+saved real job on a free connection; only if it still helps is it trusted there again. A rule whose weight has fallen
+to the fading mark is tried on its saved real job while he is idle too, and is kept or dropped on the result. A rule
+on a model the practice box cannot run stays waiting and is not sent. A faded or dropped rule leaves the active list
+and appears in the Memory tab with its reason next to it. One quiet line under the list names the last practice and
+what it kept or dropped.
 
 Practice runs are normal runs in boxes without internet and at low priority, so learning uses a free model of a
 connected keyed service, never your ChatGPT or Claude plan and never a metered model. A run on Claude, ChatGPT or
-another engine teaches the same way when the evidence is there. It practises at most 3 sessions a day, and each run
-may take twice as long as your first one did (10 to 40 minutes). Anything you send, typing in a run, or the `practice`
-setting stops it. What was already measured is kept, and it goes on from there later. A copy has a git history of one
-commit, not yours.
+another engine teaches the same way when the evidence is there. It starts at most 3 sessions a day and stops before
+the next try once a day has spent 250,000 tokens; each run may take four times as long as your first one did (10 to 60
+minutes). When the day's limit is used up, it waits for tomorrow. When a free service refuses or its free limit is
+used up, practice stops until tomorrow with no error shown to him. Anything you send, typing in a run, or the
+`practice` setting stops it. What was already measured is kept, and it goes on from there later. A copy has a git history of one commit,
+not yours.
 
 ## Modes
 
