@@ -32,8 +32,21 @@ export type Rule = {
   from: { sessionId: string; title: string; asked: string; said: string };
   right: { with: Right; without: Right };
   at: number;
+  /** Strength: rises on a good use, falls on a wrong use or a long rest. */
+  weight?: number;
+  /** A model change to try it again on before it is trusted again. */
+  staleFor?: { connection?: string; model: string };
 };
-export type Learned = { rules: Rule[]; practising: { title: string } | null; today?: { sessions: number; tokens: number } };
+/** A lesson that is no longer active, with the reason, shown where it was listed. */
+export type Retired = {
+  id: string;
+  text: string;
+  projectId: string | null;
+  how: "faded" | "dropped";
+  reason: string;
+  at: number;
+};
+export type Learned = { rules: Rule[]; retired?: Retired[]; practising: { title: string } | null; today?: { sessions: number; tokens: number } };
 
 export type AppState = {
   app: { name: string; version: string };

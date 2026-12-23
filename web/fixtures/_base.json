@@ -415,6 +415,16 @@
         "at": 0
       }
     ],
+    "retired": [
+      {
+        "id": "rule_old",
+        "text": "Put the total at the bottom of the page.",
+        "projectId": "p1",
+        "how": "dropped",
+        "reason": "Tried again on the new model: it no longer helped.",
+        "at": 0
+      }
+    ],
     "practising": null,
     "today": {
       "sessions": 2,
