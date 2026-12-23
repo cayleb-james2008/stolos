@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- When a request names a screen, panel or place the project does not have, the agent says it is not here and asks one short question (keep it simple in existing files, or add the screen), or changes only files that already exist and says which files it used. It never adds a new screen for a place the project does not have, and never edits test or support files to make its change pass. The short-look steer now allows "not here, asking him".
 - A request that names no file gets a short look at the project. When a run has looked for a minute and changed nothing, Stolos tells the agent to stop looking, open no docs or web pages, and either change the most likely file, answer, show a short plan or ask one short question. If it has still done nothing after a long quiet spell with no tool running, Stolos stops it with a plain line instead of leaving it "Working"; a turn that keeps working or waits on a check is not cut.
 - A question about code, a trace or why a coding agent did something now starts with a look in the open project: the agent reads its rules, hooks, skills, config and plugin and names what it found, and says the project has no answer only after looking.
 - When a request names a written description that the job builds to, such as a spec or a brief, the agent reads
