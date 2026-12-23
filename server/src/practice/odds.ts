@@ -12,6 +12,10 @@ export const START_WEIGHT = 3;
 export const MAX_WEIGHT = 8;
 /** Below this, or after this many days without use, it fades out of the agent's messages. */
 export const FADE_BELOW = 0.5;
+/** At or below this weight a lesson is fading: practice tries it again on its saved job before it goes. */
+export const FADING_AT = 1;
+/** Practice stops before the next try once a day has spent this many tokens. */
+export const TOKENS_A_DAY = 250_000;
 export const HALF_LIFE_DAYS = 30;
 
 /** [times right, times tried] */
