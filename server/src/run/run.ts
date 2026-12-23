@@ -26,6 +26,7 @@ import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
 import { logEnded, logOpened } from "../picker-log.ts";
 import { hostOf, searchForRun } from "../picker-search.ts";
+import { reviewRequest } from "./crew.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -215,6 +216,7 @@ export class Run extends Session {
       had: () => this.delivery.had,
       cancel: () => this.cancelFx(),
       outsideCount: () => this.outside?.count ?? 0,
+      review: (files) => (this.rec().practice ? null : reviewRequest(files)),
       earlierChecks: () => pastChecks(this.log),
       refused: (thisTurn) => refusedCommands(thisTurn ? this.log.slice(this.log.findLastIndex((e) => e.type === "turn.started") + 1) : this.log),
     };

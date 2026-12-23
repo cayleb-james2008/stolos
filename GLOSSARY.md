@@ -6,7 +6,7 @@
 - **Run**: one conversation with the main agent in a project. The API calls it a session.
 - **Turn**: one thing you asked and all the work it caused, including checks and repairs.
 - **Main agent** (coordinator): the agent you talk to. It does the job and may hand parts out.
-- **Helper**: a subagent working on one part. Its roles are scout, builder and reviewer.
+- **Helper**: a subagent working on one part. Its roles are scout, builder and reviewer; scout and reviewer are read-only and cannot run commands. Stolos decides when a helper joins a run, and keeps one only where it beats solo.
 - **Engine**: the program that runs the model and its tools: `fx`, or your own Claude Code on a Claude model.
 - **Handover**: what a new engine is told when it takes over a run: what was said and done so far.
 - **Box**: the sealed workspace made with bubblewrap and pasta.

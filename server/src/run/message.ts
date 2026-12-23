@@ -5,6 +5,7 @@ import { preloadPromptFiles } from "../preload.ts";
 import type { PromptImage, SessionRec } from "../types.ts";
 import type { Agent } from "./agent.ts";
 import { alongWith } from "./heard.ts";
+import { splitRequest } from "./crew.ts";
 import { asksAboutProject, learnedPart, LOOK_FIRST, REMINDER } from "./prompt.ts";
 import type { Shared } from "./shared.ts";
 import { autoSkillNote, skillAccess } from "./skills.ts";
@@ -94,8 +95,9 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
     }
   }
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
+  const split = message && !practice ? splitRequest(message) : "";
   const reminder = [REMINDER, look, picked].filter(Boolean).join("\n");
-  return [...(message ? [reminder] : []), ...(rules ? [rules] : []), ...(order ? [order] : []), ...(note ? [note] : [])];
+  return [...(message ? [reminder] : []), ...(rules ? [rules] : []), ...(order ? [order] : []), ...(note ? [note] : []), ...(split ? [split] : [])];
 }
 
 /** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */

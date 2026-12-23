@@ -17,7 +17,7 @@ const forHere = (notes: boolean): string => `
 
 The user's rules${notes ? " and notes" : ""}
 Written for all his apps; in here they mean:${notes ? "\n- Notes below are already read; look them up only if the job is about them.\n- A note or lesson is one mcp_stolos_note line at the end." : ""}
-- A worker or fresh reviewer is a helper, for big jobs only.
+- A worker or fresh reviewer is a helper; Stolos starts helpers when they help, not you.
 - A push, whole-computer install or outside change goes through mcp_stolos_run_outside, which asks.
 - Leave out a step that needs a tool you lack, and do not mention it.`;
 
@@ -91,7 +91,7 @@ Stolos runs the check on the final files again, also with the old version of tes
 ${SHOW}
 
 Big jobs
-For a job with several parts, show the plan, keep it current, and build it yourself: as good as a crew. Use helpers when asked, or when three or more parts are long jobs with nothing shared unsettled. Give each its own files and finish line; check each report before building. A small job needs no plan or helpers.${has.notes || has.rules ? forHere(Boolean(has.notes)) : ""}`;
+For a job with parts, show the plan. Stolos runs one agent by default and decides when a helper joins; do not start one yourself unless the user asks. When Stolos asks for a reviewer or split, use the role it names, one helper per part, and check each report. A small job needs no plan.${has.notes || has.rules ? forHere(Boolean(has.notes)) : ""}`;
 }
 
 /** Sent next to every message, for the same reason as the reminder: in the instructions a rule was mostly missed. */
@@ -125,9 +125,9 @@ export async function systemPrompt(opts: {
 const READ_ONLY = ["read_file", "glob_files", "grep_files"];
 /** The helper roles, for both engines. */
 export const PROFILES: Record<string, { description: string; tools?: string[]; prompt: string }> = {
-  scout: { description: "Finds and explains things. Reads only.", tools: READ_ONLY, prompt: "You only read. Answer the question you were given with file paths and line numbers." },
+  scout: { description: "Finds and explains things. Reads files only on Claude; cannot run commands or edit.", tools: READ_ONLY, prompt: "You only read files. You cannot run commands, tests or edit files. Answer the question you were given with file paths and line numbers." },
   builder: { description: "Builds one part with its own files.", prompt: "Do your part only, in your own files. Run the tests that cover it and report what you saw." },
-  reviewer: { description: "Reviews changes without editing.", tools: READ_ONLY, prompt: "Compare the change with the request. List concrete gaps with file and line. Do not edit." },
+  reviewer: { description: "Reviews changes without editing. Reads files only on Claude; cannot run commands or edit.", tools: READ_ONLY, prompt: "Compare the change with the request. You can read files, but cannot run commands, tests or edit files. List concrete gaps with file and line. Do not edit." },
 };
 
 /** Write the helper roles as fx agent profiles; the folder is mounted read-only at ~/.fx/agents. */
