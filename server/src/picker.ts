@@ -2,6 +2,7 @@
 // Words are scored with BM25; meaning is scored with a local hashed vector over words and a small
 // concept list. Long texts are split into overlapping chunks so their full text is searchable.
 // Fleet's word patterns are passed in as strong hints.
+import { makeTypoFixer } from "./picker-typo.ts";
 export type PickKind = "skill" | "note" | "lesson" | "run" | "tool" | "role";
 export type Candidate = {
   id: string;
@@ -224,6 +225,8 @@ export function isFollowUp(message: string): boolean {
   if (/^[^.!?]+[.!]$/.test(text) && toks.length <= 3 && !REQUEST.test(text)) return true;
   return false;
 }
+const conceptWords = [...WORD_CONCEPT.keys()].filter((k) => k.length >= 4);
+const fixTypo = makeTypoFixer(conceptWords, (tok) => conceptsOf(tok).length > 0);
 /** Scores candidates for one message. `direct` are named things, `hints` are Fleet's pattern hints. */
 export function pick(query: string, candidates: Candidate[], opts: { hints?: string[]; direct?: string[]; max?: number; cacheKey?: string } = {}): Offered {
   const started = performance.now();
@@ -232,6 +235,7 @@ export function pick(query: string, candidates: Candidate[], opts: { hints?: str
   const qTokens = tokens(clean).slice(0, MAX_QUERY_TOKENS);
   if (isFollowUp(query) || !qTokens.length || !candidates.length) return { query, items: [], ms: performance.now() - started };
   const index = buildIndex(candidates, opts.cacheKey);
+  for (let i = 0; i < qTokens.length; i++) qTokens[i] = fixTypo(qTokens[i]!);
   const qVec = embed(qTokens);
   const hintSet = new Set(opts.hints ?? []);
   const directSet = new Set(opts.direct ?? []);
@@ -259,7 +263,9 @@ export function pick(query: string, candidates: Candidate[], opts: { hints?: str
     const direct = directSet.has(id) || (path !== "" && directSet.has(path)) || directSet.has(doc.candidate.title);
     const pattern = hintSet.has(id) || (path !== "" && hintSet.has(path)) || hintSet.has(doc.candidate.title);
     const hint = direct || pattern;
-    const score = 0.55 * lexical + 0.45 * semantic + (direct ? 0.5 : pattern ? 0.16 : 0);
+    // A wide project note matches many words by its size alone; a skill that fits must still win.
+    let score = 0.55 * lexical + 0.45 * semantic + (direct ? 0.5 : pattern ? 0.14 : 0);
+    if (doc.candidate.kind === "note") score *= 0.9;
     if (!hint) {
       if (lexical < 0.12 && semantic < 0.24) continue;
       if (onlyOne && !doc.tf.has([...qCounts.keys()][0]!) && lexical < 0.25) continue;
