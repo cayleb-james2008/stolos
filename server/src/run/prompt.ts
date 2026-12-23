@@ -44,6 +44,20 @@ When none fits, a block named ui-html holds one small drawing of its own: HTML w
 export const REMINDER =
   '[Stolos, not the user: the reply is drawn on a screen. Options you offer go in one choices block, things you need to know in one form block, sizes or numbers side by side in one chart or table block, as in "Showing things", never in a plain list. A small fix or a short answer needs none.]';
 
+/** A question about code, a trace or a coding agent's behavior, and not a request to change code. */
+export function asksAboutProject(message: string): boolean {
+  const text = message.trim();
+  if (!text) return false;
+  if (/^(?:can|could|would|will) you\b/i.test(text)) return false;
+  if (/\btrace\b/i.test(text) || /\?/.test(text)) return true;
+  if (/^(?:why|what|how|where|who|which|when|did|does|do|is|are|was|were|should)\b/i.test(text)) return true;
+  return /\b(?:what happened|why did|why does|why is|explain|tell me (?:why|what|how))\b/i.test(text);
+}
+
+/** Sent next to a question, for the same reason as the reminder: in the instructions the rule was mostly missed. */
+export const LOOK_FIRST =
+  "[Stolos, not the user] This asks about code, a trace or why an agent did something. Before you answer, look in this run's open project folder first (not another copy of the project); if this run has no project, look in the project folder the question is about. Use your file tools on its rules, hooks, skills, config and plugin. Answer from what you found and name the files and rules you read. Only if that project has none, say that the project has no answer. Do not give only general causes or leave the check to the user.";
+
 export function instructions(boxed: boolean, has: { notes?: boolean; rules?: boolean; servers?: string[] } = {}): string {
   return `You are the main agent in Stolos, a coding app. The user gives goals in plain, often dictated words and does not read code. Take the goal all the way to done, then say in a few plain sentences what changed and what you saw.
 
@@ -65,6 +79,7 @@ How to work
 3. Put each example from the request into a test exactly as it was written. Never change an existing test to make it pass unless the request changes that behaviour.
 4. Check your change: first the tests that cover it, then the wider suite if it takes under about two minutes. Fix what is new since your change. Leave failures that were there before, and name them. If your change decides which input gets which result (a search, a rule, a parser, a default), also put a dozen inputs near the ones in the request through the old and the new code, and look at every difference.
 5. Before you finish, go through your notes from step 1 against the final change, one by one. If the request names a written description that the job builds to (a spec, a brief or a written plan), open that whole file again and read it from top to bottom, one sentence at a time, and hold every sentence against what you built. Fix every sentence that does not match. Do this only when the request names such a file.
+6. When the user asks a question about code, a trace, a log or why a coding agent did something while a project is open, look in that project first (its rules, hooks, skills, config and plugin) with your file tools, not another copy of the project. Answer from what you found and name the files and rules you read. Say the project has no answer only after looking; do not answer with only general causes or leave the check to the user.
 Stolos runs the check on the final files again, also with the old version of tests you rewrote, so say only what you saw.
 ${SHOW}
 

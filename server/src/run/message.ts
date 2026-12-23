@@ -5,7 +5,7 @@ import { preloadPromptFiles } from "../preload.ts";
 import type { PromptImage, SessionRec } from "../types.ts";
 import type { Agent } from "./agent.ts";
 import { alongWith } from "./heard.ts";
-import { learnedPart, REMINDER } from "./prompt.ts";
+import { asksAboutProject, learnedPart, LOOK_FIRST, REMINDER } from "./prompt.ts";
 import type { Shared } from "./shared.ts";
 import { autoSkillNote, skillAccess } from "./skills.ts";
 import type { Block } from "./turn.ts";
@@ -70,7 +70,9 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   const project = agent.project();
   const order = orderLine(shared, rec, project.path, message);
   const note = message && !practice ? await autoSkillNote({ prompt: message, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] }) : "";
-  return [...(message ? [REMINDER] : []), ...(rules ? [rules] : []), ...(order ? [order] : []), ...(note ? [note] : [])];
+  const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
+  const reminder = [REMINDER, look].filter(Boolean).join("\n");
+  return [...(message ? [reminder] : []), ...(rules ? [rules] : []), ...(order ? [order] : []), ...(note ? [note] : [])];
 }
 
 /** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */
