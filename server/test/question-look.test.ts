@@ -17,7 +17,7 @@ const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "stolos-quest
 const home = path.join(root, "home");
 const project = path.join(home, "Work", "fleet-clone");
 const before = { HOME: process.env.HOME, FLEET_IDE_FLEET_REPO: process.env.FLEET_IDE_FLEET_REPO };
-const shared = { learned: { textFor: () => [] } } as unknown as Shared;
+const shared = { learned: { textFor: () => [], forMessage: () => [], recordUse: () => {} } } as unknown as Shared;
 const agent = () =>
   ({ project: () => ({ path: project }), story: () => null, typed: (m: string) => m, boxed: true, box: () => ({ reads: [] }) }) as unknown as Agent;
 const rec = (over: Partial<SessionRec> = {}) => ({ id: "ses_1", projectId: "p1", ...over }) as unknown as SessionRec;

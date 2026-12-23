@@ -4,101 +4,31 @@ import fs from "node:fs";
 import path from "node:path";
 import { writePrivateFileSync } from "../util.ts";
 import { Exams } from "./exams.ts";
-import type { Lesson } from "./coach.ts";
+import type { Model } from "./rehearse.ts";
+import { mergeText, sameThing } from "./same.ts";
+import { decayed, FADE_BELOW, MAX_WEIGHT, START_WEIGHT } from "./odds.ts";
+import type { Cost, Pending, Retired, Right, Rule } from "./types.ts";
 
-/** [times right, times tried] */
-export type Right = [number, number];
-export type Rule = {
-  id: string;
-  text: string;
-  /** null: for every project, because the user said so. */
-  projectId: string | null;
-  /** The coach thinks it holds everywhere; until the user agrees it stays in its project. */
-  everywhere?: "suggested";
-  from: { projectId: string; sessionId: string; title: string; asked: string; said: string };
-  right: { with: Right; without: Right };
-  at: number;
+export type { Cost, Pending, Retired, Right, Rule };
+
+type Use = { ids: string[]; at: number };
+type Data = {
+  version: 1; rules: Rule[]; retired: Retired[]; uses: Record<string, Use>;
+  judged: Record<string, number>; days: Record<string, Cost>; pending: Record<string, Pending>;
 };
-/** An unfinished practice of a session at a number of turns: everything measured so far. */
-export type Pending = {
-  turns: number;
-  /** Real errors. Being interrupted by the user is none. */
-  errors: number;
-  /** Already counted as one of the day's sessions. */
-  spent: boolean;
-  /** Which request of the session this unfinished practice is for. */
-  turn?: number;
-  kind?: "correction" | "repair";
-  lesson?: Lesson;
-  /** The judge said no to the corrected answer, and yes to the one after the corrections. */
-  proof: { first?: boolean; fixed?: boolean };
-  /** Own job, and a similar job, each [times right, times tried] with the rule and without it. */
-  with: Right;
-  without?: Right;
-  /** The saved job exam tried as the similar job. */
-  near?: string;
-  similar?: { with: Right; without?: Right };
-  /** Old exams: "passed", or how often failed. */
-  exams: Record<string, "passed" | number>;
-};
-export type Cost = { sessions: number; tokens: number };
-type Data = { version: 1; rules: Rule[]; judged: Record<string, number>; days: Record<string, Cost>; pending: Record<string, Pending> };
 
 /** At most this many rules reach an agent: of its project, and general ones. */
 const OF_PROJECT = 12;
 const GENERAL = 8;
 const DAYS_KEPT = 30;
-const LINE_MAX = 240;
+const DAY_MS = 86_400_000;
 
 const day = () => new Date().toLocaleDateString("sv-SE");
-
-const STOP = new Set(["a", "an", "the", "and", "or", "to", "of", "in", "on", "at", "for", "is", "are", "be", "it", "this", "that", "with", "as", "by", "from", "not", "do", "does", "never", "always", "use", "using", "used", "write", "written"]);
-const wordList = (text: string): string[] => {
-  const all = text.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, " ").split(" ").filter((w) => w.length > 1 && !STOP.has(w));
-  return all.length ? all : text.toLowerCase().split(/\s+/).filter(Boolean);
-};
-const words = (text: string): Set<string> => new Set(wordList(text));
-const sameThing = (a: string, b: string): boolean => {
-  const na = a.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, " ").trim();
-  const nb = b.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, " ").trim();
-  if (!na || !nb) return false;
-  if (na === nb) return true;
-  if ((na.includes(nb) || nb.includes(na)) && Math.min(na.length, nb.length) >= 8) return true;
-  const la = wordList(a);
-  const lb = wordList(b);
-  if (la.length >= 2 && lb.length >= 2 && la[0] === lb[0] && la[1] === lb[1]) return true;
-  const wa = words(a);
-  const wb = words(b);
-  let common = 0;
-  for (const w of wa) if (wb.has(w)) common++;
-  const union = wa.size + wb.size - common;
-  return union > 0 && common / union >= 0.5;
-};
-const clauses = (text: string): string[] => text.split(/\s*;\s*|(?<=\.)\s+|,\s+(?=[a-z])/).map((c) => c.trim()).filter(Boolean);
-/** One better line that holds what both said, without saying the same thing twice. */
-function mergeText(a: string, b: string): string {
-  if (a.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() === b.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()) return a;
-  const out: { text: string; words: Set<string> }[] = [];
-  const seen = new Set<string>();
-  for (const clause of [...clauses(a), ...clauses(b)]) {
-    const w = words(clause);
-    if (!w.size) continue;
-    let covered = 0;
-    for (const word of w) if (seen.has(word)) covered++;
-    if (covered / w.size >= 0.7) continue;
-    out.push({ text: clause, words: w });
-    for (const word of w) seen.add(word);
-  }
-  if (!out.length) return a.length >= b.length ? a : b;
-  let merged = out.map((c) => c.text).join("; ").slice(0, LINE_MAX);
-  if (!merged) merged = a.length >= b.length ? a : b;
-  return merged.slice(0, LINE_MAX);
-}
 
 export class Learned {
   readonly exams: Exams;
   private file: string;
-  private data: Data = { version: 1, rules: [], judged: {}, days: {}, pending: {} };
+  private data: Data = { version: 1, rules: [], retired: [], uses: {}, judged: {}, days: {}, pending: {} };
   onChange: () => void = () => {};
 
   constructor(dir: string) {
@@ -113,9 +43,14 @@ export class Learned {
       return;
     }
     try {
-      const read = JSON.parse(text) as Data;
+      const read = JSON.parse(text) as Partial<Data>;
       if (read.version !== 1 || !Array.isArray(read.rules)) throw new Error("not ours");
-      this.data = { ...this.data, ...read };
+      this.data = {
+        ...this.data,
+        ...read,
+        retired: Array.isArray(read.retired) ? read.retired : [],
+        uses: read.uses && typeof read.uses === "object" ? read.uses : {},
+      } as Data;
     } catch {
       fs.renameSync(this.file, this.file + ".corrupt-" + Date.now());
     }
@@ -126,16 +61,131 @@ export class Learned {
     fs.renameSync(this.file + ".tmp", this.file);
   }
 
-  /** Newest first. */
-  rules(): Rule[] {
+  private weightOf(rule: Rule, now = Date.now()): number {
+    const weight = rule.weight ?? START_WEIGHT;
+    if (rule.usedAt === undefined) return weight;
+    const days = Math.floor((now - rule.usedAt) / DAY_MS);
+    return days <= 0 ? weight : decayed(weight, days);
+  }
+
+  /** Active rules, newest first, after old unused ones have faded. */
+  rules(now = Date.now()): Rule[] {
+    this.sweep(now);
     return this.data.rules.toReversed();
   }
 
-  textFor(projectId: string): string[] {
-    const newest = this.rules();
-    const mine = newest.filter((r) => r.projectId === projectId).slice(0, OF_PROJECT);
-    const general = newest.filter((r) => r.projectId === null).slice(0, GENERAL);
-    return [...mine, ...general].map((r) => r.text);
+  /** Lessons that are no longer active, newest first. */
+  retired(): Retired[] {
+    return this.data.retired.toReversed();
+  }
+
+  find(id: string): Rule | undefined {
+    return this.data.rules.find((r) => r.id === id);
+  }
+
+  /** Moves a lesson out of the active list with the reason shown next to it. */
+  retire(id: string, how: Retired["how"], reason: string, now = Date.now()): boolean {
+    const rule = this.data.rules.find((r) => r.id === id);
+    if (!rule) return false;
+    this.data.rules = this.data.rules.filter((r) => r.id !== id);
+    this.data.retired.push({
+      id: rule.id, text: rule.text, projectId: rule.projectId, from: rule.from, right: rule.right, how, reason, at: now,
+    });
+    this.save();
+    this.exams.remove(id);
+    this.onChange();
+    return true;
+  }
+
+  /** Unused ones, or ones that stopped helping, lose weight and fade out of the agent's messages. */
+  private sweep(now: number): void {
+    const old: { id: string; days: number }[] = [];
+    for (const rule of this.data.rules) {
+      if (rule.usedAt === undefined || this.weightOf(rule, now) >= FADE_BELOW) continue;
+      old.push({ id: rule.id, days: Math.floor((now - rule.usedAt) / DAY_MS) });
+    }
+    for (const { id, days } of old) this.retire(id, "faded", "Not used and not helping for " + days + " days.", now);
+  }
+
+  /** It was tried again on a new model and still helped: trusted there, and stronger. */
+  reproved(id: string, model: Model, now = Date.now()): boolean {
+    const rule = this.data.rules.find((r) => r.id === id);
+    if (!rule) return false;
+    if (model.model) rule.model = model.model;
+    delete rule.staleFor;
+    rule.weight = Math.min(MAX_WEIGHT, this.weightOf(rule, now) + 1);
+    rule.usedAt = now;
+    this.save();
+    this.onChange();
+    return true;
+  }
+
+  /** A job it helped, proved on a real job: it gains weight. */
+  rise(id: string, now = Date.now()): boolean {
+    const rule = this.data.rules.find((r) => r.id === id);
+    if (!rule) return false;
+    rule.weight = Math.min(MAX_WEIGHT, this.weightOf(rule, now) + 1);
+    rule.usedAt = now;
+    this.save();
+    this.onChange();
+    return true;
+  }
+
+  /** It was in a message whose job ended right: kept fresh, and brought back up to its start weight at most. */
+  private warm(id: string, now: number): void {
+    const rule = this.data.rules.find((r) => r.id === id);
+    if (!rule) return;
+    const weight = this.weightOf(rule, now);
+    rule.weight = weight >= START_WEIGHT ? weight : Math.min(START_WEIGHT, weight + 1);
+    rule.usedAt = now;
+    this.save();
+    this.onChange();
+  }
+
+  /** A use that did not help: it loses weight, and fades when it has none left. */
+  fall(id: string, now = Date.now()): boolean {
+    const rule = this.data.rules.find((r) => r.id === id);
+    if (!rule) return false;
+    const weight = Math.max(0, this.weightOf(rule, now) - 1);
+    if (weight < FADE_BELOW) return this.retire(id, "faded", "It stopped helping when it was used.", now);
+    rule.weight = weight;
+    rule.usedAt = now;
+    this.save();
+    this.onChange();
+    return true;
+  }
+
+  /** Strongest first, then newest. */
+  private ranked(now: number): Rule[] {
+    return [...this.data.rules].sort((a, b) => this.weightOf(b, now) - this.weightOf(a, now) || b.at - a.at);
+  }
+
+  /** Rules ready for an agent's message: active, trusted on this model, strongest first. */
+  forMessage(projectId: string, model?: { connection?: string; model?: string; effort?: string }, now = Date.now()): Rule[] {
+    this.sweep(now);
+    let changed = false;
+    for (const rule of this.data.rules) {
+      if (rule.projectId !== projectId && rule.projectId !== null) continue;
+      if (!model?.model || rule.model === model.model) continue;
+      if (rule.staleFor?.model === model.model && rule.staleFor.connection === model.connection) continue;
+      rule.staleFor = { model: model.model, ...(model.connection ? { connection: model.connection } : {}), ...(model.effort ? { effort: model.effort } : {}) };
+      changed = true;
+    }
+    if (changed) this.save();
+    const all = this.ranked(now).filter((r) => !r.staleFor);
+    return [
+      ...all.filter((r) => r.projectId === projectId).slice(0, OF_PROJECT),
+      ...all.filter((r) => r.projectId === null).slice(0, GENERAL),
+    ];
+  }
+
+  /** All active rules of this project and general ones, strongest first, without one. */
+  textFor(projectId: string, excludeId?: string, now = Date.now()): string[] {
+    const all = this.ranked(now).filter((r) => !r.staleFor);
+    return [
+      ...all.filter((r) => r.projectId === projectId && r.id !== excludeId).slice(0, OF_PROJECT),
+      ...all.filter((r) => r.projectId === null && r.id !== excludeId).slice(0, GENERAL),
+    ].map((r) => r.text);
   }
 
   /** Another kept lesson on the same thing in the same place, if there is one. */
@@ -149,6 +199,14 @@ export class Learned {
     if (sibling) {
       const text = mergeText(sibling.text, rule.text);
       if (text !== sibling.text) this.edit(sibling.id, { text });
+      // The merged lesson is proved again now: it is trusted on the model that proved it.
+      if (rule.model) {
+        sibling.model = rule.model;
+        delete sibling.staleFor;
+        sibling.weight = Math.max(sibling.weight ?? START_WEIGHT, rule.weight ?? START_WEIGHT);
+        sibling.usedAt = rule.usedAt ?? rule.at;
+        this.save();
+      }
       return this.data.rules.find((r) => r.id === sibling.id) ?? sibling;
     }
     this.data.rules.push(rule);
@@ -193,6 +251,31 @@ export class Learned {
     for (const rule of this.data.rules.filter((r) => r.projectId === projectId)) this.forget(rule.id);
   }
 
+  /** The rules that went out with a real message of this run, for the next result to judge. */
+  recordUse(sessionId: string, ids: string[], now = Date.now()): void {
+    if (!ids.length) return;
+    this.data.uses[sessionId] = { ids: [...new Set(ids)], at: now };
+    this.save();
+  }
+
+  usedIn(sessionId: string): string[] {
+    const use = this.data.uses[sessionId];
+    return use ? use.ids.filter((id) => this.data.rules.some((r) => r.id === id)) : [];
+  }
+
+  clearUse(sessionId: string): void {
+    if (!this.data.uses[sessionId]) return;
+    delete this.data.uses[sessionId];
+    this.save();
+  }
+
+  /** The result of a real turn: a job that ended right keeps the rules it used fresh. */
+  result(sessionId: string, right: boolean, now = Date.now()): void {
+    if (!right) return;
+    for (const id of this.usedIn(sessionId)) this.warm(id, now);
+    this.clearUse(sessionId);
+  }
+
   /** The number of turns a session had when it was last looked at to the end. */
   judged(sessionId: string): number | undefined {
     return this.data.judged[sessionId];
@@ -216,9 +299,11 @@ export class Learned {
   }
 
   dropSession(sessionId: string): void {
-    if (!this.data.pending[sessionId]) return;
-    delete this.data.pending[sessionId];
-    this.save();
+    if (this.data.pending[sessionId]) {
+      delete this.data.pending[sessionId];
+      this.save();
+    }
+    this.clearUse(sessionId);
   }
 
   today(): Cost {

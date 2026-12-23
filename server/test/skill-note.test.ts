@@ -20,7 +20,7 @@ const write = (file: string, text: string) => {
   fs.writeFileSync(file, text);
 };
 const router = (body: string) => write(path.join(fleet, "scripts", "skill_router.py"), body);
-const shared = { learned: { textFor: () => [] } } as unknown as Shared;
+const shared = { learned: { textFor: () => [], forMessage: () => [], recordUse: () => {} } } as unknown as Shared;
 const agent = (boxed = false, reads: string[] = [notes]) =>
   ({ project: () => ({ path: project }), story: () => null, typed: (m: string) => m, boxed, box: () => ({ reads }) }) as unknown as Agent;
 const rec = (over: Partial<SessionRec> = {}) => ({ id: "ses_1", projectId: "p1", ...over }) as unknown as SessionRec;
