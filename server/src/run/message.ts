@@ -99,7 +99,7 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
     }
   }
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
-  const split = message && !practice ? splitRequest(message) : "";
+  const split = message && !practice ? splitRequest(message, shared.store?.dir ?? "") : "";
   const reminder = [REMINDER, look, picked].filter(Boolean).join("\n");
   const form = practice?.form ? formNote(practice.form) : "";
   return [...(message ? [reminder] : []), ...(rules ? [rules] : []), ...(form ? [form] : []), ...(order ? [order] : []), ...(note ? [note] : []), ...(split ? [split] : [])];
