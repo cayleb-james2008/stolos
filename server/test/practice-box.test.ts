@@ -122,7 +122,7 @@ test("the routes list, make general, forget and switch off; a hidden run is not 
   app.runs.learned.add(ruleNamed("rule_a", "p"));
   const post = (url: string, body: unknown = {}) => request(app.port, "POST", url, { headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const listed = async () => JSON.parse((await request(app.port, "GET", "/api/learned")).text);
-  assert.deepEqual(await listed(), { rules: [ruleNamed("rule_a", "p")], practising: null, today: { sessions: 0, tokens: 0 } });
+  assert.deepEqual(await listed(), { rules: [ruleNamed("rule_a", "p")], retired: [], practising: null, today: { sessions: 0, tokens: 0 } });
   assert.equal((await post("/api/learned/rule_a/everywhere")).status, 200);
   assert.equal((await listed()).rules[0].projectId, null);
   assert.equal((await post("/api/learned/rule_a/forget")).status, 200);
