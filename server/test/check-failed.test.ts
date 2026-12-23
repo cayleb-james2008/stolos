@@ -15,33 +15,39 @@ async function project(t: any) {
   return f;
 }
 
-const done = (f: any, command?: string) => f.of("check").filter((c: any) => c.when === "after" && c.state !== "running" && c.state !== "missing" && (!command || c.command === command));
+const done = (f: any, command?: string) => f.of("check").filter((c: any) => c.when === "after" && c.state !== "running" && (!command || c.command === command));
 
-test("a failing verify.sh is never covered up by a smaller check that passed after it", { skip }, async (t) => {
+test("a verify.sh that cannot run here is never covered up by a smaller check that passed after it", { skip }, async (t) => {
   const f = await project(t);
   const { result } = await f.go({ do: [goodEdit, { door: ["check", { command: "bash tools/verify.sh" }] }, { sh: "node --check value.js" }] });
-  assert.equal(result.word, "FAILED_BEFORE", result.line);
+  assert.equal(result.word, "FAILED", result.line);
   assert.match(result.reason, /bash tools\/verify\.sh/);
+  assert.match(result.reason, /could not run in Stolos/);
   assert.match(result.reason, /PIL/);
-  assert.deepEqual(done(f, "bash tools/verify.sh").map((c: any) => [c.by, c.state, c.line]), [
-    ["agent", "failed", "ModuleNotFoundError: No module named 'PIL'"],
-  ]);
+  assert.match(result.reason, /pip install --user pillow/);
+  assert.doesNotMatch(result.reason, /was failing before/);
+  const checks = done(f, "bash tools/verify.sh").map((c: any) => [c.by, c.state, c.line]);
+  assert.equal(checks.length, 1, JSON.stringify(checks));
+  assert.deepEqual([checks[0][0], checks[0][1]], ["agent", "missing"]);
+  assert.match(checks[0][2], /Python module 'PIL' is missing/);
 });
 
-test("a smaller check that passed before a failing verify.sh does not prove it either", { skip }, async (t) => {
+test("a smaller check that passed before an unrunnable verify.sh does not prove it either", { skip }, async (t) => {
   const f = await project(t);
   const { result } = await f.go({ do: [goodEdit, { sh: "node --check value.js" }, { door: ["check", { command: "bash tools/verify.sh" }] }] });
-  assert.equal(result.word, "FAILED_BEFORE", result.line);
+  assert.equal(result.word, "FAILED", result.line);
+  assert.match(result.reason, /could not run in Stolos/);
   assert.match(result.reason, /PIL/);
 });
 
 test("Stolos runs the project's verify script itself when the agent only ran a lint", { skip }, async (t) => {
   const f = await project(t);
   const { result } = await f.go({ do: [goodEdit, { sh: "node --check value.js" }] });
-  assert.equal(result.word, "FAILED_BEFORE", result.line);
+  assert.equal(result.word, "FAILED", result.line);
   assert.match(result.reason, /bash tools\/verify\.sh/);
+  assert.match(result.reason, /could not run in Stolos/);
   assert.match(result.reason, /PIL/);
-  assert.deepEqual(done(f, "bash tools/verify.sh").map((c: any) => [c.by, c.state]), [["stolos", "failed"]]);
+  assert.deepEqual(done(f, "bash tools/verify.sh").map((c: any) => [c.by, c.state]), [["stolos", "missing"]]);
 });
 
 test("a verify script that cannot run here is not covered up by a lint", { skip }, async (t) => {
@@ -55,12 +61,13 @@ test("a verify script that cannot run here is not covered up by a lint", { skip 
 test("a piped verify check is run bare again and still fails the result", { skip }, async (t) => {
   const f = await project(t);
   const { result } = await f.go({ do: [goodEdit, { sh: "bash tools/verify.sh | tail -5" }] });
-  assert.equal(result.word, "FAILED_BEFORE", result.line);
+  assert.equal(result.word, "FAILED", result.line);
+  assert.match(result.reason, /could not run in Stolos/);
   assert.match(result.reason, /PIL/);
-  assert.deepEqual(done(f, "bash tools/verify.sh").map((c: any) => [c.by, c.state]), [["stolos", "failed"]]);
+  assert.deepEqual(done(f, "bash tools/verify.sh").map((c: any) => [c.by, c.state]), [["stolos", "missing"]]);
 });
 
-test("the same failing check asked again is not run again, and says so plainly", { skip }, async (t) => {
+test("the same unrunnable check asked again is not run again, and says so plainly", { skip }, async (t) => {
   const f = await project(t);
   const { result } = await f.go({ do: [
     goodEdit,
@@ -68,11 +75,13 @@ test("the same failing check asked again is not run again, and says so plainly",
     { door: ["check", { command: "bash tools/verify.sh" }] },
   ] });
   const [first, second] = f.notes("door").map((n: any) => n.answer);
-  assert.match(first, /It fails the same way on the files from before your change/);
-  assert.match(second, /Do not run it again/);
+  assert.match(first, /Nothing was checked: Python module 'PIL' is missing/);
+  assert.match(first, /pip install --user pillow/);
+  assert.match(second, /do not ask for it again/i);
   assert.doesNotMatch(second, /Full output/);
   assert.equal(done(f, "bash tools/verify.sh").filter((c: any) => c.by === "agent").length, 1, "the agent's check ran once");
-  assert.equal(result.word, "FAILED_BEFORE", result.line);
+  assert.equal(result.word, "FAILED", result.line);
+  assert.match(result.reason, /could not run in Stolos/);
 });
 
 test("a check that cannot run here is not asked to run again", { skip }, async (t) => {
@@ -97,5 +106,6 @@ test("a shell check that keeps failing the same way gets one word from Stolos to
   const nudges = f.notes("steer").map((n: any) => String(n.text)).filter((text: string) => /already failed the same way/.test(text));
   assert.equal(nudges.length, 1, "told once");
   assert.match(nudges[0], /bash tools\/verify\.sh/);
-  assert.equal(result.word, "FAILED_BEFORE", result.line);
+  assert.equal(result.word, "FAILED", result.line);
+  assert.match(result.reason, /could not run in Stolos/);
 });

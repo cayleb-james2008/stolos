@@ -50,6 +50,7 @@ export function reasonFor(word: string, line: string, o: Outcome): string | unde
     case "STOPPED":
       return o.error ? sentence(o.error) : (WHY[o.stopped ?? ""] ?? sentence(line));
     case "FAILED":
+      if (o.check?.missing) return sentence(check + " could not run in Stolos: " + o.check.line);
       return sentence(check + " fails on the changed files" + counted);
     case "FAILED_BEFORE":
       return sentence(check + " was failing before this change and still fails" + counted) + (o.passed ? " What passed: `" + o.passed + "`." : "");

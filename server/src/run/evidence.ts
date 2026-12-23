@@ -6,7 +6,7 @@ import { whyFailed } from "../util.ts";
 import { answerFor, brokenNow } from "./compare.ts";
 import { commandFor, isTestFile, outdated, rewrittenTests, type OldTests } from "./old-tests.ts";
 import { folderGone, NO_CODE } from "./reason.ts";
-import { agentFact, checkCandidates, checkState, missingLine, onlyAdded, runOnCurrent, runOnStart, CHECK_TIMEOUT_MS, SHOWN_NAMES, type CheckFact, type ProofContext } from "./proof.ts";
+import { agentFact, checkCandidates, checkState, missingLine, missingTool, onlyAdded, runOnCurrent, runOnStart, CHECK_TIMEOUT_MS, SHOWN_NAMES, type CheckFact, type ProofContext } from "./proof.ts";
 import { Repeats } from "./repeats.ts";
 
 /** How long the agent waits for a check it asked for: past this a suite is more likely stuck than slow. */
@@ -79,7 +79,7 @@ export class Evidence {
     this.commands.push(command);
     const check = { id: "check_" + id, turnId: this.turnId, command, by: "agent", when: "after" };
     this.repeat.shell(command, exit, output);
-    if (bare.direct && isMissing(exit, output, typed)) {
+    if (bare.direct && isMissing(exit, output)) {
       this.notInstalled(command, missingLine(command, output));
       this.host.emit("check", { ...check, state: "missing", exit, seconds: 0, line: this.why, names: [], tail: output.slice(-8192) });
       return;
@@ -129,6 +129,7 @@ export class Evidence {
     if (this.signal.aborted) return "Stopped before it finished.";
     if (run.missing) {
       this.notInstalled(command, run.line);
+      if (missingTool(run.output)) return "Nothing was checked: " + run.line + ".";
       const other = this.candidates().find((c) => c !== command);
       return "Nothing was checked: " + run.line + ". Call this tool again with a command that runs here" + (other ? ", such as: " + other : "") + ".";
     }
@@ -208,6 +209,11 @@ export class Evidence {
       }
     }
     if (seen || !changed) return seen ?? null;
+    const blockedVerify = verifyChecks(this.host.project).find((c) => this.notThere.has(c));
+    if (blockedVerify) {
+      this.facts.push(this.repeat.missingFact(blockedVerify, this.repeat.blocked(blockedVerify) ?? this.why, end, this.start));
+      return null;
+    }
     // Under another name it would still be the check he did not want.
     const no = this.host.refused(true).findLast(looksLikeCheck);
     if (no) {
@@ -228,6 +234,11 @@ export class Evidence {
       if (!run || this.signal.aborted) return null;
       if (run.missing) {
         this.notInstalled(command, run.line);
+        // The project's own check or a missing module stops the search: another check must not cover it.
+        if (verifyChecks(this.host.project).includes(command) || missingTool(run.output)) {
+          this.add(run);
+          return null;
+        }
         continue;
       }
       if (run.timedOut) {
