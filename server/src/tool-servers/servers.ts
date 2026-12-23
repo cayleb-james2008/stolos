@@ -53,6 +53,15 @@ export class ToolServers {
     });
   }
 
+  /** The servers already known to work, without asking any of them (used by the picker). */
+  cached(): { name: string; offer: Offer }[] {
+    const on = this.found().flatMap((server) => ("spec" in server && this.use(server.name) !== "off" ? [server] : []));
+    return on.flatMap((server) => {
+      const offer = this.offerOf(server);
+      return offer?.tools.length ? [{ name: server.name, offer }] : [];
+    });
+  }
+
   /** For the settings. `look` asks each one again. */
   async list(look: boolean): Promise<ServerInfo[]> {
     const all = this.found();
