@@ -68,6 +68,12 @@ export async function rehearse(runs: Runs, copy: Copy, opts: { message: string; 
     await runs.rehearse(rec.id, opts.message);
     signal.throwIfAborted();
     const events = runs.events.eventsFor(rec.id);
+    // A free model that switched during this run is the model the result came from: keep the caller's model in step.
+    const used = store.getSession(rec.id);
+    if (used?.model && opts.model.model !== used.model) {
+      opts.model.model = used.model;
+      if (used.connection) opts.model.connection = used.connection;
+    }
     const ended = events.findLast((e) => e.type === "turn.ended")?.data.stopReason;
     const limit = events.findLast((e) => e.type === "result")?.data.limit;
     if (ended === "refusal" || limit) throw new Refused("The free model refused the request.");

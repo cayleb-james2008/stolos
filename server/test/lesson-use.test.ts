@@ -90,6 +90,28 @@ test("a lesson dropped for hurting keeps its reason next to where it was listed"
   assert.equal(learned.find("r1"), undefined);
 });
 
+test("a lesson keeps its scores apart when the model changes and names the model it came from", (t) => {
+  const { learned } = make(t);
+  learned.add(rule("r1", { model: "m1", connection: "opencode-go", right: { with: [2, 2], without: [0, 2] } }));
+  // The same id on another service is another model: it waits instead of counting.
+  assert.deepEqual(learned.forMessage("p", { connection: "openrouter", model: "m1" }, NOW), []);
+  assert.equal(learned.find("r1")?.staleFor?.connection, "openrouter");
+  // Tried again on m2: the score is m2's measurement, never the old one added to it.
+  learned.reproved("r1", { connection: "opencode-go", model: "m2" }, NOW + 1, { with: [1, 2], without: [1, 2] });
+  const retested = learned.find("r1")!;
+  assert.deepEqual([retested.model, retested.connection], ["m2", "opencode-go"]);
+  assert.deepEqual(retested.right, { with: [1, 2], without: [1, 2] });
+  // Merged with the same lesson from m3: the record names m3 and shows only m3's score.
+  learned.add(rule("r2", { text: "Rule r1", model: "m3", connection: "openrouter", right: { with: [2, 2], without: [0, 2] } }));
+  const merged = learned.find("r1")!;
+  assert.deepEqual([merged.model, merged.connection], ["m3", "openrouter"]);
+  assert.deepEqual(merged.right, { with: [2, 2], without: [0, 2] });
+  // A retired lesson still names the model it came from.
+  learned.retire("r1", "dropped", "Tried again on m4: it no longer helped.", NOW + 2);
+  const gone = learned.retired()[0]!;
+  assert.deepEqual([gone.model, gone.connection], ["m3", "openrouter"]);
+});
+
 test("a model change stops a lesson counting until it is tried again on the new model", (t) => {
   const { learned } = make(t);
   learned.add(rule("r1", { model: "m1" }));

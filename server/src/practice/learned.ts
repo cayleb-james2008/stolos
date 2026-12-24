@@ -92,7 +92,8 @@ export class Learned {
     if (!rule) return false;
     this.data.rules = this.data.rules.filter((r) => r.id !== id);
     this.data.retired.push({
-      id: rule.id, text: rule.text, projectId: rule.projectId, ...(rule.provedIn ? { provedIn: rule.provedIn } : {}), from: rule.from, right: rule.right, how, reason, at: now,
+      id: rule.id, text: rule.text, projectId: rule.projectId, ...(rule.provedIn ? { provedIn: rule.provedIn } : {}), from: rule.from, right: rule.right,
+      ...(rule.model ? { model: rule.model } : {}), ...(rule.connection ? { connection: rule.connection } : {}), how, reason, at: now,
     });
     this.dropArtifact(rule);
     this.save();
@@ -121,11 +122,17 @@ export class Learned {
     for (const { id, days } of old) this.retire(id, "faded", "Not used and not helping for " + days + " days.", now);
   }
 
-  /** It was tried again on a new model and still helped: trusted there, and stronger. */
-  reproved(id: string, model: Model, now = Date.now()): boolean {
+  /** It was tried again on a new model and still helped: trusted there with that model's own score, and stronger. */
+  reproved(id: string, model: Model, now = Date.now(), right?: { with: Right; without: Right }): boolean {
     const rule = this.data.rules.find((r) => r.id === id);
     if (!rule) return false;
+    const changed = rule.model !== model.model || (rule.connection ?? undefined) !== (model.connection ?? undefined);
     if (model.model) rule.model = model.model;
+    if (model.connection) rule.connection = model.connection;
+    else delete rule.connection;
+    // Scores from two models are never added or relabelled: the new model starts from its own measurement.
+    if (right) rule.right = right;
+    else if (changed) rule.right = { with: [0, 0], without: [0, 0] };
     delete rule.staleFor;
     rule.weight = Math.min(MAX_WEIGHT, this.weightOf(rule, now) + 1);
     rule.usedAt = now;
@@ -203,7 +210,7 @@ export class Learned {
     for (const rule of this.data.rules) {
       if (!Learned.isLine(rule)) continue;
       if (rule.projectId !== projectId && rule.projectId !== null) continue;
-      if (!model?.model || rule.model === model.model) continue;
+      if (!model?.model || (rule.model === model.model && (!rule.connection || !model.connection || rule.connection === model.connection))) continue;
       if (rule.staleFor?.model === model.model && rule.staleFor.connection === model.connection) continue;
       rule.staleFor = { model: model.model, ...(model.connection ? { connection: model.connection } : {}), ...(model.effort ? { effort: model.effort } : {}) };
       changed = true;
@@ -253,9 +260,13 @@ export class Learned {
       const text = mergeText(sibling.text, rule.text);
       const provedIn = this.mergeProved(sibling, rule);
       this.edit(sibling.id, { text, ...(provedIn.length ? { provedIn } : {}) });
-      // The merged lesson is proved again now: it is trusted on the model that proved it.
+      // The merged lesson is proved again now: it is trusted on the model that proved it, with that model's score.
       if (rule.model) {
+        const changed = sibling.model !== rule.model || (sibling.connection ?? undefined) !== (rule.connection ?? undefined);
         sibling.model = rule.model;
+        if (rule.connection) sibling.connection = rule.connection;
+        else delete sibling.connection;
+        if (changed) sibling.right = rule.right;
         delete sibling.staleFor;
         sibling.weight = Math.max(sibling.weight ?? START_WEIGHT, rule.weight ?? START_WEIGHT);
         sibling.usedAt = rule.usedAt ?? rule.at;
@@ -277,7 +288,11 @@ export class Learned {
         other.formPath = formOf(other)?.path;
       }
       if (rule.model) {
+        const changed = other.model !== rule.model || (other.connection ?? undefined) !== (rule.connection ?? undefined);
         other.model = rule.model;
+        if (rule.connection) other.connection = rule.connection;
+        else delete other.connection;
+        if (changed) other.right = rule.right;
         delete other.staleFor;
         other.weight = Math.max(other.weight ?? START_WEIGHT, rule.weight ?? START_WEIGHT);
         other.usedAt = rule.usedAt ?? rule.at;
