@@ -19,6 +19,8 @@ export type Rule = {
   at: number;
   /** The model it was proved on. A different model makes it stale until it is tried again. */
   model?: string;
+  /** The service the model is on, when known. */
+  connection?: string;
   /** Strength: rises on a good use, falls on a wrong use or a long rest. */
   weight?: number;
   /** When it was last used on a real job. Older rules without it are not aged until first use. */
@@ -42,6 +44,9 @@ export type Retired = {
   projectId: string | null;
   from: Rule["from"];
   right: Rule["right"];
+  /** The model the lesson was proved on. */
+  model?: string;
+  connection?: string;
   how: "faded" | "dropped";
   reason: string;
   at: number;
@@ -53,6 +58,9 @@ export type Pending = {
   errors: number;
   /** Already counted as one of the day's sessions. */
   spent: boolean;
+  /** The model these tries were measured on. A change starts the tries again on the new model. */
+  model?: string;
+  connection?: string;
   /** Which request of the session this unfinished practice is for. */
   turn?: number;
   kind?: "correction" | "repair";

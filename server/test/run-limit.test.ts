@@ -23,7 +23,7 @@ function services(list: Service[]) {
   return connections;
 }
 
-test("a used-up plan goes on with the model he used last on another service", { skip }, async (t) => {
+test("a used-up plan goes on with a free model of another service", { skip }, async (t) => {
   const s = services([
     { id: "chatgpt", name: "ChatGPT", state: "ready", models: [m("gpt-6-sol", "GPT-6 Sol")] },
     { id: "opencode-go", name: "OpenCode Go", state: "ready", models: [m("glm-9", "GLM-9")] },
@@ -42,9 +42,9 @@ test("a used-up plan goes on with the model he used last on another service", { 
   assert.equal(end.stopReason, "end_turn");
   assert.equal(f.of("turn.ended").length, 1);
   assert.equal(f.notes("prompt").length, 2);
-  assert.equal(f.of("notice").at(-1).text, "OpenCode Go is used up until 21:06 on Monday 21 December. Going on with GPT-6 Sol.");
+  assert.equal(f.of("notice").at(-1).text, "OpenCode Go is used up until 21:06 on Monday 21 December. Going on with Free One.");
   const now = f.store.getSession(f.id)!;
-  assert.deepEqual([now.connection, now.model], ["chatgpt", "gpt-6-sol"]);
+  assert.deepEqual([now.connection, now.model], ["openrouter", "free-one"]);
   assert.deepEqual(f.store.state.settings?.model, before);
 });
 
@@ -82,7 +82,10 @@ test("when both models are used up the turn ends with today's card", { skip }, a
   assert.equal(end.stopReason, "refusal");
   assert.equal(f.of("turn.ended").length, 1);
   assert.equal(f.notes("prompt").length, 2);
-  assert.equal(f.of("notice").at(-1).text, "OpenCode Go is used up until 21:06 on Monday 21 December. Going on with Free One.");
+  assert.deepEqual(f.of("notice").map((n: any) => n.text), [
+    "OpenCode Go is used up until 21:06 on Monday 21 December. Going on with Free One.",
+    "OpenRouter is used up until 09:00 on Tuesday 22 December. No other free model is connected, so the run stopped.",
+  ]);
 });
 
 test("work already done is continued with a short line instead of the message again", { skip }, async (t) => {

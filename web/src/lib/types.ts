@@ -32,6 +32,8 @@ export type Rule = {
   from: { sessionId: string; title: string; asked: string; said: string };
   right: { with: Right; without: Right };
   at: number;
+  /** The model the score was measured on. */
+  model?: string;
   /** Strength: rises on a good use, falls on a wrong use or a long rest. */
   weight?: number;
   /** A model change to try it again on before it is trusted again. */
@@ -48,6 +50,7 @@ export type Retired = {
   id: string;
   text: string;
   projectId: string | null;
+  model?: string;
   how: "faded" | "dropped";
   reason: string;
   at: number;

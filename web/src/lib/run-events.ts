@@ -153,7 +153,7 @@ const handlers: Record<string, Handler> = {
 
   // Comes long after the turn it is about, once practice has shown that the rule makes the difference.
   learned: (s, ev, d) => {
-    if (d.text && d.right) notice(s, ev, "Learned from your correction: " + d.text + " " + rightLine({ right: d.right }), "info");
+    if (d.text && d.right) notice(s, ev, "Learned from your correction: " + d.text + " " + rightLine({ right: d.right, model: typeof d.model === "string" ? d.model : undefined }), "info");
   },
 
   plan: (s, _ev, d) => {
