@@ -97,8 +97,8 @@ export function turnChecks(s: RunState, turnId: string): { after: Check | null; 
   };
 }
 
-/** What was measured about a rule, never more. */
-export const rightLine = ({ right }: Pick<Rule, "right">): string =>
-  "Right " + right.with[0] + " of " + right.with[1] + " times with it, " + right.without[0] + " of " + right.without[1] + " without it.";
+/** What was measured about a rule, on the model it came from, never more. */
+export const rightLine = ({ right, model }: { right: Rule["right"]; model?: string }): string =>
+  "Right " + right.with[0] + " of " + right.with[1] + " times with it, " + right.without[0] + " of " + right.without[1] + " without it" + (model ? " on " + model : "") + ".";
 
 export const planDone = (plan: PlanStep[]): number => plan.filter((p) => p.state === "done").length;

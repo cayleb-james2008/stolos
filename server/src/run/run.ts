@@ -14,7 +14,7 @@ import { looksLikeCheck } from "../checks.ts";
 import { pastChecks, refusedCommands } from "./history.ts";
 import type { Shared } from "./shared.ts";
 import { Session, conflict } from "./session.ts";
-import { controlOf, otherService } from "./launch.ts";
+import { controlOf, otherService, serviceOf } from "./launch.ts";
 import { openPort } from "../box-port.ts";
 import { ServerTools } from "./server-tools.ts";
 import { announcePictures } from "./pictures.ts";
@@ -117,9 +117,8 @@ export class Run extends Session {
       },
     });
     this.delivery = new Delivery(this.agent, shared.steerTimeoutMs, () => !otherService(this.rec()), {
-      practice: () => Boolean(this.rec().practice),
       worked: () => workedThisTurn(this.log),
-      switchModel: (tried, line) => switchFallback({ shared, rec: this.rec(), tried, line, use: (choice) => this.agent.useModel(choice), emit: (text) => this.emit("notice", { text, tone: "info" }) }),
+      switchModel: (tried, line, kind) => switchFallback({ shared, rec: this.rec(), tried, line, kind, use: (choice) => this.agent.useModel(choice), emit: (text) => this.emit("notice", { text, tone: "info" }) }),
     });
   }
 
@@ -260,6 +259,11 @@ export class Run extends Session {
   }
 
   private lost(): void {
+    // A free model on a keyed service may move to another free model: let the failed prompt reach Delivery.
+    const rec = this.rec();
+    const connection = serviceOf(rec);
+    const free = Boolean(rec.model && (connection === "opencode-go" ? /(-|:)free$/.test(rec.model) : connection === "openrouter" && rec.model.endsWith(":free")));
+    if (free && this.shared.connections) return;
     // A turn says so in its result; with nothing running it is not worth a word.
     this.turn?.stop("connection_lost");
   }

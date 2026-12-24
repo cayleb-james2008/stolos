@@ -29,6 +29,47 @@ export type Job = Try & { session: SessionRec; candidates: Candidate[]; pending:
 const limited = (job: Try) => AbortSignal.any([job.signal, AbortSignal.timeout(job.limitMs)]);
 
 const save = (job: Job) => job.runs.learned.keep(job.session.id, job.pending);
+const modelKey = (model: Model) => (model.connection ?? "") + "/" + (model.model ?? "");
+
+/** A free-model switch mid-practice resets earlier tries: scores from two models are never added. */
+function syncModel(job: Try & { pending?: Pending }): void {
+  const p = job.pending;
+  if (!p) return;
+  if (!p.model) {
+    if (job.model.model) {
+      p.model = job.model.model;
+      p.connection = job.model.connection;
+    }
+    return;
+  }
+  if (p.model === job.model.model && (p.connection ?? undefined) === (job.model.connection ?? undefined)) return;
+  p.model = job.model.model;
+  p.connection = job.model.connection;
+  p.proof = {};
+  p.with[0] = 0;
+  p.with[1] = 0;
+  if (Array.isArray(p.without)) {
+    p.without[0] = 0;
+    p.without[1] = 0;
+  } else p.without = [0, 0];
+  if (!p.similar || !Array.isArray(p.similar.with)) {
+    p.similar = { with: [0, 0], without: [0, 0] };
+  } else {
+    p.similar.with[0] = 0;
+    p.similar.with[1] = 0;
+    if (Array.isArray(p.similar.without)) {
+      p.similar.without[0] = 0;
+      p.similar.without[1] = 0;
+    } else p.similar.without = [0, 0];
+  }
+  p.exams = {};
+}
+const resetCounts = (counts: Counts): void => {
+  counts.with[0] = 0;
+  counts.with[1] = 0;
+  counts.without[0] = 0;
+  counts.without[1] = 0;
+};
 
 const sourceOf = (runs: Runs, projectId: string): Source | null => {
   const project = runs.store.getProject(projectId);
@@ -81,14 +122,16 @@ async function proven(job: Job, candidate: Candidate, source: Source): Promise<b
 }
 
 /** One request repeated with these rules, then judged. */
-async function attempt(job: Try, source: Source, exam: Pick<Exam, "tree" | "message" | "must">, rules: string[]): Promise<boolean> {
+async function attempt(job: Try & { pending?: Pending }, source: Source, exam: Pick<Exam, "tree" | "message" | "must">, rules: string[]): Promise<boolean> {
   const { runs } = job;
   const signal = limited(job);
-  return withCopy(runs, source, exam.tree, signal, async (copy) => {
+  const right = await withCopy(runs, source, exam.tree, signal, async (copy) => {
     const base = (await runs.snapshots.take(copy.dir)).tree;
     const { reply } = await rehearse(runs, copy, { message: exam.message, rules, model: job.model, signal });
     return judge(runs, copy, { message: exam.message, must: exam.must, reply, base }, job.model, () => limited(job));
   });
+  syncModel(job);
+  return right;
 }
 
 /** How close two requests are: shared meaningful words over all of theirs. */
@@ -233,16 +276,22 @@ export async function retestRule(runs: Runs, rule: Rule, exam: Exam, model: Mode
   const known = () => runs.learned.textFor(exam.projectId, rule.id);
   const counts: Counts = { with: [0, 0], without: [0, 0] };
   for (let i = 0; i < TRIES; i++) {
-    counts.with[0] += Number(await attempt(job, source, exam, [rule.text, ...known()]));
+    const before = modelKey(model);
+    const right = await attempt(job, source, exam, [rule.text, ...known()]);
+    if (modelKey(model) !== before) resetCounts(counts);
+    counts.with[0] += Number(right);
     counts.with[1]++;
   }
   for (let i = 0; i < TRIES; i++) {
-    counts.without[0] += Number(await attempt(job, source, exam, known()));
+    const before = modelKey(model);
+    const right = await attempt(job, source, exam, known());
+    if (modelKey(model) !== before) resetCounts(counts);
+    counts.without[0] += Number(right);
     counts.without[1]++;
   }
   const said = verdict(counts);
   const on = model.model ?? "the new model";
-  if (said === "helps") runs.learned.reproved(rule.id, model);
+  if (said === "helps") runs.learned.reproved(rule.id, model, Date.now(), counts);
   else if (said === "hurts") runs.learned.retire(rule.id, "dropped", "Tried again on " + on + ": the job was right without it and wrong with it.");
   else runs.learned.retire(rule.id, "dropped", "Tried again on " + on + ": it no longer helped.");
   return said;
@@ -277,6 +326,7 @@ export async function learnFrom(job: Job): Promise<Rule | null | undefined> {
     }
   } else candidate = resumeCandidate(job);
   if (!candidate || !pending.lesson) return null;
+  syncModel(job);
   const lesson = pending.lesson;
   const similar = pending.near
     ? runs.learned.exams.jobs().find((e) => e.ruleId === pending.near)
@@ -333,6 +383,7 @@ export async function learnFrom(job: Job): Promise<Rule | null | undefined> {
     right: { with: plus(own.with, sim.with), without: plus(own.without, sim.without) },
     at: now,
     ...(job.model.model ? { model: job.model.model } : {}),
+    ...(job.model.connection ? { connection: job.model.connection } : {}),
     weight: START_WEIGHT,
     usedAt: now,
   };
@@ -351,6 +402,6 @@ export async function learnFrom(job: Job): Promise<Rule | null | undefined> {
     }
   }
   runs.learned.exams.save({ ...exam, ruleId: kept.id, projectId: source.projectId, at: kept.at });
-  runs.events.emit(session.id, "learned", { id: kept.id, text: kept.text, right: kept.right, general: lesson.general, ...(kept.form ? { form: kept.form } : {}) });
+  runs.events.emit(session.id, "learned", { id: kept.id, text: kept.text, right: kept.right, general: lesson.general, ...(kept.form ? { form: kept.form } : {}), ...(kept.model ? { model: kept.model } : {}) });
   return kept;
 }

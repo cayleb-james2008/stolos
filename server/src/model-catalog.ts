@@ -57,6 +57,15 @@ const OPENROUTER_BUNDLED: Row[] = [
   ['moonshotai/kimi-k3.1-pro', 'MoonshotAI: Kimi K3.1 Pro', 1048576, 943718, 1, 'max high low none', 0, 0],
 ];
 
+/** True only for a model that costs nothing to use on its service. Paid and metered models are never free. */
+export const isFreeModel = (connection: string, model: Pick<ModelInfo, 'id' | 'free'>): boolean => {
+  if (connection === 'claude' || connection === 'chatgpt') return false;
+  if (model.free === true) return true;
+  if (connection === 'openrouter') return model.id.endsWith(':free');
+  if (connection === 'opencode-go') return /(-|:)free$/.test(model.id);
+  return false;
+};
+
 export const efforts = (list: unknown): string[] => (Array.isArray(list) ? EFFORTS.filter((level) => list.includes(level)) : []);
 const fromRow = ([id, name, context, output, pictures, levels, responses, free]: Row): Model =>
   ({ id, name, context, output, pictures: pictures === 1, efforts: efforts(levels.split(' ')), responses: responses === 1, free: free === 1 });

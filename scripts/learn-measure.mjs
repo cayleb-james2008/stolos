@@ -40,6 +40,8 @@ const connection = "opencode-go";
 const model = spec.model || bundled(connection).find((m) => m.free)?.id;
 const modelInfo = bundled(connection).find((m) => m.id === model);
 if (!model || !modelInfo?.free) fail("Only a free model may be used. " + String(model) + " is not marked free.");
+const isFreeOf = (conn, id) => (conn === "opencode-go" || conn === "openrouter")
+  && Boolean(bundled(conn).find((m) => m.id === id)?.free || id.endsWith(":free") || /(-|:)free$/.test(id));
 const runsPerArm = Math.max(1, Number(values.runs) || 3);
 const batchLimit = Math.max(0, Number(values.batch) || 0);
 const timeoutMs = Math.max(30, Number(values.timeout) || 600) * 1000;
@@ -73,10 +75,6 @@ if (fs.existsSync(outPath)) {
     prior = JSON.parse(fs.readFileSync(outPath, "utf8"));
   } catch (err) {
     fail("Could not read results file " + outPath + ": " + String(err?.message ?? err));
-  }
-  const priorModel = prior?.summary?.model;
-  if (priorModel && priorModel !== connection + "/" + model) {
-    fail("Results file " + outPath + " is for " + priorModel + ", not " + connection + "/" + model + ".");
   }
   const priorMode = prior?.summary?.lessons ?? "frozen";
   if (priorMode !== lessonsMode) {
@@ -156,9 +154,13 @@ async function runOne({ family, job, arm, rep, ownLessons }) {
   const port = await freePort();
   const base = { jobId: job.id, familyId: family.id, arm, rep };
   let app = null;
+  let sessionId = null;
+  let usedModel = model;
+  let usedConnection = connection;
   try {
     app = await startApp({ root, keyStore, data, vault, port, practiceMs: 86400000 });
     const { session } = await api(port, "/api/sessions", { projectId: "p_" + family.id });
+    sessionId = session.id;
     const started = Date.now();
     await api(port, "/api/sessions/" + session.id + "/prompt", { text: job.prompt }, 120_000);
     let events = [];
@@ -175,14 +177,16 @@ async function runOne({ family, job, arm, rep, ownLessons }) {
     const result = events.findLast((e) => e.type === "result")?.data ?? {};
     const notices = events.filter((e) => e.type === "notice").map((e) => String(e.data?.text ?? ""));
     const used = (await api(port, "/api/sessions/" + session.id, undefined, 15_000)).session ?? session;
+    usedModel = String(used.model ?? "");
+    usedConnection = String(used.connection ?? "");
     const out = {
       ...base,
       seconds: +seconds.toFixed(1),
       word: String(result.word ?? ""),
       line: String(result.line ?? result.reason ?? ""),
       limit: Boolean(result.limit),
-      model: String(used.model ?? ""),
-      connection: String(used.connection ?? ""),
+      model: usedModel,
+      connection: usedConnection,
       notices,
       runRoot,
       projectDir,
@@ -191,12 +195,21 @@ async function runOne({ family, job, arm, rep, ownLessons }) {
       out.error = "free model limit reached";
     } else if (out.word === "STOPPED" || /deprecated/i.test(out.line)) {
       out.error = "free model stopped: " + (out.line || out.word);
-    } else if (out.model !== model || out.connection !== connection) {
-      out.error = "model changed to " + out.connection + "/" + out.model;
+    } else if (!isFreeOf(out.connection, out.model)) {
+      out.error = "model changed to a paid model: " + out.connection + "/" + out.model;
     }
     return out;
   } catch (err) {
-    return { ...base, seconds: 0, word: "", line: "", limit: false, error: String(err?.message ?? err), notices: [], runRoot, projectDir };
+    if (app && sessionId) {
+      try {
+        const used = (await api(port, "/api/sessions/" + sessionId, undefined, 5000)).session;
+        if (used?.model) {
+          usedModel = String(used.model);
+          usedConnection = String(used.connection ?? usedConnection);
+        }
+      } catch { /* keep the model the run was seeded with */ }
+    }
+    return { ...base, model: usedModel, connection: usedConnection, seconds: 0, word: "", line: "", limit: false, error: String(err?.message ?? err), notices: [], runRoot, projectDir };
   } finally {
     if (app) await app.stop();
   }
@@ -205,10 +218,9 @@ async function runOne({ family, job, arm, rep, ownLessons }) {
 function writeReport() {
   const pending = Math.max(0, plannedTotal - record.length);
   const summary = {
-    model: connection + "/" + model,
     runsPerArm,
     lessons: lessonsMode,
-    ...summarize(record, model, laterJobsAvailable),
+    ...summarize(record, laterJobsAvailable),
     plannedRuns: plannedTotal,
     pendingRuns: pending,
     complete: pending === 0,

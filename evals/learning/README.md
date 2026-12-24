@@ -41,10 +41,12 @@ Running the same command again reads the results file, keeps the finished runs a
 missing. A stopped batch or a free-model limit does not lose finished runs or spend the limit twice. Use
 `--keep` to keep the temporary project folders.
 
-Free model only. The script refuses a model that the bundled catalog does not mark free. If the free limit
-runs out, or the model changes, it stops and reports the numbers measured so far (exit code 2). A batch stop
-with runs left exits with code 4. `--learn own` saves each family's kept own lessons in the results file, so
-later batches reuse them; `--learn-timeout` limits each family's learning phase (default 7200 s).
+Free model only. The script refuses a model that the bundled catalog does not mark free. If the free model in
+use is withdrawn, refuses or stops answering, the app moves the run to another free model by itself and the run
+is kept under the model and service that actually ran it. If the free limit runs out or the app stops with no
+free model left, the script stops and reports the numbers measured so far (exit code 2). A batch stop with runs
+left exits with code 4. `--learn own` saves each family's kept own lessons in the results file, so later batches
+reuse them; `--learn-timeout` limits each family's learning phase (default 7200 s).
 
 ## The results file
 
@@ -54,7 +56,9 @@ later batches reuse them; `--learn-timeout` limits each family's learning phase 
   `passed`/`total` hidden checks, `corrections`, `seconds`, `avgSeconds` and `errors`. `deltaRightPoints` is
   the points gap in completely right runs, `correctionsChangePct` is the change in corrections, and `lostJobs`
   lists jobs that were completely right at least once with learning off and not right at least once with
-  learning on. `pendingRuns` and `complete` show whether the full set is finished.
+  learning on. Scores are kept apart by model under `summary.models`, keyed as `connection/model`; runs from
+  two different models are never added together. When all runs are on one model, `summary.model` and the same
+  totals also sit at the top level. `pendingRuns` and `complete` show whether the full set is finished.
 - `runs`: one entry per finished run with `jobId`, `familyId`, `arm`, `rep`, `seconds`, `word`, `line`, the
   model, `checks` (each hidden check and its result), `passed`, `total`, `right` and `corrections`.
 - `learning` (own mode only): each family's kept own rules, retired lessons, last practice line, proved form

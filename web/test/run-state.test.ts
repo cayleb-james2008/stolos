@@ -260,6 +260,11 @@ test("a learned rule is said in its run with what was measured, and nothing more
   assert.deepEqual(s.items.map((i) => i.kind === "notice" && i.text), ["Learned from your correction: Dates are written 31.12.2026. Right 2 of 3 times with it, 0 of 2 without it."]);
 });
 
+test("a learned rule names the model its score came from", () => {
+  const s = reduceEvents([ev("learned", { id: "r1", text: "Dates are written 31.12.2026.", right: { with: [2, 3], without: [0, 2] }, model: "free-a-free", general: false })]);
+  assert.deepEqual(s.items.map((i) => i.kind === "notice" && i.text), ["Learned from your correction: Dates are written 31.12.2026. Right 2 of 3 times with it, 0 of 2 without it on free-a-free."]);
+});
+
 test("skills read by the run are listed once", () => {
   const read = (id: string) => ev("tool.call", { tool: tool(id, "read", { path: "/home/a/.agents/skills/tdd/SKILL.md" }) });
   assert.deepEqual(reduceEvents([...start(), read("a"), read("b")]).skills, ["tdd"]);
