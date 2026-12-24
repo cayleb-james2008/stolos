@@ -74,7 +74,8 @@ test("a hurt job is told apart from a job that helps or changes nothing", () => 
   assert.equal(verdict({ with: [2, 2], without: [0, 2] }), "helps");
   assert.equal(verdict({ with: [0, 2], without: [2, 2] }), "hurts");
   assert.equal(verdict({ with: [1, 2], without: [1, 2] }), "none");
-  assert.equal(verdict({ with: [0, 2], without: [1, 2] }), "none", "not every time right without it is no proof of harm");
+  assert.equal(verdict({ with: [0, 2], without: [1, 2] }), "hurts", "never right with it and sometimes right without it is harm");
+  assert.equal(verdict({ with: [0, 2], without: [0, 2] }), "none", "not right either way is no proof of harm");
 });
 
 test("a lesson dropped for hurting keeps its reason next to where it was listed", (t) => {
