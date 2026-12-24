@@ -117,6 +117,12 @@ test("a kept lesson that changes nothing or hurts the job does not stay kept, by
   assert.ok(hurt < 0.25, "a lesson that hurts is kept too often: " + (hurt * 100).toFixed(2) + "%");
 });
 
+test("a lesson that makes a sometimes-right job never right counts as hurting it", (t) => {
+  // The job was right in 1 of 3 runs without the lesson but never right in 2 tries with it.
+  assert.equal(verdict({ with: [0, 2], without: [1, 2] }), "hurts");
+  assert.equal(verdict({ with: [0, 2], without: [0, 2] }), "none", "not right either way is no proof of harm");
+});
+
 test("a rule that only helps the job it came from is dropped", { skip, timeout: 240_000 }, async (t) => {
   const f = await corrected(t, { similar: { message: "show the date on the bill", must: SIMILAR_MUST } });
   f.behave([
