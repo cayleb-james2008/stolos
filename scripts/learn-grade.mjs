@@ -86,38 +86,39 @@ export function gradeAll(root, record, jobs, tempRoot) {
   }
 }
 
-export function summarize(record, modelId, laterJobsAvailable) {
+/** Scores for one model only. Never called with runs of two different models. */
+function scoreModel(rows, laterJobsAvailable) {
   const row = (arm) => {
-    const rows = record.filter((r) => r.arm === arm);
-    const right = rows.filter((r) => r.right).length;
-    const passed = rows.reduce((n, r) => n + (r.passed ?? 0), 0);
-    const total = rows.reduce((n, r) => n + (r.total ?? 0), 0);
-    const corrections = rows.reduce((n, r) => n + (r.corrections ?? 0), 0);
-    const seconds = rows.reduce((n, r) => n + (r.seconds ?? 0), 0);
-    const errors = rows.filter((r) => r.error).length;
+    const runs = rows.filter((r) => r.arm === arm);
+    const right = runs.filter((r) => r.right).length;
+    const passed = runs.reduce((n, r) => n + (r.passed ?? 0), 0);
+    const total = runs.reduce((n, r) => n + (r.total ?? 0), 0);
+    const corrections = runs.reduce((n, r) => n + (r.corrections ?? 0), 0);
+    const seconds = runs.reduce((n, r) => n + (r.seconds ?? 0), 0);
+    const errors = runs.filter((r) => r.error).length;
     return {
-      runs: rows.length,
+      runs: runs.length,
       right,
-      rightPct: rows.length ? +((100 * right) / rows.length).toFixed(1) : 0,
+      rightPct: runs.length ? +((100 * right) / runs.length).toFixed(1) : 0,
       passed,
       total,
       corrections,
       seconds: +seconds.toFixed(1),
-      avgSeconds: rows.length ? +(seconds / rows.length).toFixed(1) : 0,
+      avgSeconds: runs.length ? +(seconds / runs.length).toFixed(1) : 0,
       errors,
     };
   };
   const off = row("off");
   const on = row("on");
-  const names = [...new Set(record.map((r) => r.jobId))];
+  const names = [...new Set(rows.map((r) => r.jobId))];
   const lostJobs = names.filter((id) => {
-    const offRows = record.filter((r) => r.jobId === id && r.arm === "off");
-    const onRows = record.filter((r) => r.jobId === id && r.arm === "on");
+    const offRows = rows.filter((r) => r.jobId === id && r.arm === "off");
+    const onRows = rows.filter((r) => r.jobId === id && r.arm === "on");
     return offRows.some((r) => r.right) && onRows.some((r) => !r.right);
   });
   const gainedJobs = names.filter((id) => {
-    const offRows = record.filter((r) => r.jobId === id && r.arm === "off");
-    const onRows = record.filter((r) => r.jobId === id && r.arm === "on");
+    const offRows = rows.filter((r) => r.jobId === id && r.arm === "off");
+    const onRows = rows.filter((r) => r.jobId === id && r.arm === "on");
     return offRows.some((r) => !r.right) && onRows.some((r) => r.right);
   });
   const avg = (off.avgSeconds + on.avgSeconds) / 2;
@@ -129,7 +130,6 @@ export function summarize(record, modelId, laterJobsAvailable) {
     correctionsChangePct: off.corrections ? +((100 * (on.corrections - off.corrections)) / off.corrections).toFixed(1) : null,
     lostJobs,
     gainedJobs,
-    modelMismatches: record.filter((r) => r.model && (r.model !== modelId || r.connection !== "opencode-go")).length,
     fullRunEstimate: {
       laterJobs: 20,
       laterJobsAvailable,
@@ -139,4 +139,19 @@ export function summarize(record, modelId, laterJobsAvailable) {
       minutesAtMeasuredRate: +((120 * avg) / 60).toFixed(1),
     },
   };
+}
+
+/** Scores grouped by model. Runs from two different models are never shown or added as one number. */
+export function summarize(record, laterJobsAvailable) {
+  const groups = new Map();
+  for (const r of record) {
+    const key = r.model ? (r.connection ? r.connection + "/" : "") + r.model : "unknown";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  const models = {};
+  for (const [key, rows] of groups) models[key] = { model: key, ...scoreModel(rows, laterJobsAvailable) };
+  const keys = Object.keys(models);
+  if (keys.length === 1) return { ...models[keys[0]], models };
+  return { models };
 }

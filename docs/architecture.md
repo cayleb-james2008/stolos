@@ -123,6 +123,12 @@ survives a restart and a new project starts with it; with no winning record the 
 neither shape won (solo 7/10 completely right in 2,661 s; helper 6/10 in 4,228 s), so helpers stay off. The model
 does not start helpers on its own.
 
+While a turn or practice uses a free model, one that is withdrawn by the service, refuses the request or stops
+answering is replaced in the same turn by another free model of a connected keyed service; one line in the chat
+says which model it moved to. It never falls back to a paid or metered model (ChatGPT, Claude, or a model not
+marked free on OpenRouter or OpenCode Go), and with no free model left the turn stops cleanly and says so. A
+paid plan that is used up also goes on only with a free model. Your default model is not changed.
+
 A second run in the same folder waits for the first and asks whether to start anyway. If you say so,
 both work in it at once: both results name the other run (`shared`), Undo is left out except for lost
 files that no snapshot holds, neither repairs a check that broke, and practice leaves such turns out.
@@ -150,7 +156,9 @@ back up to its start weight at most. It is tried again on a real job twice with 
 judge: a job it helped raises its weight, a job that did not help lowers it, and one that is right without it and
 wrong with it drops it. A rule that is not used loses weight over time (half every 30 days); below 0.5 it fades out
 of the agent's messages. When the model changes, the rule stops counting at once and is tried the same way on its
-saved real job on a free connection; only if it still helps is it trusted there again. A rule whose weight has fallen
+saved real job on a free connection; only if it still helps is it trusted there again, with a score measured on that
+model alone. A lesson record names the model and service it came from, and scores from two different models are
+never shown or added together as one number. A rule whose weight has fallen
 to the fading mark is tried on its saved real job while he is idle too, and is kept or dropped on the result. A rule
 on a model the practice box cannot run stays waiting and is not sent. A faded or dropped rule leaves the active list
 and appears in the Memory tab with its reason next to it. One quiet line under the list names the last practice and
@@ -193,7 +201,7 @@ All paths are under `server/src/`.
 | `claude/folder.ts`, `claude/skills.ts`, `claude/prompt.ts`, `box-claude.ts` | What it gets and what it sees. |
 | `claude/account.ts`, `claude/program.ts` | Its models and your plan's usage; where it is installed. |
 | `run/message.ts`, `run/delivery.ts`, `run/heard.ts`, `run/login.ts` | A message, its way to the engine, what was not heard; the ChatGPT sign-in. |
-| `run/handover.ts`, `run/fallback.ts` | What a new engine is told; the next model when a plan is used up. |
+| `run/handover.ts`, `run/fallback.ts` | What a new engine is told; the next free model when the current one is used up, withdrawn, refuses or stops answering. |
 | `run/listener.ts`, `run/door.ts`, `run/agent-tools.ts`, `run/outside.ts` | The agent's tools, and approved commands. |
 | `run/asks.ts`, `run/permission.ts` | Cards waiting for your answer. |
 | `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts`, `run/crew.ts`, `run/helper-record.ts` | Events, tool steps, helpers, the app's decision when a helper joins, and its measured record by job shape. |

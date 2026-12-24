@@ -1,17 +1,16 @@
 import type { Agent } from "./agent.ts";
 import { loginRanOut, SIGNED_OUT } from "./login.ts";
 import type { Block } from "./turn.ts";
+import type { Switching } from "./fallback.ts";
 
 /** Why the model service said no. `words`: it may be what was said, and not the state of the plan, the key or the line. */
 export type Refusal = { line: string; limit: boolean; words: boolean };
 
 export type LimitHooks = {
-  /** Practice runs never switch. */
-  practice: () => boolean;
   /** Whether the agent already did something in this turn. */
   worked: () => boolean;
-  /** Switches to the next model not tried in this turn, or says there is none. */
-  switchModel: (tried: Set<string>, line: string) => Promise<boolean>;
+  /** Switches to the next free model not tried in this turn, or says there is none. */
+  switchModel: (tried: Set<string>, line: string, kind: Switching) => Promise<boolean>;
 };
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms).unref());
@@ -63,11 +62,19 @@ export class Delivery {
       await this.agent.ensure();
       return this.send(blocks, stop, left);
     }
-    // A plan that is used up goes on with another model in the same turn, when there is one.
-    if (!stop.aborted && !failed && this.refused?.limit && !this.limit.practice()) {
-      const line = this.refused.line;
-      if (await this.limit.switchModel(this.tried, line)) {
+    // A used-up plan, or a free model that was withdrawn, refused or stopped answering, goes on with another
+    // free model in the same turn when there is one; never with a paid or metered model.
+    const kind: Switching | null = stop.aborted ? null
+      : this.refused?.limit ? "limit"
+      : failed ? "error"
+      : this.refused ? "refused"
+      : null;
+    if (kind) {
+      const line = (failed as Error | null)?.message ?? this.refused?.line ?? "";
+      if (await this.limit.switchModel(this.tried, line, kind)) {
         this.refused = null;
+        failed = null;
+        await this.agent.ensure().catch(() => {});
         const worked = this.limit.worked();
         // Another engine has not seen any of it, not even the request.
         const story = this.agent.story(worked);

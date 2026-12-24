@@ -1,24 +1,24 @@
-// Another model to go on with when the current one's plan is used up.
+// Another free model to go on with when the current one is used up, withdrawn, refuses or stops answering.
 import type { Store } from "../store.ts";
 import type { SessionRec } from "../types.ts";
 import type { Connections, ModelInfo } from "../connections.ts";
+import { isFreeModel } from "../model-catalog.ts";
 import type { Shared } from "./shared.ts";
 import { serviceOf } from "./launch.ts";
 
 export type Candidate = { connection: string; model: string; name: string };
+export type Switching = "limit" | "refused" | "error";
 
-/** OpenRouter charges per use unless the model is marked free. */
-const costsMoney = (connection: string, model: ModelInfo) => connection === "openrouter" && !model.free;
 const key = (connection: string, model: string) => connection + "/" + model;
 
-/** First the model he used last in another run on another service, then a free model of a connected service. */
-export async function fallbackCandidates(store: Store, connections: Connections | null, current: string | undefined, tried: Set<string>): Promise<Candidate[]> {
+/** Ready connected services' models that cost nothing, the ones he used last first. Never a paid or metered one. */
+export async function freeCandidates(store: Store, connections: Connections | null, current: string | undefined, tried: Set<string>): Promise<Candidate[]> {
   if (!connections) return [];
   const list = await connections.list();
   const out: Candidate[] = [];
   const seen = new Set(tried);
   const add = (connection: string, model: ModelInfo) => {
-    if (costsMoney(connection, model)) return;
+    if (!isFreeModel(connection, model)) return;
     const id = key(connection, model.id);
     if (seen.has(id)) return;
     seen.add(id);
@@ -34,9 +34,17 @@ export async function fallbackCandidates(store: Store, connections: Connections 
   }
   for (const info of list) {
     if (info.state !== "ready") continue;
-    for (const model of info.models) if (model.free) add(info.id, model);
+    for (const model of info.models) add(info.id, model);
   }
   return out;
+}
+
+async function currentIsFree(connections: Connections, rec: SessionRec): Promise<boolean> {
+  const connection = serviceOf(rec);
+  if (!connection || !rec.model) return false;
+  const info = (await connections.list()).find((c) => c.id === connection);
+  const model = info?.models.find((m) => m.id === rec.model);
+  return isFreeModel(connection, model ?? { id: rec.model, free: false });
 }
 
 /** Whether the agent already did something in this turn: a tool call is work; a refusal at the start is not. */
@@ -44,22 +52,36 @@ export function workedThisTurn(log: { type: string }[]): boolean {
   return log.slice(log.findLastIndex((e) => e.type === "turn.started") + 1).some((e) => e.type === "tool.call");
 }
 
-/** Switches to the next model not tried in this turn and says which one in one line. */
+/** Switches to the next free model not tried in this turn and says which one in one line. */
 export async function switchFallback(opts: {
   shared: Shared;
   rec: SessionRec;
   tried: Set<string>;
   line: string;
+  kind?: Switching;
   use: (choice: { connection: string; model: string }) => Promise<void>;
   emit: (text: string) => void;
 }): Promise<boolean> {
   const { shared, rec, tried, line, use, emit } = opts;
+  const kind = opts.kind ?? "limit";
   const current = serviceOf(rec);
   if (rec.connection && rec.model) tried.add(key(rec.connection, rec.model));
-  const candidates = await fallbackCandidates(shared.store, shared.connections, current, tried);
-  if (!candidates.length) return false;
-  const from = (shared.connections ? await shared.connections.list() : []).find((c) => c.id === current)?.name
+  const connections = shared.connections;
+  if (!connections) return false;
+  // A paid model only switches when its plan is used up, and then still only to a free model.
+  if (kind !== "limit" && !(await currentIsFree(connections, rec))) return false;
+  const candidates = await freeCandidates(shared.store, connections, current, tried);
+  const name = (await connections.list()).find((c) => c.id === current)?.name
     ?? (line.includes(":") ? line.slice(0, line.indexOf(":")).trim() : "The model");
+  const reset = /\bresets at ([^.\n]+)/i.exec(line)?.[1]?.trim();
+  const why = kind === "limit" ? name + " is used up" + (reset ? " until " + reset : "")
+    : kind === "error" ? name + " stopped answering"
+    : /deprecat|withdraw|no longer (?:available|supported|exists)|not found|unknown model|does not exist/i.test(line) ? name + " was withdrawn"
+    : name + " refused the request";
+  if (!candidates.length) {
+    emit(why + ". No other free model is connected, so the run stopped.");
+    return false;
+  }
   for (const c of candidates) {
     tried.add(key(c.connection, c.model));
     try {
@@ -67,9 +89,9 @@ export async function switchFallback(opts: {
     } catch {
       continue;
     }
-    const reset = /\bresets at ([^.\n]+)/i.exec(line)?.[1]?.trim();
-    emit(from + " is used up" + (reset ? " until " + reset : "") + ". Going on with " + c.name + ".");
+    emit(why + ". Going on with " + c.name + ".");
     return true;
   }
+  emit(why + ". No other free model could be used, so the run stopped.");
   return false;
 }

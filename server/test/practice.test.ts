@@ -26,7 +26,7 @@ test("a corrected request becomes a rule with its evidence, and it goes next to 
   assert.equal(rule!.projectId, f.projectId);
   assert.equal(rule!.everywhere, undefined);
   assert.equal(rule!.from.said, "no, write it like 31.12.2026");
-  assert.deepEqual(f.of("learned"), [{ id: rule!.id, text: RULE, right: rule!.right, general: false }]);
+  assert.deepEqual(f.of("learned"), [{ id: rule!.id, text: RULE, right: rule!.right, general: false, model: "m" }]);
   assert.equal(f.runs.learned.exams.all()[0]?.must, MUST);
   const today = practice.state().today;
   assert.equal(today.sessions, 1);
