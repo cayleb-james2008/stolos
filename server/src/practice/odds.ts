@@ -1,7 +1,8 @@
 // When a lesson has earned its place: it must be right every time with the rule, wrong every time without it, on
 // the job it came from and on a similar job. A rule that does nothing passes one job with probability
 // p^2 * (1-p)^2 <= 1/16 at any chance p of a right answer, under 1 in 10; passing both jobs can only lower it.
-// The same test tells a later use apart: helps, hurts (the job was right without it and wrong with it), or neither.
+// The same test tells a later use apart: helps, hurts (the job was never right with it and was right at least once
+// without it, so a rule that turns a sometimes-right job into a never-right one is dropped), or neither.
 
 /** Tries with the rule, and tries without it, on one job. */
 export const TRIES = 2;
@@ -28,9 +29,10 @@ export const passJob = (counts: Counts): boolean =>
 /** Kept only when it made the difference on its own job and on a similar job. */
 export const earnsPlace = (own: Counts, similar: Counts): boolean => passJob(own) && passJob(similar);
 
-/** The job was right every time without the rule and wrong every time with it. */
+/** The job was never right with the rule and was right at least once without it. A job that was only right sometimes
+ *  without the rule still shows the rule hurt it when it was never right with the rule. */
 export const hurts = (counts: Counts): boolean =>
-  counts.with[1] >= TRIES && counts.without[1] >= TRIES && counts.without[0] >= MIN_RIGHT && counts.with[0] === 0;
+  counts.with[1] >= TRIES && counts.without[1] >= TRIES && counts.without[0] >= 1 && counts.with[0] === 0;
 
 export type Verdict = "helps" | "hurts" | "none";
 
