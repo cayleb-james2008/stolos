@@ -47,7 +47,7 @@ export function Panel({ sessionId, run, tab, onTab, helper, onHelper, onClose, v
   return (
     <aside aria-label="Fleet, changes and memory" className="flex h-full min-h-0 flex-col pt-2">
       <div className="flex h-13 shrink-0 items-center gap-2 px-3">
-        <div role="tablist" aria-label="Side panel" className="pills relative grid flex-1 grid-cols-3 rounded-control bg-ink/5 p-0.5">
+        <div role="tablist" aria-label="Side panel" className="pills relative grid flex-1 grid-cols-3 rounded-control bg-track p-0.5">
           <span aria-hidden="true" className="pill" style={{ translate: index * 100 + "%" }} />
           {TABS.map(([id, label], i) => (
             <button

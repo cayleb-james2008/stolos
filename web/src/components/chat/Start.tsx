@@ -63,17 +63,19 @@ function FolderHeading({ project, projects, picked, onPick, onAdd }: {
     <>
       <h2 className="text-title font-medium">
         What should we do in{" "}
-        <button
-          type="button"
-          id={id + "-trigger"}
-          popoverTarget={id}
-          aria-haspopup="true"
-          className="inline-flex max-w-full items-center gap-0.5 rounded-control py-0.5 pr-0.5 pl-1.5 align-baseline text-ink-2 transition-colors duration-(--press) hover:bg-track hover:text-ink aria-expanded:bg-track pointer-coarse:min-h-11"
-          style={{ anchorName: "--" + id } as CSSProperties}
-        >
-          <span className="truncate">{project}</span>
-          <ChevronDown className="size-4 shrink-0 text-icon" aria-hidden="true" />
-        </button>?
+        <span className="inline-flex max-w-full items-baseline whitespace-nowrap">
+          <button
+            type="button"
+            id={id + "-trigger"}
+            popoverTarget={id}
+            aria-haspopup="true"
+            className="inline-flex min-w-0 max-w-full items-center gap-0.5 rounded-control py-0.5 pr-0.5 pl-1 align-baseline text-ink-2 transition-colors duration-(--press) hover:bg-track hover:text-ink aria-expanded:bg-track pointer-coarse:min-h-11"
+            style={{ anchorName: "--" + id } as CSSProperties}
+          >
+            <span className="truncate">{project}</span>
+            <ChevronDown className="size-4 shrink-0 text-icon" aria-hidden="true" />
+          </button>?
+        </span>
       </h2>
       <div
         ref={ref}

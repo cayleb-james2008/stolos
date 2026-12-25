@@ -1,5 +1,5 @@
 // The end of a turn: how it went in one line, and the facts behind it as things to open.
-import { memo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { ChevronRight, CircleAlert, CircleCheck, CircleStop, CircleX, FileDiff, Terminal, Undo2 } from "lucide-react";
 import { Counts } from "@/components/DiffView";
 import { Button, oneClick } from "@/components/ui/Button";
@@ -47,11 +47,21 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
   const [pressed, setBusy] = useState<"undo" | "check" | null>(null);
   const busy = pressed ?? (checking ? "check" : null);
   const card = useRef<HTMLElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useFocusKept(card);
+  useEffect(() => () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+  }, []);
   const during = (what: "undo" | "check", work: Promise<boolean>) => {
     setBusy(what);
     // The new result is drawn a moment after the answer. Until then the button must not offer itself again.
-    void work.then((ok) => setTimeout(() => setBusy(null), ok ? 200 : 0));
+    void work.then((ok) => {
+      if (timer.current !== null) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        setBusy(null);
+      }, ok ? 200 : 0);
+    });
   };
   // A saved run may hold a word that is no longer used.
   const tone = result.limit ? "warn" : result.noCode ? "quiet" : (TONES[result.word] ?? "warn");
