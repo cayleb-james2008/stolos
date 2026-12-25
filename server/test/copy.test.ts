@@ -31,10 +31,11 @@ test("a copy has its own notes, data and port, a free model, and goes on after a
   const state = async () => (await fetch("http://127.0.0.1:" + port + "/api/state")).json() as Promise<any>;
 
   const first = await start(dir, env);
+  t.after(() => { try { first.copy.kill("SIGTERM"); } catch {} });
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const { settings } = await state();
   assert.equal(settings.vaultPath, path.join(dir, "notes"));
-  assert.equal(settings.model.connection, "opencode-go");
+  assert.equal(settings.model, null);
   assert.ok(fs.existsSync(path.join(dir, "data", "state.json")));
   await fetch("http://127.0.0.1:" + port + "/api/projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: dir }) });
   await new Promise((done) => setTimeout(done, 500));
@@ -42,6 +43,7 @@ test("a copy has its own notes, data and port, a free model, and goes on after a
   await first.ended;
 
   const second = await start(dir, env);
+  t.after(() => { try { second.copy.kill("SIGTERM"); } catch {} });
   assert.equal((await state()).projects.length, 1);
   second.copy.kill("SIGTERM");
   await second.ended;
@@ -54,6 +56,7 @@ test("when another chat has a copy open, this one takes the next port", { timeou
   await new Promise<void>((done) => void other.once("error", () => done()).listen(4797, "127.0.0.1", () => done())); // or somebody has it already
   t.after(() => (other.close(), fs.rmSync(dir, { recursive: true, force: true })));
   const { copy, port, ended } = await start(dir, { ...process.env, FLEET_IDE_PORT: "", FLEET_IDE_KEY_STORE: path.join(dir, "keys") });
+  t.after(() => { try { copy.kill("SIGTERM"); } catch {} });
   assert.ok(port > 4797);
   assert.equal((await fetch("http://127.0.0.1:" + port + "/api/health")).status, 200);
   copy.kill("SIGTERM");
