@@ -71,13 +71,14 @@ export async function switchFallback(opts: {
   // A paid model only switches when its plan is used up, and then still only to a free model.
   if (kind !== "limit" && !(await currentIsFree(connections, rec))) return false;
   const candidates = await freeCandidates(shared.store, connections, current, tried);
-  const name = (await connections.list()).find((c) => c.id === current)?.name
-    ?? (line.includes(":") ? line.slice(0, line.indexOf(":")).trim() : "The model");
+  const info = (await connections.list()).find((c) => c.id === current);
+  const serviceName = info?.name ?? (line.includes(":") ? line.slice(0, line.indexOf(":")).trim() : "The model");
+  const modelName = info?.models.find((m) => m.id === rec.model)?.name ?? rec.model ?? serviceName;
   const reset = /\bresets at ([^.\n]+)/i.exec(line)?.[1]?.trim();
-  const why = kind === "limit" ? name + " is used up" + (reset ? " until " + reset : "")
-    : kind === "error" ? name + " stopped answering"
-    : /deprecat|withdraw|no longer (?:available|supported|exists)|not found|unknown model|does not exist/i.test(line) ? name + " was withdrawn"
-    : name + " refused the request";
+  const why = kind === "limit" ? serviceName + " is used up" + (reset ? " until " + reset : "")
+    : kind === "error" ? modelName + " stopped answering"
+    : /deprecat|withdraw|no longer (?:available|supported|exists)|not found|unknown model|does not exist/i.test(line) ? modelName + " was withdrawn"
+    : serviceName + " refused the request";
   if (!candidates.length) {
     emit(why + ". No other free model is connected, so the run stopped.");
     return false;

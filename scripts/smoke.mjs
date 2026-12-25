@@ -9,13 +9,12 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { bundled } from "../server/src/model-catalog.ts";
 
 const { values } = parseArgs({ options: { model: { type: "string" }, project: { type: "string" }, ask: { type: "string" } } });
 if (!values.project !== !values.ask) fail("--project and --ask go together.");
-const [connection, ...rest] = values.model?.split("/") ?? ["opencode-go"];
-const model = values.model ? rest.join("/") : bundled("opencode-go").find((m) => m.free)?.id;
-if (!connection || !model) fail(values.model ? "Give --model as connection/model." : "No free model is known. Name one with --model.");
+const [chosenConnection, ...rest] = values.model?.split("/") ?? [];
+const chosenModel = rest.join("/");
+if (values.model && (!chosenConnection || !chosenModel)) fail("Give --model as connection/model.");
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-smoke-"));
 const project = values.project ? path.resolve(values.project) : path.join(root, "project");
@@ -33,7 +32,8 @@ if (!values.project) {
 fs.mkdirSync(data, { recursive: true, mode: 0o700 });
 // Notes of its own: a try-out must not write into his.
 fs.mkdirSync(path.join(root, "notes"));
-fs.writeFileSync(path.join(data, "state.json"), JSON.stringify({ version: 1, projects: [], sessions: [], settings: { model: { connection, model } } }));
+const settings = values.model ? { model: { connection: chosenConnection, model: chosenModel } } : {};
+fs.writeFileSync(path.join(data, "state.json"), JSON.stringify({ version: 1, projects: [], sessions: [], settings }));
 
 const port = await new Promise((done) => {
   const probe = net.createServer().listen(0, "127.0.0.1", () => {
@@ -79,12 +79,24 @@ try {
       await pause();
     }
   }
-  const service = (await api("/api/connections")).connections.find((c) => c.id === connection);
-  if (service?.state !== "ready") throw new Error((service?.name ?? connection) + " is not ready: " + (service?.note ?? "add its key in Stolos."));
-  if (!values.model && !service.models.find((m) => m.id === model)?.free) throw new Error(model + " is not free. Name a model with --model to run it anyway.");
+  const all = (await api("/api/connections")).connections;
+  let connection = chosenConnection;
+  let model = chosenModel;
+  if (values.model) {
+    const service = all.find((c) => c.id === connection);
+    if (service?.state !== "ready") throw new Error((service?.name ?? connection) + " is not ready: " + (service?.note ?? "add its key in Stolos."));
+  } else {
+    for (const pref of ["openrouter", "nvidia-nim", "opencode-go"]) {
+      const service = all.find((c) => c.id === pref && c.state === "ready");
+      const free = service?.models.find((m) => m.free);
+      if (service && free) { connection = service.id; model = free.id; break; }
+    }
+    if (!connection || !model) throw new Error("No free model is connected. Add an OpenRouter or NVIDIA NIM key in Settings, or pass --model.");
+  }
 
   const { project: added } = await api("/api/projects", { path: project });
   const { session } = await api("/api/sessions", { projectId: added.id });
+  if (!values.model) await api("/api/sessions/" + session.id + "/model", { connection, model });
   await api("/api/sessions/" + session.id + "/prompt", { text: values.ask ?? "add() in add.js is wrong. Fix it and run the tests." });
   const end = Date.now() + (values.ask ? 30 : 10) * 60_000;
   let events = [];
