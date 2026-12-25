@@ -168,6 +168,6 @@ test("a run that is deleted takes its Claude folder along", { skip }, async (t) 
   await f.runs.remove(f.id);
   assert.ok(!fs.existsSync(f.own));
   fs.mkdirSync(path.join(f.data, "claude", "ses_gone"), { recursive: true });
-  await f.make().runs.recovered;
+  f.make();
   assert.deepEqual(fs.readdirSync(path.join(f.data, "claude")), [], "left over from a crash");
 });

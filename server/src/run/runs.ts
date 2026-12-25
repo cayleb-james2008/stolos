@@ -45,7 +45,6 @@ export class Runs {
   readonly learned: Learned;
   /** Recovery of the previous process's open turns; settles before a turn starts. The app answers while it runs. */
   readonly recovered: Promise<void>;
-  private cancelRecovery: () => void;
   private recovering = true;
   get servers(): Shared["servers"] { return this.shared.servers; }
   /** Practice listens: he sent something, or everything is about to close. */
@@ -61,13 +60,11 @@ export class Runs {
     this.learned.projectDir = (id) => this.store.getProject(id)?.path ?? null;
     this.shared = buildShared(opts, this.fxPath, this.events, this.learned, () => this.watchers > 0);
     clearPractice(this.store, this.shared.snapshots);
-    const recovery = startRecovery(
+    this.recovered = startRecovery(
       this.shared,
       (info) => this.run(info.sessionId).resume(info),
       () => (this.recovering = false),
     );
-    this.recovered = recovery.recovered;
-    this.cancelRecovery = recovery.cancel;
     if (!this.version) void fxVersion(this.fxPath).then((v) => (this.version = v));
   }
 
@@ -265,7 +262,6 @@ export class Runs {
   async dispose(): Promise<void> {
     if (this.closed) return;
     await this.beforeDispose();
-    this.cancelRecovery();
     await this.recovered.catch(() => {});
     this.closed = true;
     await Promise.allSettled([...this.runs.values()].map((run) => run.close()));
