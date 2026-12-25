@@ -7,6 +7,7 @@ import type { Engine, Started } from "../run/engine.ts";
 import { endRunChildren } from "../run/run-children.ts";
 import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "../util.ts";
 import { notOnPlan } from "./account.ts";
+import { LAST_MS, applyLifecycle, resolveTurn, type ClaudeTurn } from "./engine-turn.ts";
 import { hasTalk, longOutput, type ClaudeFolder } from "./folder.ts";
 import { ClaudeStream } from "./stream.ts";
 import { callUpdate, textOf } from "./tools.ts";
@@ -33,19 +34,13 @@ export type ClaudeOptions = {
   onSpent: () => void;
 };
 
-type Message = { state: "sent" | "queued" | "taken" | "done"; took?: (how: "absorbed" | "dropped") => void; lost?: () => void };
-type Turn = { resolve: (value: { stopReason: string; usage: unknown }) => void; reject: (err: Error) => void; messages: Map<string, Message>; result: any; stopping: boolean; last?: NodeJS.Timeout };
-
 const COMPACT_MS = 180_000;
-/** How long a message may go unanswered once Claude rests. */
-const LAST_MS = 3000;
-const STOPS: Record<string, string> = { max_tokens: "max_tokens", refusal: "refusal" };
 
 export class ClaudeEngine implements Engine {
   private opts: ClaudeOptions;
   private wire: ClaudeWire | null = null;
   private stream: ClaudeStream;
-  private turn: Turn | null = null;
+  private turn: ClaudeTurn | null = null;
   private closed = false;
   private measured = false;
   /** While a conversation is summed up: what went wrong with it, else empty. */
@@ -146,7 +141,7 @@ export class ClaudeEngine implements Engine {
 
   private take(msg: any): void {
     if (this.closed) return;
-    if (msg.type === "command_lifecycle") return this.heard(String(msg.command_uuid), String(msg.state));
+    if (msg.type === "command_lifecycle") return applyLifecycle(this.turn, String(msg.command_uuid), String(msg.state));
     if (msg.type === "result") {
       if (this.turn) this.turn.result = msg;
       return;
@@ -159,20 +154,6 @@ export class ClaudeEngine implements Engine {
       if (msg.type === "assistant") return;
     }
     this.stream.take(msg);
-  }
-
-  /** How far one message of ours has come. */
-  private heard(id: string, state: string): void {
-    const message = this.turn?.messages.get(id);
-    if (!message) return;
-    if (state === "queued") message.state = "queued";
-    else if (state === "started") {
-      message.state = "taken";
-      message.took?.("absorbed");
-    } else {
-      message.took?.(state === "completed" ? "absorbed" : "dropped");
-      message.state = "done";
-    }
   }
 
   private working(): void {
@@ -191,12 +172,9 @@ export class ClaudeEngine implements Engine {
   private finish(): void {
     const turn = this.end();
     if (!turn) return;
-    const { result, stopping } = turn;
     // The next look at his plan's allowance should not be an old one.
     this.opts.onSpent();
-    if (stopping) return turn.resolve({ stopReason: "cancelled", usage: result?.usage ?? null });
-    if (result?.is_error && !this.stream.refused) return turn.reject(new Error(String(result.result || result.errors?.join("; ") || "Claude Code failed")));
-    turn.resolve({ stopReason: this.stream.refused ? "refusal" : STOPS[result?.stop_reason] ?? "end_turn", usage: result?.usage ?? null });
+    resolveTurn(turn, this.stream.refused);
     if (!this.measured) void this.measure();
   }
 
@@ -204,7 +182,7 @@ export class ClaudeEngine implements Engine {
     this.end()?.reject(new Error(why));
   }
 
-  private end(): Turn | null {
+  private end(): ClaudeTurn | null {
     const turn = this.turn;
     clearTimeout(turn?.last);
     this.turn = null;

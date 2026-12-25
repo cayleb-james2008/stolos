@@ -3,15 +3,13 @@ import type { PromptImage } from "../types.ts";
 import { Agent } from "./agent.ts";
 import { agentTools } from "./agent-tools.ts";
 import { Asks } from "./asks.ts";
-import { Cards, commandOf, exitOf, isShell, type CardChange } from "./cards.ts";
+import { Cards, type CardChange } from "./cards.ts";
 import { Helpers } from "./helpers.ts";
 import { Outside } from "./outside.ts";
 import { Updates } from "./updates.ts";
-import { askCheck, askPermission, type TurnGrant } from "./permission.ts";
+import { askPermission, type TurnGrant } from "./permission.ts";
 import { modeOf } from "./mode.ts";
-import { Turn, type Block, type TurnHost } from "./turn.ts";
-import { looksLikeCheck } from "../checks.ts";
-import { pastChecks, refusedCommands } from "./history.ts";
+import { Turn, type Block } from "./turn.ts";
 import type { Shared } from "./shared.ts";
 import { Session, conflict } from "./session.ts";
 import { controlOf, otherService, serviceOf } from "./launch.ts";
@@ -24,9 +22,8 @@ import { leftOver, retold, unheardIn } from "./heard.ts";
 import { messageBlocks } from "./message.ts";
 import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
-import { logEnded, logOpened } from "../picker-log.ts";
 import { hostOf, searchForRun } from "../picker-search.ts";
-import { rememberTurn, reviewRequest } from "./crew.ts";
+import { buildTurnHost, recordCardEvidence, recordRunEvent, sendSteerToEngine } from "./run-host.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -46,23 +43,7 @@ export class Run extends Session {
 
   protected emit = (type: string, data: Record<string, unknown>): void => {
     this.shared.events.emit(this.id, type, data);
-    const dir = (this.shared.store as Shared["store"] | undefined)?.dir;
-    if (!dir) return;
-    try {
-      if (type === "tool.call") logOpened(dir, this.id, data.tool);
-      else if (type === "helper") {
-        this.turn?.markHelper();
-        logOpened(dir, this.id, data.helper, String((data.helper as any)?.agent ?? (data.helper as any)?.name ?? ""));
-      }
-      else if (type === "result") {
-        logEnded(dir, { sessionId: this.id, turnId: String(data.turnId ?? ""), word: String(data.word ?? ""), line: typeof data.line === "string" ? data.line : undefined });
-        const rec = this.shared.store.getSession(this.id);
-        if (rec && !rec.practice) this.shared.learned.result(this.id, data.word === "VERIFIED" || data.word === "ANSWERED");
-      }
-      else if (type === "turn.ended") logEnded(dir, { sessionId: this.id, turnId: String(data.turnId ?? ""), word: "", stopReason: String(data.stopReason ?? "") });
-    } catch {
-      // the picker log must never break a run
-    }
+    recordRunEvent(this.shared, this.id, type, data, () => this.turn?.markHelper());
   };
 
   constructor(shared: Shared, id: string) {
@@ -130,16 +111,9 @@ export class Run extends Session {
     return (this.cards ??= new Cards(this.agent.project().path));
   }
 
-  private onCard({ tool, started, finished, output }: CardChange): void {
-    this.helpers.see(tool);
-    if (!this.turn || !isShell(tool)) return;
-    const command = commandOf(tool);
-    if (!command || !looksLikeCheck(command)) return;
-    if (started) this.turn.evidence.commandStarted(tool.toolCallId);
-    if (finished) {
-      const exit = exitOf(tool);
-      if (exit !== null) this.turn.evidence.commandFinished(tool.toolCallId, command, exit, output);
-    }
+  private onCard(change: CardChange): void {
+    this.helpers.see(change.tool);
+    recordCardEvidence(this.turn, change);
   }
 
   private async permission(params: unknown): Promise<unknown> {
@@ -200,35 +174,21 @@ export class Run extends Session {
     return resumeRun(this as never, info);
   }
 
-  private host(): TurnHost {
-    return {
-      project: this.agent.project().path,
-      folder: (signal) => this.shared.folders.takeOrAsk(this.agent.project().path, this.about, signal, this.asks),
-      snapshots: this.shared.snapshots,
-      box: this.agent.box(),
-      agentTmp: this.agent.boxed ? "/tmp" : this.agent.tmp,
-      mayRun: async (command) => (modeOf(this.rec()) === "ask" ? askCheck(command, this.asks, this.grant) : null),
-      emit: (type, data) => {
-        const no = type === "result" ? this.delivery.refused : null;
-        this.emit(type, no ? { ...data, line: no.line, reason: no.line, ...(no.limit ? { limit: true } : {}) } : data);
-      },
-      timeoutMs: this.shared.checkTimeoutMs,
-      nudge: (text) => {
-        const engine = this.agent.engine;
-        if (engine?.alive && engine.steering) void engine.steer(text, 0).catch(() => {});
-      },
+  private host() {
+    return buildTurnHost({
+      shared: this.shared,
+      agent: this.agent,
+      asks: this.asks,
+      delivery: this.delivery,
+      rec: () => this.rec(),
+      about: this.about,
+      grant: () => this.grant,
+      log: () => this.log,
+      outside: () => this.outside,
+      emit: this.emit,
       phase: (phase) => this.move(phase),
-      send: (blocks, signal, left) => this.delivery.send(blocks, signal, left),
-      had: () => this.delivery.had,
       cancel: () => this.cancelFx(),
-      outsideCount: () => this.outside?.count ?? 0,
-      review: (files) => (this.rec().practice ? null : reviewRequest(files, this.shared.store.dir)),
-      remember: (run) => {
-        if (!this.rec().practice) rememberTurn(this.shared.store.dir, run);
-      },
-      earlierChecks: () => pastChecks(this.log),
-      refused: (thisTurn) => refusedCommands(thisTurn ? this.log.slice(this.log.findLastIndex((e) => e.type === "turn.started") + 1) : this.log),
-    };
+    });
   }
 
   private async finish(turn: Turn, first: () => Promise<Block[]>): Promise<void> {
@@ -290,19 +250,7 @@ export class Run extends Session {
     if (turn.signal.aborted || this.phase === "closing") return this.done.then(() => this.steer(message));
     turn.words.push(message);
     this.emit("turn.steered", { text: message, turnId: turn.id });
-    const engine = this.agent.engine;
-    const sent = this.agent.typed(message);
-    if (!turn.begun || this.phase !== "working" || !engine?.alive || !engine.steering) {
-      turn.queue(sent);
-    } else {
-      this.delivery.steers.push(
-        engine.steer(sent, 0).then(
-          (how) => (how === "dropped" ? turn.queue(sent) : turn.taken(sent)),
-          // The engine's turn ended before it took the message: it goes out as the next prompt.
-          () => turn.queue(sent),
-        ),
-      );
-    }
+    sendSteerToEngine(turn, this.agent, this.delivery, this.phase, this.agent.typed(message));
     return { ok: true };
   }
 
