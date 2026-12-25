@@ -114,9 +114,17 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
     had: () => delivery.had,
     cancel: deps.cancel,
     outsideCount: () => deps.outside()?.count ?? 0,
-    review: (files) => (deps.rec().practice ? null : reviewRequest(files, shared.store.dir)),
+    review: (files) => {
+      const rec = deps.rec();
+      if (rec.practice) return null;
+      const modelKey = rec.connection && rec.model ? rec.connection + "/" + rec.model : undefined;
+      return reviewRequest(files, shared.store.dir, modelKey);
+    },
     remember: (run) => {
-      if (!deps.rec().practice) rememberTurn(shared.store.dir, run);
+      const rec = deps.rec();
+      if (rec.practice) return;
+      const modelKey = rec.connection && rec.model ? rec.connection + "/" + rec.model : undefined;
+      rememberTurn(shared.store.dir, { ...run, modelKey });
     },
     earlierChecks: () => pastChecks(deps.log()),
     refused: (thisTurn) => {

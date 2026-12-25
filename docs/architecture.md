@@ -28,7 +28,7 @@ A click on a local address in a reply opens that one port of the box on this com
 stays, for up to 8 hours after the last click.
 
 From inside the box the one host port reaches two things: a small MCP server, and a proxy that adds
-the key for OpenCode Go or OpenRouter. The MCP server has six tools:
+the key for OpenCode Go, OpenRouter or NVIDIA NIM. The MCP server has six tools:
 
 | Tool | What it does for the agent |
 | --- | --- |
@@ -117,14 +117,15 @@ lost, the screen asks once more under the same name and gets the first answer; i
 One agent does each job by default. Stolos itself decides when a helper joins: a fresh read-only reviewer when a big job
 (three or more files, or sixty changed lines) is ready to be checked, and a split only when the request lists three or
 more truly separate parts. A helper joins only when the app's own measured record (`run/helper-record.ts`, kept in the
-data folder as `helper-record.json`) shows a helper beat solo for that job shape on at least three real runs each side:
-more jobs ended clean (VERIFIED or ANSWERED), and not slower. The app tallies every finished turn under its shape, so the record
-survives a restart and a new project starts with it; with no winning record the job stays solo. On the measured jobs
+data folder as `helper-record.json`, version 2 keyed by `(connection/model, shape)` so different models are never mixed) shows a helper beat solo for that job shape on at least three real runs each side:
+more jobs ended clean (VERIFIED or ANSWERED), and not slower. The app tallies every finished turn under its model and shape, so the record
+survives a restart and a new project starts with it; legacy v1 counts migrate into `legacy/unknown`; with no winning record the job stays solo. On the measured jobs
 neither shape won (solo 7/10 completely right in 2,661 s; helper 6/10 in 4,228 s), so helpers stay off. The model
 does not start helpers on its own.
 
 While a turn or practice uses a free model, one that is withdrawn by the service, refuses the request or stops
-answering is replaced in the same turn by another free model of a connected keyed service; one line in the chat
+answering is replaced in the same turn by another free model of a connected keyed service (OpenRouter `:free`,
+NVIDIA NIM free hosted chat, or any free OpenCode Go model); one line in the chat
 says which model it moved to. It never falls back to a paid or metered model (ChatGPT, Claude, or a model not
 marked free on OpenRouter or OpenCode Go), and with no free model left the turn stops cleanly and says so. A
 paid plan that is used up also goes on only with a free model. Your default model is not changed.
@@ -267,7 +268,7 @@ POST bodies must be `application/json`.
   `~/.fx`. The box keeps lists of what it hides under `~/.cache/stolos/`.
 - The daemon listens on `127.0.0.1` only and checks `Host`, `Origin` and the fetch site. Stolos
   sends no telemetry. Your prompts and whatever the agent reads go to the model service you pick.
-- Model keys go to the system keyring, or to a private file in the data folder if that fails.
+- Model keys go to the system keyring, or to a private file in the data folder if that fails (with optional fallback to `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`, or `NVIDIA_API_KEY`/`NGC_API_KEY` in the daemon's environment, never written to disk).
 - In the box the project is writable. Your usual folders (Desktop, Documents, Downloads, Music,
   Pictures, Videos) and those holding your other projects and notes are read-only. Hidden folders
   are absent apart from a short list of tool folders. Secret-looking files are covered. In the
