@@ -9,6 +9,7 @@ import type { SessionRec } from "../types.ts";
 import { INSIDE_PORT } from "./listener.ts";
 import type { SkillAccess } from "./skills.ts";
 import type { Shared } from "./shared.ts";
+import { KEY_IDS } from "../model-catalog.ts";
 import { FxEngine, type Unboxed } from "./engine.ts";
 
 /** What a run's engine is started with, whichever of the two it is. */
@@ -34,7 +35,7 @@ export const engineOf = (rec: SessionRec): "fx" | "claude" => (rec.connection ==
 export const otherService = (rec: SessionRec): boolean => Boolean(rec.connection && rec.connection !== "chatgpt" && rec.model);
 
 /** The connected service a run's model calls go to; none for a ChatGPT run. */
-export const serviceOf = (rec: SessionRec): string | undefined => rec.connection ?? ["opencode-go", "openrouter"].find((s) => rec.provider?.startsWith(s));
+export const serviceOf = (rec: SessionRec): string | undefined => rec.connection ?? KEY_IDS.find((s) => rec.provider?.startsWith(s));
 
 /** The run's own files for fx: outside everything the box can write. */
 const folderOf = (shared: Shared, sessionId: string): string => {

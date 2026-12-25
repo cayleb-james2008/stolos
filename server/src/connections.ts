@@ -7,18 +7,18 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { ClaudeAccount } from './claude/account.ts';
 import { KEY_SHAPE, KeyStore } from './key-store.ts';
-import { DAY, bundled, codexModels, goModels, ownSettings, metadata, openRouterModels, preferredFirst, wireFor } from './model-catalog.ts';
-import type { Json, Model, ModelInfo } from './model-catalog.ts';
+import { DAY, KEY_IDS, bundled, codexModels, goModels, metadata, nvidiaModels, openRouterModels, ownSettings, wireFor } from './model-catalog.ts';
+import type { Json, KeyId, Model, ModelInfo } from './model-catalog.ts';
 import { allowedPath, bearerIs, forward, refuse } from './model-proxy.ts';
 import type { Series } from './model-proxy.ts';
 
-export type { ModelInfo } from './model-catalog.ts';
+export { KEY_IDS };
+export type { KeyId, ModelInfo };
 
-type KeyId = 'opencode-go' | 'openrouter';
 /** The services Stolos keeps a list of models for; Claude Code brings its own. */
 type Listed = 'chatgpt' | KeyId;
 type Id = 'claude' | Listed;
-const IDS: Id[] = ['claude', 'chatgpt', 'opencode-go', 'openrouter'];
+const IDS: Id[] = ['claude', 'chatgpt', ...KEY_IDS];
 type Usage = { label: string; percent: number; resetsAt: string };
 export type ConnectionInfo = { id: Id; name: string; state: 'ready' | 'needs-key' | 'signed-out' | 'error'; note?: string; models: ModelInfo[]; usage?: Usage[] };
 
@@ -34,6 +34,10 @@ const SERVICES = {
     name: 'OpenRouter', base: 'https://openrouter.ai/api/v1',
     list: 'https://openrouter.ai/api/v1/models', check: 'https://openrouter.ai/api/v1/key',
   },
+  'nvidia-nim': {
+    name: 'NVIDIA NIM', base: 'https://integrate.api.nvidia.com/v1',
+    list: 'https://integrate.api.nvidia.com/v1/models', check: 'https://integrate.api.nvidia.com/v1/chat/completions',
+  },
 };
 export class Connections {
   #dataDir: string;
@@ -48,9 +52,9 @@ export class Connections {
 
   #limited = new Map<string, Series>();
 
-  constructor(opts: { dataDir: string; version: string; fetch?: typeof fetch; keyStore?: string }) {
+  constructor(opts: { dataDir: string; version: string; fetch?: typeof fetch; keyStore?: string; env?: Record<string, string | undefined> }) {
     this.#dataDir = opts.dataDir;
-    this.#keys = new KeyStore(opts.dataDir, opts.keyStore || opts.dataDir);
+    this.#keys = new KeyStore(opts.dataDir, opts.keyStore || opts.dataDir, opts.env);
     this.claude = new ClaudeAccount(opts.dataDir);
     this.#version = opts.version;
     this.#fetch = opts.fetch ?? fetch;
@@ -85,7 +89,7 @@ export class Connections {
     const chatgpt = own.model ?? (signedIn ? (await this.#catalog('chatgpt'))[0]?.id : undefined);
     const providers: Json = {};
     const models: Record<string, string> = chatgpt ? { codex: chatgpt } : {};
-    for (const service of ['opencode-go', 'openrouter'] as const) {
+    for (const service of KEY_IDS) {
       if (!(await this.#keys.get(service))) continue;
       for (const model of await this.#catalog(service)) {
         const name = wireFor(service, model);
@@ -198,8 +202,16 @@ export class Connections {
       try {
         if (id === 'chatgpt') models = await codexModels((await ownSettings()).model);
         else {
-          const answer = await this.#fetch(SERVICES[id].list, { headers: { 'user-agent': `stolos/${this.#version}` }, signal: AbortSignal.timeout(8000) });
-          if (answer.ok) models = (id === 'opencode-go' ? goModels : openRouterModels)(((await answer.json()) as Json).data);
+          const headers: Record<string, string> = { 'user-agent': `stolos/${this.#version}` };
+          if (id === 'nvidia-nim') {
+            const key = await this.#keys.get(id);
+            if (key) headers.authorization = `Bearer ${key}`;
+          }
+          const answer = await this.#fetch(SERVICES[id].list, { headers, signal: AbortSignal.timeout(8000) });
+          if (answer.ok) {
+            const parse = id === 'opencode-go' ? goModels : id === 'nvidia-nim' ? nvidiaModels : openRouterModels;
+            models = parse(((await answer.json()) as Json).data ?? []);
+          }
         }
         if (models.length) {
           await mkdir(this.#dataDir, { recursive: true });
@@ -221,13 +233,18 @@ export class Connections {
   async #check(service: KeyId, key: string): Promise<string | null> {
     const { name, check } = SERVICES[service];
     try {
+      const nim = service === 'nvidia-nim';
+      const headers: Record<string, string> = { authorization: `Bearer ${key}`, 'user-agent': `stolos/${this.#version}` };
+      if (nim) headers['content-type'] = 'application/json';
       const answer = await this.#fetch(check, {
-        headers: { authorization: `Bearer ${key}`, 'user-agent': `stolos/${this.#version}` },
+        method: nim ? 'POST' : 'GET',
+        headers,
+        body: nim ? JSON.stringify({ model: 'google/gemma-3-4b-it', messages: [{ role: 'user', content: 'hi' }], max_tokens: 1 }) : undefined,
         redirect: 'error', signal: AbortSignal.timeout(10_000),
       });
       await answer.body?.cancel();
-      if (answer.ok) return null;
-      if (answer.status === 401) return `${name} did not accept that key.`;
+      if (answer.ok || (nim && [400, 404, 429].includes(answer.status))) return null;
+      if (answer.status === 401 || (nim && answer.status === 403)) return `${name} did not accept that key.`;
       if (answer.status === 403 && service === 'opencode-go') return 'That key has no active OpenCode Go plan.';
       return `${name} answered with error ${answer.status}. Nothing was saved.`;
     } catch {

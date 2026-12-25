@@ -32,7 +32,6 @@ async function world(t: TestContext, keyring = NO_KEYRING) {
   t.after(async () => { Object.assign(process.env, before); await rm(root, { recursive: true, force: true, maxRetries: 5 }); });
   return { root, home, data };
 }
-
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const model = (id: string, extra: object = {}) => ({
   id, name: id.toUpperCase(), type: 'chat', limit: { context: 1_000_000, output: 1_000_000 },
@@ -58,14 +57,16 @@ test('without keys: bundled models, his order first, nothing in the box', async 
   const { data } = await world(t);
   const seen: string[] = [];
   const connections = make(data, services(seen));
-  const [claude, chatgpt, go, router] = await connections.list();
-  assert.deepEqual([claude!.state, chatgpt!.state, go!.state, router!.state], ['signed-out', 'signed-out', 'needs-key', 'needs-key']);
+  const [claude, chatgpt, go, router, nim] = await connections.list();
+  assert.deepEqual([claude!.state, chatgpt!.state, go!.state, router!.state, nim!.state], ['signed-out', 'signed-out', 'needs-key', 'needs-key', 'needs-key']);
   assert.deepEqual(go!.models.slice(0, 6).map((m) => m.id),
     ['deepseek-v4.1-flash', 'muse-ember-1.1', 'gpt-6-luna', 'claude-haiku-5-5', 'glm-5.4', 'kimi-k3.1-pro']);
-  assert.deepEqual(go!.models.filter((m) => m.free).map((m) => m.id), ['subq-savant-1.4-free']);
-  assert.ok(go!.models.every((m) => !m.id.includes('contributor')));
-  assert.deepEqual(['subq-savant-1.4-free', 'muse-ember-1.1', 'glm-5.4'].map((id) => connections.fxModel('opencode-go', id).provider),
-    ['opencode-go-responses', 'opencode-go-responses', 'opencode-go']);
+  assert.deepEqual(go!.models.filter((m) => m.free).map((m) => m.id), []);
+  assert.ok(go!.models.every((m) => !m.id.includes('contributor') && !m.id.includes('subq-savant')));
+  assert.ok(router!.models.some((m) => m.id === 'z-ai/glm-5.3:free' && m.free));
+  assert.ok(nim!.models.length === 7 && nim!.models.every((m) => m.free));
+  assert.deepEqual(['muse-ember-1.1', 'glm-5.4'].map((id) => connections.fxModel('opencode-go', id).provider),
+    ['opencode-go-responses', 'opencode-go']);
   assert.deepEqual(await connections.fxSettings(), { json: { provider: 'codex', providers: {}, models: {} }, env: [] });
   assert.deepEqual(seen, [], 'nothing is fetched for a service he has not set up');
 });
@@ -295,6 +296,5 @@ test('proxy: a body over 30 MB is refused before it reaches the service', async 
     for (let i = 0; i < 31; i++) req.write(Buffer.alloc(1024 * 1024));
     req.end();
   });
-  assert.equal(status, 413);
-  assert.equal(hits, 0);
+  assert.equal(status, 413); assert.equal(hits, 0);
 });
