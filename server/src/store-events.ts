@@ -2,137 +2,23 @@ import fs from "node:fs";
 import path from "node:path";
 import type { FleetEvent } from "./types.ts";
 import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "./util.ts";
+import {
+  COMPACTED_CACHE_LIMITS,
+  EVENT_CACHE_LIMITS,
+  dropCacheEntry,
+  putCacheEntry,
+  sameStamp,
+  stampFor,
+  touchCacheEntry,
+  type CacheEntry,
+  type CacheTotals,
+} from "./store-event-cache.ts";
+import { compactEvents, parseEventLines, readTailEvents, scanMaxEventSeq } from "./store-event-lines.ts";
 
-/** Merge consecutive streamed deltas and repeated tool updates without changing the final transcript state. */
-export function compactEvents(events: FleetEvent[]): FleetEvent[] {
-  const out: FleetEvent[] = [];
-  let turnId = "";
-  let pendingDelta: FleetEvent | null = null;
-  let pendingDeltaKey = "";
-  let pendingTool: FleetEvent | null = null;
-  let pendingToolId = "";
-  const flushDelta = () => {
-    if (pendingDelta) out.push(pendingDelta);
-    pendingDelta = null;
-    pendingDeltaKey = "";
-  };
-  const flushTool = () => {
-    if (pendingTool) out.push(pendingTool);
-    pendingTool = null;
-    pendingToolId = "";
-  };
-  for (const ev of events) {
-    if (ev.type === "message.delta") {
-      flushTool();
-      const d = ev.data || {};
-      const key = turnId + "|" + String(d.role || "") + "|" + String(d.messageId || "");
-      if (pendingDelta && pendingDeltaKey === key) {
-        pendingDelta = { ...ev, data: { ...ev.data, text: String(pendingDelta.data.text ?? "") + String(d.text ?? "") } };
-      } else {
-        flushDelta();
-        pendingDelta = { ...ev, data: { ...ev.data } };
-        pendingDeltaKey = key;
-      }
-      continue;
-    }
-    flushDelta();
-    if (ev.type === "tool.update") {
-      const id = String((ev.data as { tool?: { toolCallId?: string } } | undefined)?.tool?.toolCallId || "");
-      if (id && pendingTool && pendingToolId === id) {
-        pendingTool = ev;
-      } else {
-        flushTool();
-        pendingTool = ev;
-        pendingToolId = id;
-      }
-      continue;
-    }
-    flushTool();
-    if (ev.type === "turn.started") turnId = String(ev.data?.turnId || "turn");
-    else if (ev.type === "turn.ended") turnId = "";
-    out.push(ev);
-  }
-  flushDelta();
-  flushTool();
-  return out;
-}
-
+export { COMPACTED_CACHE_LIMITS, EVENT_CACHE_LIMITS, compactEvents };
 export type AppendTransition = "none" | "failed" | "recovered";
 export type AppendResult = { ok: boolean; droppedEvents: number; transition: AppendTransition; error?: string };
 export type LogStatus = { incomplete: boolean; droppedEvents: number; error: string | null };
-
-type FileStamp = { dev: number; ino: number; size: number; mtimeMs: number; ctimeMs: number };
-type CacheEntry = { stamp: FileStamp; events: FleetEvent[]; sourceBytes: number };
-type CacheTotals = { events: number; sourceBytes: number };
-
-/** Bounds for the full raw-event cache used by readEvents(id, 0). */
-export const EVENT_CACHE_LIMITS = { sessions: 32, events: 20_000, sourceBytes: 8 * 1024 * 1024 };
-/** Bounds for the compacted-event cache used by paging and replay. */
-export const COMPACTED_CACHE_LIMITS = { sessions: 8, events: 60_000, sourceBytes: 24 * 1024 * 1024 };
-const TAIL_CHUNK_BYTES = 64 * 1024;
-
-function stampFor(st: fs.Stats): FileStamp {
-  return { dev: st.dev, ino: st.ino, size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs };
-}
-
-function sameStamp(a: FileStamp, b: FileStamp): boolean {
-  return a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
-}
-
-function parseEventLines(text: string): FleetEvent[] {
-  const out: FleetEvent[] = [];
-  for (const line of text.split("\n")) {
-    if (!line) continue;
-    try {
-      out.push(JSON.parse(line) as FleetEvent);
-    } catch {
-      // ignore torn or corrupt lines, matching the old whole-file reader
-    }
-  }
-  return out;
-}
-
-/** Read only the last `limit` valid JSONL events by scanning backward in bounded chunks.
- *  Memory is bounded by the requested tail plus one line (a single event line). */
-function readTailEvents(fd: number, size: number, limit: number): FleetEvent[] {
-  if (size <= 0 || limit <= 0) return [];
-  const found: FleetEvent[] = [];
-  let pos = size;
-  let carry: Buffer = Buffer.alloc(0);
-  while (pos > 0 && found.length < limit) {
-    const readSize = Math.min(TAIL_CHUNK_BYTES, pos);
-    pos -= readSize;
-    const chunk = Buffer.allocUnsafe(readSize);
-    const bytesRead = fs.readSync(fd, chunk, 0, readSize, pos);
-    if (bytesRead <= 0) break;
-    const piece = bytesRead === readSize ? chunk : chunk.subarray(0, bytesRead);
-    const buf = carry.length ? Buffer.concat([piece, carry]) : piece;
-    let end = buf.length;
-    while (end > 0 && found.length < limit) {
-      const nl = buf.lastIndexOf(10, end - 1);
-      if (nl < 0) break;
-      const line = buf.subarray(nl + 1, end);
-      end = nl;
-      if (line.length > 0) {
-        try {
-          found.push(JSON.parse(line.toString("utf8")) as FleetEvent);
-        } catch {
-          // ignore torn or corrupt lines, matching the old whole-file reader
-        }
-      }
-    }
-    carry = end > 0 ? Buffer.from(buf.subarray(0, end)) : Buffer.alloc(0);
-  }
-  if (carry.length > 0 && found.length < limit) {
-    try {
-      found.push(JSON.parse(carry.toString("utf8")) as FleetEvent);
-    } catch {
-      // ignore a corrupt first/torn line
-    }
-  }
-  found.reverse();
-  return found;
-}
 
 /** Per-session event log storage, append cache, compaction and tail-window seq scan. */
 export class EventLog {
@@ -288,42 +174,9 @@ export class EventLog {
     return true;
   }
 
-  private dropCacheEntry(cache: Map<string, CacheEntry>, totals: CacheTotals, sessionId: string): void {
-    const old = cache.get(sessionId);
-    if (!old) return;
-    cache.delete(sessionId);
-    totals.events -= old.events.length;
-    totals.sourceBytes -= old.sourceBytes;
-  }
-
   private invalidateCaches(sessionId: string): void {
-    this.dropCacheEntry(this.eventCache, this.eventTotals, sessionId);
-    this.dropCacheEntry(this.compactedCache, this.compactedTotals, sessionId);
-  }
-
-  private putCacheEntry(
-    cache: Map<string, CacheEntry>,
-    totals: CacheTotals,
-    sessionId: string,
-    entry: CacheEntry,
-    limits: { sessions: number; events: number; sourceBytes: number },
-  ): void {
-    this.dropCacheEntry(cache, totals, sessionId);
-    // A log that alone exceeds a bound is returned to the caller but not cached.
-    if (entry.events.length > limits.events || entry.sourceBytes > limits.sourceBytes) return;
-    cache.set(sessionId, entry);
-    totals.events += entry.events.length;
-    totals.sourceBytes += entry.sourceBytes;
-    while (cache.size > limits.sessions || totals.events > limits.events || totals.sourceBytes > limits.sourceBytes) {
-      const oldest = cache.keys().next().value;
-      if (oldest === undefined) break;
-      this.dropCacheEntry(cache, totals, oldest);
-    }
-  }
-
-  private touchCacheEntry(cache: Map<string, CacheEntry>, sessionId: string, entry: CacheEntry): void {
-    cache.delete(sessionId);
-    cache.set(sessionId, entry);
+    dropCacheEntry(this.eventCache, this.eventTotals, sessionId);
+    dropCacheEntry(this.compactedCache, this.compactedTotals, sessionId);
   }
 
   /** Read a session log. By default returns every event so prompts and turns are never dropped on reload.
@@ -343,11 +196,11 @@ export class EventLog {
       const stamp = stampFor(st);
       const cached = this.eventCache.get(sessionId);
       if (cached && sameStamp(cached.stamp, stamp)) {
-        this.touchCacheEntry(this.eventCache, sessionId, cached);
+        touchCacheEntry(this.eventCache, sessionId, cached);
         return limit > 0 ? cached.events.slice(-limit) : cached.events.slice();
       }
       if (limit > 0) {
-        this.dropCacheEntry(this.eventCache, this.eventTotals, sessionId);
+        dropCacheEntry(this.eventCache, this.eventTotals, sessionId);
         return readTailEvents(fd, st.size, limit);
       }
       let text: string;
@@ -357,7 +210,7 @@ export class EventLog {
         return [];
       }
       const out = parseEventLines(text);
-      this.putCacheEntry(this.eventCache, this.eventTotals, sessionId, { stamp, events: out, sourceBytes: st.size }, EVENT_CACHE_LIMITS);
+      putCacheEntry(this.eventCache, this.eventTotals, sessionId, { stamp, events: out, sourceBytes: st.size }, EVENT_CACHE_LIMITS);
       return out.slice();
     } catch {
       this.invalidateCaches(sessionId);
@@ -379,7 +232,7 @@ export class EventLog {
     try {
       fd = fs.openSync(file, "r");
     } catch {
-      this.dropCacheEntry(this.compactedCache, this.compactedTotals, sessionId);
+      dropCacheEntry(this.compactedCache, this.compactedTotals, sessionId);
       return [];
     }
     try {
@@ -387,10 +240,10 @@ export class EventLog {
       const stamp = stampFor(st);
       const cached = this.compactedCache.get(sessionId);
       if (cached && sameStamp(cached.stamp, stamp)) {
-        this.touchCacheEntry(this.compactedCache, sessionId, cached);
+        touchCacheEntry(this.compactedCache, sessionId, cached);
         return cached.events.slice();
       }
-      this.dropCacheEntry(this.compactedCache, this.compactedTotals, sessionId);
+      dropCacheEntry(this.compactedCache, this.compactedTotals, sessionId);
       let text: string;
       try {
         text = fs.readFileSync(fd, "utf8");
@@ -398,10 +251,10 @@ export class EventLog {
         return [];
       }
       const compacted = compactEvents(parseEventLines(text));
-      this.putCacheEntry(this.compactedCache, this.compactedTotals, sessionId, { stamp, events: compacted, sourceBytes: st.size }, COMPACTED_CACHE_LIMITS);
+      putCacheEntry(this.compactedCache, this.compactedTotals, sessionId, { stamp, events: compacted, sourceBytes: st.size }, COMPACTED_CACHE_LIMITS);
       return compacted.slice();
     } catch {
-      this.dropCacheEntry(this.compactedCache, this.compactedTotals, sessionId);
+      dropCacheEntry(this.compactedCache, this.compactedTotals, sessionId);
       return [];
     } finally {
       try {
@@ -414,58 +267,7 @@ export class EventLog {
 
   /** Highest event seq persisted across all session logs, so a restarted engine keeps seq monotonic. */
   maxEventSeq(): number {
-    let max = 0;
-    const dir = path.join(this.dir, "sessions");
-    let entries: string[] = [];
-    try {
-      entries = fs.readdirSync(dir);
-    } catch {
-      return 0;
-    }
-    for (const name of entries) {
-      if (!name.endsWith(".jsonl")) continue;
-      const file = path.join(dir, name);
-      try {
-        const st = fs.statSync(file);
-        const size = Math.min(st.size, 64 * 1024);
-        if (size <= 0) continue;
-        const buf = Buffer.alloc(size);
-        const fd = fs.openSync(file, "r");
-        try {
-          fs.readSync(fd, buf, 0, size, st.size - size);
-        } finally {
-          fs.closeSync(fd);
-        }
-        const lines = buf.toString("utf8").split("\n").filter(Boolean);
-        let parsed = false;
-        for (let i = lines.length - 1; i >= 0; i--) {
-          try {
-            const ev = JSON.parse(lines[i]) as FleetEvent;
-            if (typeof ev.seq === "number" && ev.seq > max) max = ev.seq;
-            parsed = true;
-            break;
-          } catch {
-            // torn last line: try the one before it
-          }
-        }
-        if (!parsed) {
-          // a single event line can exceed the tail window: scan the whole file
-          const all = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
-          for (let i = all.length - 1; i >= 0; i--) {
-            try {
-              const ev = JSON.parse(all[i]) as FleetEvent;
-              if (typeof ev.seq === "number" && ev.seq > max) max = ev.seq;
-              break;
-            } catch {
-              // torn last line: try the one before it
-            }
-          }
-        }
-      } catch {
-        // unreadable log: ignore
-      }
-    }
-    return max;
+    return scanMaxEventSeq(path.join(this.dir, "sessions"));
   }
 
   forget(sessionId: string): void {
