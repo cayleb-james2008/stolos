@@ -32,7 +32,7 @@ test("a free model that is withdrawn moves to another free model and carries on"
   const { result, end } = await f.go({ do: [{ once: "withdrawn-switch", do: [{ refusal: WITHDRAWN }], else: [{ say: "Done." }] }] });
   assert.notEqual(result.word, "STOPPED", result.reason);
   assert.equal(end.stopReason, "end_turn");
-  assert.equal(f.of("notice").at(-1).text, "OpenCode Go was withdrawn. Going on with Free New.");
+  assert.equal(f.of("notice").at(-1).text, "Free Old was withdrawn. Going on with Free New.");
   const now = f.store.getSession(f.id)!;
   assert.deepEqual([now.connection, now.model], ["opencode-go", "free-new-free"]);
 });
@@ -61,7 +61,7 @@ test("a free model that stops answering moves to another free model", { skip }, 
   const { result, end } = await f.go({ do: [{ once: "stalled", do: [{ fail: "The model service closed the connection." }], else: [{ say: "Done." }] }] });
   assert.notEqual(result.word, "STOPPED", result.reason);
   assert.equal(end.stopReason, "end_turn");
-  assert.equal(f.of("notice").at(-1).text, "OpenCode Go stopped answering. Going on with Free New.");
+  assert.equal(f.of("notice").at(-1).text, "Free Old stopped answering. Going on with Free New.");
   assert.equal(f.store.getSession(f.id)!.model, "free-new-free");
 });
 
@@ -74,7 +74,7 @@ test("a free model whose engine dies moves to another free model", { skip }, asy
   const { result, end } = await f.go({ do: [{ once: "died", do: [{ exit: true }], else: [{ say: "Done." }] }] });
   assert.notEqual(result.word, "STOPPED", result.reason);
   assert.equal(end.stopReason, "end_turn");
-  assert.equal(f.of("notice").at(-1).text, "OpenCode Go stopped answering. Going on with Free New.");
+  assert.equal(f.of("notice").at(-1).text, "Free Old stopped answering. Going on with Free New.");
   assert.equal(f.store.getSession(f.id)!.model, "free-new-free");
 });
 
@@ -108,6 +108,6 @@ test("when no free model is left it stops cleanly and says so", { skip }, async 
   const { result, end } = await f.go({ do: [{ refusal: WITHDRAWN }] });
   assert.equal(result.word, "STOPPED");
   assert.equal(end.stopReason, "refusal");
-  assert.equal(f.of("notice").at(-1).text, "OpenCode Go was withdrawn. No other free model is connected, so the run stopped.");
+  assert.equal(f.of("notice").at(-1).text, "Free Old was withdrawn. No other free model is connected, so the run stopped.");
   assert.equal(f.of("turn.ended").length, 1);
 });
