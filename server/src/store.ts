@@ -1,125 +1,42 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ensurePrivateDir, expandHome, isSecretWorkspaceRoot, uid, writePrivateFileSync } from "./util.ts";
+import { ensurePrivateDir, expandHome, isSecretWorkspaceRoot, uid } from "./util.ts";
 import type { FleetEvent, ProjectRec, SessionRec, State, ToolUse } from "./types.ts";
-import { EMPTY_STATE, isValidState, nameFor } from "./store-schema.ts";
+import { EMPTY_STATE, nameFor } from "./store-schema.ts";
 import { EventLog, compactEvents, type AppendResult, type LogStatus } from "./store-events.ts";
+import { StateSaver, loadStateFile } from "./store-state.ts";
 
 export { compactEvents };
 export type { AppendResult, LogStatus };
-
-const SAVE_DEBOUNCE_MS = 120;
-const SAVE_RETRY_MAX_MS = 2000;
 
 export class Store {
   readonly dir: string;
   readonly statePath: string;
   state: State = structuredClone(EMPTY_STATE);
-  private saveTimer: ReturnType<typeof setTimeout> | null = null;
-  private dirty = false;
-  private saveRetryMs = SAVE_DEBOUNCE_MS;
+  private saver: StateSaver;
   private logs: EventLog;
 
   constructor(dir?: string) {
     this.dir = dir || process.env.FLEET_IDE_DATA || path.join(os.homedir(), ".local", "share", "fleet-ide");
     this.statePath = path.join(this.dir, "state.json");
     this.logs = new EventLog(this.dir);
+    this.saver = new StateSaver(this.statePath, () => this.state);
     ensurePrivateDir(this.dir);
   }
 
-  private quarantineState(): void {
-    try {
-      fs.renameSync(this.statePath, this.statePath + ".corrupt-" + Date.now());
-    } catch {
-      // the broken file stays in place; nothing is deleted
-    }
-  }
-
   load(): void {
-    let text: string | null = null;
-    try {
-      text = fs.readFileSync(this.statePath, "utf8");
-    } catch (err) {
-      // Only a missing state file means empty state. A permission or I/O error must stop
-      // startup so an empty state cannot be saved over the owner's existing file.
-      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
-      text = null;
-    }
-    this.state = structuredClone(EMPTY_STATE);
-    if (text !== null) {
-      try {
-        const raw: unknown = JSON.parse(text);
-        if (isValidState(raw)) {
-          // Never load a workspace root that is equal to or inside a secret directory, including
-          // one that now resolves there through a symlink. Drop such projects and their sessions
-          // from memory without touching user files; the state file is left for the owner.
-          const projects = raw.projects.filter((p) => !isSecretWorkspaceRoot(p.path));
-          const projectIds = new Set(projects.map((p) => p.id));
-          const sessions = raw.sessions.filter((s) => projectIds.has(s.projectId) || s.noProject === true);
-          this.state = {
-            version: 1,
-            projects,
-            sessions,
-            ...(raw.settings ? { settings: { ...raw.settings } } : {}),
-          };
-        } else {
-          this.quarantineState();
-        }
-      } catch {
-        this.quarantineState();
-      }
-    }
+    this.state = loadStateFile(this.statePath);
     // A run marked running stays so until recovery settles it (recover.ts), so it shows as working meanwhile.
-    this.dirty = false;
-    this.saveRetryMs = SAVE_DEBOUNCE_MS;
+    this.saver.reset();
   }
 
   saveNow(): void {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = null;
-    }
-    this.dirty = true;
-    try {
-      const tmp = this.statePath + ".tmp";
-      writePrivateFileSync(tmp, JSON.stringify(this.state, null, 2));
-      fs.renameSync(tmp, this.statePath);
-      try {
-        fs.chmodSync(this.statePath, 0o600);
-      } catch {
-        // The temp file was 0600; chmod is a best-effort safeguard.
-      }
-      this.dirty = false;
-      this.saveRetryMs = SAVE_DEBOUNCE_MS;
-    } catch (err) {
-      // A transient fs error (disk full, read-only data dir) must not kill the daemon from the
-      // save timer; in-memory state stays dirty and retries with bounded backoff.
-      console.error("[fleet-ide] state save failed: " + String((err as Error).message || err));
-      this.scheduleRetry();
-    }
-  }
-
-  private scheduleRetry(): void {
-    if (!this.dirty || this.saveTimer) return;
-    const delay = this.saveRetryMs;
-    this.saveRetryMs = Math.min(this.saveRetryMs * 2, SAVE_RETRY_MAX_MS);
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = null;
-      this.saveNow();
-    }, delay);
-    this.saveTimer.unref?.();
+    this.saver.saveNow();
   }
 
   scheduleSave(): void {
-    this.dirty = true;
-    if (this.saveTimer) return;
-    this.saveRetryMs = SAVE_DEBOUNCE_MS;
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = null;
-      this.saveNow();
-    }, SAVE_DEBOUNCE_MS);
-    this.saveTimer.unref?.();
+    this.saver.schedule();
   }
 
   private set(settings: NonNullable<State["settings"]>): void {
@@ -321,5 +238,4 @@ export class Store {
   maxEventSeq(): number {
     return this.logs.maxEventSeq();
   }
-
 }
