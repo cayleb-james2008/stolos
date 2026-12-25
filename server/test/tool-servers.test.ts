@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { connect } from "../src/tool-servers/line.ts";
 import { foundServers, parseJsonc } from "../src/tool-servers/found.ts";
+import { titleOf } from "../src/tool-servers/servers.ts";
 import { serveTools } from "./fixtures/fake-tools.mjs";
 
 const FAKE = path.join(import.meta.dirname, "fixtures", "fake-tools.mjs");
@@ -107,4 +108,9 @@ test("his tool servers are the ones his OpenCode has, in both of its forms", (t)
   put("opencode.jsonc", "{ this is being written");
   assert.deepEqual(foundServers(dir), [{ name: "fleet", spec: { command: ["python3", "x.py", "mcp"], env: {} } }]);
   assert.deepEqual(parseJsonc('{"a":[1,2,],"b":"x,]"}'), { a: [1, 2], b: "x,]" });
+});
+
+test("titleOf formats tool server names cleanly", () => {
+  assert.equal(titleOf("chrome-devtools"), "Chrome DevTools");
+  assert.equal(titleOf("my_mcp-server"), "My mcp server");
 });

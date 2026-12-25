@@ -13,7 +13,8 @@ export type ServerInfo = { name: string; title: string; use: ToolUse; tools: num
 const FIRST_MS = 4000;
 
 /** `chrome-devtools` as he would write it. */
-export const titleOf = (name: string): string => (name[0]!.toUpperCase() + name.slice(1)).replace(/[-_]+/g, " ");
+export const titleOf = (name: string): string =>
+  (name[0]!.toUpperCase() + name.slice(1)).replace(/[-_]+/g, " ").replace(/\bdevtools\b/i, "DevTools");
 
 export class ToolServers {
   private store: Store;

@@ -5,7 +5,7 @@ import { compactNumber } from "@/lib/format";
 import { plural } from "@/lib/tool-text";
 import type { Learned } from "@/lib/types";
 
-export function Learning({ on, today, onSaved }: { on: boolean; today?: Learned["today"]; onSaved: () => Promise<void> }) {
+export function Learning({ on, hasFree, today, onSaved }: { on: boolean; hasFree?: boolean; today?: Learned["today"]; onSaved: () => Promise<void> }) {
   const [problem, setProblem] = useState("");
   const flip = async () => {
     try {
@@ -25,6 +25,7 @@ export function Learning({ on, today, onSaved }: { on: boolean; today?: Learned[
           <span id="learning-what" className="mt-0.5 block text-meta text-ink-2">While nothing else runs, Stolos repeats a request you corrected on a copy, until it knows the rule that makes it right the first time. It stops when you send something.</span>
         </span>
       </label>
+      {on && hasFree === false && <p className="pl-11.5 text-meta text-ink-2">Idle learning needs a connected free OpenRouter or NVIDIA NIM key above.</p>}
       {today && today.sessions > 0 && <p className="pl-11.5 text-meta text-ink-3 tabular-nums">Today: {plural(today.sessions, "request")}, {compactNumber(today.tokens)} tokens</p>}
       {problem && <p role="alert" className="break-words text-bad">{problem}</p>}
     </div>
