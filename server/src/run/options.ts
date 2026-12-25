@@ -4,7 +4,6 @@ import type { Store } from "../store.ts";
 import type { Connections } from "../connections.ts";
 import { Snapshots } from "../snapshots.ts";
 import { Learned } from "../practice/learned.ts";
-import { clearPractice } from "../practice/leftovers.ts";
 import { ToolServers } from "../tool-servers/servers.ts";
 import type { Events } from "./events.ts";
 import { Folders } from "./folders.ts";
@@ -68,7 +67,7 @@ export function buildShared(
   };
 }
 
-/** Run practice cleanup and open-turn recovery on the next tick so server.listen() binds immediately. */
+/** Run open-turn recovery on the next tick so server.listen() binds immediately. */
 export function startRecovery(
   shared: Shared,
   resume: (info: ResumeTurn) => Promise<void>,
@@ -86,11 +85,6 @@ export function startRecovery(
       onDone();
       settle();
       return;
-    }
-    try {
-      clearPractice(shared.store, shared.snapshots);
-    } catch (err) {
-      console.error("[fleet-ide] practice cleanup failed:", String((err as Error)?.message || err));
     }
     recover(shared.store, shared.events, shared.snapshots, (projectId) => shared.learned.exams.trees(projectId))
       .then(async (resumes) => {
