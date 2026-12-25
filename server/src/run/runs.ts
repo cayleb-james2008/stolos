@@ -23,6 +23,7 @@ import { resolveFxPath, fxReady, fxVersion } from "./fx.ts";
 import { changes, diff, undo, type Trees } from "./changes.ts";
 import { forgetPictures } from "./pictures.ts";
 import { Learned } from "../practice/learned.ts";
+import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
 import { buildShared, startRecovery, type RunsOptions } from "./options.ts";
 import { endRunChildren } from "./run-children.ts";
@@ -59,6 +60,7 @@ export class Runs {
     this.learned = new Learned(this.store.dir);
     this.learned.projectDir = (id) => this.store.getProject(id)?.path ?? null;
     this.shared = buildShared(opts, this.fxPath, this.events, this.learned, () => this.watchers > 0);
+    clearPractice(this.store, this.shared.snapshots);
     const recovery = startRecovery(
       this.shared,
       (info) => this.run(info.sessionId).resume(info),
