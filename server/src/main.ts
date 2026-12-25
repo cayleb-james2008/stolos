@@ -13,7 +13,7 @@ const store = new Store();
 store.load();
 const runs = new Runs({
   store,
-  connections: new Connections({ dataDir: store.dir, version: APP_VERSION, keyStore: process.env.FLEET_IDE_KEY_STORE }),
+  connections: new Connections({ dataDir: store.dir, version: APP_VERSION, keyStore: process.env.FLEET_IDE_KEY_STORE, env: process.env }),
 });
 const server = createHttpServer({ runs, store, staticDir, port });
 
