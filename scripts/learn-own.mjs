@@ -6,7 +6,7 @@ import { api, freePort, seedBase, sleep, startApp } from "./learn-app.mjs";
 import { findAll } from "../server/src/practice/find.ts";
 
 const PRACTICE_MS = 500;
-const STALL_MS = 8000;
+const STALL_MS = 30_000;
 
 const readJson = (file, fallback) => {
   try {

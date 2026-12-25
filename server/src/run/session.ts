@@ -20,6 +20,11 @@ const NEXT: Record<"idle" | Phase, readonly string[]> = {
 
 export const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
 
+const compactedSessions = new Set<string>();
+export function takeCompacted(sessionId: string): boolean {
+  return compactedSessions.delete(sessionId);
+}
+
 /** The state of one run and everything that happens to it between turns. */
 export abstract class Session {
   readonly id: string;
@@ -134,10 +139,20 @@ export abstract class Session {
     });
   }
 
+  get compacted(): boolean {
+    return compactedSessions.has(this.id);
+  }
+
+  set compacted(value: boolean) {
+    if (value) compactedSessions.add(this.id);
+    else compactedSessions.delete(this.id);
+  }
+
   async compact() {
     return this.between(async () => {
       const engine = await this.agent.ensure();
       const res = await engine.compact();
+      this.compacted = true;
       this.emit("notice", { text: "Context compacted.", tone: "info" });
       return { ok: true, usage: res?.usage ?? null };
     });
