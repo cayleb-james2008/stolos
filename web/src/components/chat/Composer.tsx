@@ -129,7 +129,7 @@ export function Composer({ session, running, options, connections, draft, setDra
           disabled={empty && !running}
           {...oneClick}
           onClick={() => void (stops ? actions.stop() : send())}
-          className={cn("rounded-card", empty && !running && "bg-track disabled:opacity-100")}
+          className={cn("rounded-card", !session && "ml-auto", empty && !running && "bg-track disabled:opacity-100")}
         >
           <span className="turn grid place-items-center">
             <ArrowUp data-off={stops || undefined} className={cn("size-4", empty && !running && "text-ink-3")} aria-hidden="true" />

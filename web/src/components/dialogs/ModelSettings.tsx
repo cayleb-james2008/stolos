@@ -16,7 +16,11 @@ const STATES = {
 
 /** Services he signs in to elsewhere: there is no key to give and none to take away. */
 const SIGN_IN = ["claude", "chatgpt"];
-const WHERE: Record<string, string> = { "opencode-go": "opencode.ai, Console, API keys", openrouter: "openrouter.ai, Settings, Keys" };
+const WHERE: Record<string, string> = {
+  "opencode-go": "opencode.ai, Console, API keys",
+  openrouter: "openrouter.ai, Settings, Keys",
+  "nvidia-nim": "build.nvidia.com, API Keys",
+};
 
 function Connection({ c, connections }: { c: ConnectionInfo; connections: Connections }) {
   const [key, setKey] = useState("");
