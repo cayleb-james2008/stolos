@@ -2,25 +2,23 @@
 // Two arms, same jobs, same free model, nothing else differs: learning "on" has learned rules, learning "off"
 // has none. Frozen lessons (default) seed the early rules directly; own lessons (--learn own) start empty and
 // let the app's own practice extract and prove them from each family's early jobs first.
-// Every finished run is graded and saved to the results file, so a stopped batch can carry on from it without
-// repeating a run. Usage: node scripts/learn-measure.mjs [--learn frozen|own] [--runs 3] [--batch N]
+// Usage: node scripts/learn-measure.mjs [--learn frozen|own] [--model conn/id] [--runs 3] [--batch N]
 //   [--jobs id,id] [--family id,id] [--out FILE] [--keep] [--timeout 600] [--learn-timeout 7200] [--families FILE]
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { bundled } from "../server/src/model-catalog.ts";
-import { Learned } from "../server/src/practice/learned.ts";
-import { START_WEIGHT } from "../server/src/practice/odds.ts";
-import { api, freePort, seedBase, startApp } from "./learn-app.mjs";
+import { api, freePort, startApp } from "./learn-app.mjs";
 import { learnFamily } from "./learn-own.mjs";
 import { gradeOne, summarize } from "./learn-grade.mjs";
+import { isFreeOf, resolveFreeModel, seedRunDir } from "./learn-seed.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
   options: {
     learn: { type: "string", default: "frozen" },
+    model: { type: "string" },
     runs: { type: "string", default: "3" },
     batch: { type: "string", default: "0" },
     jobs: { type: "string" },
@@ -36,12 +34,6 @@ const { values } = parseArgs({
 const lessonsMode = String(values.learn);
 if (lessonsMode !== "frozen" && lessonsMode !== "own") fail("--learn must be frozen or own.");
 const spec = JSON.parse(fs.readFileSync(path.resolve(root, values.families), "utf8"));
-const connection = "opencode-go";
-const model = spec.model || bundled(connection).find((m) => m.free)?.id;
-const modelInfo = bundled(connection).find((m) => m.id === model);
-if (!model || !modelInfo?.free) fail("Only a free model may be used. " + String(model) + " is not marked free.");
-const isFreeOf = (conn, id) => (conn === "opencode-go" || conn === "openrouter")
-  && Boolean(bundled(conn).find((m) => m.id === id)?.free || id.endsWith(":free") || /(-|:)free$/.test(id));
 const runsPerArm = Math.max(1, Number(values.runs) || 3);
 const batchLimit = Math.max(0, Number(values.batch) || 0);
 const timeoutMs = Math.max(30, Number(values.timeout) || 600) * 1000;
@@ -81,7 +73,6 @@ if (fs.existsSync(outPath)) {
     fail("Results file " + outPath + " was made with " + priorMode + " lessons, not " + lessonsMode + ".");
   }
   for (const r of Array.isArray(prior.runs) ? prior.runs : []) {
-    // A limit or model change run did not finish; a record without checks was never graded. Neither is kept.
     if (!r || typeof r.jobId !== "string" || !r.arm) continue;
     if (r.limit || !Array.isArray(r.checks)) continue;
     record.push(r);
@@ -104,53 +95,18 @@ for (let rep = 1; rep <= runsPerArm; rep++) {
   }
 }
 const plannedTotal = jobs.length * runsPerArm * 2;
+let connection = "opencode-go";
+let model = "";
 
 function fail(message) {
   console.error(message);
   process.exit(1);
 }
 
-function seedRunDir(runRoot, family, arm, ownLessons) {
-  const { projectDir, data, vault } = seedBase(runRoot, root, family, connection, model);
-  if (arm === "on") {
-    const learned = new Learned(data);
-    if (lessonsMode === "frozen") {
-      const seen = new Set();
-      for (const early of family.early) {
-        if (seen.has(early.rule)) continue;
-        seen.add(early.rule);
-        const now = Date.now();
-        learned.add({
-          id: "rule_" + family.id + "_" + (seen.size - 1),
-          text: early.rule,
-          projectId: "p_" + family.id,
-          from: { projectId: "p_" + family.id, sessionId: "early_" + early.id, title: early.id, asked: early.prompt, said: early.correction },
-          right: { with: [2, 2], without: [0, 2] },
-          at: now,
-          model,
-          weight: START_WEIGHT,
-          usedAt: now,
-        });
-      }
-    } else {
-      for (const rule of ownLessons?.rules ?? []) learned.add(structuredClone(rule));
-      for (const [rel, content] of Object.entries(ownLessons?.forms ?? {})) {
-        if (!rel || path.isAbsolute(rel) || rel.includes("..")) continue;
-        const dest = path.resolve(projectDir, rel);
-        if (!dest.startsWith(projectDir + path.sep)) continue;
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.writeFileSync(dest, String(content));
-        if (rel.endsWith(".sh")) fs.chmodSync(dest, 0o755);
-      }
-    }
-  }
-  return { projectDir, data, vault };
-}
-
 async function runOne({ family, job, arm, rep, ownLessons }) {
   const token = crypto.randomBytes(4).toString("hex");
   const runRoot = path.join(tempRoot, "runs", token);
-  const { projectDir, data, vault } = seedRunDir(runRoot, family, arm, ownLessons);
+  const { projectDir, data, vault } = seedRunDir({ root, runRoot, family, arm, ownLessons, lessonsMode, connection, model });
   const port = await freePort();
   const base = { jobId: job.id, familyId: family.id, arm, rep };
   let app = null;
@@ -191,13 +147,9 @@ async function runOne({ family, job, arm, rep, ownLessons }) {
       runRoot,
       projectDir,
     };
-    if (out.limit) {
-      out.error = "free model limit reached";
-    } else if (out.word === "STOPPED" || /deprecated/i.test(out.line)) {
-      out.error = "free model stopped: " + (out.line || out.word);
-    } else if (!isFreeOf(out.connection, out.model)) {
-      out.error = "model changed to a paid model: " + out.connection + "/" + out.model;
-    }
+    if (out.limit) out.error = "free model limit reached";
+    else if (out.word === "STOPPED" || /deprecated/i.test(out.line)) out.error = "free model stopped: " + (out.line || out.word);
+    else if (!isFreeOf(out.connection, out.model)) out.error = "model changed to a paid model: " + out.connection + "/" + out.model;
     return out;
   } catch (err) {
     if (app && sessionId) {
@@ -242,6 +194,9 @@ function writeReport() {
 }
 
 try {
+  const picked = await resolveFreeModel({ modelArg: values.model, spec, root, keyStore, tempRoot });
+  connection = picked.connection;
+  model = picked.model;
   const todo = batchLimit ? plan.slice(0, batchLimit) : plan;
   console.log(
     `learning test (${lessonsMode} lessons): model ${connection}/${model}, ${jobs.length} later jobs, ${runsPerArm} run(s) per arm, 2 arms (${plannedTotal} runs total, ${record.length} already saved, ${plan.length} to do)`,
@@ -297,7 +252,7 @@ try {
     console.log("\nStopped early: " + (stoppedReason || "the model changed or the free model limit ran out") + ". " + left + " run(s) are left. Run the same command again later to carry on.");
     process.exitCode = 2;
   } else if (left > 0) {
-    console.log("\nBatch done. " + left + " run(s) are left. Run the same command again to carry on.");
+    console.log("\nBatch done. " + left + " run(s) are left. Run the same command again later to carry on.");
     process.exitCode = 4;
   }
 } finally {

@@ -1,6 +1,6 @@
 // Stolos decides when a helper joins a run: solo by default, a fresh reviewer only when a big job is ready to be
 // checked, and a split only when the request itself lists truly separate parts. A helper joins only when the app's
-// own measured record shows a helper beat solo for that job shape. The model does not choose.
+// own measured record shows a helper beat solo for that job shape and model. The model does not choose.
 import type { FileChange } from "../snapshots.ts";
 import { helperAllowed, rememberRun } from "./helper-record.ts";
 
@@ -29,28 +29,28 @@ export function bigJob(files: FileChange[]): boolean {
 }
 
 /** What Stolos tells the agent when a big job is ready to be checked, or null when no reviewer is due. */
-export function reviewRequest(files: FileChange[], dataDir: string): string | null {
-  if (!bigJob(files) || !helperAllowed(dataDir, BIG)) return null;
+export function reviewRequest(files: FileChange[], dataDir: string, modelKey?: string): string | null {
+  if (!bigJob(files) || !helperAllowed(dataDir, BIG, modelKey)) return null;
   const lines = files.reduce((n, file) => n + (file.added || 0) + (file.removed || 0), 0);
   const names = files.slice(0, 12).map((file) => file.path).join(", ");
-  return `[Stolos, not the user] This is a big job (${files.length} files changed, ${lines} lines). The work is ready to check. Start ONE fresh reviewer helper now on this turn's change, compared with the user's request, with no shared history; use the reviewer role. Wait for its report. Fix any real gap it finds and run the covering tests again. Start no other helper. Changed files: ${names}.`;
+  return `[Stolos, not the user] This is a big job (${files.length} files changed, ${lines} lines). The work is ready to check. Start ONE fresh reviewer helper now on strictly this turn's changed files compared with the user's request, with no shared history and without scanning untouched code; use the reviewer role. Wait for its report. Fix any real gap it finds and run the covering tests again. Start no other helper. Changed files: ${names}.`;
 }
 
 /** What Stolos tells the agent when the request itself lists truly separate parts, or null. */
-export function splitRequest(message: string, dataDir: string): string | null {
+export function splitRequest(message: string, dataDir: string, modelKey?: string): string | null {
   const parts = separateParts(message);
-  if (!parts.length || !helperAllowed(dataDir, SEPARATE)) return null;
+  if (!parts.length || !helperAllowed(dataDir, SEPARATE, modelKey)) return null;
   return `[Stolos, not the user] This request lists ${parts.length} separate parts. Split them across builder helpers now: one helper for each part, each in its own files with its own finish line. Check each report before building.`;
 }
 
 /** Save how one finished turn went under each shape it had, so the next decision rests on real measured numbers. */
 export function rememberTurn(
   dataDir: string,
-  run: { message: string; files: FileChange[]; helper: boolean; word: string; seconds: number },
+  run: { message: string; files: FileChange[]; helper: boolean; word: string; seconds: number; modelKey?: string },
 ): void {
   const right = run.word === "VERIFIED" || run.word === "ANSWERED";
   const shapes: string[] = [];
   if (bigJob(run.files)) shapes.push(BIG);
   if (separateParts(run.message).length) shapes.push(SEPARATE);
-  for (const shape of shapes) rememberRun(dataDir, shape, run.helper ? "helper" : "solo", right, run.seconds);
+  for (const shape of shapes) rememberRun(dataDir, shape, run.helper ? "helper" : "solo", right, run.seconds, run.modelKey);
 }

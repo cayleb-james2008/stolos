@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { fillFolder, folderOf } from "../src/claude/folder.ts";
 import { useClaude } from "./claude-kit.ts";
 import { BIG, SEPARATE, bigJob, rememberTurn, reviewRequest, separateParts, splitRequest } from "../src/run/crew.ts";
-import { helperAllowed, loadRecord, recordFile, rememberRun } from "../src/run/helper-record.ts";
+import { LEGACY_MODEL, helperAllowed, helperBeatsSolo, loadRecord, recordFile, rememberRun } from "../src/run/helper-record.ts";
 import { PROFILES } from "../src/run/prompt.ts";
 import { fixture, goodEdit, skip } from "./run-harness.ts";
 import type { FileChange } from "../src/snapshots.ts";
@@ -20,9 +20,9 @@ const tempDir = (t: { after: (fn: () => unknown) => void }): string => {
   return dir;
 };
 /** Show the record three wins for the helper and three losses for solo. */
-const helperWins = (dir: string, shape: string) => {
-  for (let i = 0; i < 3; i++) rememberRun(dir, shape, "solo", i === 0, 100);
-  for (let i = 0; i < 3; i++) rememberRun(dir, shape, "helper", true, 10);
+const helperWins = (dir: string, shape: string, modelKey?: string) => {
+  for (let i = 0; i < 3; i++) rememberRun(dir, shape, "solo", i === 0, 100, modelKey);
+  for (let i = 0; i < 3; i++) rememberRun(dir, shape, "helper", true, 10, modelKey);
 };
 
 test("a reviewer is due only for a big job whose measured record shows a helper beat solo", (t) => {
@@ -36,6 +36,8 @@ test("a reviewer is due only for a big job whose measured record shows a helper 
 
   const ask = reviewRequest(files, dir)!;
   assert.match(ask, /fresh reviewer helper now/);
+  assert.match(ask, /strictly this turn's changed files/);
+  assert.match(ask, /without scanning untouched code/);
   assert.match(ask, /use the reviewer role/);
   assert.match(ask, /Start no other helper/);
   assert.match(ask, /a\.ts, b\.ts/);
@@ -79,28 +81,50 @@ test("the measured record survives a restart, starts with a new project, and bad
   assert.equal(helperAllowed("", BIG), false, "no data folder keeps solo");
   // A new app process on the same data folder reads the same record; no project name is in it.
   const raw = JSON.parse(fs.readFileSync(recordFile(dir), "utf8"));
-  assert.deepEqual(Object.keys(raw.shapes), [BIG]);
-  assert.equal(raw.shapes[BIG].helper.right, 3);
-  assert.equal(loadRecord(dir).shapes[BIG].solo.runs, 3);
+  assert.equal(raw.version, 2);
+  assert.deepEqual(Object.keys(raw.models.default), [BIG]);
+  assert.equal(raw.models.default[BIG].helper.right, 3);
+  assert.equal(loadRecord(dir).models.default[BIG].solo.runs, 3);
   assert.equal(fs.statSync(recordFile(dir)).mode & 0o777, 0o600);
 
   // A broken record is not trusted, and the next run moves it aside instead of overwriting it.
   fs.writeFileSync(recordFile(dir), "{not json");
   assert.equal(helperAllowed(dir, BIG), false);
-  assert.deepEqual(loadRecord(dir).shapes, {});
+  assert.deepEqual(loadRecord(dir).models, {});
   rememberRun(dir, BIG, "solo", true, 12);
-  assert.equal(loadRecord(dir).shapes[BIG].solo.runs, 1);
+  assert.equal(loadRecord(dir).models.default[BIG].solo.runs, 1);
   assert.equal(fs.readdirSync(dir).filter((name) => name.startsWith("helper-record.json.corrupt-")).length, 1);
+});
+
+test("v1 helper records migrate into legacy/unknown and never leak across models", (t) => {
+  const dir = tempDir(t);
+  fs.writeFileSync(
+    recordFile(dir),
+    JSON.stringify({
+      version: 1,
+      shapes: { [BIG]: { solo: { runs: 3, right: 0, seconds: 300 }, helper: { runs: 3, right: 3, seconds: 30 } } },
+    }),
+  );
+  const migrated = loadRecord(dir);
+  assert.equal(migrated.version, 2);
+  assert.equal(helperBeatsSolo(migrated, BIG, LEGACY_MODEL), true);
+  assert.equal(helperAllowed(dir, BIG, "opencode-go/model-a"), false, "legacy counts do not enable a named model");
+  assert.equal(helperAllowed(dir, BIG), false, "legacy counts do not enable default bucket");
+
+  helperWins(dir, BIG, "opencode-go/model-a");
+  assert.equal(helperAllowed(dir, BIG, "opencode-go/model-a"), true);
+  assert.equal(helperAllowed(dir, BIG, "opencode-go/model-b"), false, "models stay isolated");
+  assert.equal(loadRecord(dir).models[LEGACY_MODEL][BIG].helper.right, 3, "legacy bucket preserved after write");
 });
 
 test("a finished turn is tallied under each shape it had, with its side and result", (t) => {
   const dir = tempDir(t);
   const files = [file("a.ts", 40), file("b.ts", 30)];
-  rememberTurn(dir, { message: "fix the pipe", files, helper: false, word: "VERIFIED", seconds: 50 });
-  rememberTurn(dir, { message: "1. Fix the named pipe hang in the reader.\n2. Make writes atomic and keep the mode.\n3. Save the snapshot when the write runs.", files, helper: true, word: "FAILED", seconds: 30 });
+  rememberTurn(dir, { message: "fix the pipe", files, helper: false, word: "VERIFIED", seconds: 50, modelKey: "opencode-go/test" });
+  rememberTurn(dir, { message: "1. Fix the named pipe hang in the reader.\n2. Make writes atomic and keep the mode.\n3. Save the snapshot when the write runs.", files, helper: true, word: "FAILED", seconds: 30, modelKey: "opencode-go/test" });
   const rec = loadRecord(dir);
-  assert.deepEqual(rec.shapes[BIG], { solo: { runs: 1, right: 1, seconds: 50 }, helper: { runs: 1, right: 0, seconds: 30 } });
-  assert.deepEqual(rec.shapes[SEPARATE], { solo: { runs: 0, right: 0, seconds: 0 }, helper: { runs: 1, right: 0, seconds: 30 } });
+  assert.deepEqual(rec.models["opencode-go/test"][BIG], { solo: { runs: 1, right: 1, seconds: 50 }, helper: { runs: 1, right: 0, seconds: 30 } });
+  assert.deepEqual(rec.models["opencode-go/test"][SEPARATE], { solo: { runs: 0, right: 0, seconds: 0 }, helper: { runs: 1, right: 0, seconds: 30 } });
 });
 
 test("read-only helper roles lose shell and edits, and say so", () => {
@@ -136,7 +160,7 @@ test("a big job stays solo by default, joins a helper only when the record says 
   await f.go({ do: three });
   assert.equal(f.notes("prompt").length, 1, "solo by default");
   assert.equal(f.of("helper").length, 0);
-  assert.equal(loadRecord(f.data).shapes[BIG].solo.runs, 1, "the solo turn is in the measured record");
+  assert.equal(loadRecord(f.data).models.default[BIG].solo.runs, 1, "the solo turn is in the measured record");
 
   helperWins(f.data, BIG);
   await f.go({ do: [{ write: ["d.js", "export const d = 4;\n"] }, { write: ["e.js", "export const e = 5;\n"] }, { write: ["f.js", "export const f = 6;\n"] }], then: [[{ helper: { name: "Review", profile: "reviewer", task: "check it", output: "No gaps." } }, { say: "Reviewed." }]] });
@@ -144,7 +168,7 @@ test("a big job stays solo by default, joins a helper only when the record says 
   assert.match(f.notes("prompt")[2].text, /\[Stolos, not the user\] This is a big job/);
   assert.match(f.notes("prompt")[2].text, /use the reviewer role/);
   assert.equal(f.of("helper").at(-1).role, "reviewer");
-  assert.equal(loadRecord(f.data).shapes[BIG].helper.runs, 4, "the helper turn is tallied as a helper run");
+  assert.equal(loadRecord(f.data).models.default[BIG].helper.runs, 4, "the helper turn is tallied as a helper run");
 
   await f.go({ do: [goodEdit] });
   assert.equal(f.notes("prompt").length, 4, "a small job stays solo");
