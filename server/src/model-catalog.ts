@@ -11,11 +11,17 @@ export type Model = ModelInfo & { output: number | null; responses: boolean };
 type Row = [id: string, name: string, context: number, output: number, pictures: 0 | 1, efforts: string, responses: 0 | 1, free: 0 | 1];
 export type Json = Record<string, any>; // answers from other services; every field is checked where it is read
 
+export const KEY_IDS = ['opencode-go', 'openrouter', 'nvidia-nim'] as const;
+export type KeyId = (typeof KEY_IDS)[number];
+
 const PREFERRED = ['deepseek-v4-1-flash', 'muse-ember-1-1', 'gpt-6-luna', 'claude-haiku-5-5', 'glm-5-4', 'kimi-k3-1-pro'];
 export const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export const DAY = 86_400_000;
 const OPENROUTER_MAX = 80; // fx refuses a settings file over 64 KiB
+const OPENROUTER_FREE_MAX = 25;
+const NVIDIA_MAX = 40;
 const OUTPUT_CAP = 64_000; // some lists give the whole context as the output limit
+const NIM_SKIP = /embed|rerank|safety|guard|translate|detect|cosmos|ocr|parse|parakeet|whisper|riva|flux|sdxl|trellis|gliner|starcoder2|nemoretriever|deplot|paligemma|vila|nvclip|corrdiff|fourcastnet|esm|molmim|diffdock|alphafold|boltz/i;
 const GO_BUNDLED: Row[] = [
   ['deepseek-v4.1-flash', 'DeepSeek V4.1 Flash 1214', 1000000, 384000, 1, 'low high max', 0, 0],
   ['deepseek-v4-pro', 'DeepSeek V4 Pro', 1000000, 384000, 0, 'high max', 0, 0],
@@ -42,19 +48,33 @@ const GO_BUNDLED: Row[] = [
   ['hy4-flash', 'Hy4 flash', 1048576, 65536, 1, 'none high', 0, 0],
   ['glm-5.4', 'GLM-5.4', 1000000, 131072, 1, 'low high max', 0, 0],
   ['minimax-m4', 'MiniMax M4', 1000000, 262144, 1, 'low medium high xhigh max', 0, 0],
-  ['subq-savant-1.4-free', 'SubQ Savant 1.4 Free', 4194304, 4194304, 1, 'low high max', 1, 1],
   ['muse-ember-1.1', 'Muse Ember 1.1', 1048576, 270000, 1, 'minimal low medium high xhigh max', 1, 0],
   ['deepseek-v4.1-flash-fast', 'DeepSeek V4.1 Flash 1214 Fast', 1000000, 384000, 1, 'low high max', 0, 0],
   ['glm-5.3-fast', 'GLM-5.3 Fast', 1000000, 131072, 0, 'low high max', 0, 0],
   ['kimi-k3.1-pro-fast', 'Kimi K3.1 Pro Fast', 1048576, 1048576, 1, 'low high max', 0, 0],
 ];
 const OPENROUTER_BUNDLED: Row[] = [
+  ['z-ai/glm-5.3:free', 'Z.ai: GLM 5.3 (free)', 1000000, 131072, 0, 'low high max', 0, 1],
+  ['recursive/flint-v1.1:free', 'Recursive: Flint v1.1 (free)', 262144, 65536, 0, '', 0, 1],
+  ['nvidia/nemotron-3-ultra-550b-a55b:free', 'NVIDIA: Nemotron 3 Ultra 550B (free)', 1048576, 65536, 0, '', 0, 1],
+  ['nvidia/nemotron-3.5-super-vl:free', 'NVIDIA: Nemotron 3.5 Super VL (free)', 262144, 65536, 1, '', 0, 1],
+  ['nvidia/nemotron-3.5-lightning:free', 'NVIDIA: Nemotron 3.5 Lightning (free)', 262144, 65536, 0, '', 0, 1],
+  ['google/gemma-4-31b-it:free', 'Google: Gemma 4 31B IT (free)', 262144, 32768, 1, '', 0, 1],
   ['deepseek/deepseek-v4.1-flash', 'DeepSeek: DeepSeek V4.1 Flash', 1048576, 943718, 1, 'max high low none', 0, 0],
   ['meta/muse-ember-1.1', 'Meta: Muse Ember 1.1', 1048576, 943718, 1, 'max xhigh high medium low minimal', 0, 0],
   ['openai/gpt-6-luna', 'OpenAI: GPT-6 Luna', 1050000, 128000, 1, 'max xhigh high medium low none', 0, 0],
   ['anthropic/claude-haiku-5.5', 'Anthropic: Claude Haiku 5.5', 1000000, 128000, 1, 'max xhigh high medium low none', 0, 0],
   ['z-ai/glm-5.4', 'Z.ai: GLM 5.4', 1048576, 943718, 1, 'max high low', 0, 0],
   ['moonshotai/kimi-k3.1-pro', 'MoonshotAI: Kimi K3.1 Pro', 1048576, 943718, 1, 'max high low none', 0, 0],
+];
+const NVIDIA_BUNDLED: Row[] = [
+  ['minimaxai/minimax-m3.1-flash', 'MiniMax M3.1 Flash', 1000000, 131072, 1, '', 0, 1],
+  ['moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', 1048576, 131072, 1, '', 0, 1],
+  ['qwen/qwen4-35b-a3b', 'Qwen4 35B A3B', 262144, 65536, 0, '', 0, 1],
+  ['z-ai/glm-5.3-flash', 'GLM 5.3 Flash', 1000000, 131072, 1, '', 0, 1],
+  ['nvidia/nemotron-3-ultra-550b-a55b', 'Nemotron 3 Ultra 550B', 1048576, 65536, 0, '', 0, 1],
+  ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'Nemotron 3.5 Super VL 120B', 262144, 65536, 1, '', 0, 1],
+  ['nvidia/nemotron-3.5-lightning-30b-a3b', 'Nemotron 3.5 Lightning 30B', 262144, 65536, 0, '', 0, 1],
 ];
 
 /** True only for a model that costs nothing to use on its service. Paid and metered models are never free. */
@@ -90,15 +110,30 @@ export function goModels(data: Json[]): Model[] {
 }
 
 export function openRouterModels(data: Json[]): Model[] {
-  const usable = data.filter((m) => m.supported_parameters?.includes('tools') && !/[:~]/.test(m.id)
+  const usable = data.filter((m) => typeof m?.id === 'string' && m.supported_parameters?.includes('tools')
+    && (!/[:~]/.test(m.id) || (m.id.endsWith(':free') && !m.id.includes('~')))
     && m.architecture?.output_modalities?.join() === 'text');
   usable.sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
-  return preferredFirst(usable.map((m) => ({
+  const mapped: Model[] = usable.map((m) => ({
     id: String(m.id), name: String(m.name ?? m.id), context: m.context_length ?? null,
     output: m.top_provider?.max_completion_tokens ?? null,
     pictures: Boolean(m.architecture.input_modalities?.includes('image')), efforts: efforts(m.reasoning?.supported_efforts),
-    responses: false, free: Number(m.pricing?.prompt) === 0 && Number(m.pricing?.completion) === 0,
-  }))).slice(0, OPENROUTER_MAX);
+    responses: false, free: (Number(m.pricing?.prompt) === 0 && Number(m.pricing?.completion) === 0) || String(m.id).endsWith(':free'),
+  }));
+  const free = preferredFirst(mapped.filter((m) => m.free)).slice(0, OPENROUTER_FREE_MAX);
+  const paid = preferredFirst(mapped.filter((m) => !m.free));
+  return [...free, ...paid.slice(0, OPENROUTER_MAX - free.length)];
+}
+
+export function nvidiaModels(data: Json[]): Model[] {
+  const usable = data.filter((m) => typeof m?.id === 'string' && !NIM_SKIP.test(m.id));
+  return preferredFirst(usable.map((m) => {
+    const id = String(m.id);
+    return {
+      id, name: String(m.name ?? id), context: m.context_length ?? null, output: null,
+      pictures: /vl|vision|multimodal/i.test(id), efforts: [], responses: false, free: true,
+    };
+  })).slice(0, NVIDIA_MAX);
 }
 
 export function metadata(model: Model, responses: boolean, openRouter: boolean): Json {
@@ -115,7 +150,7 @@ export function metadata(model: Model, responses: boolean, openRouter: boolean):
 }
 
 export const bundled = (service: string): Model[] =>
-  preferredFirst((service === 'opencode-go' ? GO_BUNDLED : OPENROUTER_BUNDLED).map(fromRow));
+  preferredFirst((service === 'opencode-go' ? GO_BUNDLED : service === 'nvidia-nim' ? NVIDIA_BUNDLED : OPENROUTER_BUNDLED).map(fromRow));
 
 /** fx knows what his ChatGPT plan offers; it reads its own sign-in, we do not. */
 /** For ChatGPT fx lists only ids: gpt-6-luna is GPT-6 Luna. */
