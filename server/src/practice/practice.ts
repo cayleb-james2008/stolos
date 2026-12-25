@@ -2,7 +2,7 @@
 // sends anything, stop.
 import type { Runs } from "../run/runs.ts";
 import { boxStatus } from "../box.ts";
-import { isFreeModel } from "../model-catalog.ts";
+import { KEY_IDS, isFreeModel } from "../model-catalog.ts";
 import { serviceOf } from "../run/launch.ts";
 import type { ConnectionInfo } from "../connections.ts";
 import type { SessionRec } from "../types.ts";
@@ -22,7 +22,7 @@ const USAGE_MAX = 60;
 const USAGE_EVERY = 10 * MINUTE;
 /** A free model takes nothing from a plan. */
 const FREE = /(-|:)free$/;
-const KEYED = new Set(["opencode-go", "openrouter", "nvidia-nim"]);
+const KEYED = new Set<string>(KEY_IDS);
 
 export type State = { rules: Rule[]; retired: Retired[]; practising: { title: string } | null; today: Cost; last: Last | null };
 

@@ -14,7 +14,8 @@ what is kept from it and where the protection stops. Read the gaps before you ru
 - **The agent** (`fx`, or your own Claude Code on a Claude model), its commands and the checks run in a sealed box:
   bubblewrap, with a private network from pasta. "Whole computer" mode and a computer where no box can start are the exceptions.
 - **Model keys** you add stay outside the box, in your keyring or in a private file under
-  `~/.local/share/fleet-ide/`. The box gets a token for one run, which works only for the model service that run is
+  `~/.local/share/fleet-ide/` (or in the daemon's own environment as `OPENCODE_API_KEY`,
+  `OPENROUTER_API_KEY`, or `NVIDIA_API_KEY`/`NGC_API_KEY`, never copied into the box). The box gets a token for one run, which works only for the model service that run is
   using. While the run is open, the token can be seen in the computer's process list.
 - **Leaving the box:** the agent can ask to run one command outside. It runs once, after your yes to that exact
   text, with your full rights. A script that command calls may have been written by the agent.
