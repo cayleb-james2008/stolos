@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-25
+
 ### Changed
 
 - **Helpers only where they win.** One agent does each job by default; the app, not the model, decides when a helper joins. Stolos can bring in a fresh reviewer when a big job is ready to be checked, and split a job only when the request lists truly separate parts. On the ten measured jobs, solo was 7 of 10 completely right with 28 of 31 checks in 2,661 s, and the app's helper was 6 of 10 with 28 of 31 in 4,228 s, so both helper decisions stay off by default. On Claude, the read-only roles (scout and reviewer) lose Bash and get only Read, and their role text says they cannot run commands or edit. Step 1 of item 36.
