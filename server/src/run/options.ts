@@ -67,51 +67,24 @@ export function buildShared(
   };
 }
 
-/** Run open-turn recovery on the next tick so server.listen() binds immediately. */
+/** Recover open turns from the previous process; begins synchronously so stale dirs are cleared first. */
 export function startRecovery(
   shared: Shared,
   resume: (info: ResumeTurn) => Promise<void>,
   onDone: () => void,
-): { recovered: Promise<void>; cancel: () => void } {
-  let cancelled = false;
-  let timer: ReturnType<typeof setImmediate> | null = null;
-  let settle = () => {};
-  const recovered = new Promise<void>((resolve) => {
-    settle = resolve;
-  });
-  timer = setImmediate(() => {
-    timer = null;
-    if (cancelled) {
-      onDone();
-      settle();
-      return;
-    }
-    recover(shared.store, shared.events, shared.snapshots, (projectId) => shared.learned.exams.trees(projectId))
-      .then(async (resumes) => {
-        for (const info of resumes) await resume(info).catch(() => {});
-      })
-      .catch((err) => {
-        console.error("[fleet-ide] recovery failed:", String((err as Error)?.message || err));
-        // Nothing may stay marked as working when recovery did not settle it.
-        for (const s of shared.store.listSessions(undefined, true)) {
-          if (s.status !== "running" && s.status !== "attention") continue;
-          const updated = shared.store.updateSession(s.id, { status: "idle", updatedAt: Date.now() });
-          if (updated) shared.events.emit(s.id, "session.updated", { session: updated });
-        }
-      })
-      .finally(() => {
-        onDone();
-        settle();
-      });
-  });
-  const cancel = () => {
-    if (timer) {
-      clearImmediate(timer);
-      timer = null;
-      cancelled = true;
-      onDone();
-      settle();
-    }
-  };
-  return { recovered, cancel };
+): Promise<void> {
+  return recover(shared.store, shared.events, shared.snapshots, (projectId) => shared.learned.exams.trees(projectId))
+    .then(async (resumes) => {
+      for (const info of resumes) await resume(info).catch(() => {});
+    })
+    .catch((err) => {
+      console.error("[fleet-ide] recovery failed:", String((err as Error)?.message || err));
+      // Nothing may stay marked as working when recovery did not settle it.
+      for (const s of shared.store.listSessions(undefined, true)) {
+        if (s.status !== "running" && s.status !== "attention") continue;
+        const updated = shared.store.updateSession(s.id, { status: "idle", updatedAt: Date.now() });
+        if (updated) shared.events.emit(s.id, "session.updated", { session: updated });
+      }
+    })
+    .finally(onDone);
 }
