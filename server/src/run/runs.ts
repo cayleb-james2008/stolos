@@ -7,7 +7,7 @@ import { uid } from "../util.ts";
 import { APP_VERSION } from "../version.ts";
 import { boxStatus } from "../box.ts";
 import { openPort } from "../box-port.ts";
-import { Snapshots } from "../snapshots.ts";
+import type { Snapshots } from "../snapshots.ts";
 import { forgetFolder } from "../claude/folder.ts";
 import type { Connections } from "../connections.ts";
 import { normalizePromptImages } from "../tools.ts";
@@ -15,22 +15,17 @@ import { listSkills } from "../fleet.ts";
 import { keepLesson } from "../memory.ts";
 import { vaultFolder, vaultSettings } from "../vault-path.ts";
 import { Events } from "./events.ts";
-import { Listener } from "./listener.ts";
-import { Folders } from "./folders.ts";
 import { Run } from "./run.ts";
 import { conflict } from "./session.ts";
 import type { ModelChoice } from "./agent.ts";
 import { isMode } from "./mode.ts";
-import { writeProfiles } from "./prompt.ts";
 import { resolveFxPath, fxReady, fxVersion } from "./fx.ts";
 import { changes, diff, undo, type Trees } from "./changes.ts";
-import { recover } from "./recover.ts";
 import { forgetPictures } from "./pictures.ts";
 import { Learned } from "../practice/learned.ts";
-import { ToolServers } from "../tool-servers/servers.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
-import { setting, type RunsOptions } from "./options.ts";
+import { buildShared, startRecovery, type RunsOptions } from "./options.ts";
 import { endRunChildren } from "./run-children.ts";
 
 export type { RunsOptions };
@@ -61,46 +56,15 @@ export class Runs {
     this.connections = opts.connections ?? null;
     this.fxPath = opts.fxPath || resolveFxPath();
     this.events = new Events(this.store);
-    const connections = this.connections;
-    const tell = (runId: string) => (text: string) => void this.events.emit(runId, "notice", { text, tone: "warn" });
-    const listener = new Listener(connections && ((req, res, at) => connections.proxy(req, res, { ...at, tell: tell(at.runId) })));
     this.learned = new Learned(this.store.dir);
     this.learned.projectDir = (id) => this.store.getProject(id)?.path ?? null;
-    this.shared = {
-      learned: this.learned,
-      servers: new ToolServers(this.store),
-      store: this.store,
-      events: this.events,
-      snapshots: new Snapshots(this.store.dir),
-      listener,
-      connections,
-      fxPath: this.fxPath,
-      fxHome: opts.fxHome || path.join(os.homedir(), ".fx"),
-      folders: new Folders(),
-      profiles: writeProfiles(this.store.dir),
-      chatgptAuth: opts.chatgptAuth ?? path.join(opts.fxHome || path.join(os.homedir(), ".fx"), "chatgpt-auth.json"),
-      idleMs: setting(opts.idleMs, "FLEET_IDE_IDLE_MS", 10 * 60_000),
-      cancelGraceMs: setting(opts.cancelGraceMs, "FLEET_IDE_CANCEL_GRACE_MS", 15_000),
-      steerTimeoutMs: setting(opts.steerTimeoutMs, "FLEET_IDE_STEER_TIMEOUT_MS", 15_000),
-      lookMs: setting(opts.lookMs, "FLEET_IDE_LOOK_MS", 60_000),
-      checkTimeoutMs: opts.checkTimeoutMs ?? 180_000,
-      watching: () => this.watchers > 0,
-    };
+    this.shared = buildShared(opts, this.fxPath, this.events, this.learned, () => this.watchers > 0);
     clearPractice(this.store, this.shared.snapshots);
-    this.recovered = recover(this.store, this.events, this.shared.snapshots, (projectId) => this.learned.exams.trees(projectId))
-      .then(async (resumes) => {
-        for (const info of resumes) await this.run(info.sessionId).resume(info).catch(() => {});
-      })
-      .catch((err) => {
-        console.error("[fleet-ide] recovery failed:", String((err as Error)?.message || err));
-        // Nothing may stay marked as working when recovery did not settle it.
-        for (const s of this.store.listSessions(undefined, true)) {
-          if (s.status !== "running" && s.status !== "attention") continue;
-          const updated = this.store.updateSession(s.id, { status: "idle", updatedAt: Date.now() });
-          if (updated) this.events.emit(s.id, "session.updated", { session: updated });
-        }
-      })
-      .finally(() => (this.recovering = false));
+    this.recovered = startRecovery(
+      this.shared,
+      (info) => this.run(info.sessionId).resume(info),
+      () => (this.recovering = false),
+    );
     if (!this.version) void fxVersion(this.fxPath).then((v) => (this.version = v));
   }
 

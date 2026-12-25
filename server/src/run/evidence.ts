@@ -4,15 +4,13 @@ import { bareCheck, isMissing, looksLikeCheck, projectChecks, verifyChecks, type
 import { isMedia } from "../secret-files.ts";
 import { whyFailed } from "../util.ts";
 import { answerFor, brokenNow } from "./compare.ts";
-import { commandFor, isTestFile, outdated, rewrittenTests, type OldTests } from "./old-tests.ts";
+import { OldTestsTracker, type OldTests } from "./old-tests.ts";
 import { folderGone, NO_CODE } from "./reason.ts";
 import { agentFact, checkCandidates, checkState, missingLine, missingTool, onlyAdded, runOnCurrent, runOnStart, CHECK_TIMEOUT_MS, SHOWN_NAMES, type CheckFact, type ProofContext } from "./proof.ts";
 import { Repeats } from "./repeats.ts";
 
 /** How long the agent waits for a check it asked for: past this a suite is more likely stuck than slow. */
 const ASKED_TIMEOUT_MS = 300_000;
-/** The agent does not wait longer than this for its old tests; after the work they run anyway. */
-const QUICK_S = 20;
 const DOCUMENT = /\.(?:md|markdown|rst|adoc)$/i;
 const RUNS_TESTS = /(?:^|[^a-z])(?:tests?|verify|pytest|unittest|jest|vitest|mocha|ava|tox|nox|ctest|rspec|phpunit|nextest)(?![a-z])/i;
 
@@ -42,8 +40,7 @@ export class Evidence {
   private recording: Promise<void> = Promise.resolve();
   private startRuns = new Map<string, Promise<CheckRun | null>>();
   private asked: Promise<unknown> = Promise.resolve();
-  private oldRuns = new Map<string, Promise<OldTests | null>>();
-  private told = new Set<string>();
+  private old: OldTestsTracker;
   private seconds = new Map<string, number>();
   private trouble = "";
   private logs = 0;
@@ -56,6 +53,10 @@ export class Evidence {
     this.turnId = turnId;
     this.signal = signal;
     this.repeat = new Repeats(host.nudge);
+    this.old = new OldTestsTracker({
+      host, turnId, signal, start: () => this.start, commands: () => this.commands,
+      seconds: (c) => this.seconds.get(c), limit: (c) => this.limit(c), onStart: (c, s, e) => this.onStart(c, s, e),
+    });
   }
 
   tree(): Promise<string | null> {
@@ -151,33 +152,20 @@ export class Evidence {
   }
 
   /** What old tests, put back as they were, say about these files. Null when none was rewritten or all still pass. */
-  async oldTests(end: string, whole: string, quick = false): Promise<OldTests | null> {
-    const start = this.start;
-    if (!start || start === end) return null;
-    const files = rewrittenTests(await this.host.snapshots.changes(this.host.project, start, end));
-    if (!files.length) return null;
-    const command = commandFor(files, this.commands, whole);
-    if (quick && (this.seconds.get(command) ?? 0) > QUICK_S) return null;
-    let found = this.oldRuns.get(end);
-    if (!found) {
-      found = (async () => {
-        const run = await runOnStart(this.host, this.turnId, command, start, end, this.signal, { timeoutMs: this.limit(command), only: isTestFile });
-        if (!run || run.exit === 0) return null;
-        const before = await this.onStart(command, start, end);
-        return before && outdated(files, run, before);
-      })().catch(() => null);
-      this.oldRuns.set(end, found);
-    }
-    return found;
+  oldTests(end: string, whole: string, quick = false): Promise<OldTests | null> {
+    return this.old.oldTests(end, whole, quick);
   }
 
   /** The same as words for the agent, each failure once. */
-  async oldTestsNews(end: string, whole: string, quick = false): Promise<string> {
-    const found = await this.oldTests(end, whole, quick);
-    const names = found?.names.length ? found.names : (found?.files ?? []);
-    if (!found || names.every((n) => this.told.has(n))) return "";
-    for (const name of names) this.told.add(name);
-    return found.message;
+  oldTestsNews(end: string, whole: string, quick = false): Promise<string> {
+    return this.old.news(end, whole, quick);
+  }
+
+  private blockedVerify(end: string): boolean {
+    const blocked = verifyChecks(this.host.project).find((c) => this.notThere.has(c));
+    if (!blocked) return false;
+    this.facts.push(this.repeat.missingFact(blocked, this.repeat.blocked(blocked) ?? this.why, end, this.start));
+    return true;
   }
 
   /** The check for exactly these files: the agent's own last one if it saw them, else one Stolos runs. */
@@ -185,48 +173,26 @@ export class Evidence {
     const last = this.commands.findLast((c) => !this.notThere.has(c));
     let seen: CheckFact | null = (await this.brokenOn(end)) ?? this.facts.findLast((f) => f.after === end && (!changed || f.command === last)) ?? null;
     if (seen && seen.exit === 0 && changed) {
-      const verifies = verifyChecks(this.host.project);
-      const blocked = verifies.find((c) => this.notThere.has(c));
-      if (blocked) {
-        this.facts.push(this.repeat.missingFact(blocked, this.repeat.blocked(blocked) ?? this.why, end, this.start));
-        return null;
-      }
-      const unrun = verifies.find((c) => !this.facts.some((f) => f.command === c && f.after === end));
+      if (this.blockedVerify(end)) return null;
+      const unrun = verifyChecks(this.host.project).find((c) => !this.facts.some((f) => f.command === c && f.after === end));
       if (unrun) {
         const run = await runOnCurrent(this.host, this.turnId, unrun, end, this.signal, { timeoutMs: this.limit(unrun) });
         if (!run || this.signal.aborted) return null;
-        if (run.missing) {
-          this.notInstalled(unrun, run.line);
-          this.add(run);
-          return null;
-        }
-        if (run.timedOut) {
-          this.host.emit("notice", { text: "The check was still not finished after " + Math.round(this.limit(unrun) / 60_000) + " minutes, so these files are not checked.", tone: "warn" });
-          return null;
-        }
+        if (run.missing) return this.notInstalled(unrun, run.line), this.add(run), null;
+        if (run.timedOut) return this.host.emit("notice", { text: "The check was still not finished after " + Math.round(this.limit(unrun) / 60_000) + " minutes, so these files are not checked.", tone: "warn" }), null;
         this.add(run);
         seen = run.after === end ? run : null;
       }
     }
     if (seen || !changed) return seen ?? null;
-    const blockedVerify = verifyChecks(this.host.project).find((c) => this.notThere.has(c));
-    if (blockedVerify) {
-      this.facts.push(this.repeat.missingFact(blockedVerify, this.repeat.blocked(blockedVerify) ?? this.why, end, this.start));
-      return null;
-    }
+    if (this.blockedVerify(end)) return null;
     // Under another name it would still be the check he did not want.
     const no = this.host.refused(true).findLast(looksLikeCheck);
-    if (no) {
-      this.why = "you said no to `" + no + "`";
-      return null;
-    }
+    if (no) return (this.why = "you said no to `" + no + "`"), null;
     // A whole test suite says nothing about a document or a picture. A check the agent chose for it does.
     if (!this.commands.length && this.start) {
       const files = await this.host.snapshots.changes(this.host.project, this.start, end);
-      if (files.length && files.every((f) => DOCUMENT.test(f.path) || isMedia(f.path))) {
-        this.why = NO_CODE;
-        return null;
-      }
+      if (files.length && files.every((f) => DOCUMENT.test(f.path) || isMedia(f.path))) return (this.why = NO_CODE), null;
     }
     for (const command of this.candidates()) {
       const timeoutMs = this.limit(command);
@@ -235,16 +201,10 @@ export class Evidence {
       if (run.missing) {
         this.notInstalled(command, run.line);
         // The project's own check or a missing module stops the search: another check must not cover it.
-        if (verifyChecks(this.host.project).includes(command) || missingTool(run.output)) {
-          this.add(run);
-          return null;
-        }
+        if (verifyChecks(this.host.project).includes(command) || missingTool(run.output)) return this.add(run), null;
         continue;
       }
-      if (run.timedOut) {
-        this.host.emit("notice", { text: "The check was still not finished after " + Math.round(timeoutMs / 60_000) + " minutes, so these files are not checked.", tone: "warn" });
-        return null;
-      }
+      if (run.timedOut) return this.host.emit("notice", { text: "The check was still not finished after " + Math.round(timeoutMs / 60_000) + " minutes, so these files are not checked.", tone: "warn" }), null;
       this.add(run);
       return run.after === end ? run : null;
     }

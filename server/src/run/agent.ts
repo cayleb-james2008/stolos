@@ -18,8 +18,9 @@ import { systemPrompt } from "./prompt.ts";
 import { LookWatch } from "./look.ts";
 import { folderGone } from "./reason.ts";
 import type { Shared } from "./shared.ts";
+import { pickedModel, restoreEngineModel, unusableModel, type ModelChoice } from "./agent-model.ts";
 
-export type ModelChoice = { connection: string; model: string; effort?: string };
+export type { ModelChoice };
 
 export type AgentHandlers = {
   emit: (type: string, data: Record<string, unknown>) => void;
@@ -162,9 +163,11 @@ export class Agent {
       this.handlers.emit("notice", { text: "The engine could not resume the earlier conversation, so it goes on from a summary of it.", tone: "warn" });
     }
     this.setOptions(started.configOptions);
-    const picked = this.picked();
+    const picked = pickedModel(this.rec());
     // Claude Code was started on his choice; a resumed fx comes back with the model it had.
-    if (picked && kind === "fx") await this.restoreModel(engine, picked);
+    if (picked && kind === "fx") {
+      await restoreEngineModel(engine, this.shared.connections, picked, (opts) => this.setOptions(opts), (text) => this.handlers.emit("notice", { text, tone: "warn" }));
+    }
     return engine;
   }
 
@@ -198,19 +201,13 @@ export class Agent {
     return engineOf(this.rec()) === "claude" ? message : asSkills(message, this.skills);
   }
 
-  /** What he chose for this run; null when that was left to fx. */
-  private picked(): ModelChoice | null {
-    const { connection, model, effort } = this.rec();
-    return connection && model ? { connection, model, effort } : null;
-  }
-
   /** fx's options, with the mode replaced by Stolos' own. */
   setOptions(options: ConfigOption[]): void {
     const rec = this.rec();
     const value = (id: string) => options.find((o) => o.id === id)?.currentValue;
     const patch: Partial<SessionRec> = {};
     // A starting fx is still being told his choice, so what it reports must not replace it.
-    if (!this.starting || !this.picked()) {
+    if (!this.starting || !pickedModel(this.rec())) {
       if (value("model")) patch.model = value("model");
       if (value("provider")) patch.provider = value("provider");
     }
@@ -246,13 +243,8 @@ export class Agent {
   }
 
   /** Why this choice cannot be used now, in plain words, or null. */
-  async unusable(choice: ModelChoice): Promise<string | null> {
-    const connections = this.shared.connections;
-    if (!connections) return "Model connections are not available.";
-    const info = (await connections.list()).find((c) => c.id === choice.connection);
-    if (!info) return "Unknown model service.";
-    if (info.state !== "ready") return info.name + " is not ready" + (info.note ? ": " + info.note : ".");
-    return null;
+  unusable(choice: ModelChoice): Promise<string | null> {
+    return unusableModel(this.shared.connections, choice);
   }
 
   /** Switch the model; a change of service restarts fx first. The record is left as it was on failure. */
@@ -273,21 +265,6 @@ export class Agent {
     } catch (err) {
       this.shared.store.updateSession(this.sessionId, old);
       throw err;
-    }
-  }
-
-  private async restoreModel(engine: Engine, choice: ModelChoice): Promise<void> {
-    if (!this.shared.connections) return;
-    try {
-      const why = await this.unusable(choice);
-      if (why) throw new Error(why);
-      const target = this.shared.connections.fxModel(choice.connection, choice.model);
-      let options = await engine.setOption("provider", target.provider);
-      options = (await engine.setOption("model", target.model)) ?? options;
-      if (choice.effort) options = (await engine.setOption("effort", choice.effort)) ?? options;
-      if (options) this.setOptions(options as ConfigOption[]);
-    } catch (err) {
-      this.handlers.emit("notice", { text: "Could not use " + choice.model + ". " + String((err as Error).message || err) + " Pick another model.", tone: "warn" });
     }
   }
 
