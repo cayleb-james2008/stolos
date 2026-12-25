@@ -5,6 +5,11 @@ import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 
 export const KEY_SHAPE = /^[\x21-\x7e]{8,512}$/;
+const ENV_KEYS: Record<string, string[]> = {
+  'opencode-go': ['OPENCODE_API_KEY'],
+  openrouter: ['OPENROUTER_API_KEY'],
+  'nvidia-nim': ['NVIDIA_API_KEY', 'NGC_API_KEY'],
+};
 
 /** secret-tool with one second to answer; a missing or locked keyring counts as no. */
 function secretTool(args: string[], input = ''): Promise<{ ok: boolean; out: string }> {
@@ -22,12 +27,14 @@ function secretTool(args: string[], input = ''): Promise<{ ok: boolean; out: str
 export class KeyStore {
   #dataDir: string;
   #store: string;
+  #env?: Record<string, string | undefined>;
   #keys = new Map<string, { key: string | null; until: number }>();
 
   /** `store` names this set of keys: a test or a second copy never touches his. */
-  constructor(dataDir: string, store: string) {
+  constructor(dataDir: string, store: string, env?: Record<string, string | undefined>) {
     this.#dataDir = dataDir;
     this.#store = store;
+    this.#env = env;
   }
 
   #file(service: string): string {
@@ -44,6 +51,12 @@ export class KeyStore {
     // A file exists only when the keyring did not take the latest key, so it wins.
     let key = await readFile(this.#file(service), 'utf8').catch(() => '');
     if (!key) key = (await secretTool(['lookup', ...this.#attributes(service)])).out;
+    if (!key && this.#env) {
+      for (const name of ENV_KEYS[service] ?? []) {
+        const value = this.#env[name]?.trim();
+        if (value) { key = value; break; }
+      }
+    }
     const found = KEY_SHAPE.test(key) ? key : null;
     this.#keys.set(service, { key: found, until: found ? Infinity : Date.now() + 30_000 });
     return found;

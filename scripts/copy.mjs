@@ -6,21 +6,23 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { bundled } from "../server/src/model-catalog.ts";
 
 const dir = process.argv[2] && path.resolve(process.argv[2]);
-const model = bundled("opencode-go").find((m) => m.free)?.id;
-if (!dir || !model) {
-  console.error(dir ? "No free model is known." : "Name a folder for it: npm run copy -- DIR");
+if (!dir) {
+  console.error("Name a folder for it: npm run copy -- DIR");
   process.exit(1);
 }
+const rawModel = process.env.FLEET_IDE_MODEL || "";
+const [connection, ...rest] = rawModel.split("/");
+const model = rest.join("/");
+const modelSetting = connection && model ? { model: { connection, model } } : {};
 const data = path.join(dir, "data");
 const notes = path.join(dir, "notes");
 fs.mkdirSync(data, { recursive: true, mode: 0o700 });
 fs.mkdirSync(notes, { recursive: true });
 const state = path.join(data, "state.json");
 // The notes folder is in the settings as well, so the launcher starts this copy just as safely.
-if (!fs.existsSync(state)) fs.writeFileSync(state, JSON.stringify({ version: 1, projects: [], sessions: [], settings: { vaultPath: notes, model: { connection: "opencode-go", model } } }));
+if (!fs.existsSync(state)) fs.writeFileSync(state, JSON.stringify({ version: 1, projects: [], sessions: [], settings: { vaultPath: notes, ...modelSetting } }));
 
 const free = (port) => new Promise((done) => {
   const probe = net.createServer().once("error", () => done(false)).listen(port, "127.0.0.1", () => probe.close(() => done(true)));
