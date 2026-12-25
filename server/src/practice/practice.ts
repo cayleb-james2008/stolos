@@ -2,6 +2,7 @@
 // sends anything, stop.
 import type { Runs } from "../run/runs.ts";
 import { boxStatus } from "../box.ts";
+import { isFreeModel } from "../model-catalog.ts";
 import { serviceOf } from "../run/launch.ts";
 import type { ConnectionInfo } from "../connections.ts";
 import type { SessionRec } from "../types.ts";
@@ -21,6 +22,7 @@ const USAGE_MAX = 60;
 const USAGE_EVERY = 10 * MINUTE;
 /** A free model takes nothing from a plan. */
 const FREE = /(-|:)free$/;
+const KEYED = new Set(["opencode-go", "openrouter", "nvidia-nim"]);
 
 export type State = { rules: Rule[]; retired: Retired[]; practising: { title: string } | null; today: Cost; last: Last | null };
 
@@ -42,17 +44,16 @@ export const limitFor = (seconds: number): number => Math.min(Math.max(seconds *
 /** Only a connection that goes through Stolos's own model proxy: the practice box has no internet. */
 export function modelFor(rec: SessionRec): Model | null {
   const connection = serviceOf(rec);
-  if (!rec.model) return null;
-  if (connection === "opencode-go" || (connection === "openrouter" && rec.model.endsWith(":free"))) return { connection, model: rec.model, effort: rec.effort };
+  if (!rec.model || !connection || !KEYED.has(connection)) return null;
+  if (connection === "opencode-go" || isFreeModel(connection, { id: rec.model, free: false })) return { connection, model: rec.model, effort: rec.effort };
   return null;
 }
 
 /** A free model of a connected keyed service, for a run that used Claude, ChatGPT or a paid model. */
 function freeOf(list: ConnectionInfo[]): Model | null {
   for (const info of list) {
-    if (info.state !== "ready") continue;
-    if (info.id !== "opencode-go" && info.id !== "openrouter") continue;
-    const model = (info.models ?? []).find((m) => m.free || FREE.test(m.id) || (info.id === "openrouter" && m.id.endsWith(":free")));
+    if (info.state !== "ready" || !KEYED.has(info.id)) continue;
+    const model = (info.models ?? []).find((m) => isFreeModel(info.id, m) || FREE.test(m.id));
     if (model) return { connection: info.id, model: model.id };
   }
   return null;
@@ -180,15 +181,16 @@ export class Practice {
     return freeOf(await this.connectionList());
   }
 
-  /** The model to try a stale lesson on: the one he changed to, only when it is on a free connection and free. */
+  /** A stale lesson is retried only on a free model of a keyed connection. */
   private async modelForStale(rule: Rule): Promise<Model | null> {
     const m = rule.staleFor;
-    if (!m) return null;
-    const usable = m.connection === "opencode-go" || (m.connection === "openrouter" && /:free$/.test(m.model));
-    if (!usable) return null;
-    if (FREE.test(m.model) || !this.runs.connections) return m;
+    if (!m?.connection || !KEYED.has(m.connection)) return null;
+    if (FREE.test(m.model) || !this.runs.connections) {
+      return m.connection === "opencode-go" || isFreeModel(m.connection, { id: m.model, free: false }) ? m : null;
+    }
     const info = (await this.connectionList()).find((c) => c.id === m.connection);
-    return info?.models.find((x) => x.id === m.model)?.free ? m : null;
+    const found = info?.models.find((x) => x.id === m.model);
+    return found && isFreeModel(m.connection, found) ? m : null;
   }
 
   /** What to go on with: an unfinished practice first, else the newest session with something to learn. */
@@ -215,10 +217,6 @@ export class Practice {
     return null;
   }
 
-  /**
-   * An old rule that is waiting: untrusted after a model change, or fading. Try it again on its saved real job on a
-   * free connection, and keep or drop it on the result. `kind` "model" first, then "fading".
-   */
   private async retest(signal: AbortSignal, kind: "model" | "fading"): Promise<boolean> {
     const { learned } = this.runs;
     if (!this.canSpend()) return false;
