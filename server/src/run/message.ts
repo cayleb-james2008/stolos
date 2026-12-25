@@ -6,12 +6,14 @@ import type { PromptImage, SessionRec } from "../types.ts";
 import type { Agent } from "./agent.ts";
 import { alongWith } from "./heard.ts";
 import { splitRequest } from "./crew.ts";
+import { takeCompacted } from "./session.ts";
 import { asksAboutProject, learnedPart, LOOK_FIRST, REMINDER } from "./prompt.ts";
 import type { Shared } from "./shared.ts";
 import { autoSkillNote, skillAccess } from "./skills.ts";
 import { pickerNote } from "../picker.ts";
 import { pickForMessage } from "../picker-sources.ts";
 import { logOffered } from "../picker-log.ts";
+import { hostOf, keptForSession } from "../picker-search.ts";
 import type { Block } from "./turn.ts";
 import { ensureForm, formNote } from "../practice/forms.ts";
 
@@ -105,11 +107,21 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
       picked = "";
     }
   }
+  let kept = "";
+  if (message && !practice && takeCompacted(id)) {
+    try {
+      const events = shared.events.eventsFor(id);
+      kept = keptForSession(events, hostOf(shared, projectId, project.path, id, turnId));
+    } catch {
+      kept = "";
+    }
+  }
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
-  const split = message && !practice ? splitRequest(message, shared.store?.dir ?? "") : "";
+  const modelKey = rec.connection && rec.model ? rec.connection + "/" + rec.model : undefined;
+  const split = message && !practice ? splitRequest(message, shared.store?.dir ?? "", modelKey) : "";
   const reminder = [REMINDER, look, picked].filter(Boolean).join("\n");
   const form = practice?.form ? formNote(practice.form) : "";
-  return [...(message ? [reminder] : []), ...(rules ? [rules] : []), ...(form ? [form] : []), ...(order ? [order] : []), ...(note ? [note] : []), ...(split ? [split] : [])];
+  return [...(message ? [reminder] : []), ...(kept ? [kept] : []), ...(rules ? [rules] : []), ...(form ? [form] : []), ...(order ? [order] : []), ...(note ? [note] : []), ...(split ? [split] : [])];
 }
 
 /** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */

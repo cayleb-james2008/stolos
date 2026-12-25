@@ -55,7 +55,7 @@ Answer with one fenced json block:
 "rule" is one line of at most ${LINE_MAX} characters in plain words that states what to do so the work passes.
 "general" is true only when it holds in every project.
 ${FORM_WORDS}
-"must" is one line of at most ${LINE_MAX} characters that says what has to be true of any good answer to the request, taken only from what the request asked and what the passing check showed ("The printed due date has the form 31.12.2026, day.month.year"). Never ask for names, wording or files the request left open.`;
+"must" is one line of at most ${LINE_MAX} characters that states only what the diff repaired and the passing check showed ("The printed due date has the form 31.12.2026, day.month.year"). Scope it strictly to the repaired behavior shown in the diff: never add requirements on untouched functions, other files, or unrelated behavior, and never ask for names, wording or files the request left open.`;
 }
 
 export function coachPrompt(c: Candidate, diff: string): string {
@@ -85,7 +85,7 @@ Otherwise answer with one fenced json block:
 \`\`\`
 "rule" is one line of at most ${LINE_MAX} characters in plain words that the agent could have followed the first time, said generally enough to help with the next similar request and never the answer to this one ("Dates in this project are written 31.12.2026", not "Change line 12"). It may not forbid anything the user did not forbid. "general" is true only when it holds in every project. "corrections" lists the message numbers.
 ${FORM_WORDS}
-"must" is one line of at most ${LINE_MAX} characters that says what has to be true of any good answer to that request, taken only from what the user asked and corrected ("The printed due date has the form 31.12.2026, day.month.year"). Never ask for names, wording or files the user left open.`;
+"must" is one line of at most ${LINE_MAX} characters that states only the corrected behavior shown in the diff and asked for in the correction ("The printed due date has the form 31.12.2026, day.month.year"). Scope it strictly to the corrected behavior shown in the diff: never add requirements on untouched functions, other files, or unrelated behavior, and never ask for names, wording or files the user left open.`;
 }
 
 /** The last fenced json block of a reply, or the outermost braces; null when neither can be read. */
