@@ -65,8 +65,9 @@ you, is in [INSTALL.md](INSTALL.md).
 
 Then pick a model. With [Claude Code](https://claude.com/claude-code) installed and signed in, your
 Claude models are already there and run on your Claude plan. ChatGPT works through your `fx` sign-in.
-For OpenCode Go or OpenRouter paste a key in Settings; it goes to your system keyring and never enters
-the box.
+For OpenCode Go, OpenRouter or NVIDIA NIM paste a key in Settings (or set `OPENCODE_API_KEY`,
+`OPENROUTER_API_KEY`, or `NVIDIA_API_KEY`/`NGC_API_KEY`); it goes to your system keyring and never
+enters the box.
 
 ## Use
 
