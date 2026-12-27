@@ -1,6 +1,6 @@
-// What Stolos learned from his corrections: each rule, what was measured, and the way to take it back.
+// What Stolos learned from his corrections: each rule, what was measured, and 1-click revert or forget.
 import { useState } from "react";
-import { Globe, Trash2 } from "lucide-react";
+import { Globe, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Chase } from "@/components/ui/Mark";
 import { api, errText } from "@/lib/api";
@@ -9,7 +9,7 @@ import type { Learned, Rule } from "@/lib/types";
 
 function RuleRow({ rule, onOpenRun, onProblem }: { rule: Rule; onOpenRun?: (id: string) => void; onProblem: (text: string) => void }) {
   const [busy, setBusy] = useState(false);
-  const act = async (what: "forget" | "everywhere") => {
+  const act = async (what: "forget" | "everywhere" | "revert") => {
     setBusy(true);
     try {
       await api("/api/learned/" + encodeURIComponent(rule.id) + "/" + what, {});
@@ -41,6 +41,9 @@ function RuleRow({ rule, onOpenRun, onProblem }: { rule: Rule; onOpenRun?: (id: 
           </Button>
         )}
         {onOpenRun && <Button variant="ghost" onClick={() => onOpenRun(rule.from.sessionId)}>Open the run</Button>}
+        <Button variant="ghost" disabled={busy} onClick={() => void act("revert")} aria-label={"Revert: " + rule.text}>
+          <RotateCcw className="size-4 text-icon" aria-hidden="true" />Revert
+        </Button>
         <Button variant="ghost" disabled={busy} onClick={() => void act("forget")} aria-label={"Forget: " + rule.text}>
           <Trash2 className="size-4 text-icon" aria-hidden="true" />Forget
         </Button>
@@ -67,7 +70,12 @@ export function LearnedCard({ learned, projectId, sessions, onOpenRun }: {
           {rules.map((rule) => <RuleRow key={rule.id} rule={rule} onProblem={setProblem} onOpenRun={sessions.has(rule.from.sessionId) ? onOpenRun : undefined} />)}
         </ul>
       ) : (
-        <p className="text-ink-2">When you correct a run, Stolos practises that request later, while nothing else runs. The rule that makes it right the first time is kept here.</p>
+        <p className="text-ink-2">When you correct a run or a recurring issue appears, Stolos tests the fix on a copy and keeps proven rules here.</p>
+      )}
+      {learned.evolution && (
+        <p className="mt-3 border-t border-hairline pt-3 text-meta text-ink-3 tabular-nums">
+          Evolution: {learned.evolution.active} active, {learned.evolution.promoted} promoted
+        </p>
       )}
       {gone.length > 0 && (
         <div className="mt-3 space-y-1.5 border-t border-hairline pt-3">

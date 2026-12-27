@@ -1,0 +1,180 @@
+// Proves read-only workspace containment, secret masking, git status, and boxed terminal execution + exact-PID stop.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { boxStatus } from "../src/box.ts";
+import { boot, request } from "./server-kit.ts";
+
+const jsonHeaders = (port: number) => ({ host: `127.0.0.1:${port}`, "content-type": "application/json" });
+const getHeaders = (port: number) => ({ host: `127.0.0.1:${port}` });
+
+async function setupSession(gitRepo = false) {
+  const ctx = await boot();
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-ws-"));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-outside-"));
+  fs.writeFileSync(path.join(outside, "escape.txt"), "OUTSIDE_SECRET_DATA");
+  fs.mkdirSync(path.join(project, "src"), { recursive: true });
+  fs.mkdirSync(path.join(project, "secrets"), { recursive: true });
+  fs.writeFileSync(path.join(project, "src", "hello.ts"), "export const answer = 42;\n");
+  fs.writeFileSync(path.join(project, ".env"), "API_KEY=super-secret-value\n");
+  fs.writeFileSync(path.join(project, ".env.local"), "TOKEN=another-secret\n");
+  fs.writeFileSync(path.join(project, "id_rsa"), "PRIVATE KEY CONTENT\n");
+  fs.writeFileSync(path.join(project, "secrets", "token.txt"), "HIDDEN_TOKEN\n");
+  fs.writeFileSync(path.join(project, "bin.dat"), Buffer.from([0, 1, 2, 3, 255]));
+  fs.symlinkSync(path.join(outside, "escape.txt"), path.join(project, "link-escape.txt"));
+  fs.symlinkSync(path.join(project, ".env"), path.join(project, "alias.txt"));
+  if (gitRepo) {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: project, stdio: "ignore" });
+    git("init", "-q", "-b", "main");
+    git("add", "src/hello.ts");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "init");
+    fs.writeFileSync(path.join(project, "src", "hello.ts"), "export const answer = 99;\n");
+  }
+  const addRes = await request(ctx.port, "POST", "/api/projects", { headers: jsonHeaders(ctx.port), body: JSON.stringify({ path: project }) });
+  const projectId = JSON.parse(addRes.text).project.id as string;
+  const sesRes = await request(ctx.port, "POST", "/api/sessions", { headers: jsonHeaders(ctx.port), body: JSON.stringify({ projectId }) });
+  const sessionId = JSON.parse(sesRes.text).session.id as string;
+  return {
+    ...ctx, project, outside, sessionId,
+    cleanup: () => {
+      void ctx.runs.dispose();
+      ctx.server.close();
+      for (const dir of [project, outside, ctx.dir]) fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+test("workspace routes enforce read-only access, block path traversal, and mask secret files", async () => {
+  const ctx = await setupSession(true);
+  try {
+    const base = `/api/sessions/${ctx.sessionId}`;
+    const tree = await request(ctx.port, "GET", `${base}/files/tree`, { headers: getHeaders(ctx.port) });
+    assert.equal(tree.status, 200);
+    const rootBody = JSON.parse(tree.text);
+    const byName = new Map<string, any>(rootBody.entries.map((e: any) => [e.name, e]));
+    assert.equal(byName.get("src")?.kind, "dir");
+    assert.equal(byName.get("src")?.masked, false);
+    assert.equal(byName.get(".env")?.masked, true);
+    assert.equal(byName.get(".env.local")?.masked, true);
+    assert.equal(byName.get("id_rsa")?.masked, true);
+    assert.equal(byName.get("secrets")?.masked, true);
+    assert.equal(byName.get("alias.txt")?.masked, true, "symlink to .env is masked");
+    assert.equal(byName.has("link-escape.txt"), false, "symlink outside workspace is excluded");
+
+    const secretDir = await request(ctx.port, "GET", `${base}/files/tree?dir=secrets`, { headers: getHeaders(ctx.port) });
+    assert.equal(secretDir.status, 200);
+    assert.deepEqual(JSON.parse(secretDir.text).entries, []);
+    assert.equal(JSON.parse(secretDir.text).masked, true);
+
+    for (const secretPath of [".env", ".env.local", "id_rsa", "secrets/token.txt", "alias.txt"]) {
+      const res = await request(ctx.port, "GET", `${base}/files/read?path=${encodeURIComponent(secretPath)}`, { headers: getHeaders(ctx.port) });
+      assert.equal(res.status, 200);
+      const body = JSON.parse(res.text);
+      assert.equal(body.masked, true, `expected ${secretPath} masked`);
+      assert.equal(body.content, null);
+      assert.doesNotMatch(res.text, /super-secret|another-secret|PRIVATE KEY|HIDDEN_TOKEN/);
+    }
+
+    for (const escape of ["../escape.txt", "../../etc/passwd", "link-escape.txt", "src/../../etc/passwd"]) {
+      const res = await request(ctx.port, "GET", `${base}/files/read?path=${encodeURIComponent(escape)}`, { headers: getHeaders(ctx.port) });
+      assert.equal(res.status, 403, `expected traversal blocked for ${escape}`);
+      assert.doesNotMatch(res.text, /OUTSIDE_SECRET_DATA/);
+    }
+    const treeEscape = await request(ctx.port, "GET", `${base}/files/tree?dir=${encodeURIComponent("..")}`, { headers: getHeaders(ctx.port) });
+    assert.equal(treeEscape.status, 403);
+
+    const readOk = await request(ctx.port, "GET", `${base}/files/read?path=src/hello.ts`, { headers: getHeaders(ctx.port) });
+    assert.equal(readOk.status, 200);
+    assert.equal(JSON.parse(readOk.text).content, "export const answer = 99;\n");
+
+    const readBin = await request(ctx.port, "GET", `${base}/files/read?path=bin.dat`, { headers: getHeaders(ctx.port) });
+    assert.equal(JSON.parse(readBin.text).binary, true);
+    assert.equal(JSON.parse(readBin.text).content, null);
+
+    const writeBlocked = await request(ctx.port, "POST", `${base}/files/read`, { headers: jsonHeaders(ctx.port), body: "{}" });
+    assert.equal(writeBlocked.status, 405);
+
+    const git = await request(ctx.port, "GET", `${base}/git/status`, { headers: getHeaders(ctx.port) });
+    assert.equal(git.status, 200);
+    const gitBody = JSON.parse(git.text);
+    assert.equal(gitBody.isRepo, true);
+    assert.equal(gitBody.branch, "main");
+    assert.ok(gitBody.files.some((f: any) => f.path === "src/hello.ts" && f.status === "modified"));
+    assert.ok(gitBody.files.some((f: any) => f.path === ".env" && f.masked === true));
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("boxed terminal executes inside bwrap and stops exact child PID cleanly", { skip: !boxStatus().ready }, async () => {
+  const ctx = await setupSession(false);
+  try {
+    const base = `/api/sessions/${ctx.sessionId}/terminal`;
+    let output = "";
+    let pid = 0;
+    let exited = false;
+    let resolveReady!: () => void;
+    let resolveMarker!: () => void;
+    let resolveExit!: () => void;
+    const readyP = new Promise<void>((r) => (resolveReady = r));
+    const markerP = new Promise<void>((r) => (resolveMarker = r));
+    const exitP = new Promise<void>((r) => (resolveExit = r));
+
+    const req = http.request({ host: "127.0.0.1", port: ctx.port, path: `${base}/stream`, method: "GET", headers: getHeaders(ctx.port) }, (res) => {
+      assert.equal(res.statusCode, 200);
+      let buf = "";
+      res.on("data", (chunk) => {
+        buf += chunk.toString();
+        const frames = buf.split("\n\n");
+        buf = frames.pop() ?? "";
+        for (const frame of frames) {
+          const ev = /^event:\s*(\S+)/m.exec(frame)?.[1];
+          const dataLine = /^data:\s*(.+)$/m.exec(frame)?.[1];
+          if (!ev || !dataLine) continue;
+          const payload = JSON.parse(dataLine);
+          if (ev === "ready") { pid = payload.pid; assert.equal(payload.boxed, true); resolveReady(); }
+          else if (ev === "output") { output += payload.data; if (output.includes("DONE_MARKER")) resolveMarker(); }
+          else if (ev === "exit") { exited = true; resolveExit(); }
+        }
+      });
+    });
+    req.end();
+
+    await readyP;
+    assert.ok(pid > 0, "received exact child PID");
+    const send = await request(ctx.port, "POST", `${base}/input`, {
+      headers: jsonHeaders(ctx.port),
+      body: JSON.stringify({ command: "uname -n; pwd; cat .env 2>&1 || true; echo DONE_MARKER" }),
+    });
+    assert.equal(send.status, 200);
+    await markerP;
+    assert.match(output, /\bstolos\b/, "runs inside bwrap hostname stolos");
+    assert.doesNotMatch(output, /super-secret-value/, "bwrap hides .env inside terminal too");
+
+    const stop = await request(ctx.port, "POST", `${base}/stop`, { headers: jsonHeaders(ctx.port), body: "{}" });
+    assert.equal(stop.status, 200);
+    assert.equal(JSON.parse(stop.text).stopped, true);
+    await exitP;
+    assert.equal(exited, true);
+    req.destroy();
+
+    // Verify exact PID is gone shortly after stop.
+    let alive = true;
+    for (let i = 0; i < 20; i++) {
+      try {
+        process.kill(pid, 0);
+        await new Promise((r) => setTimeout(r, 50));
+      } catch {
+        alive = false;
+        break;
+      }
+    }
+    assert.equal(alive, false, `expected child PID ${pid} to terminate`);
+  } finally {
+    ctx.cleanup();
+  }
+});

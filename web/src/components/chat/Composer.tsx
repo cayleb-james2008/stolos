@@ -6,7 +6,7 @@ import { useUi } from "@/app/ui";
 import { MAX_IMAGES, readImage } from "@/lib/images";
 import { errText } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Pickers } from "./Pickers.tsx";
+import { Pickers, type PendingChoice } from "./Pickers.tsx";
 import { useSlash } from "./useSlash.tsx";
 import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
@@ -14,7 +14,7 @@ import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 export type Draft = { text: string; images: PromptImage[] };
 export const NO_DRAFT: Draft = { text: "", images: [] };
 
-export function Composer({ session, running, options, connections, draft, setDraft, onError, onSend }: {
+export function Composer({ session, running, options, connections, draft, setDraft, onError, onSend, pending, onPending }: {
   /** Null only before there is a run at all: the first words make one. */
   session: SessionRec | null;
   running: boolean;
@@ -25,15 +25,18 @@ export function Composer({ session, running, options, connections, draft, setDra
   onError: (text: string) => void;
   /** The start screen sends into the folder his words mean. */
   onSend?: (text: string, images: PromptImage[]) => Promise<boolean>;
+  pending?: PendingChoice;
+  onPending?: (next: PendingChoice) => void;
 }) {
   const { actions } = useUi();
+  const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const { text, images } = draft;
   const empty = !text.trim() && !images.length;
   const stops = running && empty;
-  const slash = useSlash(text, (next) => setDraft({ text: next, images }));
+  const slash = useSlash(text, (next) => setDraft({ text: next, images }), root);
 
   // The cursor is in the box when a run opens (not on a phone, where it would raise the keyboard).
   useEffect(() => {
@@ -83,6 +86,7 @@ export function Composer({ session, running, options, connections, draft, setDra
 
   return (
     <div
+      ref={root}
       className={cn("composer", dragging && "border-accent bg-accent-soft")}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave={() => setDragging(false)}
@@ -106,7 +110,8 @@ export function Composer({ session, running, options, connections, draft, setDra
         rows={1}
         value={text}
         onChange={(e) => {
-          if (empty) actions.warm();
+          // Never warm a no-project or unrouted start screen before project auto-routing settles.
+          if (empty && session && !session.noProject && !onSend) actions.warm();
           setDraft({ text: e.target.value, images });
         }}
         onKeyDown={onKeyDown}
@@ -121,7 +126,7 @@ export function Composer({ session, running, options, connections, draft, setDra
         <Button variant="ghost" size="icon" aria-label="Add a picture" disabled={running} onClick={() => file.current?.click()}>
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
-        {session && <Pickers session={session} options={options} connections={connections} />}
+        <Pickers session={session} options={options} connections={connections} pending={pending} onPending={onPending} />
         <Button
           variant={empty && !running ? "ghost" : "primary"}
           size="icon"
@@ -129,7 +134,7 @@ export function Composer({ session, running, options, connections, draft, setDra
           disabled={empty && !running}
           {...oneClick}
           onClick={() => void (stops ? actions.stop() : send())}
-          className={cn("rounded-card", !session && "ml-auto", empty && !running && "bg-track disabled:opacity-100")}
+          className={cn("rounded-card", empty && !running && "bg-track disabled:opacity-100")}
         >
           <span className="turn grid place-items-center">
             <ArrowUp data-off={stops || undefined} className={cn("size-4", empty && !running && "text-ink-3")} aria-hidden="true" />
