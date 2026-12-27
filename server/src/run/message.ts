@@ -1,4 +1,4 @@
-// What goes to the engine with one message of his.
+// What goes to the engine with one message of his: Intake Classifier + Task Spec + Zero-FP Skill/Picker Routing.
 import path from "node:path";
 import { commandFile } from "../commands.ts";
 import { preloadPromptFiles } from "../preload.ts";
@@ -16,6 +16,8 @@ import { logOffered } from "../picker-log.ts";
 import { hostOf, keptForSession } from "../picker-search.ts";
 import type { Block } from "./turn.ts";
 import { ensureForm, formNote } from "../practice/forms.ts";
+import { classifyIntent } from "../intake/classifier.ts";
+import { formatIntakeSpec, synthesizeSpec } from "../intake/spec.ts";
 
 type Order = { name: string; where: string };
 
@@ -48,7 +50,6 @@ function orderLine(shared: Shared, rec: SessionRec, project: string, message: st
   }
   const seen = log.filter((e) => e.type === "user.message" || e.type === "turn.steered");
   const current = message.trim();
-  // The log already holds this message when the first blocks are made. Drop that event, not a steer that came after it.
   for (let i = seen.length - 1; i >= 0; i--) {
     if (seen[i]!.type === "user.message" && String(seen[i]!.data.text ?? "").trim() === current) {
       seen.splice(i, 1);
@@ -62,14 +63,11 @@ function orderLine(shared: Shared, rec: SessionRec, project: string, message: st
     if (start) order = start;
     else if (order && ends(text, order.name)) order = null;
   }
-  // The message that begins the order carries its text, not this line.
   if (!order || orderIn(current, skills)) return null;
   return `[Stolos, not the user] The user's order /${order.name} still holds for this run. Its text is at ${order.where}. Read it again if it is not in your memory.`;
 }
 
-/** The reminder, the rules as they are now, so a forgotten one is gone at once, the order that still holds, and Fleet's
- *  note on the skills that fit. A practice run gets exactly the rules being tried and no skills; a coach or a judge gets
- *  neither. */
+/** Context lines beside a user message: zero-FP fast path for trivial asks, Task Spec for Pro-Output asks. */
 export async function beside(shared: Shared, agent: Agent, rec: SessionRec, message: string, turnId = ""): Promise<string[]> {
   const { id, projectId, practice } = rec;
   if (practice?.bare) return [];
@@ -78,19 +76,42 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   const rules = learnedPart(sent ? sent.map((r) => r.text) : practice!.rules);
   if (sent && message) learned.recordUse(id, sent.map((r) => r.id));
   const project = agent.project();
-  // A check, skill, tool or role is in every project it applies to, including one it was just proved for.
   if (!practice && typeof learned.rules === "function") {
     for (const rule of learned.rules()) {
       if (rule.projectId !== null && rule.projectId !== projectId) continue;
       if (rule.form && rule.form !== "lesson") ensureForm(project.path, rule);
     }
   }
-  const order = orderLine(shared, rec, project.path, message);
-  const note = message && !practice ? await autoSkillNote({ prompt: message, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] }) : "";
-  let picked = "";
-  if (message && !practice) {
+
+  const store = shared.store as Shared["store"] | undefined;
+  const intakeEnabled = store?.state?.settings?.intake !== false;
+  const cls = message && !practice ? classifyIntent(message) : null;
+  const hookIntake =
+    message && !practice && shared.hooks?.resolveIntake
+      ? await shared.hooks.resolveIntake({ sessionId: id, turnId, project: project.path, prompt: message, rec }).catch(() => null)
+      : null;
+  const skipSkills = Boolean(hookIntake?.skipSkills ?? cls?.skipSkills);
+
+  let specBlock = "";
+  if (message && !practice && intakeEnabled && (hookIntake?.spec || cls?.needsSpec)) {
+    const spec = hookIntake?.spec ?? synthesizeSpec(message, project.path, cls!);
+    specBlock = formatIntakeSpec(spec);
     try {
-      const store = shared.store as Shared["store"] | undefined;
+      shared.events?.emit?.(id, "intake.spec", { turnId, spec });
+    } catch {
+      // event emission is best-effort
+    }
+  }
+
+  const order = orderLine(shared, rec, project.path, message);
+  const note =
+    message && !practice && !skipSkills
+      ? await autoSkillNote({ prompt: message, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] })
+      : "";
+
+  let picked = "";
+  if (message && !practice && !skipSkills) {
+    try {
       const servers = shared.servers?.cached?.() ?? [];
       const offered = pickForMessage(message, {
         project: project.path,
@@ -107,6 +128,7 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
       picked = "";
     }
   }
+
   let kept = "";
   if (message && !practice && takeCompacted(id)) {
     try {
@@ -116,12 +138,22 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
       kept = "";
     }
   }
+
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
   const modelKey = rec.connection && rec.model ? rec.connection + "/" + rec.model : undefined;
   const split = message && !practice ? splitRequest(message, shared.store?.dir ?? "", modelKey) : "";
   const reminder = [REMINDER, look, picked].filter(Boolean).join("\n");
   const form = practice?.form ? formNote(practice.form) : "";
-  return [...(message ? [reminder] : []), ...(kept ? [kept] : []), ...(rules ? [rules] : []), ...(form ? [form] : []), ...(order ? [order] : []), ...(note ? [note] : []), ...(split ? [split] : [])];
+  return [
+    ...(message ? [reminder] : []),
+    ...(specBlock ? [specBlock] : []),
+    ...(kept ? [kept] : []),
+    ...(rules ? [rules] : []),
+    ...(form ? [form] : []),
+    ...(order ? [order] : []),
+    ...(note ? [note] : []),
+    ...(split ? [split] : []),
+  ];
 }
 
 /** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */
