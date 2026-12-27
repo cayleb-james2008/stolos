@@ -286,6 +286,9 @@ export class Turn {
       passed: this.evidence.alsoPassed(end),
     });
     this.host.emit("result", { turnId: this.id, ...result, seconds: (Date.now() - this.startedAt) / 1000, undo: { ready: canUndo(files, others.length > 0) }, ...shared, ...(result.word === "UNCHECKED" && this.evidence.why === NO_CODE ? { noCode: true } : {}), ...(outside ? { outside } : {}), ...(reason ? { reason } : {}) });
-    if (this.words.some(isWrapUpIntent) || this.host.wrappedUp?.()) this.host.onWrapUp?.(files, this.evidence.facts);
+    if (this.words.some(isWrapUpIntent) || this.host.wrappedUp?.()) {
+      const finalChecks = !this.stopped && end ? this.evidence.facts.filter((c) => c.after === end) : [];
+      this.host.onWrapUp?.(files, finalChecks);
+    }
   }
 }

@@ -1,6 +1,6 @@
 // Per-engine bubblewrap overlay mounts for ACP engines.
 // Keeps host configs/auth readable while discarding writes (logs, locks, SQLite queues) in tmpfs overlays.
-import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { canOverlay } from "./box-mounts.ts";
@@ -55,22 +55,32 @@ export function acpMounts(spec: AcpBoxSpec, opts?: AcpMountOpts): string[] {
     const runeCli = join(home, ".local/share/rune-opencode");
     if (existsSync(runeCli)) args.push("--ro-bind-try", runeCli, runeCli);
     const shareTarget = join(home, ".local/share/opencode");
-    // NEVER --tmp-overlay ~/.local/share/opencode (host opencode.db can be 14+ GB and blows RAM tmpfs / times out).
-    if (spec.runDir) {
+    // NEVER overlay host ~/.config/opencode (prevents host plugins like fleet-opencode -> uv/PyTorch RAM bombs).
+    args.push(
+      "--tmpfs", join(home, ".config/opencode"),
+      "--tmpfs", join(home, ".local/state/opencode"),
+      "--size", String(256 * 1024 * 1024), "--tmpfs", join(home, ".cache/uv"),
+    );
+    // NEVER --tmp-overlay ~/.local/share/opencode (copies 14+ GB opencode.db into RAM tmpfs on first SQLite write).
+    // Mirror box-claude.ts: bind host dir so SQLite WAL opens opencode.db directly with 0 RAM copy-up,
+    // while hiding all non-DB subdirs behind tmpfs and non-DB/auth files behind /dev/null.
+    if (existsSync(shareTarget)) {
+      args.push("--bind", shareTarget, shareTarget);
+      for (const ent of readdirSync(shareTarget, { withFileTypes: true })) {
+        const entryPath = join(shareTarget, ent.name);
+        if (ent.name === "bin" && ent.isDirectory()) { args.push("--ro-bind-try", entryPath, entryPath); continue; }
+        if (ent.isDirectory()) { args.push("--tmpfs", entryPath); continue; }
+        if (ent.isFile() && !/^opencode\.db(?:-wal|-shm)?$|^auth\.json$/.test(ent.name)) {
+          args.push("--ro-bind", "/dev/null", entryPath);
+        }
+      }
+    } else if (spec.runDir) {
       const isolated = join(spec.runDir, "opencode-share");
       mkdirSync(isolated, { recursive: true, mode: 0o700 });
       args.push("--bind", isolated, shareTarget);
     } else {
       args.push("--tmpfs", shareTarget);
     }
-    for (const rel of ["auth.json", "bin"]) {
-      const src = join(shareTarget, rel);
-      if (existsSync(src)) args.push("--ro-bind-try", resolveRealExecutable(src), src);
-    }
-    args.push(
-      ...overlayOrTmpfs(join(home, ".config/opencode"), check),
-      ...overlayOrTmpfs(join(home, ".local/state/opencode"), check),
-    );
   } else if (spec.engine === "codex") {
     args.push(...overlayOrTmpfs(join(home, ".codex"), check));
   } else if (spec.engine === "pi") {

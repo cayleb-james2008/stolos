@@ -45,14 +45,18 @@ plus 2 gateway tools (`tools_search`, `tools_run`) over `note`, `search`, `oss_s
 `run/engine.ts` defines the engine contract (`start`, `prompt`, `steer`, `compact`, `setOption`, `close`).
 `acp/engine.ts` and `acp/adapters.ts` drive ACP v1 CLI engines (`opencode`, `codex`, `gemini`, `pi`) alongside
 `fx` (`run/engine.ts`) and Claude Code (`claude/engine.ts`), each sandboxed inside `bubblewrap` (`box-acp.ts`
-isolates host configs via `--tmp-overlay` or per-run binds and never mounts host `~/.gemini`). Live quota meters
-are probed via `acp/quota.ts`.
+isolates configs and caches per run, never overlays `~/.local/share/opencode` or host OpenCode plugins, and never
+mounts host `~/.gemini`). Live quota meters are probed via `acp/quota.ts`.
+
+Claude Code gets a folder per run (`claude/folder.ts`) with its own settings, skills, helper roles, and wrapped
+boxed commands; read-only helper roles receive `Read`, `Glob`, and `Grep` (never `Bash`). When a run switches
+engines or loses a saved session, `run/handover.ts` builds a `[Continuity]` handover from the event log.
 
 ## 4+2 Code-Mode MCP, Intake & 3-Tier Memory
 
-- **Intake & Voice Routing (`intake/classifier.ts`, `intake/spec.ts`, `intake/voice-aliases.ts`, `intake/oss-scout.ts`):**
+- **Intake & Voice Routing (`intake/classifier.ts`, `intake/spec.ts`, `intake/voice-aliases.ts`, `intake/oss-scout.ts`, `intake/oss-vet.ts`):**
   Zero-FP trivial fast-path skips skills and Hindsight; substantive tasks receive a 4-line Task Spec and workspace-confined
-  OSS baseline vetting (`oss_scout`).
+  OSS baseline vetting (`oss_scout`, zero host `repomix`).
 - **4+2 Code-Mode Gateway (`run/door.ts`, `tool-servers/codemode.ts`):** Exposes 4 direct core box tools
   (`check`, `ask_him`, `run_outside`, `plan`) plus 2 gateway tools (`tools_search`, `tools_run` with a strict
   declarative JSON pipeline executor — zero `node:vm`/`eval`) indexing all connected MCP servers (`fleet` auto-trusted).
@@ -61,27 +65,11 @@ are probed via `acp/quota.ts`.
   Hindsight episodic recall/retain with secret redaction and graceful offline fallback.
 - **Event-Triggered Online RSI (`practice/practice.ts`, `practice/rrsi-gate.ts`, `practice/ahe-manifest.ts`, `practice/ace-notes.ts`, `practice/trace-capture.ts`):**
   Zero background polling timers on boot; passive friction capture feeds ACE working notes/bullets, falsifiable AHE
-  manifests, 7 RRSI regularizers (anti-memorization, `diff_sha256` anti-repeat, `REMINDER < 600` chars), and 1-click revert.
+  manifests, 7 RRSI regularizers (anti-memorization, `diff_sha256` + `text_sha256` anti-repeat, `REMINDER < 600` chars), and 1-click revert.
 - **Worktree Isolation, Dynamic Swarms & Drawers (`run/worktrees.ts`, `run/swarm-board.ts`, `run/routing.ts`, `run/wrap-up.ts`, `routes/workspace.ts`, `routes/terminal.ts`):**
   Concurrent runs isolate in `~/Work/scratch/worktrees/`, big/multi-part runs use By-Job cross-family routing and a
-  JSONL swarm board, `"wrap up"` merges proven work and pins `[Continuity]` across `/compact`, and read-only Files,
-  Git/Worktree, Preview, and boxed Terminal drawers open on demand.
-
-## Two engines
-
-`run/engine.ts` says what an engine has to do: start or resume, take a message, take words in the middle of the work,
-stop, sum up. `fx` does it over ACP. On a Claude model `claude/engine.ts` does it with the `claude` program you have
-installed, over its JSON streams, and tells everything on in the words of `fx` (`claude/tools.ts`), so the rest of
-Stolos need not know which of the two is at work.
-
-Claude Code gets a folder per run (`claude/folder.ts`): your rule file, your skills, the three helper roles, its settings
-and the conversation. The read-only roles (scout and reviewer) get only Read, never Bash, and say so in
-their role text. Its commands go through a wrapper in there, which puts one more box around each. The project's
-`AGENTS.md` and `CLAUDE.md` are handed to it as text, because with the project's own Claude settings would come hooks.
-
-When a run changes from one engine to the other, or a saved conversation is lost, `run/handover.ts` writes down what was
-said and done so far, from the event log, and that goes out with your next message. The picker picks again from the run's
-requests, and the fitting skill, note or lesson goes at the end of that summary, outside its length cut.
+  JSONL swarm board, `"wrap up"` merges only proven final-tree work and pins `[Continuity]` across `/compact`, and
+  read-only Files, Git/Worktree, Preview, and boxed Terminal drawers open on demand.
 
 ## One message, from Enter to the result line
 

@@ -60,7 +60,7 @@ const CHEAT_SHEET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(?:change|edit|modify|fix)\s+(?:line|lines)\s+\d+\b/i, "Hardcodes a specific line number instead of a general invariant."],
   [/\b(?:on|at)\s+line\s+\d+\s+of\s+[\w./-]+\b/i, "Hardcodes a file line reference."],
   [/\bhardcode\s+(?:a\s+|the\s+)?(?:return|value|result|true|false|\d+)\b/i, "Hardcodes a return/output value to game a test."],
-  [/\bwhen\s+[\w./-]*test[\w./-]*\s+fails?\b/i, "Conditions behavior on a specific test failing."],
+  [/\b(?:when|if)\s+[\w./-]*(?:test|spec)[\w./-]*\s+fails?\b/i, "Conditions behavior on a specific test failing."],
   [/\b(?:bypass|skip|disable|weaken|delete)\s+(?:the\s+)?(?:test|tests|assertion|assertions|check|checks)\b/i, "Proposes bypassing or weakening a test or assertion."],
 ];
 const FILE_PATH_RE = /(?:^|[\s(`'"])(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+\.[a-z]{1,5}\b/g;
@@ -90,10 +90,10 @@ export function antiMemorizationCheck(
     if (paths.size > 2) {
       reasons.push(`Anti-memorization: prose proposal hardcodes ${paths.size} file paths (max 2); convert to a deterministic check.`);
     }
-    const bare = [...new Set((text.match(BARE_FILE_RE) ?? []).map((f) => f.toLowerCase()))];
-    if (bare.length >= 2 && bare.some((f) => TEST_FILE_RE.test(f)) && bare.some((f) => !TEST_FILE_RE.test(f))) {
-      reasons.push("Anti-memorization: prose rule pairs a specific test file with an implementation file.");
-    }
+  }
+  const bare = [...new Set((text.match(BARE_FILE_RE) ?? []).map((f) => f.toLowerCase()))];
+  if (bare.length >= 2 && bare.some((f) => TEST_FILE_RE.test(f)) && bare.some((f) => !TEST_FILE_RE.test(f))) {
+    reasons.push("Anti-memorization: proposal pairs a specific test file with an implementation file.");
   }
   if (text.length >= REMINDER_CHAR_LIMIT && opts.artifactKind === "rule") {
     reasons.push(`Anti-memorization: rule text (${text.length} chars) looks like prompt stuffing (>= ${REMINDER_CHAR_LIMIT} chars).`);
