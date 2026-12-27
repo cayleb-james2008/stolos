@@ -1,14 +1,14 @@
-// Stolos decides when a helper joins a run: solo by default, a fresh reviewer only when a big job is ready to be
-// checked, and a split only when the request itself lists truly separate parts. A helper joins only when the app's
-// own measured record shows a helper beat solo for that job shape and model. The model does not choose.
+// Dynamic swarms: ON by default for high-stakes diffs (>= 3 files or >= 60 lines -> cross-family cold verifier)
+// and multi-part tasks (>= 3 separate items -> parallel builders in isolated worktrees), with By-Job model routing.
 import type { FileChange } from "../snapshots.ts";
 import { helperAllowed, rememberRun } from "./helper-record.ts";
+import { routeHelper, routingHint } from "./routing.ts";
 
 /** A big job changes at least three files, or sixty lines in all. */
 const BIG_FILES = 3;
 const BIG_LINES = 60;
 
-/** The job shapes the app can measure and decide on. */
+/** The job shapes the app tracks and routes on. */
 export const BIG = "big";
 export const SEPARATE = "separate";
 
@@ -28,22 +28,29 @@ export function bigJob(files: FileChange[]): boolean {
   return files.length >= BIG_FILES || lines >= BIG_LINES;
 }
 
-/** What Stolos tells the agent when a big job is ready to be checked, or null when no reviewer is due. */
+/** What Stolos tells the agent when a big job is ready for cold cross-family verification, or null when not due. */
 export function reviewRequest(files: FileChange[], dataDir: string, modelKey?: string): string | null {
   if (!bigJob(files) || !helperAllowed(dataDir, BIG, modelKey)) return null;
   const lines = files.reduce((n, file) => n + (file.added || 0) + (file.removed || 0), 0);
   const names = files.slice(0, 12).map((file) => file.path).join(", ");
-  return `[Stolos, not the user] This is a big job (${files.length} files changed, ${lines} lines). The work is ready to check. Start ONE fresh reviewer helper now on strictly this turn's changed files compared with the user's request, with no shared history and without scanning untouched code; use the reviewer role. Wait for its report. Fix any real gap it finds and run the covering tests again. Start no other helper. Changed files: ${names}.`;
+  const route = routeHelper("verifier", { authorModel: modelKey });
+  const familyNote = route.crossFamily ? ` (cross-family model: ${route.model})` : ` (model: ${route.model})`;
+  return `[Stolos, not the user] This is a big job (${files.length} files changed, ${lines} lines). The work is ready to check. Start ONE fresh reviewer helper now${familyNote} on strictly this turn's changed files compared with the user's request, with no shared history and without scanning untouched code; use the reviewer role. Wait for its report. Fix any real gap it finds and run the covering tests again. Start no other helper. Changed files: ${names}.`;
 }
 
-/** What Stolos tells the agent when the request itself lists truly separate parts, or null. */
+/** What Stolos tells the agent when the request lists separate parts, with By-Job routing and worktree guidance. */
 export function splitRequest(message: string, dataDir: string, modelKey?: string): string | null {
   const parts = separateParts(message);
   if (!parts.length || !helperAllowed(dataDir, SEPARATE, modelKey)) return null;
-  return `[Stolos, not the user] This request lists ${parts.length} separate parts. Split them across builder helpers now: one helper for each part, each in its own files with its own finish line. Check each report before building.`;
+  const hints = [
+    routingHint("scout", { authorModel: modelKey }),
+    routingHint("builder", { authorModel: modelKey }),
+    routingHint("verifier", { authorModel: modelKey }),
+  ].join("; ");
+  return `[Stolos, not the user] This request lists ${parts.length} separate parts. Split them across builder helpers now: one helper for each part, each in its own files/worktree with its own runnable check. Routing by job: ${hints}. Verify each helper's proof before merging.`;
 }
 
-/** Save how one finished turn went under each shape it had, so the next decision rests on real measured numbers. */
+/** Save how one finished turn went under each shape it had as non-blocking telemetry. */
 export function rememberTurn(
   dataDir: string,
   run: { message: string; files: FileChange[]; helper: boolean; word: string; seconds: number; modelKey?: string },
