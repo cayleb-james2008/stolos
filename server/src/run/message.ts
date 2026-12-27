@@ -18,6 +18,7 @@ import type { Block } from "./turn.ts";
 import { ensureForm, formNote } from "../practice/forms.ts";
 import { classifyIntent } from "../intake/classifier.ts";
 import { formatIntakeSpec, synthesizeSpec } from "../intake/spec.ts";
+import { isWrapUpIntent } from "./wrap-up.ts";
 
 type Order = { name: string; where: string };
 
@@ -91,23 +92,30 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
       ? await shared.hooks.resolveIntake({ sessionId: id, turnId, project: project.path, prompt: message, rec }).catch(() => null)
       : null;
   const skipSkills = Boolean(hookIntake?.skipSkills ?? cls?.skipSkills);
+  const skipMemory = Boolean(hookIntake?.skipMemory ?? cls?.skipMemory);
+  const queryPrompt = hookIntake?.normalizedPrompt || message;
 
   let specBlock = "";
   if (message && !practice && intakeEnabled && (hookIntake?.spec || cls?.needsSpec)) {
     const spec = hookIntake?.spec ?? synthesizeSpec(message, project.path, cls!);
     specBlock = formatIntakeSpec(spec);
     try {
-      shared.events?.emit?.(id, "intake.spec", { turnId, spec });
+      shared.events?.emit?.(id, "intake.spec", { turnId, ...spec, spec });
     } catch {
       // event emission is best-effort
     }
   }
 
   const order = orderLine(shared, rec, project.path, message);
-  const note =
+  const [note, memoryCtx] = await Promise.all([
     message && !practice && !skipSkills
-      ? await autoSkillNote({ prompt: message, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] })
-      : "";
+      ? autoSkillNote({ prompt: queryPrompt, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] })
+      : Promise.resolve(""),
+    message && !practice && !skipMemory && shared.hooks?.resolveMemory
+      ? shared.hooks.resolveMemory({ sessionId: id, turnId, project: project.path, prompt: queryPrompt, rec }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+  const memoryBlocks = memoryCtx?.extraBlocks?.filter(Boolean) ?? [];
 
   let picked = "";
   if (message && !practice && !skipSkills) {
@@ -141,12 +149,13 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
 
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
   const modelKey = rec.connection && rec.model ? rec.connection + "/" + rec.model : undefined;
-  const split = message && !practice ? splitRequest(message, shared.store?.dir ?? "", modelKey) : "";
+  const split = message && !practice && !isWrapUpIntent(message) ? splitRequest(message, shared.store?.dir ?? "", modelKey) : "";
   const reminder = [REMINDER, look, picked].filter(Boolean).join("\n");
   const form = practice?.form ? formNote(practice.form) : "";
   return [
     ...(message ? [reminder] : []),
     ...(specBlock ? [specBlock] : []),
+    ...memoryBlocks,
     ...(kept ? [kept] : []),
     ...(rules ? [rules] : []),
     ...(form ? [form] : []),
