@@ -14,29 +14,33 @@ function fakeHome(t: { after: (fn: () => void) => void }): string {
   return dir;
 }
 
-test("opencode mounts rune-opencode RO, isolates share via tmpfs/bind (never tmp-overlay) with only auth.json/bin", (t) => {
+test("opencode isolates config/state/uv-cache via tmpfs and binds share without tmp-overlay while masking subdirs & backups", (t) => {
   const home = fakeHome(t);
-  for (const rel of [".local/share/rune-opencode", ".config/opencode", ".local/share/opencode/bin", ".local/state/opencode"]) {
+  for (const rel of [".local/share/rune-opencode", ".config/opencode/plugins", ".local/share/opencode/bin", ".local/share/opencode/blobs", ".local/share/opencode/tool-output", ".local/state/opencode"]) {
     fs.mkdirSync(path.join(home, rel), { recursive: true });
   }
   fs.writeFileSync(path.join(home, ".local/share/opencode/auth.json"), "{}\n");
-  fs.writeFileSync(path.join(home, ".local/share/opencode/opencode.db"), "HUGE_DB_SENTINEL\n");
+  fs.writeFileSync(path.join(home, ".local/share/opencode/auth.json.bak"), "OLD\n");
+  fs.writeFileSync(path.join(home, ".local/share/opencode/opencode.db"), "DB\n");
 
   const args = acpMounts({ engine: "opencode" }, { home, overlayCheck: () => true });
   const joined = args.join(" ");
   assert.match(joined, /--ro-bind-try .*rune-opencode .*rune-opencode/);
-  assert.match(joined, /--tmpfs .*\.local\/share\/opencode/);
+  assert.match(joined, /--tmpfs .*\.config\/opencode/, "must isolate host ~/.config/opencode plugins");
+  assert.doesNotMatch(joined, /--tmp-overlay .*\.config\/opencode/);
+  assert.match(joined, /--tmpfs .*\.local\/state\/opencode/);
+  assert.match(joined, /--size \d+ --tmpfs .*\.cache\/uv/);
   assert.doesNotMatch(joined, /--tmp-overlay .*\.local\/share\/opencode/, "must NEVER --tmp-overlay ~/.local/share/opencode");
-  assert.match(joined, /--ro-bind-try .*\.local\/share\/opencode\/auth\.json .*\.local\/share\/opencode\/auth\.json/);
+  assert.match(joined, /--bind .*\.local\/share\/opencode .*\.local\/share\/opencode/);
   assert.match(joined, /--ro-bind-try .*\.local\/share\/opencode\/bin .*\.local\/share\/opencode\/bin/);
-  assert.doesNotMatch(joined, /opencode\.db/, "must never expose host opencode.db");
-  assert.match(joined, /--overlay-src .*\.config\/opencode --tmp-overlay .*\.config\/opencode/);
-  assert.match(joined, /--overlay-src .*\.local\/state\/opencode --tmp-overlay .*\.local\/state\/opencode/);
+  assert.match(joined, /--tmpfs .*\.local\/share\/opencode\/blobs/);
+  assert.match(joined, /--tmpfs .*\.local\/share\/opencode\/tool-output/);
+  assert.match(joined, /--ro-bind \/dev\/null .*\.local\/share\/opencode\/auth\.json\.bak/);
 
-  const runDir = path.join(home, "run-oc");
-  const withRun = acpMounts({ engine: "opencode", runDir }, { home, overlayCheck: () => true });
+  const freshHome = fakeHome(t);
+  const runDir = path.join(freshHome, "run-oc");
+  const withRun = acpMounts({ engine: "opencode", runDir }, { home: freshHome, overlayCheck: () => true });
   assert.match(withRun.join(" "), /--bind .*run-oc\/opencode-share .*\.local\/share\/opencode/);
-  assert.doesNotMatch(withRun.join(" "), /--tmp-overlay .*\.local\/share\/opencode/);
   assert.ok(fs.existsSync(path.join(runDir, "opencode-share")));
 });
 

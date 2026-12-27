@@ -129,7 +129,7 @@ export function prepareWorktreeIfBlocked(
   }
 }
 
-/** Combine prior session check/change events with current-turn evidence so Turn-2 wrap-up sees Turn-1 proof. */
+/** Combine prior session check/change events with current-turn evidence so Turn-2+ wrap-up sees only final-tree proof. */
 export function sessionWrapUpHistory(
   log: FleetEvent[],
   turnFiles: FileChange[],
@@ -137,33 +137,35 @@ export function sessionWrapUpHistory(
 ): { files: FileChange[]; checks: WrapUpCheck[] } {
   const byCmd = new Map<string, WrapUpCheck>();
   if (turnFiles.length === 0) {
-    const checked = new Map<string, { check: WrapUpCheck; turnId: string; to: string }>();
-    let latestTree = "";
-    for (const ev of log) {
-      if (ev.type === "changes") {
-        const list = Array.isArray(ev.data?.files) ? (ev.data.files as FileChange[]) : [];
-        if (!list.length) continue;
-        const tid = typeof ev.data?.turnId === "string" ? ev.data.turnId : "";
-        const to = typeof ev.data?.to === "string" ? ev.data.to : "";
-        if (to) latestTree = to;
-        for (const [cmd, entry] of checked) {
-          const sameTurn = tid !== "" && entry.turnId === tid;
-          const sameTree = to === "" || entry.to === "" || entry.to === to;
-          if (!sameTurn || !sameTree) checked.delete(cmd);
-        }
-        continue;
-      }
+    let finalTree = "";
+    let finalTurnId = "";
+    let finalChangeIdx = -1;
+    for (let i = 0; i < log.length; i++) {
+      const ev = log[i]!;
+      if (ev.type !== "changes") continue;
+      const list = Array.isArray(ev.data?.files) ? (ev.data.files as FileChange[]) : [];
+      if (!list.length) continue;
+      finalChangeIdx = i;
+      finalTree = typeof ev.data?.to === "string" ? ev.data.to : "";
+      finalTurnId = typeof ev.data?.turnId === "string" ? ev.data.turnId : "";
+    }
+    for (let i = 0; i < log.length; i++) {
+      const ev = log[i]!;
       if (ev.type !== "check" || ev.data?.when !== "after") continue;
       const cmd = typeof ev.data?.command === "string" ? ev.data.command.trim() : "";
       const state = String(ev.data?.state ?? "");
       if (!cmd || (state !== "passed" && state !== "failed" && state !== "timeout")) continue;
       const to = typeof ev.data?.to === "string" ? ev.data.to : "";
-      if (latestTree && to && to !== latestTree) continue;
+      const tid = typeof ev.data?.turnId === "string" ? ev.data.turnId : "";
+      if (finalTree) {
+        if (to !== finalTree) continue;
+      } else if (finalChangeIdx >= 0) {
+        const sameFinalTurn = finalTurnId !== "" && tid === finalTurnId;
+        if (i < finalChangeIdx && !sameFinalTurn) continue;
+      }
       const exit = state === "passed" ? 0 : (typeof ev.data?.exit === "number" && ev.data.exit !== 0 ? ev.data.exit : 1);
-      const turnId = typeof ev.data?.turnId === "string" ? ev.data.turnId : "";
-      checked.set(cmd, { check: { command: cmd, exit }, turnId, to });
+      byCmd.set(cmd, { command: cmd, exit });
     }
-    for (const [cmd, entry] of checked) byCmd.set(cmd, entry.check);
   }
   for (const c of turnChecks) byCmd.set(c.command, { command: c.command, exit: c.exit });
 

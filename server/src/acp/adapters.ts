@@ -64,7 +64,19 @@ export function resolveAdapter(
   if (engine === "opencode") {
     const found = findBinary([env.FLEET_IDE_OPENCODE, localBin("opencode"), path.join(home, ".opencode/bin/opencode"), "opencode"], env);
     if (!found) return null;
-    return { engine, command: found, baseArgs: ["acp"], supportsHttpMcp: true };
+    return {
+      engine,
+      command: found,
+      baseArgs: ["acp"],
+      env: {
+        OPENCODE_CONFIG_CONTENT: JSON.stringify({ plugin: [], mcp: {} }),
+        OPENCODE_DISABLE_AUTOUPDATE: "1",
+        FLEET_UI_DISABLE: "1",
+        UV_NO_SYNC: "1",
+        UV_OFFLINE: "1",
+      },
+      supportsHttpMcp: true,
+    };
   }
   if (engine === "claude") {
     const found = findBinary([env.FLEET_IDE_CLAUDE_ACP, localBin("claude-agent-acp"), "claude-agent-acp"], env);

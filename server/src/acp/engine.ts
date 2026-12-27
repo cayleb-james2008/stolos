@@ -132,10 +132,16 @@ export class AcpEngine implements Engine {
     const useNativePrompt = supportsSessionSystemPrompt(caps);
     this.pendingSystemPrompt = !useNativePrompt && promptText ? promptText : null;
 
+    const systemPromptParam =
+      useNativePrompt && o.systemPrompt.length
+        ? o.engine === "codex"
+          ? { systemPrompt: { mode: "append", content: o.systemPrompt } }
+          : { systemPrompt: o.systemPrompt }
+        : {};
     const setup: Record<string, unknown> = {
       cwd: o.cwd,
       mcpServers,
-      ...(useNativePrompt && o.systemPrompt.length ? { systemPrompt: o.systemPrompt } : {}),
+      ...systemPromptParam,
     };
 
     let res: any = null;

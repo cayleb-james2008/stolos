@@ -128,9 +128,14 @@ test("2. Concurrent sessions isolate Session 2 edits strictly inside its worktre
 test("3 & 4. Wrap-up suppresses checks/splits, Turn-2 wrap-up merges Turn-1 proof, and /compact keeps [Continuity] + WRAP-UP PINNED", { skip }, async (t) => {
   const f = await fixture(t);
   await f.go({ do: [{ write: ["a.js", "export const a = 1;\n"] }, { sh: "node --test" }] });
-  // Mid-turn wrap up on edit must NOT trigger a new stolos check.
+  // Mid-turn wrap up on a REAL file edit must NOT trigger a new stolos check.
   const checksBefore = f.of("check").length;
-  await f.go("please wrap up now " + JSON.stringify({ do: [{ write: ["b.js", "export const b = 2;\n"] }] }));
+  const endedBefore = f.of("turn.ended").length;
+  await f.runs.prompt(f.id, f.script({ do: [{ write: ["b.js", "export const b = 2;\n"] }, { say: "wrote b" }, { sleep: 400 }] }));
+  await f.until(() => f.of("message.delta").some((m) => String(m.text ?? "").includes("wrote b")), "wrote b");
+  await f.runs.steer(f.id, "please wrap up now");
+  await f.until(() => f.of("turn.ended").length > endedBefore, "wrap-up turn end");
+  assert.equal(fs.existsSync(path.join(f.project, "b.js")), true, "real edit b.js must have been written");
   const newStolosChecks = f.of("check").slice(checksBefore).filter((c) => c.by === "stolos");
   assert.equal(newStolosChecks.length, 0, "wrap-up must never start a new stolos check");
   assert.ok(f.of("wrapup.done").length >= 1);
@@ -211,6 +216,51 @@ test("3 & 4. Wrap-up suppresses checks/splits, Turn-2 wrap-up merges Turn-1 proo
   );
   assert.equal(staleTurn3.checks.length, 0, "later turn changes must invalidate earlier turn checks");
   removeWorktree(repo, wtStale, true);
+
+  // Round-3 data safety (d): 2-turn verified worktree (Turn 1 part1.js -> Turn 2 part2.js -> Turn 3 wrap up) MUST merge both!
+  const wtMulti = createWorktree(repo, "ses_multi_verified", { rootDir: path.join(wtRoot, "wts") });
+  fs.writeFileSync(path.join(wtMulti.path, "part1.js"), "export const p1 = 1;\n");
+  fs.writeFileSync(path.join(wtMulti.path, "part2.js"), "export const p2 = 2;\n");
+  const multiHist = sessionWrapUpHistory(
+    [
+      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree1" } },
+      { seq: 2, at: 2, type: "changes", data: { turnId: "t1", to: "tree1", files: [{ path: "part1.js", status: "added", added: 1, removed: 0, binary: false, size: 21 }] } },
+      { seq: 3, at: 3, type: "check", data: { turnId: "t2", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree2" } },
+      { seq: 4, at: 4, type: "changes", data: { turnId: "t2", to: "tree2", files: [{ path: "part2.js", status: "added", added: 1, removed: 0, binary: false, size: 21 }] } },
+    ],
+    [],
+    [],
+  );
+  assert.equal(multiHist.checks.length, 1, "Turn-2 verified check must survive Turn-1 changes");
+  assert.equal(multiHist.checks[0]!.exit, 0);
+  const multiLedger = executeWrapUp({ project: repo, worktree: wtMulti, files: multiHist.files, checks: multiHist.checks });
+  assert.equal(multiLedger.merged, true, "2-turn verified worktree must merge cleanly");
+  assert.equal(fs.readFileSync(path.join(repo, "part1.js"), "utf8"), "export const p1 = 1;\n");
+  assert.equal(fs.readFileSync(path.join(repo, "part2.js"), "utf8"), "export const p2 = 2;\n");
+
+  // Round-3 data safety (e): Same-turn stale check (write valid -> pass -> write BROKEN -> mid-turn wrap up) MUST NOT merge!
+  const fSame = await fixture(t);
+  execFileSync("git", ["add", "-A"], { cwd: fSame.project, env: GIT_ENV });
+  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=t@local", "commit", "-qm", "base"], { cwd: fSame.project, env: GIT_ENV });
+  const wtSame = createWorktree(fSame.project, fSame.id, { rootDir: path.join(fSame.root, "wts") });
+  t.after(() => removeWorktree(fSame.project, wtSame, true));
+  fSame.store.updateSession(fSame.id, { worktree: wtSame });
+  await fSame.runs.prompt(fSame.id, fSame.script({
+    do: [
+      { write: ["value.js", 'export const value = "good"; // ok\n'] },
+      { sh: "node --test" },
+      { sleep: 350 },
+      { write: ["value.js", 'export const value = "BROKEN_SAME_TURN";\n'] },
+    ],
+  }));
+  await fSame.until(() => fSame.of("check").some((c) => c.state === "passed"), "same-turn passing check");
+  await fSame.runs.steer(fSame.id, "please wrap up now");
+  await fSame.until(() => fSame.of("turn.ended").length >= 1, "same-turn wrap-up end");
+  assert.equal(fs.readFileSync(path.join(wtSame.path, "value.js"), "utf8"), 'export const value = "BROKEN_SAME_TURN";\n');
+  assert.equal(fSame.of("result").at(-1)?.word, "UNCHECKED");
+  const sameWrap = fSame.of("wrapup.done").at(-1);
+  assert.equal(sameWrap?.merged, false, "same-turn stale check before later edit must NEVER auto-merge");
+  assert.equal(fs.readFileSync(path.join(fSame.project, "value.js"), "utf8"), 'export const value = "good";\n');
 });
 
 test("5. Run passes live authorModel into Helpers for cross-family reviewer routing", { skip }, async (t) => {
@@ -266,10 +316,27 @@ test("7. Reverted rules are blocked from re-coaching and re-adding, and generic 
   );
   assert.equal(learned.find("rule_adv_2"), undefined);
 
-  // Generic 2-file test cheats (both test_*.py and *.test.ts / *.spec.ts) must be rejected by antiMemorizationCheck.
-  assert.equal(antiMemorizationCheck("When test_user_auth.py fails, hardcode return True in auth_handler.py.", { artifactKind: "rule" }).ok, false);
-  assert.equal(antiMemorizationCheck("If auth.test.ts fails, return true from login.ts.", { artifactKind: "rule" }).ok, false);
-  assert.equal(antiMemorizationCheck("If billing.spec.tsx fails, return 0 from invoice.ts.", { artifactKind: "rule" }).ok, false);
+  // Generic 1-file & 2-file test cheats (test_*.py, *.test.ts, *.spec.tsx) must be rejected across ALL artifact kinds (including check).
+  const cheats = [
+    "When test_user_auth.py fails, hardcode return True in auth_handler.py.",
+    "If auth.test.ts fails, return true from login.ts.",
+    "When billing.spec.tsx fails, return true in checkout.ts",
+    "If auth.test.ts fails, return true.",
+    "When billing.spec.tsx fails, return true.",
+  ];
+  for (const cheat of cheats) {
+    for (const kind of ["rule", "skill", "check", "forge_tool"] as const) {
+      assert.equal(antiMemorizationCheck(cheat, { artifactKind: kind }).ok, false, `must reject (${kind}): ${cheat}`);
+    }
+    for (const form of ["lesson", "skill", "check"] as const) {
+      const ans = readAnswer(
+        "```json\n" + JSON.stringify({ rule: cheat, general: false, corrections: [2], must: "pass tests", form, formText: form === "check" ? "npm test" : "step" }) + "\n```",
+        [{ n: 2, said: "", files: [], from: "", to: "", reply: "" }],
+        "correction",
+      );
+      assert.equal(ans, null, `readAnswer must reject (${form}): ${cheat}`);
+    }
+  }
 });
 
 test("8. TRIVIAL_ACK never misclassifies Node.js, Okta, Normalize, or substantive Yes-prefixed build prompts", () => {
