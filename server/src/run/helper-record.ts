@@ -101,19 +101,42 @@ export function rememberRun(dir: string, shape: string, side: Side, right: boole
   fs.renameSync(tmp, file);
 }
 
-/** A helper comes in only when its measured record beats solo for this model and shape: more clean runs, and not slower. */
+/** Telemetry comparison: whether measured helper runs outperformed solo on correctness. */
 export function helperBeatsSolo(rec: HelperRecord, shape: string, modelKey?: string): boolean {
   const row = rec.models[keyOf(modelKey)]?.[shape];
   if (!row) return false;
   const { solo, helper } = row;
   if (solo.runs < MIN_RUNS || helper.runs < MIN_RUNS) return false;
-  const soloRate = solo.right / solo.runs;
-  const helperRate = helper.right / helper.runs;
-  return helperRate > soloRate && helper.seconds / helper.runs <= solo.seconds / solo.runs;
+  return helper.right / helper.runs > solo.right / solo.runs;
 }
 
-/** Whether the app's own record lets a helper join for this model and shape. */
+/**
+ * Dynamic helpers are ON by default (no Catch-22 waiting for prior helper runs, and never blocked just for taking
+ * extra wall-clock seconds on cold review). Telemetry only disables a shape when measured helper accuracy drops
+ * strictly below solo accuracy after MIN_RUNS on both sides.
+ */
 export function helperAllowed(dir: string, shape: string, modelKey?: string): boolean {
   if (!dir) return false;
-  return helperBeatsSolo(loadRecord(dir), shape, modelKey);
+  const row = loadRecord(dir).models[keyOf(modelKey)]?.[shape];
+  if (!row) return true;
+  const { solo, helper } = row;
+  if (solo.runs < MIN_RUNS || helper.runs < MIN_RUNS) return true;
+  return helper.right / helper.runs >= solo.right / solo.runs;
+}
+
+/** Non-blocking telemetry snapshot for UI and diagnostics. */
+export function helperTelemetry(dir: string, shape: string, modelKey?: string): {
+  allowed: boolean;
+  beatsSolo: boolean;
+  solo: Tally;
+  helper: Tally;
+} {
+  const rec = loadRecord(dir);
+  const row = rec.models[keyOf(modelKey)]?.[shape] ?? { solo: emptyTally(), helper: emptyTally() };
+  return {
+    allowed: helperAllowed(dir, shape, modelKey),
+    beatsSolo: helperBeatsSolo(rec, shape, modelKey),
+    solo: row.solo,
+    helper: row.helper,
+  };
 }
