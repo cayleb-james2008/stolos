@@ -129,7 +129,8 @@ export class Agent {
     this.memory = { ...system.memory.loaded, skills: skills.names.size };
     this.note = practice ? null : system.memory.note;
     this.skills = skills.names;
-    const tools = system.memory.canNote ? this.handlers.tools : { ...this.handlers.tools, note: undefined };
+    const codeMode = this.handlers.tools.codeMode ?? this.shared.store.codeModeOn();
+    const tools = { ...this.handlers.tools, codeMode, ...(system.memory.canNote ? {} : { note: undefined }) };
     this.token = this.shared.listener.register(rec.id, tools, () => serviceOf(this.rec()));
     const setup = {
       rec, project: project.path, boxed, permission, skills, token: this.token,

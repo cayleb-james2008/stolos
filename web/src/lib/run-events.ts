@@ -217,6 +217,10 @@ const handlers: Record<string, Handler> = {
   },
   "session.created": (s, _ev, d) => {
     if (Array.isArray(d.configOptions) && !s.configOptions.length) s.configOptions = d.configOptions;
+    if (d.session && typeof d.session === "object" && d.session.worktree) s.worktree = d.session.worktree;
+  },
+  "session.updated": (s, _ev, d) => {
+    if (d.session && typeof d.session === "object") s.worktree = d.session.worktree ?? null;
   },
 
   "swarm.post": (s, ev, d) => {

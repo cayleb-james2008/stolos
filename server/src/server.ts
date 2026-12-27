@@ -128,7 +128,9 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       if (pathname === "/api/fs/list" && method === "GET") return sendJson(res, ...listFolders(url.searchParams.get("path") || "~"));
 
       if (pathname === "/api/projects/for" && method === "GET") {
-        return sendJson(res, 200, { project: whichProject(url.searchParams.get("text") ?? "", knownProjects(store)) });
+        let vault: string | null = null;
+        try { vault = vaultFolder(store.getVaultPath()); } catch {}
+        return sendJson(res, 200, { project: whichProject(url.searchParams.get("text") ?? "", knownProjects(store), { vault }) });
       }
 
       if (pathname === "/api/projects" && method === "POST") {

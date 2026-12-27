@@ -17,7 +17,7 @@ The user's rules${notes ? " and notes" : ""}
 
 // Kept strictly < 600 chars: general habits only, zero anti-research or task-specific rules.
 export const REMINDER =
-  "[Stolos, not the user] Use ui blocks (choices, form, chart, table) when a visual says it better. Research vetted open-source baselines or docs before building net-new tools/workflows. Never weaken or edit existing tests just to pass. Use mcp_stolos_ask_him only when a real product, spend, or hard-line choice needs the user.";
+  "[Stolos, not the user: the reply is drawn on a screen] Use ui blocks (choices, form, chart, table) when a visual says it better. Research vetted open-source baselines or docs before building net-new tools/workflows. Never weaken or edit existing tests just to pass. Use mcp_stolos_ask_him only when a real product, spend, or hard-line choice needs the user.";
 
 /** Sent by Stolos only when a run appears stalled with zero active tool progress. */
 export const LOOK_NUDGE =
@@ -42,7 +42,9 @@ export const LOOK_FIRST =
   "[Stolos, not the user] This asks about code, a trace or why an agent did something. Before you answer, look in this run's open project folder first (not another copy of the project); if this run has no project, look in the project folder the question is about. Use your file tools on its rules, hooks, skills, config and plugin. Answer from what you found and name the files and rules you read. Only if that project has none, say that the project has no answer. Do not give only general causes or leave the check to the user.";
 
 export function instructions(boxed: boolean, has: { notes?: boolean; rules?: boolean; servers?: string[] } = {}): string {
-  const srvLine = has.servers?.length ? ` Connected MCP servers (${has.servers.join(", ")}) + oss_scout/search/note are indexed in tools_search/tools_run.` : "";
+  const srvLine = has.servers?.length
+    ? ` Tool servers: ${has.servers.join(", ")}. They work on his computer, not in the box, and he is asked the first time you use one (indexed in tools_search/tools_run).`
+    : "";
   return `You are the main agent in Stolos, a local coding-agentic IDE. Take the user's goal to a polished, verified result, then summarize in plain sentences what changed and what you proved.
 
 Where you run
