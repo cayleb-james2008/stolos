@@ -55,10 +55,19 @@ test("worktrees isolate committed git repos under scratch, report diff/status, m
   assert.match(wt.branch, /^stolos\/ses_alpha$/);
 
   fs.writeFileSync(path.join(wt.path, "feature.ts"), "export const x = 42;\n");
+  fs.writeFileSync(path.join(wt.path, "README.md"), "# Modified unstaged\n");
+  fs.writeFileSync(path.join(wt.path, "a.ts"), "export const a = 1;\n");
+  execFileSync("git", ["add", "a.ts"], { cwd: wt.path, env: GIT_ENV });
   const st = worktreeStatus(wt);
   assert.equal(st.exists, true);
   assert.equal(st.dirty, true);
-  assert.ok(st.changedFiles.includes("feature.ts"));
+  assert.ok(st.changedFiles.includes("feature.ts"), `missing untracked feature.ts: ${JSON.stringify(st.changedFiles)}`);
+  assert.ok(st.changedFiles.includes("README.md"), `must preserve leading char on unstaged ' M README.md': ${JSON.stringify(st.changedFiles)}`);
+  assert.ok(st.changedFiles.includes("a.ts"), `missing staged a.ts: ${JSON.stringify(st.changedFiles)}`);
+  assert.equal(st.changedFiles.includes("EADME.md"), false, "must never truncate first char of unstaged filename");
+  fs.writeFileSync(path.join(wt.path, "README.md"), "# Demo\n");
+  execFileSync("git", ["reset", "-q", "HEAD", "a.ts"], { cwd: wt.path, env: GIT_ENV });
+  fs.rmSync(path.join(wt.path, "a.ts"));
 
   const diff = worktreeDiff(wt);
   assert.ok(diff.files.includes("feature.ts"));

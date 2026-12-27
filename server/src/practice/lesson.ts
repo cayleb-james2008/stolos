@@ -195,13 +195,18 @@ export async function learnFrom(job: Job): Promise<Rule | null | undefined> {
   const withRate = rule.right.with[1] ? rule.right.with[0] / rule.right.with[1] : 0;
   const withoutRate = rule.right.without[1] ? rule.right.without[0] / rule.right.without[1] : 0;
   const textHash = computeTextSha(rule.text);
+  const formTextHash = rule.formText ? computeTextSha(rule.formText) : undefined;
   const gate = evaluateRrsiGate(
     manifest,
     { baselinePassRate: withoutRate, candidatePassRate: withRate, trials: Math.max(rule.right.with[1], 2), guardedRegressions: 0, baselineTokens: 0, candidateTokens: 0, reminderChars: REMINDER.length },
     { iteration: 0, stallCount: 0, historyHashes: blocked, lockedEvalSha: evalSha },
   );
-  recordRrsiAttempt(runs.store.dir, { at: now, diff_sha256: manifest.diff_sha256, text_sha256: textHash, manifest_id: manifest.id, rule_id: rule.id, verdict: gate.accepted ? "accepted" : "rejected", reasons: gate.reasons });
-  if (!gate.accepted || blocked.includes(textHash)) return null;
+  recordRrsiAttempt(runs.store.dir, {
+    at: now, diff_sha256: manifest.diff_sha256, text_sha256: textHash,
+    ...(formTextHash ? { form_text_sha256: formTextHash } : {}),
+    manifest_id: manifest.id, rule_id: rule.id, verdict: gate.accepted ? "accepted" : "rejected", reasons: gate.reasons,
+  });
+  if (!gate.accepted || blocked.includes(textHash) || (formTextHash && blocked.includes(formTextHash))) return null;
   const kept = runs.learned.add(rule);
   if (!kept) return null;
   saveManifest(runs.store.dir, { ...manifest, revert_target: { kind, ...(kept.formPath ? { path: kept.formPath } : {}), rule_id: kept.id } });

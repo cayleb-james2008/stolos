@@ -44,17 +44,31 @@ test("opencode isolates config/state/uv-cache via tmpfs and binds share without 
   assert.ok(fs.existsSync(path.join(runDir, "opencode-share")));
 });
 
-test("codex and pi fall back to tmpfs when overlayfs is unavailable or dir missing", (t) => {
+test("codex and pi isolate config cleanly without overlaying host config.toml/plugins and bind only auth.json", (t) => {
   const home = fakeHome(t);
   fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
-  const codexOverlay = acpMounts({ engine: "codex" }, { home, overlayCheck: () => true });
-  assert.deepEqual(codexOverlay, ["--overlay-src", path.join(home, ".codex"), "--tmp-overlay", path.join(home, ".codex")]);
+  fs.writeFileSync(path.join(home, ".codex/auth.json"), "{}\n");
+  fs.writeFileSync(path.join(home, ".codex/config.toml"), "[mcp_servers.bad]\n");
+  const codexTmp = acpMounts({ engine: "codex" }, { home, overlayCheck: () => true });
+  const codexJoined = codexTmp.join(" ");
+  assert.match(codexJoined, /--size \d+ --tmpfs .*\.cache\/uv/);
+  assert.match(codexJoined, /--size \d+ --tmpfs .*\.local\/share\/unified-agent-harness/);
+  assert.match(codexJoined, /--tmpfs .*\.codex/);
+  assert.doesNotMatch(codexJoined, /--tmp-overlay .*\.codex/, "must NEVER overlay host ~/.codex/config.toml");
+  assert.match(codexJoined, /--ro-bind-try .*\.codex\/auth\.json .*\.codex\/auth\.json/);
+  assert.doesNotMatch(codexJoined, /config\.toml/);
 
-  const codexNoOverlay = acpMounts({ engine: "codex" }, { home, overlayCheck: () => false });
-  assert.deepEqual(codexNoOverlay, ["--tmpfs", path.join(home, ".codex")]);
+  const runDir = path.join(home, "run-codex");
+  const codexRun = acpMounts({ engine: "codex", runDir }, { home });
+  assert.match(codexRun.join(" "), /--bind .*run-codex\/codex .*\.codex/);
+  assert.ok(fs.existsSync(path.join(runDir, "codex")));
 
-  const piMissing = acpMounts({ engine: "pi" }, { home, overlayCheck: () => true });
-  assert.deepEqual(piMissing, ["--tmpfs", path.join(home, ".pi")]);
+  fs.mkdirSync(path.join(home, ".pi/agent"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".pi/agent/auth.json"), "{}\n");
+  const piArgs = acpMounts({ engine: "pi" }, { home, overlayCheck: () => true }).join(" ");
+  assert.match(piArgs, /--tmpfs .*\.pi/);
+  assert.doesNotMatch(piArgs, /--tmp-overlay .*\.pi/);
+  assert.match(piArgs, /--ro-bind-try .*\.pi\/agent\/auth\.json .*\.pi\/agent\/auth\.json/);
 });
 
 test("gemini NEVER mounts host ~/.gemini; binds isolated per-run dir or tmpfs instead", (t) => {
@@ -63,12 +77,12 @@ test("gemini NEVER mounts host ~/.gemini; binds isolated per-run dir or tmpfs in
   const runDir = path.join(home, "run-1");
 
   const withRun = acpMounts({ engine: "gemini", runDir }, { home, overlayCheck: () => true });
-  assert.deepEqual(withRun, ["--bind", path.join(runDir, "gemini"), path.join(home, ".gemini")]);
+  assert.ok(withRun.join(" ").includes(`--bind ${path.join(runDir, "gemini")} ${path.join(home, ".gemini")}`));
   assert.ok(!withRun.includes("--overlay-src"), "must never overlay host ~/.gemini");
   assert.ok(fs.existsSync(path.join(runDir, "gemini")), "isolated gemini dir created");
 
   const withoutRun = acpMounts({ engine: "gemini" }, { home, overlayCheck: () => true });
-  assert.deepEqual(withoutRun, ["--tmpfs", path.join(home, ".gemini")]);
+  assert.ok(withoutRun.join(" ").includes(`--tmpfs ${path.join(home, ".gemini")}`));
 });
 
 test("resolveRealExecutable dereferences symlinks so bwrap never mounts onto a symlink destination", (t) => {
@@ -80,7 +94,7 @@ test("resolveRealExecutable dereferences symlinks so bwrap never mounts onto a s
 
   assert.equal(resolveRealExecutable(linkFile), fs.realpathSync(realFile));
   const args = acpMounts({ engine: "claude", extraReadOnly: [{ from: linkFile, to: linkFile }] }, { home: dir });
-  assert.deepEqual(args, ["--ro-bind-try", fs.realpathSync(realFile), fs.realpathSync(realFile)]);
+  assert.deepEqual(args.slice(-3), ["--ro-bind-try", fs.realpathSync(realFile), fs.realpathSync(realFile)]);
 });
 
 test("real bwrap box with codex tmp-overlay keeps host ~/.codex untouched while allowing writes inside", { skip }, async () => {

@@ -44,6 +44,7 @@ export type RrsiHistoryEntry = {
   at: number;
   diff_sha256: string;
   text_sha256?: string;
+  form_text_sha256?: string;
   manifest_id?: string;
   rule_id?: string;
   verdict: "accepted" | "rejected" | "reverted";
@@ -127,8 +128,14 @@ export function evaluateRrsiGate(manifest: AheManifest, metrics: RrsiMetrics, st
     reasons.push(`Annealed edit budget exceeded: ${manifest.proposal.length} chars > ${budgetChars} (iter ${state.iteration}).`);
   }
 
-  // 2) History anti-repeat (diff_sha256).
-  if (state.historyHashes.includes(manifest.diff_sha256)) {
+  // 2) History anti-repeat (diff_sha256 + form-agnostic text_sha256 on proposal & command).
+  const textSha = computeTextSha(manifest.proposal);
+  const cmdSha = manifest.command ? computeTextSha(manifest.command) : null;
+  if (
+    state.historyHashes.includes(manifest.diff_sha256)
+    || state.historyHashes.includes(textSha)
+    || (cmdSha && state.historyHashes.includes(cmdSha))
+  ) {
     reasons.push(`History anti-repeat: diff_sha256 ${manifest.diff_sha256.slice(0, 12)} was already tried or reverted.`);
   }
 
@@ -139,12 +146,16 @@ export function evaluateRrsiGate(manifest: AheManifest, metrics: RrsiMetrics, st
     reasons.push(`Stall redirection: ${state.stallCount} consecutive stalls; switch from prose rule to deterministic check or forge_tool.`);
   }
 
-  // 4) Anti-memorization critic.
+  // 4) Anti-memorization critic (check both proposal and command/formText).
   const memo = antiMemorizationCheck(manifest.proposal, {
     artifactKind: manifest.artifact_kind,
     reminderChars: metrics.reminderChars,
   });
   if (!memo.ok) reasons.push(...memo.reasons);
+  if (manifest.command) {
+    const cmdMemo = antiMemorizationCheck(manifest.command, { artifactKind: manifest.artifact_kind });
+    if (!cmdMemo.ok) reasons.push(...cmdMemo.reasons);
+  }
 
   // 5) Noise-adjusted gain floor + zero guarded regressions.
   if (metrics.guardedRegressions > 0) {
@@ -199,16 +210,18 @@ export function rejectedHashes(dataDir: string): Set<string> {
     if (e.verdict !== "reverted" && e.verdict !== "rejected") continue;
     if (e.diff_sha256) out.add(e.diff_sha256);
     if (e.text_sha256) out.add(e.text_sha256);
+    if (e.form_text_sha256) out.add(e.form_text_sha256);
   }
   return out;
 }
 
 export function isBlockedProposal(dataDir: string, kind: ArtifactKind, proposal: string, command?: string): boolean {
   const blocked = rejectedHashes(dataDir);
-  return blocked.has(computeDiffSha(kind, proposal, command)) || blocked.has(computeTextSha(proposal));
+  if (blocked.has(computeDiffSha(kind, proposal, command)) || blocked.has(computeTextSha(proposal))) return true;
+  return Boolean(command && blocked.has(computeTextSha(command)));
 }
 
-/** 1-click revert: retires the learned rule, strips its project artifact, and records diff + text hashes in anti-repeat history. */
+/** 1-click revert: retires the learned rule, strips its project artifact, and records diff + text + formText hashes. */
 export function revertLearnedRule(
   learned: { find(id: string): Rule | undefined; retire(id: string, how: "faded" | "dropped", reason: string): boolean },
   dataDir: string,
@@ -220,9 +233,14 @@ export function revertLearnedRule(
   const kind = artifactKindOf(rule.form);
   const hash = computeDiffSha(kind, rule.text, rule.formText);
   const textHash = computeTextSha(rule.text);
+  const formTextHash = rule.formText ? computeTextSha(rule.formText) : undefined;
   const ok = learned.retire(id, "dropped", reason);
   if (ok) {
-    recordRrsiAttempt(dataDir, { at: Date.now(), diff_sha256: hash, text_sha256: textHash, rule_id: id, verdict: "reverted", reasons: [reason] });
+    recordRrsiAttempt(dataDir, {
+      at: Date.now(), diff_sha256: hash, text_sha256: textHash,
+      ...(formTextHash ? { form_text_sha256: formTextHash } : {}),
+      rule_id: id, verdict: "reverted", reasons: [reason],
+    });
   }
   return ok;
 }

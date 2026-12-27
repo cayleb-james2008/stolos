@@ -31,7 +31,7 @@ export function wtBinary(): string | null {
   return null;
 }
 
-function git(cwd: string, args: string[]): { ok: boolean; out: string; err: string } {
+function git(cwd: string, args: string[], preserveLeading = false): { ok: boolean; out: string; err: string } {
   try {
     const out = execFileSync("git", ["-c", "core.fsmonitor=false", ...args], {
       cwd,
@@ -40,7 +40,7 @@ function git(cwd: string, args: string[]): { ok: boolean; out: string; err: stri
       stdio: ["ignore", "pipe", "pipe"],
       timeout: TIMEOUT_MS,
     });
-    return { ok: true, out: out.trim(), err: "" };
+    return { ok: true, out: preserveLeading ? out.trimEnd() : out.trim(), err: "" };
   } catch (e: any) {
     return { ok: false, out: String(e?.stdout ?? "").trim(), err: String(e?.stderr ?? e?.message ?? "").trim() };
   }
@@ -119,8 +119,10 @@ export function worktreeStatus(wt: WorktreeRec): WorktreeStatus {
   if (!fs.existsSync(wt.path)) {
     return { exists: false, branch: wt.branch, baseRef: wt.baseRef, dirty: false, ahead: 0, changedFiles: [] };
   }
-  const st = git(wt.path, ["status", "--porcelain=v1"]);
-  const dirtyFiles = st.ok && st.out ? st.out.split("\n").filter(Boolean).map((l) => l.slice(3).trim()) : [];
+  const st = git(wt.path, ["status", "--porcelain=v1"], true);
+  const dirtyFiles = st.ok && st.out
+    ? st.out.split("\n").filter((l) => l.length > 3).map((l) => l.slice(3).trim())
+    : [];
   const rev = git(wt.path, ["rev-list", "--count", `${wt.baseRef}..HEAD`]);
   const ahead = rev.ok ? Number.parseInt(rev.out, 10) || 0 : 0;
   const committed = git(wt.path, ["diff", "--name-only", `${wt.baseRef}...HEAD`]);
