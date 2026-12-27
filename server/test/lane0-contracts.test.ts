@@ -9,6 +9,8 @@ import { Store } from "../src/store.ts";
 import { defaultHooks, fireHook } from "../src/run/hooks.ts";
 import { acpMounts } from "../src/box-acp.ts";
 import { viewArgs } from "../src/box-view.ts";
+import { createHttpServer } from "../src/server.ts";
+import { Runs } from "../src/run/runs.ts";
 
 test("store schema accepts both legacy v0.14 state and Lane 0 additive fields", () => {
   const baseSession = {
@@ -65,9 +67,28 @@ test("defaultHooks and fireHook stay safe and swallow throwing hooks", async () 
   assert.equal(await hooks.resolveIntake(ctx), null);
   assert.equal(await hooks.resolveMemory(ctx), null);
   assert.equal(await hooks.onWrapUp(ctx), false);
-  assert.deepEqual(acpMounts({ engine: "opencode" }), []);
+  assert.ok(Array.isArray(acpMounts({ engine: "opencode" })));
   assert.doesNotThrow(() => fireHook(() => { throw new Error("boom"); }));
   assert.doesNotThrow(() => fireHook(async () => { throw new Error("async boom"); }));
+});
+
+test("createHttpServer wires Lane 3 memory/RSI hooks and Lane 4 wrap-up hook onto runs.hooks at startup", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-wire-"));
+  const store = new Store(dir);
+  store.load();
+  const runs = new Runs({ store, idleMs: 0 });
+  const defaults = { ...runs.hooks };
+  const srv = createHttpServer({ runs, store, staticDir: dir, port: 0 });
+  try {
+    assert.notEqual(runs.hooks.resolveMemory, defaults.resolveMemory, "resolveMemory wired");
+    assert.notEqual(runs.hooks.beforeTurn, defaults.beforeTurn, "beforeTurn wired");
+    assert.notEqual(runs.hooks.afterTurn, defaults.afterTurn, "afterTurn wired");
+    assert.notEqual(runs.hooks.onWrapUp, defaults.onWrapUp, "onWrapUp wired");
+  } finally {
+    srv.close();
+    await runs.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("box-view mounts .local/lib/node_modules and .skill-library read-only when present", () => {

@@ -106,9 +106,12 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       if (pathname === "/api/settings" && method === "POST") {
         const body = await readJson(req);
         const vault = typeof body.vaultPath === "string";
-        if (!vault && typeof body.practice !== "boolean") return sendJson(res, 400, { error: "Missing vaultPath" });
+        const hasFlag = typeof body.practice === "boolean" || typeof body.intake === "boolean" || typeof body.codeMode === "boolean";
+        if (!vault && !hasFlag) return sendJson(res, 400, { error: "Missing vaultPath" });
         if (vault) store.setVaultPath(validateConfiguredVaultPath(body.vaultPath as string, "Vault path"));
         if (typeof body.practice === "boolean") practice.switch(body.practice);
+        if (typeof body.intake === "boolean") store.setIntake(body.intake);
+        if (typeof body.codeMode === "boolean") store.setCodeMode(body.codeMode);
         return sendJson(res, 200, { settings: runs.state().settings });
       }
       if (pathname === "/api/skills" && method === "GET") return sendJson(res, 200, { skills: listSkills(), commands: listCommands() });
