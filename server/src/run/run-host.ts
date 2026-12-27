@@ -13,6 +13,8 @@ import { pastChecks, refusedCommands } from "./history.ts";
 import type { Shared } from "./shared.ts";
 import { logEnded, logOpened } from "../picker-log.ts";
 import { rememberTurn, reviewRequest } from "./crew.ts";
+import { SwarmBoard } from "./swarm-board.ts";
+import { executeWrapUp, hasWrapUpInLog } from "./wrap-up.ts";
 
 /** Forward a finished or started shell check card into the active turn's Evidence. */
 export function recordCardEvidence(turn: Turn | null, { tool, started, finished, output }: CardChange): void {
@@ -62,7 +64,18 @@ export function recordRunEvent(
     if (type === "tool.call") logOpened(dir, sessionId, data.tool);
     else if (type === "helper") {
       onHelper();
-      logOpened(dir, sessionId, data.helper, String((data.helper as any)?.agent ?? (data.helper as any)?.name ?? ""));
+      const h = (data.helper ?? data) as Record<string, unknown>;
+      const name = String(h?.agent ?? h?.name ?? "");
+      logOpened(dir, sessionId, data.helper, name);
+      if (name) {
+        new SwarmBoard(dir).upsertMember(sessionId, {
+          name,
+          role: String(h?.role ?? "helper"),
+          state: (h?.state as any) || "working",
+          ...(typeof h?.model === "string" ? { model: h.model } : {}),
+          ...(typeof h?.worktreeBranch === "string" ? { worktree: h.worktreeBranch } : {}),
+        });
+      }
     } else if (type === "result") {
       logEnded(dir, { sessionId, turnId: String(data.turnId ?? ""), word: String(data.word ?? ""), line: typeof data.line === "string" ? data.line : undefined });
       const rec = shared.store.getSession(sessionId);
@@ -95,7 +108,12 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
   const { shared, agent, asks, delivery } = deps;
   return {
     project: agent.project().path,
-    folder: (signal) => shared.folders.takeOrAsk(agent.project().path, deps.about, signal, asks),
+    folder: (signal) =>
+      shared.folders.takeOrWorktree(agent.project().path, deps.rec().id, deps.about, signal, asks, (wt) => {
+        const updated = shared.store.updateSession(deps.rec().id, { worktree: wt });
+        deps.emit("worktree.ready", { ...wt, dirty: false });
+        if (updated) deps.emit("session.updated", { session: updated });
+      }),
     snapshots: shared.snapshots,
     box: agent.box(),
     agentTmp: agent.boxed ? "/tmp" : agent.tmp,
@@ -130,6 +148,22 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
     refused: (thisTurn) => {
       const log = deps.log();
       return refusedCommands(thisTurn ? log.slice(log.findLastIndex((e) => e.type === "turn.started") + 1) : log);
+    },
+    wrappedUp: () => hasWrapUpInLog(deps.log()),
+    onWrapUp: (files, checks) => {
+      const rec = deps.rec();
+      if (rec.practice) return;
+      const ledger = executeWrapUp({
+        project: agent.project().path,
+        worktree: rec.worktree,
+        files,
+        checks,
+        emit: deps.emit,
+      });
+      if (ledger.merged && rec.worktree) {
+        const updated = shared.store.updateSession(rec.id, { worktree: undefined });
+        if (updated) deps.emit("session.updated", { session: updated });
+      }
     },
   };
 }
