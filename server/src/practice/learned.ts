@@ -8,12 +8,13 @@ import { FADE_BELOW, FADING_AT, MAX_WEIGHT, START_WEIGHT } from "./odds.ts";
 import { removeForm } from "./forms.ts";
 import { applyModelProof, findOtherProject, findSibling, mergeProved, promoteToGeneral, provedOf } from "./learned-merge.ts";
 import {
-  DAY_MS, addCost, costOfToday, isLine, loadLearnedFile, markStaleFor,
-  saveLearnedFile, selectForProject, weightOf, type Data,
+  DAY_MS, addCost, costOfToday, evolutionSummary, isLine, loadLearnedFile, markStaleFor,
+  saveLearnedFile, selectForProject, weightOf, type Data, type EvolutionSummary,
 } from "./learned-store.ts";
+import { revertLearnedRule } from "./rrsi-gate.ts";
 import type { Cost, Last, Pending, Retired, Right, Rule } from "./types.ts";
 
-export type { Cost, Last, Pending, Retired, Right, Rule };
+export type { Cost, EvolutionSummary, Last, Pending, Retired, Right, Rule };
 
 export class Learned {
   readonly exams: Exams;
@@ -278,18 +279,10 @@ export class Learned {
     this.clearUse(sessionId);
   }
 
-  today(): Cost {
-    return costOfToday(this.data);
-  }
-
-  spend(): void {
-    addCost(this.data, { sessions: 1 });
-    this.save();
-  }
-
-  addTokens(tokens: number): void {
-    if (tokens <= 0) return;
-    addCost(this.data, { tokens });
-    this.save();
-  }
+  /** 1-click revert: retires rule, drops project artifacts, and blocks re-proposal via diff_sha256. */
+  revert(id: string, reason = "Reverted by user."): boolean { return revertLearnedRule(this, path.dirname(this.file), id, reason); }
+  evolution(): EvolutionSummary | null { return evolutionSummary(this.data, path.dirname(this.file)); }
+  today(): Cost { return costOfToday(this.data); }
+  spend(): void { addCost(this.data, { sessions: 1 }); this.save(); }
+  addTokens(tokens: number): void { if (tokens > 0) { addCost(this.data, { tokens }); this.save(); } }
 }

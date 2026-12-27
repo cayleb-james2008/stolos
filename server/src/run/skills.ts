@@ -5,6 +5,8 @@ import { spawn } from "node:child_process";
 import { shownFolders } from "../box-home.ts";
 import { commandsRoot } from "../commands.ts";
 import { fleetRepo, fleetScript } from "../fleet.ts";
+import { isTrivialPrompt } from "../memory-index.ts";
+import { loadCatalog, refPath } from "../picker-hints.ts";
 import { isSecretFile } from "../secret-files.ts";
 
 // fx 0.0.21 reads skills only from ~/.fx/skills, ~/.agents/skills, <project>/.fx/skills and <project>/.agents/skills.
@@ -58,7 +60,13 @@ export function skillAccess(project: string, home = os.homedir()): SkillAccess {
         if (!fs.existsSync(path.join(link, "SKILL.md"))) continue;
         let real = link;
         if (entry.isSymbolicLink()) {
-          const target = (real = fs.realpathSync(link));
+          let target: string;
+          try {
+            target = fs.realpathSync(link);
+          } catch {
+            continue;
+          }
+          real = target;
           if (!inside(target, home)) authorities.add(path.dirname(target));
           else if (!inside(target, project)) {
             // A skill folder that holds a key is left out rather than shown.
@@ -78,6 +86,42 @@ export function skillAccess(project: string, home = os.homedir()): SkillAccess {
   const commands = commandsRoot(home);
   if (fs.existsSync(commands) && !inside(commands, project) && !inside(commands, path.join(home, ".agents")) && !holdsSecrets(commands)) mounts.set(commands, commands);
   return { names, legacy, mounts: [...mounts].map(([to, from]) => ({ from, to })), authorities: [...authorities].slice(0, 32) };
+}
+
+/** Symlink-resolved skills across all 5 Fleet skills.json roots (fleet, openro, shared, vendor, library). */
+export function catalogSkillDirs(vault: string | null, home = os.homedir()): Map<string, string> {
+  const out = new Map<string, string>();
+  const catalog = loadCatalog(vault);
+  if (!catalog) return out;
+  const walk = (dir: string, depth = 0) => {
+    if (depth > 4) return;
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.name.startsWith(".")) continue;
+      let real: string;
+      try { real = fs.realpathSync(path.join(dir, e.name)); } catch { continue; }
+      let st: fs.Stats;
+      try { st = fs.statSync(real); } catch { continue; }
+      if (!st.isDirectory()) continue;
+      const skillMd = path.join(real, "SKILL.md");
+      if (fs.existsSync(skillMd) && !holdsSecrets(real)) {
+        if (!out.has(e.name)) out.set(e.name, real);
+      } else if (depth < 4) {
+        walk(real, depth + 1);
+      }
+    }
+  };
+  for (const raw of Object.values(catalog.roots ?? {})) walk(raw.replace(/^~(?=\/)/, home));
+  for (const cat of catalog.categories ?? []) {
+    for (const ref of cat.read ?? []) {
+      const slug = ref.split(":").pop()!.split("/").pop()!;
+      if (out.has(slug)) continue;
+      const file = refPath(catalog, ref);
+      if (file && fs.existsSync(file) && !holdsSecrets(path.dirname(file))) out.set(slug, file);
+    }
+  }
+  return out;
 }
 
 // Fleet's skill router names the skills that fit a request. Longer than this and the message goes without its note.
@@ -102,7 +146,7 @@ function refreshSkills(input: string): void {
 
 /** Fleet's note on the skills that fit this message, cut down to what the box shows and to folders without keys. */
 export async function autoSkillNote(o: { prompt: string; sessionId: string; project: string; boxed: boolean; reads: string[] }): Promise<string> {
-  if (!o.prompt.trim()) return "";
+  if (!o.prompt.trim() || isTrivialPrompt(o.prompt)) return "";
   const input = JSON.stringify({ prompt: o.prompt, cwd: o.project, session_id: o.sessionId });
   // Refresh waits up to 3 seconds inside the router; keep that wait out of the note so the note lands.
   const run = fleetScript("skill_router.py", ["--format", "claude"], {
@@ -127,7 +171,10 @@ export async function autoSkillNote(o: { prompt: string; sessionId: string; proj
 /** Drops each skill file the box cannot show, or whose folder holds a key; the rest of the note stays. */
 export function visibleNote(text: string, o: { project: string; boxed: boolean; reads: string[] }): string {
   const home = os.homedir();
-  const shown = o.boxed ? [...shownFolders(o.project, o.reads), path.join(home, ".agents"), ...skillAccess(o.project).mounts.map((m) => m.to)] : null;
+  // Lane 0 mounted ~/.skill-library read-only in box-view.ts TOOLS, so library:* skills stay visible.
+  const shown = o.boxed
+    ? [...shownFolders(o.project, o.reads), path.join(home, ".agents"), path.join(home, ".skill-library"), ...skillAccess(o.project).mounts.map((m) => m.to)]
+    : null;
   const keep = (entry: string): boolean => {
     const file = entry.replace(/\s+\(read directly\)$/, "").replace(/^~(?=\/)/, home);
     try {
