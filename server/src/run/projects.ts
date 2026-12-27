@@ -6,7 +6,7 @@ import type { ProjectRec } from "../types.ts";
 import type { Store } from "../store.ts";
 import { vaultFolder } from "../vault-path.ts";
 import { expandHome } from "../util.ts";
-import { discoverWorkspaceProjects, normSlug, PLATFORM_TOPICS } from "../intake/voice-aliases.ts";
+import { discoverWorkspaceProjects } from "../intake/voice-aliases.ts";
 import type { Runs } from "./runs.ts";
 import type { KnownProject } from "./which-project.ts";
 
@@ -64,11 +64,20 @@ function notePaths(file: string): string[] | null {
 export function knownProjects(store: Store, opts?: { includeWorkspace?: boolean; home?: string }): KnownProject[] {
   const out: KnownProject[] = [];
   const seen = new Set<string>();
-  const add = (name: string, folder: string) => {
+  const add = (name: string, folder: string, mustExistDir = false) => {
     const key = name.toLowerCase().replace(/[\s_-]+/g, "");
-    if (!key || !folder.trim() || seen.has(key)) return;
+    const raw = folder.trim();
+    if (!key || !raw || seen.has(key)) return;
+    const resolved = path.resolve(expandHome(raw));
+    if (resolved.toLowerCase().endsWith(".md")) return;
+    try {
+      const st = fs.statSync(resolved);
+      if (!st.isDirectory()) return;
+    } catch {
+      if (mustExistDir) return;
+    }
     seen.add(key);
-    out.push({ name, path: path.resolve(expandHome(folder.trim())) });
+    out.push({ name, path: resolved });
   };
   for (const project of store.listProjects()) add(project.name, project.path);
   let vault: string | null = null;
@@ -92,17 +101,11 @@ export function knownProjects(store: Store, opts?: { includeWorkspace?: boolean;
     for (const file of files) {
       const name = file.slice(0, -3);
       const folder = pickPath(name, notePaths(path.join(notes, file)));
-      if (folder) add(name, folder);
+      if (folder) add(name, folder, scanWorkspace);
     }
-    // For live home vaults, also expose workspace repos (~/Desktop, ~/Work/projects) and multi-word vault project notes.
+    // For live home vaults, also expose actual workspace repos (~/Desktop, ~/Work/projects) — never bare .md notes.
     if (scanWorkspace) {
-      for (const ws of discoverWorkspaceProjects(home)) add(ws.name, ws.path);
-      for (const file of files) {
-        const name = file.slice(0, -3);
-        const slug = normSlug(name);
-        if (!slug.includes("-") || PLATFORM_TOPICS.has(slug)) continue;
-        add(name, path.join(notes, file));
-      }
+      for (const ws of discoverWorkspaceProjects(home)) add(ws.name, ws.path, true);
     }
   } else if (opts?.includeWorkspace) {
     for (const ws of discoverWorkspaceProjects(home)) add(ws.name, ws.path);

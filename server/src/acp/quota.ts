@@ -171,8 +171,9 @@ export async function buildAcpConnectionInfo(
   }
   if (id === "pi") {
     const adapter = resolveAdapter("pi", { env: ctx.env, home });
-    const ready = Boolean(adapter && existsSync(join(home, ".pi/agent/auth.json")));
-    return { id, name: "Pi", engine: "pi", state: ready ? "ready" : "signed-out", note: ready ? undefined : "Run `pi auth` to connect a provider.", models: [] };
+    const models = strip(await ctx.catalog("pi"));
+    const ready = Boolean(adapter && existsSync(join(home, ".pi/agent/auth.json")) && models.length > 0);
+    return { id, name: "Pi", engine: "pi", state: ready ? "ready" : "signed-out", note: ready ? undefined : "Run `pi auth` to configure a model provider.", models };
   }
   const adapter = resolveAdapter("gemini", { env: ctx.env, home });
   const ready = Boolean(adapter && (existsSync(join(home, ".gemini/oauth_creds.json")) || ctx.env.GEMINI_API_KEY));

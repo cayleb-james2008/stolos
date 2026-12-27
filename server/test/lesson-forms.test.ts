@@ -53,7 +53,7 @@ test("a lesson proved in two projects holds in every project and names both", (t
   assert.equal(learned.find("r1")?.projectId, "p1");
   // The same lesson proved on real jobs in another project: one lesson, everywhere, with both names.
   const kept = learned.add(rule("r2", { text, projectId: "p2", provedIn: [{ projectId: "p2", name: "Beta" }] }));
-  assert.equal(kept.id, "r1");
+  assert.equal(kept?.id, "r1");
   assert.equal(learned.rules(NOW).length, 1);
   assert.equal(learned.find("r1")?.projectId, null);
   assert.deepEqual(learned.find("r1")?.provedIn?.map((p) => p.name), ["Alpha", "Beta"]);

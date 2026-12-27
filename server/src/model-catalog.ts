@@ -185,6 +185,7 @@ export const bundled = (service: string): Model[] => {
     : service === 'google' || service === 'gemini' ? GOOGLE_BUNDLED
     : service === 'codex' ? CODEX_BUNDLED
     : service === 'opencode' ? OPENCODE_BUNDLED
+    : service === 'pi' ? []
     : OPENROUTER_BUNDLED;
   return preferredFirst(rows.map(fromRow));
 };

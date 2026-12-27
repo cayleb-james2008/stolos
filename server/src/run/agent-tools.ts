@@ -20,6 +20,8 @@ type Here = {
   note: () => string | null;
   /** Mid-job search of past runs, notes, lessons and skills; absent in a practice run. */
   search?: (query: string) => Promise<string> | string;
+  /** Active workspace directory (confines local oss_scout vetting strictly inside this folder). */
+  project?: () => string;
   /** A practice run: nobody is there to answer or to say yes. */
   alone: () => boolean;
 };
@@ -47,7 +49,7 @@ export function agentTools(here: Here): DoorTools {
     check: async (command) => here.turn()?.evidence.check(command) ?? idle("it did not run"),
     plan: (steps) => here.emit("plan", { steps }),
     ...(here.search ? { search: here.search } : {}),
-    ...(here.alone() ? {} : { ossScout: (args) => runOssScout(args) }),
+    ...(here.alone() ? {} : { ossScout: (args) => runOssScout(args, { projectRoot: here.project?.() }) }),
     note: (text) => {
       const turn = here.turn();
       if (!turn) return idle("nothing was saved");

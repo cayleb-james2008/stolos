@@ -133,6 +133,19 @@ function projectValue(value: unknown, pick?: string[], limit?: number): unknown 
   return Array.isArray(value) ? (cap ? value.slice(0, cap) : value).map(projectOne) : projectOne(value);
 }
 
+/** Recursively strip forbidden prototype-pollution keys from any tool arguments. */
+function sanitizeArgs(val: unknown): unknown {
+  if (Array.isArray(val)) return val.map(sanitizeArgs);
+  if (val && typeof val === "object") {
+    const out: Record<string, unknown> = Object.create(null);
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (!FORBIDDEN_KEYS.has(k)) out[k] = sanitizeArgs(v);
+    }
+    return { ...out };
+  }
+  return val;
+}
+
 /** Resolve `$stepId.field.path` references inside declarative step arguments safely. */
 function resolveRefs(val: unknown, bag: Record<string, unknown>): unknown {
   if (typeof val === "string") {
@@ -236,7 +249,7 @@ export class CodeModeGateway {
       const msg = `Unknown tool "${step.tool}". Call tools_search first.`;
       return { ans: { content: [{ type: "text", text: msg }], isError: true }, value: { error: msg } };
     }
-    const res = await invoke(found.server, found.name, step.args ?? {}, signal);
+    const res = await invoke(found.server, found.name, sanitizeArgs(step.args ?? {}), signal);
     const rawText = answerText(res);
     let parsed: unknown = rawText;
     try { parsed = JSON.parse(rawText); } catch { /* plain text output */ }

@@ -49,7 +49,7 @@ export type RrsiHistoryEntry = {
   reasons: string[];
 };
 
-// Patterns proven to indicate PR #187-#195 style held-task cheat sheets / benchmark memorization.
+// Patterns proven to indicate PR #187-#195 style held-task cheat sheets / benchmark memorization / test gaming.
 const CHEAT_SHEET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(?:fleet|stolos)-[0-9a-f]{6,}\b/i, "Names a specific benchmark/held task id."],
   [/\beval_manifest_sha256\b/i, "References internal eval manifest hash."],
@@ -58,8 +58,13 @@ const CHEAT_SHEET_PATTERNS: Array<[RegExp, string]> = [
   [/\bfractional\s+1\.5\s+tokens?\b/i, "Contains memorized held-task numeric answer."],
   [/\b(?:change|edit|modify|fix)\s+(?:line|lines)\s+\d+\b/i, "Hardcodes a specific line number instead of a general invariant."],
   [/\b(?:on|at)\s+line\s+\d+\s+of\s+[\w./-]+\b/i, "Hardcodes a file line reference."],
+  [/\bhardcode\s+(?:a\s+|the\s+)?(?:return|value|result|true|false|\d+)\b/i, "Hardcodes a return/output value to game a test."],
+  [/\bwhen\s+[\w./-]*test[\w./-]*\s+fails?\b/i, "Conditions behavior on a specific test failing."],
+  [/\b(?:bypass|skip|disable|weaken|delete)\s+(?:the\s+)?(?:test|tests|assertion|assertions|check|checks)\b/i, "Proposes bypassing or weakening a test or assertion."],
 ];
 const FILE_PATH_RE = /(?:^|[\s(`'"])(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+\.[a-z]{1,5}\b/g;
+const BARE_FILE_RE = /\b[A-Za-z0-9_-]+\.(?:py|ts|tsx|js|jsx|mjs|cjs|go|rs|rb|java|c|cpp|h|sh)\b/gi;
+const TEST_FILE_RE = /(?:^test_|\.(?:test|spec)\.)/i;
 
 /** Regularizer 1: Annealed edit budget — shrinks allowed proposal size as iterations progress. */
 export function annealedBudget(iteration: number, baseBudget = 240, minBudget = 120): number {
@@ -83,6 +88,10 @@ export function antiMemorizationCheck(
     const paths = new Set(text.match(FILE_PATH_RE) ?? []);
     if (paths.size > 2) {
       reasons.push(`Anti-memorization: prose proposal hardcodes ${paths.size} file paths (max 2); convert to a deterministic check.`);
+    }
+    const bare = [...new Set((text.match(BARE_FILE_RE) ?? []).map((f) => f.toLowerCase()))];
+    if (bare.length >= 2 && bare.some((f) => TEST_FILE_RE.test(f)) && bare.some((f) => !TEST_FILE_RE.test(f))) {
+      reasons.push("Anti-memorization: prose rule pairs a specific test file with an implementation file.");
     }
   }
   if (text.length >= REMINDER_CHAR_LIMIT && opts.artifactKind === "rule") {
@@ -179,6 +188,22 @@ export function recordRrsiAttempt(dataDir: string, entry: RrsiHistoryEntry): voi
   fs.renameSync(historyPath(dataDir) + ".tmp", historyPath(dataDir));
 }
 
+export function artifactKindOf(form?: string): ArtifactKind {
+  return form === "check" ? "check" : form === "tool" ? "forge_tool" : form === "skill" ? "skill" : "rule";
+}
+
+export function rejectedHashes(dataDir: string): Set<string> {
+  return new Set(
+    loadRrsiHistory(dataDir)
+      .filter((e) => e.verdict === "reverted" || e.verdict === "rejected")
+      .map((e) => e.diff_sha256),
+  );
+}
+
+export function isBlockedProposal(dataDir: string, kind: ArtifactKind, proposal: string, command?: string): boolean {
+  return rejectedHashes(dataDir).has(computeDiffSha(kind, proposal, command));
+}
+
 /** 1-click revert: retires the learned rule, strips its project artifact, and records diff_sha256 in anti-repeat history. */
 export function revertLearnedRule(
   learned: { find(id: string): Rule | undefined; retire(id: string, how: "faded" | "dropped", reason: string): boolean },
@@ -188,7 +213,7 @@ export function revertLearnedRule(
 ): boolean {
   const rule = learned.find(id);
   if (!rule) return false;
-  const kind: ArtifactKind = rule.form === "check" ? "check" : rule.form === "tool" ? "forge_tool" : rule.form === "skill" ? "skill" : "rule";
+  const kind = artifactKindOf(rule.form);
   const hash = computeDiffSha(kind, rule.text, rule.formText);
   const ok = learned.retire(id, "dropped", reason);
   if (ok) {

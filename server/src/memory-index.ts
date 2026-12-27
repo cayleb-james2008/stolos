@@ -17,10 +17,11 @@ export type IndexStats = { docs: number; skills: number; vault: number; lessons:
 export type IndexStore = { listSessions: (projectId?: string) => SessionRec[]; readCompactedEvents?: (id: string) => FleetEvent[] };
 export type ReindexOpts = { vault: string | null; project?: string; home?: string; store?: IndexStore };
 
-// Verified zero-FP trivial-prompt gate (0/3 negative FP, 0 noise skills).
-const TRIVIAL_ACK = /^(?:ok|okay|yes|yeah|yep|yup|no|nope|sure|thanks|thank you|reply with\b|say\b|ping\b|continue\b|go ahead\b|looks good\b|looks fine\b|sounds good\b|alright\b|fine\b|wrap up\b|finish up\b|done\b)/i;
+// Verified zero-FP trivial-prompt gate (full-message anchored acks <= 40 chars or simple file ops; 0 noise skills).
+const TRIVIAL_ACK = /^(?:ok|okay|yes|yeah|yep|yup|no|nope|sure|thanks|thank you|thx|cool|got it|sounds good|looks good|looks fine|alright|fine|continue|go ahead|ping|test|done|wrap up|finish up)[.!?,;\s]*$/i;
+const REPLY_WITH_SHORT = /^(?:reply with|say)\s+[\w"'.!?-]{1,32}[.!?\s]*$/i;
 const SIMPLE_FILE_OP = /^(?:read|open|show|cat|print|rename|delete|remove|move)\s+(?:the\s+)?(?:file\s+|variable\s+|function\s+|const\s+|let\s+|var\s+)?[\w./-]+(?:\s+to\s+[\w./-]+)?(?:\s+in\s+[\w./-]+)?(?:[\s.,;]*(?:and\s+)?(?:reply|return|do not|don't|without|only|just)\b.*)?$/i;
-const SUBSTANTIVE_VERB = /\b(?:add|audit|build|check|create|debug|design|edit|explain|find|fix|generate|implement|improve|inspect|install|make|merge|plan|refactor|render|review|run|search|test|unslop|update|upgrade|verify|write)\b/i;
+const SUBSTANTIVE_VERB = /\b(?:add|audit|build|check|create|debug|design|edit|explain|find|fix|generate|implement|improve|inspect|install|make|merge|plan|refactor|render|review|run|search|unslop|update|upgrade|verify|write)\b/i;
 const STOP_FTS = new Set([
   "the", "and", "for", "with", "that", "this", "from", "into", "what", "when", "where", "why", "how",
   "check", "look", "take", "make", "tell", "give", "show", "read", "reply", "plain", "sentence", "modify",
@@ -36,11 +37,8 @@ const EXTRA_SKILL_ROOTS = [".fx/skills", ".agents/skills", ".claude/skills", ".c
 
 export function isTrivialPrompt(message: string): boolean {
   const text = message.trim();
-  if (!text || /^reply with\b/i.test(text) || SIMPLE_FILE_OP.test(text)) return true;
-  if (TRIVIAL_ACK.test(text)) {
-    const words = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
-    if (words.length <= 5 || !SUBSTANTIVE_VERB.test(text)) return true;
-  }
+  if (!text || REPLY_WITH_SHORT.test(text) || SIMPLE_FILE_OP.test(text)) return true;
+  if (text.length <= 40 && TRIVIAL_ACK.test(text) && !SUBSTANTIVE_VERB.test(text)) return true;
   return false;
 }
 

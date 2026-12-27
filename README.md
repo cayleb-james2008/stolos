@@ -25,21 +25,14 @@ checked.
   request. The list of changes, the diffs and Undo come from those, whatever command made the change.
   Undo leaves alone what you changed afterwards. A file you edit yourself while the agent is working
   counts as part of that request.
+- **Universal engines & models.** Runs on `fx`, Claude Code, OpenCode, Codex, Gemini CLI, and Pi over ACP/JSON streams inside a sealed `bubblewrap` + `pasta` box with live quota meters and effort/model pickers.
+- **Voice-first intake & 4+2 Code-Mode MCP.** Normalizes spoken project names, routes trivial asks with zero skill/memory noise, synthesizes a compact 4-line Task Spec + OSS baseline check for substantive jobs, and collapses external MCP tools behind `tools_search` + `tools_run` (saving ~95% schema tokens) with `fleet` auto-trusted.
+- **3-tier memory & event-triggered learning.** Combines vault notes (Tier 1), a local `node:sqlite` FTS5 index over skills/vault/runs (Tier 2), and live Hindsight episodic recall (Tier 3). Learning is event-triggered (zero background polling timers) with ACE working notes, falsifiable AHE manifests, 7 RRSI anti-memorization regularizers, and 1-click revert.
+- **Worktree-isolated dynamic swarms & wrap-up continuity.** Concurrent runs on committed git repos automatically isolate in `~/Work/scratch/worktrees/`, big/multi-part jobs use By-Job helper routing and a shared swarm board, and `"wrap up"` merges proven work and pins `[Continuity]` across compactions.
+- **Calm UI with progressive-disclosure IDE drawers.** Starts clean with chat, GenUI blocks, and the Fleet/Memory/Changes side panel; on-demand drawers (`Ctrl+B` Files with secret masking, ``Ctrl+` `` boxed Terminal, `Ctrl+Shift+G` Git/worktrees, Preview/Artifacts) stay closed until needed.
 - **"Done and checked" means something.** It appears only when a check (tests, types, lint, build)
   passed on exactly the final files. If the check fails, Stolos runs it on the files from before too,
   so you know whether your change broke it.
-- **Helpers only where they win.** Solo is the default. Stolos decides when a helper joins and keeps
-  one only where the measured record in its data folder shows a helper beat solo for that job shape;
-  on the measured jobs a fresh reviewer and a split did not beat solo, so workers stay solo. The side
-  panel shows the steps, who is working on what, and what needs you.
-- **Answers you can click.** A reply can hold a chart, a table, a diagram, the page it just built, or
-  a form with the likely answers filled in. A click on an option is your next message. When the agent
-  starts your dev server in the box, a click on its address opens it in your browser.
-- **It learns from your corrections.** When you had to correct a request, Stolos practises it on a
-  copy of the project while nothing else runs. It keeps a rule only when the request then comes out
-  right with the rule and wrong without it. You see every rule with those numbers and can drop it.
-- **It remembers.** Your skills, your notes and the last runs in the folder are given to the agent,
-  and it writes down in your notes what the next one should know.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-dark.png">
@@ -59,7 +52,7 @@ npm --prefix web ci && npm run build && ./scripts/install-local.sh
 fleet-ide
 ```
 
-`fleet-ide` starts the app if it is not running and opens its window. `fleet-ide status` and
+`fleet-ide` starts the persistent daemon (`packaging/fleet-ide.service` via `./scripts/install-local.sh`) if it is not running and opens its window. `fleet-ide status` and
 `fleet-ide stop` do what they say. The long version, also for a coding agent that installs it for
 you, is in [INSTALL.md](INSTALL.md).
 
