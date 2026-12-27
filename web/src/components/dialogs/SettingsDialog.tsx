@@ -1,4 +1,4 @@
-// Only what he can really change: the look, the models, the memory folder.
+// Only what he can really change: the look, the models, connected tools, learning, and the memory folder.
 import { useState, type FormEvent } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -39,7 +39,7 @@ function Vault({ path, onSaved }: { path: string; onSaved: () => Promise<void> }
   );
 }
 
-export function SettingsDialog({ open, onClose, theme, onTheme, connections, practice, today, vaultPath, home, onSaved }: {
+export function SettingsDialog({ open, onClose, theme, onTheme, connections, practice, today, evolution, vaultPath, home, onSaved }: {
   open: boolean;
   onClose: () => void;
   theme: Theme;
@@ -47,11 +47,11 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, pra
   connections: Connections;
   practice: boolean;
   today?: Learned["today"];
+  evolution?: Learned["evolution"];
   vaultPath: string;
   home?: string;
   onSaved: () => Promise<void>;
 }) {
-  const hasFree = connections.connections.some((c) => c.state === "ready" && c.models.some((m) => m.free));
   return (
     <Dialog open={open} onClose={onClose} label="Settings" width={520}>
       <DialogHead title="Settings" onClose={onClose} />
@@ -83,7 +83,7 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, pra
           </section>
           <section className="space-y-3">
             <h3 className="font-medium">Learning</h3>
-            <Learning on={practice} hasFree={hasFree} today={today} onSaved={onSaved} />
+            <Learning on={practice} today={today} evolution={evolution} onSaved={onSaved} />
           </section>
           <section className="space-y-3">
             <h3 className="font-medium">Memory folder</h3>
