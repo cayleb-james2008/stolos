@@ -9,6 +9,45 @@ export type ProjectRec = {
   noProject?: true;
 };
 
+export type EngineKind = "fx" | "claude" | "opencode" | "codex" | "pi" | "gemini";
+
+export type WorktreeRec = {
+  path: string;
+  branch: string;
+  baseRef: string;
+  createdAt?: number;
+};
+
+export type IntakeSpec = {
+  goal: string;
+  qualityBar: string;
+  checks: string[];
+  verification: string;
+  ossBaseline?: string;
+};
+
+export type SwarmPost = {
+  seq: number;
+  at: number;
+  agent: string;
+  text: string;
+  role?: string;
+  model?: string;
+};
+
+export type HindsightFact = {
+  text: string;
+  type?: string;
+  score?: number;
+  source?: string;
+};
+
+export type QuotaMeter = {
+  label: string;
+  percent: number;
+  resetsAt: string;
+};
+
 export type SessionStatus = "idle" | "running" | "attention" | "done" | "error";
 
 export type SessionRec = {
@@ -16,7 +55,11 @@ export type SessionRec = {
   projectId: string;
   /** The engine's own saved conversation, and which engine saved it when that was not fx. */
   fxSessionId: string | null;
-  savedBy?: "claude";
+  savedBy?: EngineKind;
+  /** Preferred engine backend for this run. */
+  engine?: EngineKind;
+  /** Isolated git worktree attached to this run when working in parallel. */
+  worktree?: WorktreeRec;
   /** That engine has not been told yet what was said here before it took over. */
   untold?: true;
   title: string;
@@ -47,7 +90,14 @@ export type State = {
   version: 1;
   projects: ProjectRec[];
   sessions: SessionRec[];
-  settings?: { vaultPath?: string; practice?: boolean; model?: { connection: string; model: string; effort?: string }; tools?: Record<string, ToolUse> };
+  settings?: {
+    vaultPath?: string;
+    practice?: boolean;
+    intake?: boolean;
+    codeMode?: boolean;
+    model?: { connection: string; model: string; effort?: string };
+    tools?: Record<string, ToolUse>;
+  };
 };
 
 export type DiffLine = { t: "ctx" | "add" | "del" | "hunk"; text: string };

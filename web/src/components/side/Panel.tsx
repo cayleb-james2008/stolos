@@ -15,7 +15,7 @@ const TABS: Array<[Tab, string]> = [["fleet", "Fleet"], ["changes", "Changes"], 
 
 /** What he most likely opens the panel for. */
 export function tabFor(run: RunState): Tab {
-  const crew = pendingAsks(run).length || Object.keys(run.helpers).length || run.plan.length;
+  const crew = pendingAsks(run).length || Object.keys(run.helpers).length || run.plan.length || run.swarmPosts.length;
   return !crew && run.changes[run.turnId]?.files.length ? "changes" : "fleet";
 }
 
@@ -33,7 +33,11 @@ export function Panel({ sessionId, run, tab, onTab, helper, onHelper, onClose, v
 }) {
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const asks = pendingAsks(run).length;
-  const counts: Record<Tab, number> = { fleet: asks || workingHelpers(run).length, changes: run.changes[run.turnId]?.files.length ?? 0, memory: run.noted.filter((n) => !n.kept).length };
+  const counts: Record<Tab, number> = {
+    fleet: asks || workingHelpers(run).length,
+    changes: run.changes[run.turnId]?.files.length ?? 0,
+    memory: run.noted.filter((n) => !n.kept).length,
+  };
   const index = TABS.findIndex(([id]) => id === tab);
 
   const onKeyDown = (e: KeyboardEvent, i: number) => {

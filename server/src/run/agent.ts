@@ -62,12 +62,14 @@ export class Agent {
   }
 
   project() {
-    const project = this.shared.store.getProject(this.rec().projectId);
+    const rec = this.rec();
+    const project = this.shared.store.getProject(rec.projectId);
     if (!project) throw new Error("Unknown project for this run");
+    const target = rec.worktree?.path && fs.existsSync(rec.worktree.path) ? rec.worktree.path : project.path;
     try {
-      return { ...project, path: fs.realpathSync(project.path) };
+      return { ...project, path: fs.realpathSync(target) };
     } catch {
-      throw Object.assign(new Error(folderGone(project.path)), { status: 409 });
+      throw Object.assign(new Error(folderGone(target)), { status: 409 });
     }
   }
 
@@ -90,8 +92,8 @@ export class Agent {
   }
 
   private launchKey(): string {
-    // Another service means other settings and no ChatGPT sign-in, so fx starts again.
-    return [modeOf(this.rec()), this.boxed, otherService(this.rec()), engineOf(this.rec())].join("|");
+    // Another service or isolated worktree means a fresh box root, so the engine restarts cleanly.
+    return [modeOf(this.rec()), this.boxed, otherService(this.rec()), engineOf(this.rec()), this.rec().worktree?.path ?? ""].join("|");
   }
 
   /** A running engine in the run's current mode; restarts and resumes it when the mode changed. */
@@ -129,7 +131,8 @@ export class Agent {
     this.memory = { ...system.memory.loaded, skills: skills.names.size };
     this.note = practice ? null : system.memory.note;
     this.skills = skills.names;
-    const tools = system.memory.canNote ? this.handlers.tools : { ...this.handlers.tools, note: undefined };
+    const codeMode = this.handlers.tools.codeMode ?? this.shared.store.codeModeOn();
+    const tools = { ...this.handlers.tools, codeMode, ...(system.memory.canNote ? {} : { note: undefined }) };
     this.token = this.shared.listener.register(rec.id, tools, () => serviceOf(this.rec()));
     const setup = {
       rec, project: project.path, boxed, permission, skills, token: this.token,

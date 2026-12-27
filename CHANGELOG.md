@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-12-27
+
+### Added
+
+- **Universal ACP v1 engine bus & persistent daemon.** Added native ACP adapters (`opencode`, `codex`, `gemini`, `pi`, alongside `fx` and Claude Code) with `box-acp.ts` tmp-overlay/isolated bwrap mounts (host `~/.gemini` never mounted), live ACP quota/effort probing, and persistent `packaging/fleet-ide.service` systemd user unit.
+- **Voice-first intake, OSS scout & 4+2 Code-Mode MCP gateway.** Added Effort × Merge-Danger zero-FP intake classification, compact 4-line Task Spec synthesis, workspace-confined OSS/MCP baseline vetting (`oss_scout`), and a declarative JSON Code-Mode gateway (`tools_search` + `tools_run`, zero `node:vm`/`eval`) reducing MCP schema overhead by ~95% with `fleet` auto-trusted.
+- **3-tier hybrid memory & event-triggered online RSI.** Added local `node:sqlite` FTS5 memory/skill indexing (`vault/archive/` excluded) and live Hindsight episodic recall/retain (`/api/memory/*`), plus zero-timer event-triggered RSI with passive friction capture, ACE working notes & counted bullets, falsifiable AHE manifests, 7 RRSI anti-memorization regularizers, and 1-click revert (`/api/learned/:id/revert`, `/api/learned/trigger`).
+- **Worktree-isolated dynamic swarms & wrap-up continuity.** Concurrent sessions on committed git repos automatically isolate inside `~/Work/scratch/worktrees/`, dynamic swarms use By-Job cross-family routing and a JSONL swarm board (`/api/sessions/:id/swarm*`, `/worktree/*`), and `"wrap up"` suppresses new checks/splits, merges proven worktree changes, and preserves `[Continuity]` + `WRAP-UP PINNED` across `/compact`.
+- **Progressive-disclosure IDE drawers & zero-project start.** Added on-demand Files (read-only + secret masking), boxed Terminal (SSE + exact-PID stop), Preview/Artifacts, and Git/Worktree drawers (`Ctrl+B`, ``Ctrl+` ``, `Ctrl+Shift+G`, `Esc`), immediate Model/Effort/Mode pickers on `NoRunView` with smart quota-aware default selection, and live Memory Hindsight search + Fleet swarm board cards.
+
+### Fixed
+
+- Hardened `oss_scout` local vetting to reject paths outside the active workspace and secret directories, hardened single-tool Code-Mode argument sanitization, fixed vault `.md` notes routing into `POST /api/projects`, returned HTTP `400` on invalid/outside-home project folders, fixed `TRIVIAL_ACK` prefix false positives (`Node.js`, `Okta`, `Normalize`), and raised live Hindsight recall timeout to 5000 ms.
+
 ## [0.14.0] — 2026-12-25
 
 ### Changed
@@ -609,7 +623,9 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.15.0
+[0.14.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.14.0
 [0.13.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.13.0
 [0.11.1]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.11.1
 [0.11.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.11.0

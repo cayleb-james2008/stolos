@@ -76,10 +76,39 @@ const NVIDIA_BUNDLED: Row[] = [
   ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'Nemotron 3.5 Super VL 120B', 262144, 65536, 1, '', 0, 1],
   ['nvidia/nemotron-3.5-lightning-30b-a3b', 'Nemotron 3.5 Lightning 30B', 262144, 65536, 0, '', 0, 1],
 ];
+const GOOGLE_BUNDLED: Row[] = [
+  ['gemini-4-neon', 'Gemini 4 Neon', 1048576, 65536, 1, 'low medium high xhigh', 0, 0],
+  ['gemini-4-hydrogen', 'Gemini 4 Hydrogen', 1048576, 65536, 1, 'low medium high xhigh', 0, 0],
+  ['gemini-4-carbon', 'Gemini 4 Carbon', 1048576, 65536, 1, 'low medium high', 0, 0],
+  ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite', 1048576, 65536, 1, 'minimal low medium high', 0, 0],
+];
+const CODEX_BUNDLED: Row[] = [
+  ['gpt-6.1-terra', 'GPT-6.1 Terra', 1050000, 128000, 1, 'low medium high xhigh', 1, 0],
+  ['gpt-6-luna', 'GPT-6 Luna', 1050000, 128000, 1, 'low medium high xhigh', 1, 0],
+  ['gpt-5.6-luna', 'GPT-5.6 Luna', 1050000, 128000, 1, 'low medium high xhigh', 1, 0],
+];
+const OPENCODE_BUNDLED: Row[] = [
+  ['google-ai-plan/gemini-4-neon', 'gemini-4-neon (google-ai-plan)', 1048576, 65536, 1, 'low medium high xhigh', 0, 0],
+  ['opencode/deepseek-v4.1-flash-free', 'deepseek-v4.1-flash-free (opencode)', 1000000, 131072, 1, 'low high max', 0, 1],
+  ['opencode/hy4-flash-free', 'hy4-flash-free (opencode)', 1048576, 65536, 1, 'none high', 0, 1],
+  ['opencode/flint-v1.1-free', 'flint-v1.1-free (opencode)', 262144, 65536, 0, '', 0, 1],
+];
+
+const PAID_CONNECTIONS = new Set(['claude', 'chatgpt', 'codex', 'google', 'gemini']);
 
 /** True only for a model that costs nothing to use on its service. Paid and metered models are never free. */
 export const isFreeModel = (connection: string, model: Pick<ModelInfo, 'id' | 'free'>): boolean => {
-  if (connection === 'claude' || connection === 'chatgpt') return false;
+  if (PAID_CONNECTIONS.has(connection)) return false;
+  if (connection === 'opencode') {
+    const slash = model.id.indexOf('/');
+    const prov = slash > 0 ? model.id.slice(0, slash) : '';
+    const rest = slash > 0 ? model.id.slice(slash + 1) : model.id;
+    if (prov === 'opencode') return /(-|:)free$/.test(rest);
+    if (prov === 'openrouter') return rest.endsWith(':free');
+    if (prov === 'nvidia' || prov.endsWith('-local')) return true;
+    if (prov) return false;
+    return model.free === true || /(-|:)free$/.test(model.id);
+  }
   if (model.free === true) return true;
   if (connection === 'openrouter') return model.id.endsWith(':free');
   if (connection === 'opencode-go') return /(-|:)free$/.test(model.id);
@@ -149,8 +178,17 @@ export function metadata(model: Model, responses: boolean, openRouter: boolean):
   };
 }
 
-export const bundled = (service: string): Model[] =>
-  preferredFirst((service === 'opencode-go' ? GO_BUNDLED : service === 'nvidia-nim' ? NVIDIA_BUNDLED : OPENROUTER_BUNDLED).map(fromRow));
+export const bundled = (service: string): Model[] => {
+  const rows =
+    service === 'opencode-go' ? GO_BUNDLED
+    : service === 'nvidia-nim' ? NVIDIA_BUNDLED
+    : service === 'google' || service === 'gemini' ? GOOGLE_BUNDLED
+    : service === 'codex' ? CODEX_BUNDLED
+    : service === 'opencode' ? OPENCODE_BUNDLED
+    : service === 'pi' ? []
+    : OPENROUTER_BUNDLED;
+  return preferredFirst(rows.map(fromRow));
+};
 
 /** fx knows what his ChatGPT plan offers; it reads its own sign-in, we do not. */
 /** For ChatGPT fx lists only ids: gpt-6-luna is GPT-6 Luna. */
@@ -168,10 +206,24 @@ export async function codexModels(saved?: string): Promise<Model[]> {
     child.on('close', () => done(text));
   });
   const listed: Json[] = (JSON.parse(out) as Json).models ?? [];
-  return preferredFirst(listed.map((m) => ({
-    id: String(m.id), name: String(m.name ?? spoken(String(m.id))), efforts: efforts(m.reasoning_efforts),
-    context: m.context_window ?? null, output: null, pictures: true, responses: false, free: false,
-  })));
+  return preferredFirst(listed.map((m) => {
+    const id = String(m.id);
+    const parsedEfforts = efforts(m.efforts ?? m.reasoning_efforts);
+    const defaultEfforts = /^gpt-(?:6|5\.6)/i.test(id) ? ['low', 'medium', 'high', 'xhigh'] : [];
+    const context = typeof m.context_window === 'number'
+      ? m.context_window
+      : /^gpt-(?:6|5\.6)/i.test(id) ? 1_050_000 : null;
+    return {
+      id,
+      name: String(m.name ?? spoken(id)),
+      efforts: parsedEfforts.length ? parsedEfforts : defaultEfforts,
+      context,
+      output: typeof m.max_output_tokens === 'number' ? m.max_output_tokens : null,
+      pictures: true,
+      responses: false,
+      free: false,
+    };
+  }));
 }
 
 /** Only these three preferences are taken from his fx settings; nothing else of that file goes in the box. */

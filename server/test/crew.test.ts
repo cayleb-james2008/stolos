@@ -25,14 +25,13 @@ const helperWins = (dir: string, shape: string, modelKey?: string) => {
   for (let i = 0; i < 3; i++) rememberRun(dir, shape, "helper", true, 10, modelKey);
 };
 
-test("a reviewer is due only for a big job whose measured record shows a helper beat solo", (t) => {
+test("a reviewer is due by default for a big job, stays on for slower accurate reviews, and stops only if accuracy drops below solo", (t) => {
   const dir = tempDir(t);
   const files = [file("a.ts", 40), file("b.ts", 30)];
   assert.equal(bigJob([file("a.ts", 5)]), false);
   assert.equal(bigJob([file("a.ts", 30), file("b.ts", 20), file("c.ts", 10)]), true);
   assert.equal(bigJob([file("a.ts", 60)]), true);
-  assert.equal(reviewRequest(files, dir), null, "no record: solo");
-  assert.equal(reviewRequest([file("a.ts", 59)], (helperWins(dir, BIG), dir)), null, "small job stays solo");
+  assert.equal(reviewRequest([file("a.ts", 59)], dir), null, "small job stays solo");
 
   const ask = reviewRequest(files, dir)!;
   assert.match(ask, /fresh reviewer helper now/);
@@ -42,39 +41,41 @@ test("a reviewer is due only for a big job whose measured record shows a helper 
   assert.match(ask, /Start no other helper/);
   assert.match(ask, /a\.ts, b\.ts/);
 
-  // A tie, too few runs, or a slower helper keeps solo.
-  for (const shape of [BIG]) {
-    const few = tempDir(t);
-    rememberRun(few, shape, "solo", false, 100);
-    rememberRun(few, shape, "helper", true, 80);
-    rememberRun(few, shape, "helper", true, 80);
-    assert.equal(reviewRequest(files, few), null, "needs at least three measured runs on each side");
-  }
+  // Fewer than three runs on each side, ties, or slower-but-accurate reviews keep helpers enabled.
+  const few = tempDir(t);
+  rememberRun(few, BIG, "solo", true, 50);
+  rememberRun(few, BIG, "helper", false, 80);
+  assert.ok(reviewRequest(files, few), "too few runs never disable dynamic review");
+
   const tie = tempDir(t);
   for (let i = 0; i < 3; i++) rememberRun(tie, BIG, "solo", i < 2, 100);
   for (let i = 0; i < 3; i++) rememberRun(tie, BIG, "helper", i < 2, 100);
-  assert.equal(reviewRequest(files, tie), null, "equal right rate stays solo");
+  assert.ok(reviewRequest(files, tie), "equal right rate keeps cold review on");
+
   const slow = tempDir(t);
   for (let i = 0; i < 3; i++) rememberRun(slow, BIG, "solo", i === 0, 100);
   for (let i = 0; i < 3; i++) rememberRun(slow, BIG, "helper", true, 200);
-  assert.equal(reviewRequest(files, slow), null, "more right but slower does not beat solo");
+  assert.ok(reviewRequest(files, slow), "slower cold review with higher accuracy stays enabled");
+
+  const worse = tempDir(t);
+  for (let i = 0; i < 3; i++) rememberRun(worse, BIG, "solo", true, 100);
+  for (let i = 0; i < 3; i++) rememberRun(worse, BIG, "helper", false, 20);
+  assert.equal(reviewRequest(files, worse), null, "strictly lower accuracy after 3+ runs disables that shape");
 });
 
-test("a split is due only when the request lists three separate parts and the record shows a helper won", (t) => {
+test("a split is due when the request lists three separate parts unless measured accuracy dropped below solo", (t) => {
   const dir = tempDir(t);
   const list = "Please do these:\n1. Fix the named pipe hang in the reader.\n2. Make writes atomic and keep the mode.\n3. Save the snapshot when the write runs.";
   assert.deepEqual(separateParts("fix the pipe hang, the half-written file, and undo"), []);
   assert.deepEqual(separateParts("1. short\n2. short\n3. short"), []);
-  assert.equal(splitRequest(list, dir), null, "no record: solo");
   assert.equal(separateParts(list).length, 3);
-  helperWins(dir, SEPARATE);
-  assert.match(splitRequest(list, dir)!, /3 separate parts.*Split them across builder helpers/);
+  assert.match(splitRequest(list, dir)!, /3 separate parts\. Split them across builder helpers/);
   const inline = "1) Fix the named pipe hang in the reader. 2) Make writes atomic and keep the mode. 3) Save the snapshot when the write runs.";
   assert.equal(separateParts(inline).length, 3);
   assert.equal(splitRequest(inline, dir)!.length > 0, true);
 });
 
-test("the measured record survives a restart, starts with a new project, and bad files keep solo", (t) => {
+test("the measured record survives a restart, starts with a new project, and corrupt files are moved aside", (t) => {
   const dir = tempDir(t);
   helperWins(dir, BIG);
   assert.equal(helperAllowed(dir, BIG), true);
@@ -87,16 +88,16 @@ test("the measured record survives a restart, starts with a new project, and bad
   assert.equal(loadRecord(dir).models.default[BIG].solo.runs, 3);
   assert.equal(fs.statSync(recordFile(dir)).mode & 0o777, 0o600);
 
-  // A broken record is not trusted, and the next run moves it aside instead of overwriting it.
+  // A broken record is ignored (empty record loaded) and moved aside on the next write instead of lost.
   fs.writeFileSync(recordFile(dir), "{not json");
-  assert.equal(helperAllowed(dir, BIG), false);
   assert.deepEqual(loadRecord(dir).models, {});
+  assert.equal(helperAllowed(dir, BIG), true);
   rememberRun(dir, BIG, "solo", true, 12);
   assert.equal(loadRecord(dir).models.default[BIG].solo.runs, 1);
   assert.equal(fs.readdirSync(dir).filter((name) => name.startsWith("helper-record.json.corrupt-")).length, 1);
 });
 
-test("v1 helper records migrate into legacy/unknown and never leak across models", (t) => {
+test("v1 helper records migrate into legacy/unknown and stay isolated per model", (t) => {
   const dir = tempDir(t);
   fs.writeFileSync(
     recordFile(dir),
@@ -108,12 +109,12 @@ test("v1 helper records migrate into legacy/unknown and never leak across models
   const migrated = loadRecord(dir);
   assert.equal(migrated.version, 2);
   assert.equal(helperBeatsSolo(migrated, BIG, LEGACY_MODEL), true);
-  assert.equal(helperAllowed(dir, BIG, "opencode-go/model-a"), false, "legacy counts do not enable a named model");
-  assert.equal(helperAllowed(dir, BIG), false, "legacy counts do not enable default bucket");
+  assert.equal(helperBeatsSolo(migrated, BIG, "opencode-go/model-a"), false, "legacy counts stay isolated from named models");
 
-  helperWins(dir, BIG, "opencode-go/model-a");
-  assert.equal(helperAllowed(dir, BIG, "opencode-go/model-a"), true);
-  assert.equal(helperAllowed(dir, BIG, "opencode-go/model-b"), false, "models stay isolated");
+  for (let i = 0; i < 3; i++) rememberRun(dir, BIG, "solo", true, 50, "opencode-go/model-b");
+  for (let i = 0; i < 3; i++) rememberRun(dir, BIG, "helper", false, 50, "opencode-go/model-b");
+  assert.equal(helperAllowed(dir, BIG, "opencode-go/model-b"), false, "failing model bucket disabled");
+  assert.equal(helperAllowed(dir, BIG, "opencode-go/model-a"), true, "other models stay unaffected");
   assert.equal(loadRecord(dir).models[LEGACY_MODEL][BIG].helper.right, 3, "legacy bucket preserved after write");
 });
 
@@ -137,7 +138,7 @@ test("read-only helper roles lose shell and edits, and say so", () => {
   assert.equal(PROFILES.builder.tools, undefined);
 });
 
-test("Claude's read-only helpers get only Read, never Bash", (t) => {
+test("Claude's read-only helpers get Read, Glob, Grep, never Bash", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-crew-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   useClaude(t, { CLAUDE_CONFIG_DIR: dir });
@@ -146,7 +147,7 @@ test("Claude's read-only helpers get only Read, never Bash", (t) => {
   const agent = (name: string) => fs.readFileSync(path.join(at.config, "agents", name + ".md"), "utf8");
   for (const name of ["scout", "reviewer"]) {
     const text = agent(name);
-    assert.match(text, /^tools: Read$/m, name);
+    assert.match(text, /^tools: Read, Glob, Grep$/m, name);
     assert.doesNotMatch(text, /Bash/, name);
   }
   const builder = agent("builder");
@@ -154,32 +155,23 @@ test("Claude's read-only helpers get only Read, never Bash", (t) => {
   assert.match(builder, /disallowedTools: mcp__stolos__plan, mcp__stolos__note/);
 });
 
-test("a big job stays solo by default, joins a helper only when the record says it wins, and records the result", { skip }, async (t) => {
+test("a big job triggers cold review by default, small jobs stay solo, and multi-part lists trigger builder splits", { skip }, async (t) => {
   const f = await fixture(t);
-  const three = [{ write: ["a.js", "export const a = 1;\n"] }, { write: ["b.js", "export const b = 2;\n"] }, { write: ["c.js", "export const c = 3;\n"] }];
-  await f.go({ do: three });
-  assert.equal(f.notes("prompt").length, 1, "solo by default");
-  assert.equal(f.of("helper").length, 0);
-  assert.equal(loadRecord(f.data).models.default[BIG].solo.runs, 1, "the solo turn is in the measured record");
-
-  helperWins(f.data, BIG);
-  await f.go({ do: [{ write: ["d.js", "export const d = 4;\n"] }, { write: ["e.js", "export const e = 5;\n"] }, { write: ["f.js", "export const f = 6;\n"] }], then: [[{ helper: { name: "Review", profile: "reviewer", task: "check it", output: "No gaps." } }, { say: "Reviewed." }]] });
-  assert.equal(f.notes("prompt").length, 3);
-  assert.match(f.notes("prompt")[2].text, /\[Stolos, not the user\] This is a big job/);
-  assert.match(f.notes("prompt")[2].text, /use the reviewer role/);
+  await f.go({
+    do: [{ write: ["a.js", "export const a = 1;\n"] }, { write: ["b.js", "export const b = 2;\n"] }, { write: ["c.js", "export const c = 3;\n"] }],
+    then: [[{ helper: { name: "Review", profile: "reviewer", task: "check it", output: "No gaps." } }, { say: "Reviewed." }]],
+  });
+  assert.equal(f.notes("prompt").length, 2, "big job triggers cold reviewer by default");
+  assert.match(f.notes("prompt")[1].text, /\[Stolos, not the user\] This is a big job/);
+  assert.match(f.notes("prompt")[1].text, /use the reviewer role/);
   assert.equal(f.of("helper").at(-1).role, "reviewer");
-  assert.equal(loadRecord(f.data).models.default[BIG].helper.runs, 4, "the helper turn is tallied as a helper run");
+  assert.equal(loadRecord(f.data).models.default[BIG].helper.runs, 1, "the helper turn is tallied as a helper run");
 
   await f.go({ do: [goodEdit] });
-  assert.equal(f.notes("prompt").length, 4, "a small job stays solo");
+  assert.equal(f.notes("prompt").length, 3, "a small job stays solo");
 
   await f.runs.prompt(f.id, "Please do these:\n1. Fix the named pipe hang in the reader.\n2. Make writes atomic and keep the mode.\n3. Save the snapshot when the write runs.");
-  await f.until(() => f.of("turn.ended").length === 4, "split turn end");
-  assert.doesNotMatch(f.notes("prompt").at(-1).blocks.join("\n"), /Split them across builder helpers/, "no split without a winning record");
-
-  helperWins(f.data, SEPARATE);
-  await f.runs.prompt(f.id, "Please do these:\n1. Fix the named pipe hang in the reader.\n2. Make writes atomic and keep the mode.\n3. Save the snapshot when the write runs.");
-  await f.until(() => f.of("turn.ended").length === 5, "second split turn end");
+  await f.until(() => f.of("turn.ended").length === 3, "split turn end");
   const blocks = f.notes("prompt").at(-1).blocks.join("\n");
   assert.match(blocks, /3 separate parts\. Split them across builder helpers now/);
 });

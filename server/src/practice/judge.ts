@@ -40,6 +40,10 @@ export const readVerdict = (reply: string): boolean | null => {
   return typeof meets === "boolean" ? meets : null;
 };
 
+/** Confirm the immutable evaluation manifest SHA-256 did not change across a candidate check. */
+export const verifyEvalManifestUnchanged = (beforeSha: string, afterSha: string): boolean =>
+  /^[a-f0-9]{64}$/.test(beforeSha) && beforeSha === afterSha;
+
 /** Asked twice at most. An answer from a judge that changed the work does not count. */
 export async function judge(runs: Runs, copy: Copy, q: Question, model: Model, signal: () => AbortSignal): Promise<boolean> {
   const { snapshots } = runs;

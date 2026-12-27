@@ -1,13 +1,15 @@
 // One run at a time works in a folder, unless he says otherwise: results, checks and undo are all read from its files.
 import fs from "node:fs";
+import type { WorktreeRec } from "../types.ts";
 import { inside } from "../box-git.ts";
 import type { AskCard, Asks } from "./asks.ts";
+import { canIsolateWorktree, createWorktree } from "./worktrees.ts";
 
 /** Who has a folder, for the sentence another run is told. */
 export type About = () => { title: string; asking: boolean };
 /** Gives the folder back. `others` are the runs that worked in it at the same time, by title. After `seal` its
  *  files have been read for the last time, so a run that starts now shares nothing with it. */
-export type Release = (() => void) & { others: Set<string>; seal: () => void };
+export type Release = (() => void) & { others: Set<string>; seal: () => void; worktree?: WorktreeRec };
 type Claim = { folder: string; about: About; grant: () => void; others: Set<string>; sealed?: true };
 
 /** What he is asked while a run waits. */
@@ -87,6 +89,30 @@ export class Folders {
     const release = await this.take(folder, about, signal, now.signal);
     over.abort();
     return release;
+  }
+
+  /** For git repos with commits, isolate a second concurrent run in its own worktree instead of blocking on a modal. */
+  async takeOrWorktree(
+    folder: string,
+    sessionId: string,
+    about: About,
+    signal: AbortSignal,
+    asks: Asks,
+    onWorktree?: (wt: WorktreeRec) => void,
+  ): Promise<Release | null> {
+    if (!this.blocker(folder)) return this.take(folder, about, signal);
+    if (canIsolateWorktree(folder).ok) {
+      try {
+        const wt = createWorktree(folder, sessionId);
+        onWorktree?.(wt);
+        const release = await this.take(wt.path, about, signal);
+        if (release) release.worktree = wt;
+        return release;
+      } catch {
+        // Fall through to folder lock if worktree creation fails for any host reason.
+      }
+    }
+    return this.takeOrAsk(folder, about, signal, asks);
   }
 
   private next(): void {

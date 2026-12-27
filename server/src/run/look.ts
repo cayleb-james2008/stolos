@@ -1,9 +1,9 @@
-// Stops a run that has changed nothing from searching on: a request that names no file gets a short look,
-// then it makes a change, answers, shows a short plan or asks one question.
+// Intent-aware stall guard: nudges or stops ONLY when a run is genuinely idle with zero active tool or stream progress.
+// Never interrupts active research (web_search, web_fetch, tools_search, tools_run, oss_scout) or greenfield builds.
 import type { Engine } from "./engine.ts";
 import { LOOK_NUDGE, LOOK_STOP } from "./prompt.ts";
 
-/** A request that names a file or a path is not one of these. */
+/** A request that names a file or a path. */
 export const namesFile = (text: string): boolean => {
   for (const token of text.replace(/https?:\/\/\S+/g, " ").split(/\s+/)) {
     if (/[/\\][\w.-]+[/\\]/.test(token)) return true;
@@ -15,7 +15,7 @@ export const namesFile = (text: string): boolean => {
   return false;
 };
 
-/** An edit, an ask, a helper, a note or a shown plan ends the look. fx runs Stolos's tools through toolbox. */
+/** An edit, ask, helper, note, plan, or active research tool ends or resets the stall guard. */
 function settled(u: any): boolean {
   if (u?.sessionUpdate === "plan") return true;
   if (u?.sessionUpdate !== "tool_call" && u?.sessionUpdate !== "tool_call_update") return false;
@@ -25,6 +25,18 @@ function settled(u: any): boolean {
   const input = (u.rawInput ?? {}) as Record<string, unknown>;
   const ran = [name, input.run, input.tool, input.name, input.toolName].map((x) => String(x ?? "")).join(" ");
   return /ask_him|mcp_stolos_plan|mcp_stolos_note/.test(ran);
+}
+
+/** True when the update represents active research or progress (resets stall timers without cutting research). */
+function activeProgress(u: any): boolean {
+  const kind = String(u?.sessionUpdate ?? "");
+  if (kind === "tool_call" || kind === "tool_call_update") {
+    const name = String(u?.name ?? "");
+    const input = (u?.rawInput ?? {}) as Record<string, unknown>;
+    const ran = [name, input.run, input.tool, input.name].map((x) => String(x ?? "")).join(" ");
+    if (/web_search|web_fetch|tools_search|tools_run|oss_scout|search|read_file|grep|glob|shell|bash/i.test(ran)) return true;
+  }
+  return kind === "agent_message_chunk" || kind === "agent_thought_chunk";
 }
 
 export class LookWatch {
@@ -40,7 +52,7 @@ export class LookWatch {
     this.emit = emit;
   }
 
-  /** Wrap the engine's prompts: watch each one that is a message of his and not a command. */
+  /** Wrap the engine's prompts: guard against genuine stalls without sabotaging active research or file-named tasks. */
   attach(engine: Engine): void {
     const prompt = engine.prompt.bind(engine);
     engine.prompt = (blocks: unknown[], timeoutMs?: number) => {
@@ -59,15 +71,7 @@ export class LookWatch {
     if (quiet) return send();
     this.end();
     this.engine = engine;
-    const at = (ratio: number, fn: () => void) => {
-      const t = setTimeout(fn, Math.round(this.ms * ratio));
-      t.unref?.();
-      this.timers.add(t);
-      return t;
-    };
-    at(1, () => this.nudge(LOOK_NUDGE));
-    at(1.4, () => this.nudge(LOOK_STOP));
-    this.armStop();
+    this.armAll();
     try {
       return await send();
     } finally {
@@ -80,8 +84,9 @@ export class LookWatch {
     if (!this.engine) return;
     if (settled(u)) return this.end();
     this.track(u);
-    // Any sign of work keeps the stop away: it only fires on a quiet engine with no tool running.
-    this.armStop();
+    // Active research or streaming progress resets both nudge and stop clocks.
+    if (activeProgress(u)) this.armAll();
+    else this.armStop();
   }
 
   end(): void {
@@ -92,7 +97,24 @@ export class LookWatch {
     this.engine = null;
   }
 
-  /** A tool call that is still running is writing or checking; it must not be cut. */
+  private clearTimers(): void {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
+    this.stopTimer = null;
+  }
+
+  private armAll(): void {
+    this.clearTimers();
+    const at = (ratio: number, fn: () => void) => {
+      const t = setTimeout(fn, Math.round(this.ms * ratio));
+      t.unref?.();
+      this.timers.add(t);
+    };
+    at(1, () => this.nudge(LOOK_NUDGE));
+    at(1.4, () => this.nudge(LOOK_STOP));
+    this.armStop();
+  }
+
   private track(u: any): void {
     const id = String(u?.toolCallId ?? "");
     if (!id || (u?.sessionUpdate !== "tool_call" && u?.sessionUpdate !== "tool_call_update")) return;
@@ -102,7 +124,6 @@ export class LookWatch {
     else this.busy.add(id);
   }
 
-  /** The stop waits until the engine has been quiet for a long while and no tool is running. */
   private armStop(): void {
     if (this.stopTimer) {
       clearTimeout(this.stopTimer);
@@ -126,12 +147,11 @@ export class LookWatch {
     void engine.steer(text, 0).catch(() => {});
   }
 
-  /** Quiet for a long while with nothing changed, planned or asked: end the turn rather than stay on "Working". */
   private stop(): void {
     const engine = this.engine;
     if (!engine?.alive) return;
     this.end();
-    this.emit("It found no place for this change and stayed quiet for a long while, so Stolos stopped it. Name the file or the screen to change.");
+    this.emit("The run stayed quiet with no progress for a long while, so Stolos stopped it.");
     engine.cancel();
   }
 }

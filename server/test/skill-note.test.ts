@@ -85,16 +85,18 @@ test("a practice run gets no note, and the router is not asked", async () => {
   assert.equal(fs.existsSync(call), false);
 });
 
-test("a skill folder with a key, or one the box cannot show, is left out", async () => {
+test("a skill folder with a key, or one the box cannot show, is left out while mounted .skill-library stays visible", async () => {
   const ok = path.join(home, ".agents", "skills", "pr", "SKILL.md");
+  const lib = path.join(home, ".skill-library", "packs", "visible", "SKILL.md");
   const keyed = path.join(home, "Work", "projects", "fleet", "skills", "leaky", "SKILL.md");
-  const hidden = path.join(home, ".skill-library", "packs", "motion", "SKILL.md");
-  for (const file of [ok, keyed, hidden]) write(file, "---\nname: x\n---\n");
+  const hidden = path.join(home, ".private-skills", "packs", "motion", "SKILL.md");
+  for (const file of [ok, lib, keyed, hidden]) write(file, "---\nname: x\n---\n");
   write(path.join(path.dirname(keyed), ".env"), "KEY=1\n");
-  const note = `SKILLS FOR THIS REQUEST:\n- Pull request review: ${ok}, ${keyed}, ${hidden}`;
+  const note = `SKILLS FOR THIS REQUEST:\n- Pull request review: ${ok}, ${lib}, ${keyed}, ${hidden}`;
   router(`import json\nprint(json.dumps({"hookSpecificOutput": {"additionalContext": ${JSON.stringify(note)}}}))\n`);
   const boxed = await text("rewrite the pull request", agent(true));
-  assert.match(boxed, /pr\/SKILL\.md$/m);
+  assert.match(boxed, /pr\/SKILL\.md/);
+  assert.match(boxed, /visible\/SKILL\.md/);
   assert.doesNotMatch(boxed, /leaky|motion/);
   const unboxed = await text("rewrite the pull request", agent(false));
   assert.match(unboxed, /motion\/SKILL\.md/);

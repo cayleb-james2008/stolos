@@ -1,4 +1,4 @@
-import type { Connections } from "../connections.ts";
+import { engineForConnection, type Connections } from "../connections.ts";
 import type { ConfigOption, SessionRec } from "../types.ts";
 import type { Engine } from "./engine.ts";
 
@@ -19,7 +19,7 @@ export async function unusableModel(connections: Connections | null, choice: Mod
   return null;
 }
 
-/** Re-apply a saved model choice onto a freshly started or resumed fx engine. */
+/** Re-apply a saved model choice onto a freshly started or resumed fx / ACP engine. */
 export async function restoreEngineModel(
   engine: Engine,
   connections: Connections | null,
@@ -31,9 +31,15 @@ export async function restoreEngineModel(
   try {
     const why = await unusableModel(connections, choice);
     if (why) throw new Error(why);
-    const target = connections.fxModel(choice.connection, choice.model);
-    let options = await engine.setOption("provider", target.provider);
-    options = (await engine.setOption("model", target.model)) ?? options;
+    const kind = engineForConnection(choice.connection);
+    let options: any[] | null = null;
+    if (kind === "fx") {
+      const target = connections.fxModel(choice.connection, choice.model);
+      options = await engine.setOption("provider", target.provider);
+      options = (await engine.setOption("model", target.model)) ?? options;
+    } else {
+      options = await engine.setOption("model", choice.model);
+    }
     if (choice.effort) options = (await engine.setOption("effort", choice.effort)) ?? options;
     if (options) setOptions(options as ConfigOption[]);
   } catch (err) {

@@ -77,7 +77,7 @@ export async function coach(job: Job, candidate: Candidate, source: Source): Pro
   const message = coachPrompt(candidate, await diffText(runs.snapshots, source.path, candidate.firstEnd, candidate.after));
   return withCopy(runs, source, candidate.after, signal, async (copy) => {
     const { reply } = await rehearse(runs, copy, { message, rules: [], bare: true, model: job.model, signal });
-    return readAnswer(reply, candidate.later, candidate.kind);
+    return readAnswer(reply, candidate.later, candidate.kind, { dataDir: runs.store.dir });
   });
 }
 

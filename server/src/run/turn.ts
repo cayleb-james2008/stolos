@@ -9,6 +9,7 @@ import { Evidence, type EvidenceHost } from "./evidence.ts";
 import { NO_CODE, reasonFor } from "./reason.ts";
 import type { Release } from "./folders.ts";
 import { beat } from "./alive.ts";
+import { isWrapUpIntent } from "./wrap-up.ts";
 
 export type Block = { type: string; text?: string; data?: string; mimeType?: string };
 export type Phase = "working" | "checking" | "closing";
@@ -29,6 +30,9 @@ export type TurnHost = EvidenceHost & {
   review: (files: FileChange[]) => string | null;
   /** Save the turn's outcome under its job shape, so the next helper decision rests on real numbers. */
   remember: (run: { message: string; files: FileChange[]; helper: boolean; word: string; seconds: number }) => void;
+  /** True when user asked to wrap up / finish up — halts repairs and new helpers. */
+  wrappedUp?: () => boolean;
+  onWrapUp?: (files: FileChange[], checks: CheckFact[]) => void;
 };
 
 export type Outcome = { stopReason: string; usage: unknown; error?: string };
@@ -116,7 +120,8 @@ export class Turn {
     let hold: Hold | null = null;
     const outsideBefore = host.outsideCount();
     // What fails now may be half-done work of a run beside it, which is not this one's to repair.
-    const mayRepair = () => repairs < MAX_REPAIRS && !this.others.length;
+    const wrapping = () => this.words.some(isWrapUpIntent) || Boolean(host.wrappedUp?.());
+    const mayRepair = () => !wrapping() && repairs < MAX_REPAIRS && !this.others.length;
     let repairs = 0;
     let reviewed = false;
     try {
@@ -154,10 +159,11 @@ export class Turn {
         if ((next = this.waiting())) continue;
         const changed = end !== start;
         if (!changed && !this.evidence.seen(end)) break;
+        if (wrapping()) break;
         host.phase("checking");
         const check = await this.evidence.proof(end, changed);
         beforeExit = null;
-        if (this.stopped) break;
+        if (this.stopped || wrapping()) break;
         if ((next = this.waiting())) continue;
         if (check && check.exit !== 0 && changed) {
           const before = await this.evidence.onStart(check.command, start, end);
@@ -184,7 +190,7 @@ export class Turn {
         // He steered while something else ran: it must not be dropped.
         next = this.waiting();
         // A big job that came out clean gets one fresh reviewer, decided here and not by the model.
-        if (!next && !reviewed && changed && (!check || check.exit === 0)) {
+        if (!wrapping() && !next && !reviewed && changed && (!check || check.exit === 0)) {
           const files = await this.host.snapshots.changes(this.host.project, start, end).catch(() => []);
           const review = this.host.review(files);
           if (review) {
@@ -280,5 +286,9 @@ export class Turn {
       passed: this.evidence.alsoPassed(end),
     });
     this.host.emit("result", { turnId: this.id, ...result, seconds: (Date.now() - this.startedAt) / 1000, undo: { ready: canUndo(files, others.length > 0) }, ...shared, ...(result.word === "UNCHECKED" && this.evidence.why === NO_CODE ? { noCode: true } : {}), ...(outside ? { outside } : {}), ...(reason ? { reason } : {}) });
+    if (this.words.some(isWrapUpIntent) || this.host.wrappedUp?.()) {
+      const finalChecks = !this.stopped && end ? this.evidence.facts.filter((c) => c.after === end) : [];
+      this.host.onWrapUp?.(files, finalChecks);
+    }
   }
 }

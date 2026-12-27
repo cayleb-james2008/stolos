@@ -116,4 +116,55 @@ export const SCENES = [
     await page.getByRole("button", { name: "Add a project" }).click();
     await page.getByText("Documents").waitFor();
   } },
+  { name: "44-drawer-files", fixture: "fix-verified", act: async (page) => {
+    await page.route("**/files/tree*", (route) => route.fulfill({
+      json: {
+        dir: "",
+        masked: false,
+        truncated: false,
+        entries: [
+          { name: "src", path: "src", kind: "dir", masked: false },
+          { name: ".env", path: ".env", kind: "file", masked: true },
+          { name: "README.md", path: "README.md", kind: "file", masked: false, size: 120 },
+        ],
+      },
+    }));
+    await page.route("**/files/read*", (route) => route.fulfill({
+      json: { path: "README.md", masked: false, binary: false, truncated: false, size: 120, content: "# Invoice Desk\n\nexport const weekStart = 1;\n" },
+    }));
+    await page.keyboard.press("Control+b");
+    await page.getByRole("button", { name: "README.md" }).click();
+    await page.getByText("# Invoice Desk").waitFor();
+  } },
+  { name: "45-drawer-terminal", fixture: "fix-verified", act: async (page) => {
+    await page.route("**/terminal/stream", (route) => route.fulfill({
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+      body: 'event: ready\ndata: {"pid":42,"cwd":"/home/you/Work/invoice-desk","boxed":true}\n\nevent: output\ndata: {"stream":"stdout","data":"stolos\\n/home/you/Work/invoice-desk\\n"}\n\nevent: exit\ndata: {"code":0,"signal":null}\n\n',
+    }));
+    await page.keyboard.press("Control+Backquote");
+    await page.getByText("/home/you/Work/invoice-desk").waitFor();
+  } },
+  { name: "46-drawer-git", fixture: "fix-verified", act: async (page) => {
+    await page.route("**/git/status", (route) => route.fulfill({
+      json: {
+        isRepo: true,
+        branch: "feat/invoice-totals",
+        ahead: 2,
+        behind: 0,
+        worktree: { path: "/home/you/Work/scratch/wt-1", branch: "feat/invoice-totals", baseRef: "main" },
+        files: [
+          { path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false },
+          { path: ".env", code: "??", status: "untracked", staged: false, masked: true },
+        ],
+      },
+    }));
+    await page.keyboard.press("Control+Shift+G");
+    await page.getByText("Isolated").waitFor();
+    await page.getByText("feat/invoice-totals into main").waitFor();
+  } },
+  { name: "47-no-run-pickers", fixture: "fresh", act: async (page) => {
+    await page.getByRole("textbox", { name: "Message" }).fill("Kairos: fix the login bug");
+    await page.getByRole("heading", { name: /What should we do in Kairos/ }).waitFor();
+  } },
 ];

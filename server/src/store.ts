@@ -61,6 +61,24 @@ export class Store {
     this.set({ practice: on });
   }
 
+  /** Prompt-to-pro-output intake is on unless switched off. */
+  intakeOn(): boolean {
+    return this.state.settings?.intake !== false;
+  }
+
+  setIntake(on: boolean): void {
+    this.set({ intake: on });
+  }
+
+  /** Code-Mode MCP gateway is on unless switched off. */
+  codeModeOn(): boolean {
+    return this.state.settings?.codeMode !== false;
+  }
+
+  setCodeMode(on: boolean): void {
+    this.set({ codeMode: on });
+  }
+
   setDefaultModel(model: { connection: string; model: string; effort?: string }): void {
     this.set({ model });
   }
@@ -88,13 +106,20 @@ export class Store {
     const abs = path.resolve(expandHome(folder.trim()));
     let real = abs;
     try {
-      if (!fs.statSync(abs).isDirectory()) throw new Error("not a directory");
+      if (!fs.statSync(abs).isDirectory()) throw Object.assign(new Error("Path is not a folder: " + abs), { status: 400 });
       real = fs.realpathSync(abs);
-    } catch {
-      throw new Error("Folder does not exist: " + abs);
+    } catch (err: any) {
+      if (err?.status) throw err;
+      throw Object.assign(new Error("Folder does not exist: " + abs), { status: 400 });
     }
     if (isSecretWorkspaceRoot(abs) || isSecretWorkspaceRoot(real)) {
       throw Object.assign(new Error("Secret folders cannot be opened as a workspace"), { status: 400 });
+    }
+    const allowedRoots = [os.homedir(), os.tmpdir(), this.dir].map((r) => {
+      try { return fs.realpathSync(r); } catch { return path.resolve(r); }
+    });
+    if (!allowedRoots.some((root) => real === root || real.startsWith(root + path.sep))) {
+      throw Object.assign(new Error("Workspace folder must be inside your home folder"), { status: 400 });
     }
     return real;
   }

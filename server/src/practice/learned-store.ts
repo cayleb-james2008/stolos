@@ -1,7 +1,9 @@
 // Disk persistence, constants, and weight/cost helpers for Learned rules.
 import fs from "node:fs";
 import { writePrivateFileSync } from "../util.ts";
+import { loadManifests } from "./ahe-manifest.ts";
 import { decayed, START_WEIGHT } from "./odds.ts";
+import { loadRrsiHistory } from "./rrsi-gate.ts";
 import type { Cost, Last, Pending, Retired, Rule } from "./types.ts";
 
 export type Use = { ids: string[]; at: number };
@@ -96,4 +98,22 @@ export function selectForProject(ranked: Rule[], projectId: string, excludeId?: 
     ...all.filter((r) => r.projectId === projectId && r.id !== excludeId).slice(0, OF_PROJECT),
     ...all.filter((r) => r.projectId === null && r.id !== excludeId).slice(0, GENERAL),
   ];
+}
+
+export type EvolutionSummary = { active: number; promoted: number; lastRunAt?: number; manifestSha?: string };
+
+/** Summarize active/promoted RSI artifacts and latest manifest hash for /api/learned. */
+export function evolutionSummary(data: Data, dir: string): EvolutionSummary | null {
+  const manifests = loadManifests(dir);
+  const history = loadRrsiHistory(dir);
+  const latest = manifests[0];
+  const lastRunAt = Math.max(data.last?.at ?? 0, latest?.created_at ?? 0, history.at(-1)?.at ?? 0);
+  if (!manifests.length && !history.length && !data.last) return null;
+  const promoted = data.rules.filter((r) => r.form && r.form !== "lesson").length;
+  return {
+    active: data.rules.length,
+    promoted,
+    ...(lastRunAt ? { lastRunAt } : {}),
+    ...(latest?.eval_manifest_sha256 ? { manifestSha: latest.eval_manifest_sha256 } : {}),
+  };
 }

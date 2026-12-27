@@ -22,6 +22,10 @@ import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-sea
 import { createSessionRoutes } from "./routes/sessions.ts";
 import { createConnectionRoutes } from "./routes/connections.ts";
 import { createLearnedRoutes } from "./routes/learned.ts";
+import { createMemoryRoutes } from "./routes/memory.ts";
+import { createSwarmRoutes } from "./routes/swarm.ts";
+import { createWorkspaceRoutes } from "./routes/workspace.ts";
+import { createTerminalRoutes } from "./routes/terminal.ts";
 import { Practice } from "./practice/practice.ts";
 
 export type HttpOptions = {
@@ -73,6 +77,10 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
   const connectionRoutes = createConnectionRoutes({ runs });
   const practice = new Practice(runs);
   const learnedRoutes = createLearnedRoutes({ practice });
+  const memoryRoutes = createMemoryRoutes({ runs, store });
+  const swarmRoutes = createSwarmRoutes({ runs, store });
+  const workspaceRoutes = createWorkspaceRoutes({ runs, store });
+  const terminalRoutes = createTerminalRoutes({ runs, store });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -98,9 +106,12 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       if (pathname === "/api/settings" && method === "POST") {
         const body = await readJson(req);
         const vault = typeof body.vaultPath === "string";
-        if (!vault && typeof body.practice !== "boolean") return sendJson(res, 400, { error: "Missing vaultPath" });
+        const hasFlag = typeof body.practice === "boolean" || typeof body.intake === "boolean" || typeof body.codeMode === "boolean";
+        if (!vault && !hasFlag) return sendJson(res, 400, { error: "Missing vaultPath" });
         if (vault) store.setVaultPath(validateConfiguredVaultPath(body.vaultPath as string, "Vault path"));
         if (typeof body.practice === "boolean") practice.switch(body.practice);
+        if (typeof body.intake === "boolean") store.setIntake(body.intake);
+        if (typeof body.codeMode === "boolean") store.setCodeMode(body.codeMode);
         return sendJson(res, 200, { settings: runs.state().settings });
       }
       if (pathname === "/api/skills" && method === "GET") return sendJson(res, 200, { skills: listSkills(), commands: listCommands() });
@@ -117,7 +128,9 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       if (pathname === "/api/fs/list" && method === "GET") return sendJson(res, ...listFolders(url.searchParams.get("path") || "~"));
 
       if (pathname === "/api/projects/for" && method === "GET") {
-        return sendJson(res, 200, { project: whichProject(url.searchParams.get("text") ?? "", knownProjects(store)) });
+        let vault: string | null = null;
+        try { vault = vaultFolder(store.getVaultPath()); } catch {}
+        return sendJson(res, 200, { project: whichProject(url.searchParams.get("text") ?? "", knownProjects(store), { vault }) });
       }
 
       if (pathname === "/api/projects" && method === "POST") {
@@ -130,6 +143,10 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       const parts = pathname.split("/").filter(Boolean);
       if (await connectionRoutes(req, res, method, parts)) return;
       if (await learnedRoutes(req, res, method, parts)) return;
+      if (await memoryRoutes(req, res, method, url, parts)) return;
+      if (await swarmRoutes(req, res, method, url, parts)) return;
+      if (await workspaceRoutes(req, res, method, url, parts)) return;
+      if (await terminalRoutes(req, res, method, url, parts)) return;
 
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "next" && parts.length === 4 && method === "GET") {
         const id = decodeParam(parts[2]);

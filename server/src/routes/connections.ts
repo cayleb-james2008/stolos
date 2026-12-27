@@ -1,9 +1,10 @@
 import type http from "node:http";
+import { installedAdapters } from "../acp/adapters.ts";
 import type { Runs } from "../run/runs.ts";
 import { decodeParam, readJson, sendJson } from "../http-io.ts";
 import { createToolRoutes } from "./tools.ts";
 
-/** Model services. A key passes through here once and is never logged or sent back. */
+/** Model services and local ACP engines. A key passes through here once and is never logged or sent back. */
 export function createConnectionRoutes({ runs }: { runs: Runs }) {
   const toolRoutes = createToolRoutes({ runs });
   return async (req: http.IncomingMessage, res: http.ServerResponse, method: string, parts: string[]): Promise<boolean> => {
@@ -12,6 +13,10 @@ export function createConnectionRoutes({ runs }: { runs: Runs }) {
     const connections = runs.connections;
     if (parts.length === 2 && method === "GET") {
       sendJson(res, 200, { connections: connections ? await connections.list() : [] });
+      return true;
+    }
+    if (parts.length === 3 && parts[2] === "engines" && method === "GET") {
+      sendJson(res, 200, { engines: installedAdapters() });
       return true;
     }
     if (parts.length < 3 || method !== "POST") return false;

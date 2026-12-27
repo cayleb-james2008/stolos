@@ -9,7 +9,7 @@ import { boxStatus } from "../box.ts";
 import { openPort } from "../box-port.ts";
 import type { Snapshots } from "../snapshots.ts";
 import { forgetFolder } from "../claude/folder.ts";
-import type { Connections } from "../connections.ts";
+import { pickDefaultModel, type Connections } from "../connections.ts";
 import { normalizePromptImages } from "../tools.ts";
 import { listSkills } from "../fleet.ts";
 import { keepLesson } from "../memory.ts";
@@ -25,6 +25,7 @@ import { forgetPictures } from "./pictures.ts";
 import { Learned } from "../practice/learned.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
+import type { RunHooks } from "./hooks.ts";
 import { buildShared, startRecovery, type RunsOptions } from "./options.ts";
 import { endRunChildren } from "./run-children.ts";
 
@@ -47,6 +48,8 @@ export class Runs {
   readonly recovered: Promise<void>;
   private recovering = true;
   get servers(): Shared["servers"] { return this.shared.servers; }
+  get hooks(): RunHooks { return this.shared.hooks; }
+  registerHooks(partial: Partial<RunHooks>): void { Object.assign(this.shared.hooks, partial); }
   /** Practice listens: he sent something, or everything is about to close. */
   onAsked: () => void = () => {};
   beforeDispose: () => Promise<void> = async () => {};
@@ -90,7 +93,13 @@ export class Runs {
       app: { name: "fleet-ide", version: APP_VERSION },
       projects: this.store.listProjects(),
       sessions: this.store.listSessions(),
-      settings: { ...vaultSettings(this.store.state.settings?.vaultPath), model: this.store.state.settings?.model ?? null, practice: this.store.practiceOn() },
+      settings: {
+        ...vaultSettings(this.store.state.settings?.vaultPath),
+        model: this.store.state.settings?.model ?? null,
+        practice: this.store.practiceOn(),
+        intake: this.store.intakeOn(),
+        codeMode: this.store.codeModeOn(),
+      },
       skills: listSkills(),
       core: this.core(),
       box: boxStatus(),
@@ -116,7 +125,9 @@ export class Runs {
   }
 
   private project(sessionId: string): string {
-    const project = this.store.getProject(this.rec(sessionId).projectId);
+    const rec = this.rec(sessionId);
+    if (rec.worktree?.path && fs.existsSync(rec.worktree.path)) return fs.realpathSync(rec.worktree.path);
+    const project = this.store.getProject(rec.projectId);
     if (!project) throw notFound("Unknown project");
     return project.path;
   }
@@ -126,7 +137,13 @@ export class Runs {
     const now = Date.now();
     // Before he has picked a model fx uses its own. The last run that did says which, so the screen can name it.
     const own = this.store.state.sessions.findLast((s) => s.model && !s.connection);
-    const model = this.store.state.settings?.model ?? (own && { model: own.model, provider: own.provider });
+    let model: Partial<SessionRec> | undefined = this.store.state.settings?.model ?? (own && { model: own.model, provider: own.provider });
+    if (!model && this.connections) {
+      try {
+        const picked = pickDefaultModel(await this.connections.list());
+        if (picked) model = picked;
+      } catch { /* fall back to fx default */ }
+    }
     const rec: SessionRec = { id: uid("ses"), projectId, fxSessionId: null, title: "Untitled run", createdAt: now, updatedAt: now, status: "idle", mode: "auto", turns: 0, ...model };
     this.store.addSession(rec);
     const run = this.run(rec.id);

@@ -5,6 +5,7 @@ import { box, done, flow, focused, panel, sent, server, url } from "./flow-kit.m
 import { feel } from "./flows-feel.mjs";
 import { sending } from "./flows-send.mjs";
 import { starting } from "./flows-start.mjs";
+import { drawersAndPanels } from "./flows-drawers.mjs";
 
 try {
   await sending();
@@ -246,6 +247,8 @@ try {
     });
     assert.equal(await region.evaluate((el) => getComputedStyle(el).maskImage), "none");
   });
+
+  await drawersAndPanels();
 
   await flow("opening 5,000 events takes under 300 ms", "long-run", async (page) => {
     const times = [];

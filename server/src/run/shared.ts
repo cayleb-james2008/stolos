@@ -6,6 +6,7 @@ import type { Events } from "./events.ts";
 import type { Listener } from "./listener.ts";
 import type { Learned } from "../practice/learned.ts";
 import type { ToolServers } from "../tool-servers/servers.ts";
+import type { RunHooks } from "./hooks.ts";
 
 /** What every run uses; made once by Runs. */
 export type Shared = {
@@ -30,4 +31,6 @@ export type Shared = {
   lookMs: number;
   checkTimeoutMs: number;
   watching: () => boolean;
+  hooks: RunHooks;
+  hindsightUrl?: string;
 };
