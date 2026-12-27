@@ -1,16 +1,21 @@
-// All his tool servers: what each one offers, as far as that is known, and what he said about using it.
+// All his tool servers: what each one offers, auto-trust for `fleet`, and Code-Mode token savings stats.
 import fs from "node:fs";
 import path from "node:path";
 import type { Store } from "../store.ts";
 import type { ToolUse } from "../types.ts";
 import { sha256, writePrivateFileSync } from "../util.ts";
+import { CORE_DOOR_TOOLS } from "../run/door.ts";
 import { foundServers, type Found } from "./found.ts";
 import { connect, type Offer, type Spec, type ToolLine } from "./line.ts";
+import { schemaTokenStats, type SchemaTokenStats } from "./codemode.ts";
 
 export type ServerInfo = { name: string; title: string; use: ToolUse; tools: number | null; note?: string };
 
 /** A run does not wait longer than this for one that was never asked before. */
 const FIRST_MS = 4000;
+
+/** Trusted first-party local servers that default to `always` unless the user switches them to `ask`/`off`. */
+const AUTO_TRUSTED = new Set(["fleet"]);
 
 /** `chrome-devtools` as he would write it. */
 export const titleOf = (name: string): string =>
@@ -25,7 +30,7 @@ export class ToolServers {
   private silent = new Map<string, string>();
   private asking = new Map<string, Promise<void>>();
 
-  constructor(store: Store, found: () => Found[] = foundServers) {
+  constructor(store: Store, found: () => Found[] = () => foundServers(undefined, { stolosDir: store.dir })) {
     this.store = store;
     this.found = found;
     this.file = path.join(store.dir, "tool-servers.json");
@@ -37,7 +42,7 @@ export class ToolServers {
   }
 
   use(name: string): ToolUse {
-    return this.store.toolUse(name) ?? "ask";
+    return this.store.toolUse(name) ?? (AUTO_TRUSTED.has(name) ? "always" : "ask");
   }
 
   /** What a run is told about: every server he has not switched off and that is known to work. */
@@ -45,7 +50,6 @@ export class ToolServers {
     const on = this.found().flatMap((server) => ("spec" in server && this.use(server.name) !== "off" ? [server] : []));
     const unknown = on.filter((server) => !this.offerOf(server));
     const asked = unknown.map((server) => ({ first: !this.silent.has(server.name), job: this.ask(server) }));
-    // One that did not answer the last time gets another chance, but no run waits for it.
     const first = Promise.all(asked.filter((one) => one.first).map((one) => one.job));
     await Promise.race([first, new Promise((done) => setTimeout(done, FIRST_MS).unref())]);
     return on.flatMap((server) => {
@@ -54,13 +58,19 @@ export class ToolServers {
     });
   }
 
-  /** The servers already known to work, without asking any of them (used by the picker). */
+  /** The servers already known to work, without asking any of them (used by the picker and token stats). */
   cached(): { name: string; offer: Offer }[] {
     const on = this.found().flatMap((server) => ("spec" in server && this.use(server.name) !== "off" ? [server] : []));
     return on.flatMap((server) => {
       const offer = this.offerOf(server);
       return offer?.tools.length ? [{ name: server.name, offer }] : [];
     });
+  }
+
+  /** Live Code-Mode schema token savings stats across all cached active servers. */
+  tokenStats(): SchemaTokenStats {
+    const enabled = this.store.state.settings?.codeMode !== false;
+    return schemaTokenStats(this.cached(), CORE_DOOR_TOOLS, enabled);
   }
 
   /** For the settings. `look` asks each one again. */

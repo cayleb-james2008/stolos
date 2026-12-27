@@ -1,10 +1,12 @@
 // The folders he works in: what is made ready when one is added, and cleared away when he takes it off the list.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { ProjectRec } from "../types.ts";
 import type { Store } from "../store.ts";
 import { vaultFolder } from "../vault-path.ts";
 import { expandHome } from "../util.ts";
+import { discoverWorkspaceProjects, normSlug, PLATFORM_TOPICS } from "../intake/voice-aliases.ts";
 import type { Runs } from "./runs.ts";
 import type { KnownProject } from "./which-project.ts";
 
@@ -58,12 +60,12 @@ function notePaths(file: string): string[] | null {
   return items.map((item) => item.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
 }
 
-/** The folders his words may name: the projects in the list, then notes with paths in their head. */
-export function knownProjects(store: Store): KnownProject[] {
+/** The folders his words may name: projects in the list, vault project notes, and (for live home vaults) Desktop/Work repos. */
+export function knownProjects(store: Store, opts?: { includeWorkspace?: boolean; home?: string }): KnownProject[] {
   const out: KnownProject[] = [];
   const seen = new Set<string>();
   const add = (name: string, folder: string) => {
-    const key = name.toLowerCase().replace(/[\s-]+/g, "");
+    const key = name.toLowerCase().replace(/[\s_-]+/g, "");
     if (!key || !folder.trim() || seen.has(key)) return;
     seen.add(key);
     out.push({ name, path: path.resolve(expandHome(folder.trim())) });
@@ -75,18 +77,35 @@ export function knownProjects(store: Store): KnownProject[] {
   } catch {
     vault = null;
   }
-  if (!vault) return out;
-  const notes = path.join(vault, "projects");
-  let files: string[] = [];
-  try {
-    files = fs.readdirSync(notes).filter((file) => file.endsWith(".md")).sort();
-  } catch {
-    return out;
-  }
-  for (const file of files) {
-    const name = file.slice(0, -3);
-    const folder = pickPath(name, notePaths(path.join(notes, file)));
-    if (folder) add(name, folder);
+  const home = opts?.home ?? os.homedir();
+  const inHomeVault = Boolean(vault && (vault === home || vault.startsWith(home + path.sep)));
+  const scanWorkspace = opts?.includeWorkspace ?? inHomeVault;
+
+  if (vault) {
+    const notes = path.join(vault, "projects");
+    let files: string[] = [];
+    try {
+      files = fs.readdirSync(notes).filter((file) => file.endsWith(".md")).sort();
+    } catch {
+      files = [];
+    }
+    for (const file of files) {
+      const name = file.slice(0, -3);
+      const folder = pickPath(name, notePaths(path.join(notes, file)));
+      if (folder) add(name, folder);
+    }
+    // For live home vaults, also expose workspace repos (~/Desktop, ~/Work/projects) and multi-word vault project notes.
+    if (scanWorkspace) {
+      for (const ws of discoverWorkspaceProjects(home)) add(ws.name, ws.path);
+      for (const file of files) {
+        const name = file.slice(0, -3);
+        const slug = normSlug(name);
+        if (!slug.includes("-") || PLATFORM_TOPICS.has(slug)) continue;
+        add(name, path.join(notes, file));
+      }
+    }
+  } else if (opts?.includeWorkspace) {
+    for (const ws of discoverWorkspaceProjects(home)) add(ws.name, ws.path);
   }
   return out;
 }
