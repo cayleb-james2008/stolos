@@ -3,6 +3,14 @@ import type http from "node:http";
 import type { Practice } from "../practice/practice.ts";
 import { decodeParam, readJson, sendJson } from "../http-io.ts";
 
+const TRIGGER_MESSAGES: Record<string, string> = {
+  already_running: "A learning pass is already running.",
+  practice_off: "Turn learning on first.",
+  working: "Waiting for the current run to finish.",
+  box_unavailable: "Sandbox is unavailable.",
+  closed: "Learning is stopped.",
+};
+
 export function createLearnedRoutes({ practice }: { practice: Practice }) {
   return async (req: http.IncomingMessage, res: http.ServerResponse, method: string, parts: string[]): Promise<boolean> => {
     if (parts[0] !== "api" || parts[1] !== "learned") return false;
@@ -18,7 +26,8 @@ export function createLearnedRoutes({ practice }: { practice: Practice }) {
       const reason = typeof body.reason === "string" ? body.reason : "manual";
       const force = body.force === true;
       const result = await practice.trigger({ sessionId, reason, force });
-      sendJson(res, 200, { ok: true, ...result });
+      const message = result.started ? "Learning pass started." : (TRIGGER_MESSAGES[result.reason] ?? "Checked for new corrections.");
+      sendJson(res, 200, { ok: true, message, ...result });
       return true;
     }
 

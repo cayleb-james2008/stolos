@@ -18,6 +18,7 @@ import type { Block } from "./turn.ts";
 import { ensureForm, formNote } from "../practice/forms.ts";
 import { classifyIntent } from "../intake/classifier.ts";
 import { formatIntakeSpec, synthesizeSpec } from "../intake/spec.ts";
+import { loadVoiceAliases, normalizeVoiceText } from "../intake/voice-aliases.ts";
 import { isWrapUpIntent } from "./wrap-up.ts";
 
 type Order = { name: string; where: string };
@@ -93,7 +94,8 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
       : null;
   const skipSkills = Boolean(hookIntake?.skipSkills ?? cls?.skipSkills);
   const skipMemory = Boolean(hookIntake?.skipMemory ?? cls?.skipMemory);
-  const queryPrompt = hookIntake?.normalizedPrompt || message;
+  const vault = store?.getVaultPath?.() ?? null;
+  const queryPrompt = hookIntake?.normalizedPrompt || (message && !skipSkills ? normalizeVoiceText(message, loadVoiceAliases(vault)) : message);
 
   let specBlock = "";
   if (message && !practice && intakeEnabled && (hookIntake?.spec || cls?.needsSpec)) {
@@ -121,7 +123,7 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   if (message && !practice && !skipSkills) {
     try {
       const servers = shared.servers?.cached?.() ?? [];
-      const offered = pickForMessage(message, {
+      const offered = pickForMessage(queryPrompt, {
         project: project.path,
         vault: store?.getVaultPath?.() ?? null,
         learned: shared.learned?.textFor?.(projectId) ?? [],

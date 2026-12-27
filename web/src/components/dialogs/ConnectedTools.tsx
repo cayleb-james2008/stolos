@@ -11,6 +11,7 @@ type CodeModeStats = {
   enabled?: boolean;
   rawSchemaTokens?: number;
   codeModeTokens?: number;
+  hybridDoorTokens?: number;
   savedPct?: number;
 };
 
@@ -50,7 +51,8 @@ export function ConnectedTools() {
   if (tools === null) return <p className="text-ink-2">Checking your tool servers…</p>;
   if (!tools.length) return <p className="text-ink-2">{problem || "No tool servers are connected yet."}</p>;
 
-  const saved = codeMode?.savedPct ?? null;
+  const saved = codeMode?.enabled !== false && typeof codeMode?.savedPct === "number" && codeMode.savedPct > 0 ? codeMode.savedPct : null;
+  const loadedTokens = codeMode?.hybridDoorTokens ?? codeMode?.codeModeTokens;
 
   return (
     <div className="space-y-3">
@@ -64,9 +66,9 @@ export function ConnectedTools() {
           <div className="h-1.5 overflow-hidden rounded-full bg-track" role="meter" aria-label="Tool context saved" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(saved)}>
             <div className="h-full rounded-full bg-dot-green" style={{ width: Math.min(100, Math.max(0, saved)) + "%" }} />
           </div>
-          {codeMode?.codeModeTokens !== undefined && codeMode?.rawSchemaTokens !== undefined && (
+          {loadedTokens !== undefined && codeMode?.rawSchemaTokens !== undefined && (
             <p className="text-xs text-ink-3 tabular-nums">
-              {compactNumber(codeMode.codeModeTokens)} tokens loaded instead of {compactNumber(codeMode.rawSchemaTokens)} across all tool schemas.
+              {compactNumber(loadedTokens)} tokens loaded instead of {compactNumber(codeMode.rawSchemaTokens)} across all tool schemas.
             </p>
           )}
         </div>

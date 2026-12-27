@@ -197,16 +197,23 @@ test("LookWatch does not nudge or stop active research tool calls", async () => 
   assert.equal(cancelled, false);
 });
 
-test("messageBlocks skips skills/picker on trivial prompts and emits intake.spec on Pro-Output tasks", async (t) => {
+test("messageBlocks skips skills/picker/memory on trivial prompts and runs voice-normalized memory + intake.spec on Pro-Output tasks", async (t) => {
   const proj = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-msg-intake-"));
   t.after(() => fs.rmSync(proj, { recursive: true, force: true }));
   fs.writeFileSync(path.join(proj, "package.json"), JSON.stringify({ scripts: { test: "node --test" } }));
   const emitted: Array<{ type: string; data: any }> = [];
+  const memPrompts: string[] = [];
   const shared = {
     store: { state: { settings: {} }, getVaultPath: () => null, listSessions: () => [] },
     events: { emit: (_id: string, type: string, data: any) => emitted.push({ type, data }), eventsFor: () => [] },
     learned: { forMessage: () => [], recordUse: () => {}, textFor: () => [], rules: () => [] },
     servers: { cached: () => [] },
+    hooks: {
+      resolveMemory: async (ctx: { prompt: string }) => {
+        memPrompts.push(ctx.prompt);
+        return { lessons: 1, skills: 2, notes: [], extraBlocks: ["EPISODIC MEMORY: remembered Solos fix"] };
+      },
+    },
   } as unknown as Shared;
   const agent = { project: () => ({ path: proj }), story: () => null, typed: (m: string) => m, boxed: true, box: () => ({ reads: [] }) } as unknown as Agent;
   const rec = { id: "ses_1", projectId: "p1" } as SessionRec;
@@ -215,9 +222,12 @@ test("messageBlocks skips skills/picker on trivial prompts and emits intake.spec
   const trivialText = trivialBlocks.map((b) => b.text ?? "").join("\n");
   assert.ok(!trivialText.includes("PICKED FOR THIS MESSAGE"), "trivial prompt must not trigger noisy picker");
   assert.ok(!trivialText.includes("[Stolos Task Spec]"), "trivial prompt must not emit task spec");
+  assert.equal(memPrompts.length, 0, "trivial prompt must skip resolveMemory");
 
-  const proBlocks = await messageBlocks(shared, agent, rec, "build a new open-source workflow dashboard with live metrics and tests", [], [], "t2");
+  const proBlocks = await messageBlocks(shared, agent, rec, "build a new open-source workflow dashboard for Solos with live metrics and tests", [], [], "t2");
   const proText = proBlocks.map((b) => b.text ?? "").join("\n");
   assert.ok(proText.includes("[Stolos Task Spec]"), "Pro-Output ask receives compact Task Spec");
-  assert.ok(emitted.some((e) => e.type === "intake.spec" && e.data.spec.checks.includes("npm test")));
+  assert.ok(proText.includes("EPISODIC MEMORY: remembered Solos fix"), "Pro-Output ask injects parallel memory block");
+  assert.match(String(memPrompts[0] ?? ""), /\bstolos\b/, "memory query voice-normalizes Solos -> stolos");
+  assert.ok(emitted.some((e) => e.type === "intake.spec" && e.data.spec.checks.includes("npm test") && typeof e.data.goal === "string"));
 });

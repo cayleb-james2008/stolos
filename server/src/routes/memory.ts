@@ -54,6 +54,12 @@ export function createMemoryRoutes({ runs, store, hindsightUrl }: { runs: Runs; 
       const allowLive = hindsightUrl !== undefined || !isTestEnv();
       const recalled = allowLive && url ? await recallHindsight(ctx.prompt, { url }) : null;
       const facts = recalled?.ok ? recalled.facts : [];
+      if (facts.length || stats.docs > 0) {
+        runs.events.emit(ctx.sessionId, "memory.recalled", {
+          ...(facts.length ? { hindsight: facts } : {}),
+          indexStats: { docs: stats.docs, ms: stats.ms },
+        });
+      }
       const block = formatHindsightBlock(facts);
       return {
         project: store.getProject(ctx.rec.projectId)?.name,
@@ -68,18 +74,7 @@ export function createMemoryRoutes({ runs, store, hindsightUrl }: { runs: Runs; 
     beforeTurn: async (ctx: TurnContext) => {
       await prevBefore(ctx);
       if (ctx.rec.practice || isTrivialPrompt(ctx.prompt)) return;
-      const idx = ensureIndexed(ctx.project);
-      const stats = idx.stats();
-      const url = currentUrl();
-      const allowLive = hindsightUrl !== undefined || !isTestEnv();
-      if (!allowLive || !url) return;
-      const recalled = await recallHindsight(ctx.prompt, { url });
-      if (recalled.ok && recalled.facts.length) {
-        runs.events.emit(ctx.sessionId, "memory.recalled", {
-          hindsight: recalled.facts,
-          indexStats: { docs: stats.docs, ms: stats.ms },
-        });
-      }
+      ensureIndexed(ctx.project);
     },
     afterTurn: async (ctx: TurnContext, outcome: TurnOutcome) => {
       await prevAfter(ctx, outcome);
