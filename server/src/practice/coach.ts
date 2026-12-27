@@ -6,7 +6,7 @@ import { redactSecrets } from "../project-memory.ts";
 import type { Snapshots } from "../snapshots.ts";
 import type { Form } from "./types.ts";
 import { isForm, safeCommand } from "./forms.ts";
-import { antiMemorizationCheck } from "./rrsi-gate.ts";
+import { antiMemorizationCheck, artifactKindOf, isBlockedProposal } from "./rrsi-gate.ts";
 
 const DIFF_MAX = 12_000;
 export const REPLY_MAX = 4000;
@@ -107,8 +107,13 @@ function line(value: unknown): string | null {
   return text && text.length <= LINE_MAX && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(text) ? text : null;
 }
 
-/** The lesson in the coach's answer; null when there is none or it is not as asked. */
-export function readAnswer(reply: string, later: Candidate["later"], kind: Candidate["kind"] = "correction"): Lesson | null {
+/** The lesson in the coach's answer; null when there is none, it is memorized, or its hash was previously reverted/rejected. */
+export function readAnswer(
+  reply: string,
+  later: Candidate["later"],
+  kind: Candidate["kind"] = "correction",
+  opts: { dataDir?: string } = {},
+): Lesson | null {
   const raw = jsonIn(reply);
   const rule = line(raw?.rule);
   const must = line(raw?.must);
@@ -116,8 +121,9 @@ export function readAnswer(reply: string, later: Candidate["later"], kind: Candi
   const asked = isForm(raw.form) ? raw.form : "lesson";
   const formText = asked === "check" || asked === "tool" ? safeCommand(raw.formText) : asked === "lesson" ? null : line(raw.formText);
   const form = formText ? asked : "lesson";
-  const artifactKind = form === "check" ? "check" : form === "tool" ? "forge_tool" : form === "skill" ? "skill" : "rule";
+  const artifactKind = artifactKindOf(form);
   if (!antiMemorizationCheck(rule, { artifactKind }).ok) return null;
+  if (opts.dataDir && isBlockedProposal(opts.dataDir, artifactKind, rule, formText ?? undefined)) return null;
   const rest = { general: raw.general === true, must, form, ...(formText ? { formText } : {}) };
   // A fix that made a check pass has no message of his to point at, and its lesson must not describe the failure.
   if (kind === "repair") {

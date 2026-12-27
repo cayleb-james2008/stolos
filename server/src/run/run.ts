@@ -23,7 +23,7 @@ import { messageBlocks } from "./message.ts";
 import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
 import { hostOf, searchForRun } from "../picker-search.ts";
-import { buildTurnHost, recordCardEvidence, recordRunEvent, sendSteerToEngine } from "./run-host.ts";
+import { buildTurnHost, prepareWorktreeIfBlocked, recordCardEvidence, recordRunEvent, sendSteerToEngine } from "./run-host.ts";
 import { fireHook } from "./hooks.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
@@ -55,6 +55,7 @@ export class Run extends Session {
       fxHome: shared.fxHome,
       sessionId: () => this.agent.engine?.sessionId || this.rec().fxSessionId || "",
       watching: shared.watching,
+      authorModel: () => { const r = this.rec(); return r.connection && r.model ? r.connection + "/" + r.model : r.model; },
     });
     this.updates = new Updates({
       store: shared.store,
@@ -90,6 +91,7 @@ export class Run extends Session {
           turn: () => (this.turn?.signal.aborted ? null : this.turn),
           outside: () => (this.outside ??= new Outside(this.agent.project().path, this.asks)),
           note: () => this.agent.note,
+          project: () => this.agent.project().path,
           alone: () => Boolean(shared.store.getSession(id)?.practice),
           ...(shared.store.getSession(id)?.practice
             ? {}
@@ -104,18 +106,9 @@ export class Run extends Session {
     });
   }
 
-  private get log() {
-    return this.shared.events.eventsFor(this.id);
-  }
-
-  private cardsNow(): Cards {
-    return (this.cards ??= new Cards(this.agent.project().path));
-  }
-
-  private onCard(change: CardChange): void {
-    this.helpers.see(change.tool);
-    recordCardEvidence(this.turn, change);
-  }
+  private get log() { return this.shared.events.eventsFor(this.id); }
+  private cardsNow(): Cards { return (this.cards ??= new Cards(this.agent.project().path)); }
+  private onCard(change: CardChange): void { this.helpers.see(change.tool); recordCardEvidence(this.turn, change); }
 
   private async permission(params: unknown): Promise<unknown> {
     if (!this.turn || this.turn.signal.aborted) return { outcome: { outcome: "cancelled" } };
@@ -133,6 +126,7 @@ export class Run extends Session {
     if (this.busy) throw conflict("The run is busy; try again in a moment.");
     this.clearIdle();
     this.agent.project(); // says so when the folder is gone
+    prepareWorktreeIfBlocked(this.shared, this.id, this.emit);
     const unheard = unheardIn(this.log).filter((words) => words !== message);
     const turn = new Turn(this.host(), message, [...unheard, retold(message, images)]);
     this.turn = turn;
@@ -206,11 +200,7 @@ export class Run extends Session {
     this.move("idle");
     const failed = outcome.stopReason === "error" || outcome.stopReason === "connection_lost";
     this.syncStatus({ status: failed ? "error" : "idle", lastStopReason: outcome.stopReason });
-    try {
-      this.shared.store.compactSessionLog(this.id);
-    } catch {
-      // only upkeep
-    }
+    try { this.shared.store.compactSessionLog(this.id); } catch { /* only upkeep */ }
     this.scheduleIdle();
   }
 

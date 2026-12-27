@@ -14,9 +14,11 @@ export type IntakeClassification = {
   reason: string;
 };
 
-/** Short acknowledgements, ping turns, and wrap-up directives that never need skills or memory recall. */
+/** Short full-message acknowledgements and ping turns that never need skills or memory recall. */
 export const TRIVIAL_ACK =
-  /^(?:ok|okay|yes|yeah|yep|no|nope|sure|thanks|thank you|reply with\b|say\b|ping\b|continue\b|go ahead\b|looks good\b|sounds good\b|wrap up\b|finish up\b)/i;
+  /^(?:ok|okay|yes|yeah|yep|yup|no|nope|sure|thanks|thank you|thx|cool|got it|sounds good|looks good|looks fine|alright|fine|continue|go ahead|ping|test|done|wrap up|finish up)[.!?,;\s]*$/i;
+
+const REPLY_WITH_SHORT = /^(?:reply with|say)\s+[\w"'.!?-]{1,32}[.!?\s]*$/i;
 
 /** Simple single-file read, inspect, or 1-symbol rename/delete edits that should run with zero skill/memory bloat. */
 export const SIMPLE_FILE_OP =
@@ -39,7 +41,8 @@ const RESEARCH_QUESTION_RE =
 /** Classify a user request along Effort x Merge-Danger with guaranteed zero false positives on trivial asks. */
 export function classifyIntent(rawPrompt: string): IntakeClassification {
   const prompt = rawPrompt.trim();
-  if (!prompt || TRIVIAL_ACK.test(prompt) || SIMPLE_FILE_OP.test(prompt)) {
+  const isShortAck = (prompt.length <= 40 && TRIVIAL_ACK.test(prompt)) || REPLY_WITH_SHORT.test(prompt);
+  if (!prompt || isShortAck || SIMPLE_FILE_OP.test(prompt)) {
     return {
       path: "fast",
       effort: "trivial",

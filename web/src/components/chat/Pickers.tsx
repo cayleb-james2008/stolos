@@ -53,7 +53,11 @@ const Label = ({ text }: { text: string }) => (
 );
 
 function fallbackSession(pending: PendingChoice | undefined, connections: ConnectionInfo[]): SessionRec | null {
-  const firstReady = connections.find((c) => c.state === "ready" && c.models.length > 0);
+  const ready = connections.filter((c) => c.state === "ready" && c.models.length > 0);
+  const firstReady = ready.find((c) => {
+    const peak = quotaPeak(c);
+    return peak === null || peak < 95;
+  }) ?? ready[0];
   const connection = pending?.connection ?? firstReady?.id;
   const model = pending?.model ?? firstReady?.models[0]?.id;
   const mode = pending?.mode ?? "auto";

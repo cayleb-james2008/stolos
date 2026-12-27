@@ -216,6 +216,8 @@ export function matchProjectFuzzy(
       if (sq.length < 5 || (n === 1 && COMMON_ENGLISH.has(sq))) continue;
       const cPhon = phonetic(sq);
       for (const project of known) {
+        const segs = normSlug(project.name).split("-").filter(Boolean).length;
+        if (n > 1 && segs !== n) continue;
         const rsq = squash(project.name);
         if (rsq.length < 5 || PLATFORM_TOPICS.has(rsq) || Math.abs(rsq.length - sq.length) > 2) continue;
         const dist = levenshtein(sq, rsq);

@@ -1,6 +1,7 @@
 // From one corrected session to a kept rule, or to nothing. Every claim that is saved was measured here, and every
 // measurement is written down at once, so that a practice that is broken off goes on where it was.
 import type { Runs } from "../run/runs.ts";
+import { REMINDER } from "../run/prompt.ts";
 import { redactSecrets } from "../project-memory.ts";
 import { uid } from "../util.ts";
 import type { Candidate } from "./find.ts";
@@ -8,6 +9,8 @@ import type { Exam } from "./exams.ts";
 import type { Right, Rule } from "./learned.ts";
 import { START_WEIGHT, TRIES, verdict, type Counts } from "./odds.ts";
 import { ensureForm, formOf } from "./forms.ts";
+import { buildManifest, computeEvalManifestSha, saveManifest } from "./ahe-manifest.ts";
+import { artifactKindOf, evaluateRrsiGate, loadRrsiHistory, recordRrsiAttempt } from "./rrsi-gate.ts";
 import type { Model } from "./rehearse.ts";
 import { remember, similarJob } from "./lesson-match.ts";
 import {
@@ -174,7 +177,34 @@ export async function learnFrom(job: Job): Promise<Rule | null | undefined> {
   const spec = formOf(draft);
   const keptForm = spec && (await formEarns(job, source, exam, draft)) ? spec : null;
   const rule: Rule = keptForm ? { ...base, form: keptForm.kind, formText: draft.formText, formPath: keptForm.path } : base;
+  const kind = artifactKindOf(rule.form);
+  const evalSha = computeEvalManifestSha([{ sessionId: session.id, asked: candidate.asked, must: lesson.must }]);
+  const manifest = buildManifest({
+    projectId: source.projectId,
+    artifact_kind: kind,
+    title: rule.text.slice(0, 120),
+    proposal: rule.text,
+    ...(rule.formText ? { command: rule.formText } : {}),
+    target_traces: [session.id],
+    expected_flips: [{ trace_id: session.id, before: "fail", after: "pass", ...(rule.formText ? { check: rule.formText } : {}) }],
+    eval_manifest_sha256: evalSha,
+    revert_target: { kind, ...(rule.formPath ? { path: rule.formPath } : {}), rule_id: rule.id },
+    now,
+  });
+  const hist = loadRrsiHistory(runs.store.dir);
+  const blocked = hist.filter((e) => e.verdict === "reverted" || e.verdict === "rejected").map((e) => e.diff_sha256);
+  const withRate = rule.right.with[1] ? rule.right.with[0] / rule.right.with[1] : 0;
+  const withoutRate = rule.right.without[1] ? rule.right.without[0] / rule.right.without[1] : 0;
+  const gate = evaluateRrsiGate(
+    manifest,
+    { baselinePassRate: withoutRate, candidatePassRate: withRate, trials: Math.max(rule.right.with[1], 2), guardedRegressions: 0, baselineTokens: 0, candidateTokens: 0, reminderChars: REMINDER.length },
+    { iteration: 0, stallCount: 0, historyHashes: blocked, lockedEvalSha: evalSha },
+  );
+  recordRrsiAttempt(runs.store.dir, { at: now, diff_sha256: manifest.diff_sha256, manifest_id: manifest.id, rule_id: rule.id, verdict: gate.accepted ? "accepted" : "rejected", reasons: gate.reasons });
+  if (!gate.accepted) return null;
   const kept = runs.learned.add(rule);
+  if (!kept) return null;
+  saveManifest(runs.store.dir, { ...manifest, revert_target: { kind, ...(kept.formPath ? { path: kept.formPath } : {}), rule_id: kept.id } });
   if (kept.form && kept.form !== "lesson") {
     const ids = new Set([source.projectId, ...(kept.provedIn ?? []).map((p) => p.projectId), ...(kept.projectId ? [kept.projectId] : [])]);
     for (const id of ids) {

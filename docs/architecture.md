@@ -39,6 +39,33 @@ the key for OpenCode Go, OpenRouter or NVIDIA NIM. The MCP server has six tools:
 | `note` | Adds one dated line to the project's note in your notes folder. |
 | `search` | Searches past runs, project notes, lessons and skills with the picker, mid-job. |
 
+## Universal ACP engines
+
+`run/engine.ts` defines the engine contract (`start`, `prompt`, `steer`, `compact`, `setOption`, `close`).
+`acp/engine.ts` and `acp/adapters.ts` drive ACP v1 CLI engines (`opencode`, `codex`, `gemini`, `pi`) alongside
+`fx` (`run/engine.ts`) and Claude Code (`claude/engine.ts`), each sandboxed inside `bubblewrap` (`box-acp.ts`
+isolates host configs via `--tmp-overlay` or per-run binds and never mounts host `~/.gemini`). Live quota meters
+are probed via `acp/quota.ts`.
+
+## 4+2 Code-Mode MCP, Intake & 3-Tier Memory
+
+- **Intake & Voice Routing (`intake/classifier.ts`, `intake/spec.ts`, `intake/voice-aliases.ts`, `intake/oss-scout.ts`):**
+  Zero-FP trivial fast-path skips skills and Hindsight; substantive tasks receive a 4-line Task Spec and workspace-confined
+  OSS baseline vetting (`oss_scout`).
+- **4+2 Code-Mode Gateway (`run/door.ts`, `tool-servers/codemode.ts`):** Exposes 4 direct core box tools
+  (`check`, `ask_him`, `run_outside`, `plan`) plus 2 gateway tools (`tools_search`, `tools_run` with a strict
+  declarative JSON pipeline executor — zero `node:vm`/`eval`) indexing all connected MCP servers (`fleet` auto-trusted).
+- **3-Tier Memory (`memory.ts`, `memory-index.ts`, `memory-hindsight.ts`, `routes/memory.ts`):** Tier 1 Vault notes,
+  Tier 2 local `node:sqlite` FTS5 index across vault/skills/lessons/runs (excluding `vault/archive/`), and Tier 3 live
+  Hindsight episodic recall/retain with secret redaction and graceful offline fallback.
+- **Event-Triggered Online RSI (`practice/practice.ts`, `practice/rrsi-gate.ts`, `practice/ahe-manifest.ts`, `practice/ace-notes.ts`, `practice/trace-capture.ts`):**
+  Zero background polling timers on boot; passive friction capture feeds ACE working notes/bullets, falsifiable AHE
+  manifests, 7 RRSI regularizers (anti-memorization, `diff_sha256` anti-repeat, `REMINDER < 600` chars), and 1-click revert.
+- **Worktree Isolation, Dynamic Swarms & Drawers (`run/worktrees.ts`, `run/swarm-board.ts`, `run/routing.ts`, `run/wrap-up.ts`, `routes/workspace.ts`, `routes/terminal.ts`):**
+  Concurrent runs isolate in `~/Work/scratch/worktrees/`, big/multi-part runs use By-Job cross-family routing and a
+  JSONL swarm board, `"wrap up"` merges proven work and pins `[Continuity]` across `/compact`, and read-only Files,
+  Git/Worktree, Preview, and boxed Terminal drawers open on demand.
+
 ## Two engines
 
 `run/engine.ts` says what an engine has to do: start or resume, take a message, take words in the middle of the work,
@@ -247,13 +274,14 @@ POST bodies must be `application/json`.
 | Route | Methods and tails |
 | --- | --- |
 | `/api/` | GET `events`, `health`, `state`, `skills`, `search/runs`, `fs/list`, `connections`; POST `settings` |
-| `/api/connections/:id` | POST the key; POST `/forget` |
-| `/api/tools` | GET each tool server with its tools or why it does not answer; POST `/:name` with `{use}` as `ask`, `always` or `off` |
+| `/api/connections/:id` | POST the key; POST `/forget`; GET `/api/connections/engines` |
+| `/api/tools` | GET each tool server + Code-Mode token stats; POST `/:name` with `{use}` as `ask`, `always` or `off` |
+| `/api/memory` | GET `status`, `search?q=`, `hindsight?q=`; POST `retain`, `reindex` |
 | `/api/projects` | POST; GET `for?text=`; then `/:id/remove` (POST) |
-| `/api/learned` | GET; then `/:id/forget`, `/:id/everywhere` (POST) |
+| `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
-| `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name` |
-| `/api/sessions/:id/` | POST `warm`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove` |
+| `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/terminal/stream` |
+| `/api/sessions/:id/` | POST `warm`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `worktree/merge`, `worktree/discard`, `terminal/input`, `terminal/stop` |
 
 ## Your data
 

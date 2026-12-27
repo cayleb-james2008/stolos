@@ -1,5 +1,5 @@
 // Tier-3 live Hindsight episodic memory client (Node 26 built-in fetch + AbortController, zero deps).
-// Skips trivial prompts (0 ms / 0 tok); recalls with budget="low", max_tokens=700, 2200ms timeout,
+// Skips trivial prompts (0 ms / 0 tok); recalls with budget="low", max_tokens=700, 5000ms timeout,
 // Jaccard dedup (>= 0.75), and graceful offline fallback; async fire-and-forget retain with secret redaction.
 import { isTrivialPrompt } from "./memory-index.ts";
 import { redactSecrets } from "./project-memory.ts";
@@ -8,7 +8,7 @@ import type { HindsightFact } from "./types.ts";
 export const DEFAULT_HINDSIGHT_URL = "http://127.0.0.1:18888";
 export const DEFAULT_HINDSIGHT_BANK = "harness";
 export const DEFAULT_RECALL_TOKENS = 700;
-export const DEFAULT_RECALL_TIMEOUT_MS = 2200;
+export const DEFAULT_RECALL_TIMEOUT_MS = 5000;
 export const DEFAULT_DEDUP_THRESHOLD = 0.75;
 
 export type HindsightOptions = {

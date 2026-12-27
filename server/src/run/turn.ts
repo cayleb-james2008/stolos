@@ -159,10 +159,11 @@ export class Turn {
         if ((next = this.waiting())) continue;
         const changed = end !== start;
         if (!changed && !this.evidence.seen(end)) break;
+        if (wrapping()) break;
         host.phase("checking");
         const check = await this.evidence.proof(end, changed);
         beforeExit = null;
-        if (this.stopped) break;
+        if (this.stopped || wrapping()) break;
         if ((next = this.waiting())) continue;
         if (check && check.exit !== 0 && changed) {
           const before = await this.evidence.onStart(check.command, start, end);

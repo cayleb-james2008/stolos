@@ -91,14 +91,19 @@ export function continuitySummary(log: FleetEvent[]): ContinuitySummary {
 
 function continuityHeader(summary: ContinuitySummary): string {
   const lines: string[] = [];
+  if (summary.goal) lines.push(`Goal: ${summary.goal}`);
   if (summary.wrappedUp) lines.push(WRAP_UP_PIN);
   if (summary.worktree) lines.push(`Worktree: ${summary.worktree.branch} at ${summary.worktree.path} (base ${summary.worktree.baseRef})`);
   if (summary.decisions.length) lines.push(`Settled decisions: ${summary.decisions.join(" | ")}`);
   if (summary.openChecks.length) lines.push(`Open checks: ${summary.openChecks.join("; ")}`);
-  if (!lines.length) return "";
-  if (summary.goal) lines.unshift(`Goal: ${summary.goal}`);
   if (summary.modifiedFiles.length) lines.push(`Modified files: ${summary.modifiedFiles.join(", ")}`);
+  if (!lines.length) return "";
   return "[Continuity]\n" + lines.join("\n") + "\n\n";
+}
+
+/** Compact `[Continuity]` block injected right after explicit `/compact` so state & wrap-up pin survive. */
+export function continuityBlock(log: FleetEvent[]): string {
+  return redactSecrets(continuityHeader(continuitySummary(log)).trim());
 }
 
 /** Null when nothing was said yet. */

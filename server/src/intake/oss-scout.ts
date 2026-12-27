@@ -4,6 +4,8 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isSecretFolder, isSecretPath } from "../secret-files.ts";
+import { isSecretWorkspacePath, isSecretWorkspaceRoot, resolveWithin } from "../util.ts";
 
 export type OssCandidate = {
   name: string;
@@ -37,7 +39,11 @@ export type ScoutDeps = {
   fetch?: typeof fetch;
   exec?: (cmd: string, args: string[], timeoutMs: number) => Promise<{ ok: boolean; out: string; err: string }>;
   home?: string;
+  /** Active workspace root: when set, vetLocalTarget strictly confines reads inside this directory. */
+  projectRoot?: string;
 };
+
+const REPOMIX_SECRET_IGNORES = ".env,.env.*,*.pem,*.key,*id_rsa*,*id_ed25519*,*credentials*,*secret*,.git/**,.ssh/**";
 
 const PERMISSIVE_SPDX = new Set(["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense", "CC0-1.0"]);
 const COPYLEFT_OR_BLOCKED = new Set(["AGPL-3.0", "AGPL-3.0-only", "AGPL-3.0-or-later", "GPL-3.0", "NOASSERTION", "NONE", ""]);
@@ -139,9 +145,46 @@ export async function searchMcpRegistry(query: string, limit = 6, deps: ScoutDep
   }
 }
 
+function hasBlockedSegment(p: string): boolean {
+  const segs = p.split(path.sep).filter(Boolean);
+  return segs.some((seg) => {
+    const low = seg.toLowerCase();
+    return low === ".ssh" || low === ".gnupg" || low === ".aws" || low === ".env" || low.startsWith(".env.") || low === ".git" || isSecretFolder(seg);
+  });
+}
+
 /** Detect SPDX license of a local directory and vet for prompt-injection / tool-poisoning hazards. */
 export async function vetLocalTarget(targetDir: string, deps: ScoutDeps = {}): Promise<VetResult> {
-  const real = path.resolve(targetDir);
+  const raw = String(targetDir ?? "").trim();
+  const deny = (why: string): VetResult => ({ target: raw, license: null, permissive: false, scanner: "heuristic", warnings: [why], safe: false });
+  if (!raw || raw.includes("\0")) return deny("Invalid target path.");
+
+  let real: string;
+  if (deps.projectRoot) {
+    let rootReal: string;
+    try { rootReal = fs.realpathSync(deps.projectRoot); } catch { return deny("Workspace root is unavailable."); }
+    const confined = resolveWithin(rootReal, raw);
+    if (!confined) return deny("Blocked: target path escapes the active workspace.");
+    real = confined;
+    if (isSecretWorkspacePath(rootReal, real) || isSecretWorkspacePath(rootReal, path.resolve(rootReal, raw))) {
+      return deny("Blocked: target is a secret or hidden workspace path.");
+    }
+  } else {
+    const abs = path.resolve(raw);
+    try { real = fs.realpathSync(abs); } catch { return deny("Target path does not exist."); }
+  }
+
+  const absRaw = path.resolve(deps.projectRoot ?? process.cwd(), raw);
+  if (
+    isSecretWorkspaceRoot(absRaw) || isSecretWorkspaceRoot(real)
+    || hasBlockedSegment(absRaw) || hasBlockedSegment(real)
+    || isSecretPath(raw.split(path.sep).join("/"))
+  ) {
+    return deny("Blocked: secret or credential directories cannot be vetted.");
+  }
+  let stat: fs.Stats;
+  try { stat = fs.statSync(real); } catch { return deny("Target path does not exist."); }
+  if (!stat.isDirectory()) return deny("Target path must be a directory.");
   const warnings: string[] = [];
   let license: string | null = null;
 
@@ -188,11 +231,11 @@ export async function vetLocalTarget(targetDir: string, deps: ScoutDeps = {}): P
     }
   }
 
-  // Optional compact repomix preview for architecture inspection.
+  // Optional compact repomix preview for architecture inspection (always excludes secret files).
   let preview: string | undefined;
   const repomix = findBin("repomix", deps.home);
-  if (repomix && fs.existsSync(real) && fs.statSync(real).isDirectory()) {
-    const packed = await doExec(repomix, ["--stdout", "--style", "plain", "--no-file-summary", real], 12_000);
+  if (repomix) {
+    const packed = await doExec(repomix, ["--stdout", "--style", "plain", "--no-file-summary", "--ignore", REPOMIX_SECRET_IGNORES, real], 12_000);
     if (packed.ok && packed.out.trim()) preview = packed.out.slice(0, 8000);
   }
 

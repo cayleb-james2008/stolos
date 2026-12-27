@@ -14,6 +14,7 @@ import type { Cost, EvolutionSummary, Last, Pending, Retired, Rule } from "./lea
 import { TOKENS_A_DAY } from "./odds.ts";
 import { Refused, type Model } from "./rehearse.ts";
 import { TooBig } from "./stage.ts";
+import { AceBulletStore, SessionAceNotes } from "./ace-notes.ts";
 import { captureTurnTrace, isNeverRepeatRequest, readTraces, recurringClusters } from "./trace-capture.ts";
 
 const MINUTE = 60_000;
@@ -45,7 +46,10 @@ export function modelFor(rec: SessionRec): Model | null {
   return null;
 }
 
-const underUsageCap = (info: { usage?: ConnectionInfo["usage"] }): boolean => !info.usage?.some((w) => w.percent > USAGE_MAX);
+const underUsageCap = (info: { usage?: ConnectionInfo["usage"]; quota?: ConnectionInfo["quota"] }): boolean => {
+  const meters = info.quota?.length ? info.quota : info.usage ?? [];
+  return !meters.some((w) => w.percent > USAGE_MAX);
+};
 
 /** Pick any ready model across connected services (free preferred first; never deadlocked on unkeyed OR/NIM). */
 export function readyModelOf(list: Array<Omit<ConnectionInfo, "id"> & { id: string }>): Model | null {
@@ -65,6 +69,8 @@ export function readyModelOf(list: Array<Omit<ConnectionInfo, "id"> & { id: stri
 type Found = { session: SessionRec; candidates: Candidate[]; model: Model };
 
 export class Practice {
+  readonly aceNotes = new SessionAceNotes();
+  readonly aceBullets: AceBulletStore;
   private runs: Runs;
   private idleMs: number;
   private timer: NodeJS.Timeout | null = null;
@@ -78,6 +84,7 @@ export class Practice {
 
   constructor(runs: Runs, opts: { idleMs?: number } = {}) {
     this.runs = runs;
+    this.aceBullets = new AceBulletStore(runs.store.dir);
     this.idleMs = opts.idleMs ?? idleSetting();
     runs.onAsked = () => this.interrupt();
     runs.beforeDispose = () => this.close();
@@ -119,15 +126,25 @@ export class Practice {
     await this.current?.done;
   }
 
-  /** Event-triggered passive trace capture on turn end; triggers one pass on never-repeat or >= 2-run cluster. */
+  /** Event-triggered passive trace capture + ACE working notes on turn end; triggers one pass on never-repeat or >= 2-run cluster. */
   onTurnEnded(ctx: TurnContext): void {
     if (this.closed || ctx.rec.hidden || ctx.rec.practice) return;
     const events = this.runs.events.eventsFor(ctx.sessionId);
     const captured = captureTurnTrace(this.runs.store.dir, { sessionId: ctx.sessionId, projectId: ctx.rec.projectId, turnId: ctx.turnId, events });
+    const modelKey = ctx.rec.connection && ctx.rec.model ? `${ctx.rec.connection}/${ctx.rec.model}` : ctx.rec.model || "default";
+    for (const trace of captured) {
+      this.aceNotes.add(ctx.sessionId, trace.summary, trace.kind === "never_repeat" ? "decision" : "trap");
+    }
     if (!this.runs.store.practiceOn()) return;
     const explicit = isNeverRepeatRequest(ctx.prompt) || captured.some((t) => t.kind === "never_repeat");
     const clusters = captured.length ? recurringClusters(readTraces(this.runs.store.dir, { projectId: ctx.rec.projectId }), 2) : [];
-    if (explicit || clusters.length > 0) queueMicrotask(() => void this.trigger({ sessionId: ctx.sessionId, reason: explicit ? "never_repeat" : "cluster" }));
+    if (explicit || clusters.length > 0) {
+      for (const note of this.aceNotes.list(ctx.sessionId)) {
+        this.aceBullets.promoteWorkingNote(this.aceNotes, ctx.sessionId, note.id, { projectId: ctx.rec.projectId, modelKey });
+      }
+      this.aceBullets.prune();
+      queueMicrotask(() => void this.trigger({ sessionId: ctx.sessionId, reason: explicit ? "never_repeat" : "cluster" }));
+    }
   }
 
   /** Event-triggered / manual evolution run (no idle wait required). */

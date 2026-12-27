@@ -19,7 +19,8 @@ import { ensureForm, formNote } from "../practice/forms.ts";
 import { classifyIntent } from "../intake/classifier.ts";
 import { formatIntakeSpec, synthesizeSpec } from "../intake/spec.ts";
 import { loadVoiceAliases, normalizeVoiceText } from "../intake/voice-aliases.ts";
-import { isWrapUpIntent } from "./wrap-up.ts";
+import { continuityBlock } from "./handover.ts";
+import { hasWrapUpInLog, isWrapUpIntent } from "./wrap-up.ts";
 
 type Order = { name: string; where: string };
 
@@ -139,11 +140,15 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
     }
   }
 
+  let sessionEvents: ReturnType<Shared["events"]["eventsFor"]> = [];
+  try { sessionEvents = shared.events?.eventsFor?.(id) ?? []; } catch { sessionEvents = []; }
+
   let kept = "";
   if (message && !practice && takeCompacted(id)) {
     try {
-      const events = shared.events.eventsFor(id);
-      kept = keptForSession(events, hostOf(shared, projectId, project.path, id, turnId));
+      const continuity = continuityBlock(sessionEvents);
+      const pickedBack = keptForSession(sessionEvents, hostOf(shared, projectId, project.path, id, turnId));
+      kept = [continuity, pickedBack].filter(Boolean).join("\n\n");
     } catch {
       kept = "";
     }
@@ -151,7 +156,8 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
 
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
   const modelKey = rec.connection && rec.model ? rec.connection + "/" + rec.model : undefined;
-  const split = message && !practice && !isWrapUpIntent(message) ? splitRequest(message, shared.store?.dir ?? "", modelKey) : "";
+  const wrapped = isWrapUpIntent(message) || hasWrapUpInLog(sessionEvents);
+  const split = message && !practice && !wrapped ? splitRequest(message, shared.store?.dir ?? "", modelKey) : "";
   const reminder = [REMINDER, look, picked].filter(Boolean).join("\n");
   const form = practice?.form ? formNote(practice.form) : "";
   return [
