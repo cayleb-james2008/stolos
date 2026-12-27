@@ -1,11 +1,11 @@
-// Each model connection in words, its allowance when the server knows it, and a key box when one is missing.
+// Each model connection in words, its allowance meters when known, and a key box when one is missing.
 import { useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { resetsIn } from "@/lib/format";
 import { errText } from "@/lib/api";
 import type { Connections } from "@/app/useConnections";
-import type { ConnectionInfo } from "@/lib/types";
+import type { ConnectionInfo, QuotaMeter } from "@/lib/types";
 
 const STATES = {
   ready: ["Connected", "good"],
@@ -14,20 +14,32 @@ const STATES = {
   error: ["Not working", "bad"],
 } as const;
 
-/** Services he signs in to elsewhere: there is no key to give and none to take away. */
-const SIGN_IN = ["claude", "chatgpt"];
+/** Services he signs in to locally: there is no key to give and none to take away. */
+const SIGN_IN = ["claude", "chatgpt", "codex", "opencode", "google", "gemini", "pi"];
 const WHERE: Record<string, string> = {
   "opencode-go": "opencode.ai, Console, API keys",
   openrouter: "openrouter.ai, Settings, Keys",
   "nvidia-nim": "build.nvidia.com, API Keys",
 };
 
+function metersFor(c: ConnectionInfo): QuotaMeter[] {
+  const seen = new Set<string>();
+  const out: QuotaMeter[] = [];
+  for (const m of [...(c.quota ?? []), ...(c.usage ?? [])]) {
+    if (seen.has(m.label)) continue;
+    seen.add(m.label);
+    out.push(m);
+  }
+  return out;
+}
+
 function Connection({ c, connections }: { c: ConnectionInfo; connections: Connections }) {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [word, tone] = STATES[c.state] ?? STATES.error;
-  const needsKey = c.state !== "ready" && !SIGN_IN.includes(c.id);
+  const needsKey = c.state === "needs-key" || (c.state !== "ready" && !SIGN_IN.includes(c.id));
+  const meters = metersFor(c);
 
   const connect = async (e: FormEvent) => {
     e.preventDefault();
@@ -46,7 +58,7 @@ function Connection({ c, connections }: { c: ConnectionInfo; connections: Connec
         <Badge tone={tone}>{word}</Badge>
       </div>
       {c.note && <p className="break-words text-ink-2">{c.note}</p>}
-      {c.usage?.map((u) => (
+      {meters.map((u) => (
         <div key={u.label} className="space-y-1.5">
           <div className="flex justify-between gap-2 text-meta">
             <span className="text-ink-2">{u.label}</span>

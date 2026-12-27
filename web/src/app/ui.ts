@@ -1,5 +1,6 @@
 // The few places one part of the screen opens another.
 import { createContext, useContext } from "react";
+import type { DrawerId } from "@/lib/types";
 import type { Actions } from "./useActions.ts";
 
 export type Ui = {
@@ -12,6 +13,10 @@ export type Ui = {
   openModels: () => void;
   /** Bring the full question into view in the chat. */
   showAsk: (id: string) => void;
+  activeDrawer: DrawerId | null;
+  openDrawer: (id: DrawerId) => void;
+  toggleDrawer: (id: DrawerId) => void;
+  closeDrawer: () => void;
 };
 
 export const UiContext = createContext<Ui | null>(null);
