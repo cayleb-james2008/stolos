@@ -123,6 +123,7 @@ export function readAnswer(
   const form = formText ? asked : "lesson";
   const artifactKind = artifactKindOf(form);
   if (!antiMemorizationCheck(rule, { artifactKind }).ok) return null;
+  if (formText && !antiMemorizationCheck(formText, { artifactKind }).ok) return null;
   if (opts.dataDir && isBlockedProposal(opts.dataDir, artifactKind, rule, formText ?? undefined)) return null;
   const rest = { general: raw.general === true, must, form, ...(formText ? { formText } : {}) };
   // A fix that made a check pass has no message of his to point at, and its lesson must not describe the failure.

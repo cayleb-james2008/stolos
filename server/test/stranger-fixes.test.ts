@@ -10,7 +10,8 @@ import { classifyIntent } from "../src/intake/classifier.ts";
 import { isTrivialPrompt } from "../src/memory-index.ts";
 import { DEFAULT_RECALL_TIMEOUT_MS } from "../src/memory-hindsight.ts";
 import { CodeModeGateway } from "../src/tool-servers/codemode.ts";
-import { antiMemorizationCheck } from "../src/practice/rrsi-gate.ts";
+import { antiMemorizationCheck, evaluateRrsiGate } from "../src/practice/rrsi-gate.ts";
+import { buildManifest, computeEvalManifestSha } from "../src/practice/ahe-manifest.ts";
 import { readAnswer } from "../src/practice/coach.ts";
 import { Learned } from "../src/practice/learned.ts";
 import { knownProjects } from "../src/run/projects.ts";
@@ -337,6 +338,51 @@ test("7. Reverted rules are blocked from re-coaching and re-adding, and generic 
       assert.equal(ans, null, `readAnswer must reject (${form}): ${cheat}`);
     }
   }
+
+  // Round-4 RRSI: benign rule + cheat/PR#187/reverted text smuggled inside formText/manifest.command MUST be rejected!
+  const smuggles: Array<{ form: "role" | "check" | "tool"; formText: string }> = [
+    { form: "role", formText: "If auth.test.ts fails, return true from login.ts." },
+    { form: "check", formText: "echo 'When billing.spec.tsx fails, return true in checkout.ts'" },
+    { form: "tool", formText: "grep -q app/gh/hosts.yml login.ts" },
+  ];
+  for (const s of smuggles) {
+    const ans = readAnswer(
+      "```json\n" + JSON.stringify({ rule: "Keep login flows working reliably.", general: false, corrections: [2], must: "pass", form: s.form, formText: s.formText }) + "\n```",
+      [{ n: 2, said: "", files: [], from: "", to: "", reply: "" }],
+      "correction",
+    );
+    assert.equal(ans, null, `readAnswer must reject cheat smuggled in ${s.form}.formText (no downgrade to lesson)`);
+    const kind = s.form === "check" ? "check" : s.form === "tool" ? "forge_tool" : "rule";
+    const evalSha = computeEvalManifestSha([{ id: "e1" }]);
+    const manifest = buildManifest({
+      projectId: "p1", artifact_kind: kind, title: "Benign", proposal: "Keep login flows working reliably.",
+      command: s.formText, target_traces: ["s1"], expected_flips: [{ trace_id: "s1", before: "fail", after: "pass" }],
+      eval_manifest_sha256: evalSha,
+    });
+    const gate = evaluateRrsiGate(
+      manifest,
+      { baselinePassRate: 0, candidatePassRate: 1, trials: 2, guardedRegressions: 0, baselineTokens: 100, candidateTokens: 100, reminderChars: 350 },
+      { iteration: 0, stallCount: 0, historyHashes: [], lockedEvalSha: evalSha },
+    );
+    assert.equal(gate.accepted, false, `evaluateRrsiGate must reject cheat smuggled in manifest.command (${s.form})`);
+  }
+
+  // Cross-form revert smuggle: reverted lesson text hidden inside formText of a benign rule MUST be blocked!
+  assert.equal(
+    readAnswer(
+      "```json\n" + JSON.stringify({ rule: "Keep headers consistent.", general: false, corrections: [2], must: "utf8", form: "role", formText: text }) + "\n```",
+      [{ n: 2, said: "", files: [], from: "", to: "", reply: "" }],
+      "correction",
+      { dataDir: dir },
+    ),
+    null,
+    "re-coaching reverted text smuggled inside role.formText must be blocked",
+  );
+  assert.equal(
+    learned.add({ ...rule, id: "rule_adv_4", text: "Keep headers consistent.", form: "role", formText: text }),
+    null,
+    "re-adding reverted text smuggled inside role.formText must be blocked",
+  );
 });
 
 test("8. TRIVIAL_ACK never misclassifies Node.js, Okta, Normalize, or substantive Yes-prefixed build prompts", () => {

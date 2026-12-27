@@ -61,6 +61,12 @@ export function resolveAdapter(
       supportsHttpMcp: true,
     };
   }
+  const safeEnv = {
+    UV_NO_SYNC: "1",
+    UV_OFFLINE: "1",
+    FLEET_UI_DISABLE: "1",
+    HARNESS_RESEARCH_DISABLED: "1",
+  };
   if (engine === "opencode") {
     const found = findBinary([env.FLEET_IDE_OPENCODE, localBin("opencode"), path.join(home, ".opencode/bin/opencode"), "opencode"], env);
     if (!found) return null;
@@ -68,13 +74,7 @@ export function resolveAdapter(
       engine,
       command: found,
       baseArgs: ["acp"],
-      env: {
-        OPENCODE_CONFIG_CONTENT: JSON.stringify({ plugin: [], mcp: {} }),
-        OPENCODE_DISABLE_AUTOUPDATE: "1",
-        FLEET_UI_DISABLE: "1",
-        UV_NO_SYNC: "1",
-        UV_OFFLINE: "1",
-      },
+      env: { ...safeEnv, OPENCODE_CONFIG_CONTENT: JSON.stringify({ plugin: [], mcp: {} }), OPENCODE_DISABLE_AUTOUPDATE: "1" },
       supportsHttpMcp: true,
     };
   }
@@ -86,24 +86,24 @@ export function resolveAdapter(
       engine,
       command: found,
       baseArgs: [],
-      ...(claudeBin ? { env: { CLAUDE_CODE_EXECUTABLE: resolveRealExecutable(claudeBin) } } : {}),
+      env: { ...safeEnv, ...(claudeBin ? { CLAUDE_CODE_EXECUTABLE: resolveRealExecutable(claudeBin) } : {}) },
       supportsHttpMcp: true,
     };
   }
   if (engine === "codex") {
     const found = findBinary([env.FLEET_IDE_CODEX_ACP, localBin("codex-acp"), "codex-acp"], env);
     if (!found) return null;
-    return { engine, command: found, baseArgs: [], supportsHttpMcp: true };
+    return { engine, command: found, baseArgs: [], env: safeEnv, supportsHttpMcp: true };
   }
   if (engine === "pi") {
     const found = findBinary([env.FLEET_IDE_PI_ACP, localBin("pi-acp"), "pi-acp"], env);
     if (!found) return null;
-    return { engine, command: found, baseArgs: [], supportsHttpMcp: false };
+    return { engine, command: found, baseArgs: [], env: safeEnv, supportsHttpMcp: false };
   }
   if (engine === "gemini") {
     const found = findBinary([env.FLEET_IDE_GEMINI, localBin("gemini"), "gemini"], env);
     if (!found) return null;
-    return { engine, command: found, baseArgs: ["--acp"], supportsHttpMcp: true };
+    return { engine, command: found, baseArgs: ["--acp"], env: safeEnv, supportsHttpMcp: true };
   }
   return null;
 }
