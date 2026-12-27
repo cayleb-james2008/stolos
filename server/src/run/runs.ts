@@ -9,7 +9,7 @@ import { boxStatus } from "../box.ts";
 import { openPort } from "../box-port.ts";
 import type { Snapshots } from "../snapshots.ts";
 import { forgetFolder } from "../claude/folder.ts";
-import type { Connections } from "../connections.ts";
+import { pickDefaultModel, type Connections } from "../connections.ts";
 import { normalizePromptImages } from "../tools.ts";
 import { listSkills } from "../fleet.ts";
 import { keepLesson } from "../memory.ts";
@@ -137,7 +137,13 @@ export class Runs {
     const now = Date.now();
     // Before he has picked a model fx uses its own. The last run that did says which, so the screen can name it.
     const own = this.store.state.sessions.findLast((s) => s.model && !s.connection);
-    const model = this.store.state.settings?.model ?? (own && { model: own.model, provider: own.provider });
+    let model: Partial<SessionRec> | undefined = this.store.state.settings?.model ?? (own && { model: own.model, provider: own.provider });
+    if (!model && this.connections) {
+      try {
+        const picked = pickDefaultModel(await this.connections.list());
+        if (picked) model = picked;
+      } catch { /* fall back to fx default */ }
+    }
     const rec: SessionRec = { id: uid("ses"), projectId, fxSessionId: null, title: "Untitled run", createdAt: now, updatedAt: now, status: "idle", mode: "auto", turns: 0, ...model };
     this.store.addSession(rec);
     const run = this.run(rec.id);

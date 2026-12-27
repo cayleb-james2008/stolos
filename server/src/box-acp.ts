@@ -54,9 +54,21 @@ export function acpMounts(spec: AcpBoxSpec, opts?: AcpMountOpts): string[] {
   if (spec.engine === "opencode") {
     const runeCli = join(home, ".local/share/rune-opencode");
     if (existsSync(runeCli)) args.push("--ro-bind-try", runeCli, runeCli);
+    const shareTarget = join(home, ".local/share/opencode");
+    // NEVER --tmp-overlay ~/.local/share/opencode (host opencode.db can be 14+ GB and blows RAM tmpfs / times out).
+    if (spec.runDir) {
+      const isolated = join(spec.runDir, "opencode-share");
+      mkdirSync(isolated, { recursive: true, mode: 0o700 });
+      args.push("--bind", isolated, shareTarget);
+    } else {
+      args.push("--tmpfs", shareTarget);
+    }
+    for (const rel of ["auth.json", "bin"]) {
+      const src = join(shareTarget, rel);
+      if (existsSync(src)) args.push("--ro-bind-try", resolveRealExecutable(src), src);
+    }
     args.push(
       ...overlayOrTmpfs(join(home, ".config/opencode"), check),
-      ...overlayOrTmpfs(join(home, ".local/share/opencode"), check),
       ...overlayOrTmpfs(join(home, ".local/state/opencode"), check),
     );
   } else if (spec.engine === "codex") {

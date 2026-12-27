@@ -156,7 +156,7 @@ export async function hindsightStatus(opts: { url?: string; bank?: string; timeo
   const bank = opts.bank ?? DEFAULT_HINDSIGHT_BANK;
   if (!url) return { online: false, url: "", bank, ms: 0, error: "disabled" };
   const started = performance.now();
-  const ctl = timedAbort(opts.timeoutMs ?? 800);
+  const ctl = timedAbort(opts.timeoutMs ?? 1500);
   try {
     const resp = await fetch(`${url}/health`, { signal: ctl.signal });
     const ms = +(performance.now() - started).toFixed(1);

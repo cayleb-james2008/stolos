@@ -27,8 +27,9 @@ A click on a local address in a reply opens that one port of the box on this com
 (`box-port.ts`), under another number when the port is taken here. While that server runs, the box
 stays, for up to 8 hours after the last click.
 
-From inside the box the one host port reaches two things: a small MCP server, and a proxy that adds
-the key for OpenCode Go, OpenRouter or NVIDIA NIM. The MCP server has six tools:
+From inside the box the one host port reaches two things: a compact 4+2 Code-Mode MCP server, and a proxy that adds
+the key for OpenCode Go, OpenRouter or NVIDIA NIM. With Code-Mode on (default), the agent gets 4 direct core tools
+plus 2 gateway tools (`tools_search`, `tools_run`) over `note`, `search`, `oss_scout`, and all connected external MCP servers:
 
 | Tool | What it does for the agent |
 | --- | --- |
@@ -36,8 +37,8 @@ the key for OpenCode Go, OpenRouter or NVIDIA NIM. The MCP server has six tools:
 | `run_outside` | Asks you for one exact command outside the box, and runs it once if you agree. |
 | `ask_him` | Puts a question that only you can answer on a card, and waits. |
 | `plan` | Shows the steps of a big job. |
-| `note` | Adds one dated line to the project's note in your notes folder. |
-| `search` | Searches past runs, project notes, lessons and skills with the picker, mid-job. |
+| `tools_search` | Searches `note`, `search`, `oss_scout`, and all connected MCP servers on demand. |
+| `tools_run` | Runs a single tool or declarative JSON pipeline (zero `node:vm`/`eval`) with ~95% schema savings. |
 
 ## Universal ACP engines
 
@@ -157,15 +158,17 @@ says which model it moved to. It never falls back to a paid or metered model (Ch
 marked free on OpenRouter or OpenCode Go), and with no free model left the turn stops cleanly and says so. A
 paid plan that is used up also goes on only with a free model. Your default model is not changed.
 
-A second run in the same folder waits for the first and asks whether to start anyway. If you say so,
+A second run on a committed git repo automatically isolates in its own worktree under `~/Work/scratch/worktrees/`
+(`run/worktrees.ts`), so both runs work cleanly in parallel without collisions and merge back only when proven. In a
+non-git or uncommitted folder, a second run waits for the first and asks whether to start anyway; if you say so,
 both work in it at once: both results name the other run (`shared`), Undo is left out except for lost
 files that no snapshot holds, neither repairs a check that broke, and practice leaves such turns out.
 
 ## Practice
 
-When no run is working and nothing was asked for 3 minutes (`FLEET_IDE_PRACTICE_MS`, 0 turns it off), Stolos takes a
-session with something to learn from: a correction of any request in the run, or work that proved itself when a check
-failed, the agent fixed it, and the same check passed:
+Practice is event-triggered by default (`FLEET_IDE_PRACTICE_MS` defaults to `0`, zero background polling timers on
+boot; setting a positive value enables idle polling). Friction traces are captured passively at turn end, and an
+evolution pass triggers on explicit `"Never repeat this"`, a `>= 2`-run recurring cluster, or manual `/api/learned/trigger`:
 
 1. A hidden run reads it and names the rule that would have avoided the correction (or the change that made the fix
    work), and what any good answer to that request has to meet.

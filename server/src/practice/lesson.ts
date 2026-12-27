@@ -9,8 +9,8 @@ import type { Exam } from "./exams.ts";
 import type { Right, Rule } from "./learned.ts";
 import { START_WEIGHT, TRIES, verdict, type Counts } from "./odds.ts";
 import { ensureForm, formOf } from "./forms.ts";
-import { buildManifest, computeEvalManifestSha, saveManifest } from "./ahe-manifest.ts";
-import { artifactKindOf, evaluateRrsiGate, loadRrsiHistory, recordRrsiAttempt } from "./rrsi-gate.ts";
+import { buildManifest, computeEvalManifestSha, computeTextSha, saveManifest } from "./ahe-manifest.ts";
+import { artifactKindOf, evaluateRrsiGate, recordRrsiAttempt, rejectedHashes } from "./rrsi-gate.ts";
 import type { Model } from "./rehearse.ts";
 import { remember, similarJob } from "./lesson-match.ts";
 import {
@@ -191,17 +191,17 @@ export async function learnFrom(job: Job): Promise<Rule | null | undefined> {
     revert_target: { kind, ...(rule.formPath ? { path: rule.formPath } : {}), rule_id: rule.id },
     now,
   });
-  const hist = loadRrsiHistory(runs.store.dir);
-  const blocked = hist.filter((e) => e.verdict === "reverted" || e.verdict === "rejected").map((e) => e.diff_sha256);
+  const blocked = [...rejectedHashes(runs.store.dir)];
   const withRate = rule.right.with[1] ? rule.right.with[0] / rule.right.with[1] : 0;
   const withoutRate = rule.right.without[1] ? rule.right.without[0] / rule.right.without[1] : 0;
+  const textHash = computeTextSha(rule.text);
   const gate = evaluateRrsiGate(
     manifest,
     { baselinePassRate: withoutRate, candidatePassRate: withRate, trials: Math.max(rule.right.with[1], 2), guardedRegressions: 0, baselineTokens: 0, candidateTokens: 0, reminderChars: REMINDER.length },
     { iteration: 0, stallCount: 0, historyHashes: blocked, lockedEvalSha: evalSha },
   );
-  recordRrsiAttempt(runs.store.dir, { at: now, diff_sha256: manifest.diff_sha256, manifest_id: manifest.id, rule_id: rule.id, verdict: gate.accepted ? "accepted" : "rejected", reasons: gate.reasons });
-  if (!gate.accepted) return null;
+  recordRrsiAttempt(runs.store.dir, { at: now, diff_sha256: manifest.diff_sha256, text_sha256: textHash, manifest_id: manifest.id, rule_id: rule.id, verdict: gate.accepted ? "accepted" : "rejected", reasons: gate.reasons });
+  if (!gate.accepted || blocked.includes(textHash)) return null;
   const kept = runs.learned.add(rule);
   if (!kept) return null;
   saveManifest(runs.store.dir, { ...manifest, revert_target: { kind, ...(kept.formPath ? { path: kept.formPath } : {}), rule_id: kept.id } });

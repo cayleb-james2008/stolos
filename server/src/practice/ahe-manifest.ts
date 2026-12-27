@@ -63,6 +63,11 @@ export function computeDiffSha(artifactKind: ArtifactKind, proposal: string, com
   return sha256(norm);
 }
 
+/** Form-agnostic content hash so reverting a rule also blocks re-adding the same text under another artifact kind. */
+export function computeTextSha(proposal: string): string {
+  return sha256(proposal.replace(/\s+/g, " ").trim().toLowerCase());
+}
+
 /**
  * Deterministic-first artifact selector:
  * 1. check (ast-grep / deterministic shell verifier)

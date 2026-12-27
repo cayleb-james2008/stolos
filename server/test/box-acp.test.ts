@@ -14,17 +14,30 @@ function fakeHome(t: { after: (fn: () => void) => void }): string {
   return dir;
 }
 
-test("opencode mounts rune-opencode read-only and uses tmp-overlay on config/share/state when overlayfs works", (t) => {
+test("opencode mounts rune-opencode RO, isolates share via tmpfs/bind (never tmp-overlay) with only auth.json/bin", (t) => {
   const home = fakeHome(t);
-  for (const rel of [".local/share/rune-opencode", ".config/opencode", ".local/share/opencode", ".local/state/opencode"]) {
+  for (const rel of [".local/share/rune-opencode", ".config/opencode", ".local/share/opencode/bin", ".local/state/opencode"]) {
     fs.mkdirSync(path.join(home, rel), { recursive: true });
   }
+  fs.writeFileSync(path.join(home, ".local/share/opencode/auth.json"), "{}\n");
+  fs.writeFileSync(path.join(home, ".local/share/opencode/opencode.db"), "HUGE_DB_SENTINEL\n");
+
   const args = acpMounts({ engine: "opencode" }, { home, overlayCheck: () => true });
   const joined = args.join(" ");
   assert.match(joined, /--ro-bind-try .*rune-opencode .*rune-opencode/);
+  assert.match(joined, /--tmpfs .*\.local\/share\/opencode/);
+  assert.doesNotMatch(joined, /--tmp-overlay .*\.local\/share\/opencode/, "must NEVER --tmp-overlay ~/.local/share/opencode");
+  assert.match(joined, /--ro-bind-try .*\.local\/share\/opencode\/auth\.json .*\.local\/share\/opencode\/auth\.json/);
+  assert.match(joined, /--ro-bind-try .*\.local\/share\/opencode\/bin .*\.local\/share\/opencode\/bin/);
+  assert.doesNotMatch(joined, /opencode\.db/, "must never expose host opencode.db");
   assert.match(joined, /--overlay-src .*\.config\/opencode --tmp-overlay .*\.config\/opencode/);
-  assert.match(joined, /--overlay-src .*\.local\/share\/opencode --tmp-overlay .*\.local\/share\/opencode/);
   assert.match(joined, /--overlay-src .*\.local\/state\/opencode --tmp-overlay .*\.local\/state\/opencode/);
+
+  const runDir = path.join(home, "run-oc");
+  const withRun = acpMounts({ engine: "opencode", runDir }, { home, overlayCheck: () => true });
+  assert.match(withRun.join(" "), /--bind .*run-oc\/opencode-share .*\.local\/share\/opencode/);
+  assert.doesNotMatch(withRun.join(" "), /--tmp-overlay .*\.local\/share\/opencode/);
+  assert.ok(fs.existsSync(path.join(runDir, "opencode-share")));
 });
 
 test("codex and pi fall back to tmpfs when overlayfs is unavailable or dir missing", (t) => {

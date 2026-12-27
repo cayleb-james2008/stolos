@@ -55,6 +55,36 @@ test("1. oss_scout strictly confines vetLocalTarget inside projectRoot and block
   const okRes = await vetLocalTarget(validSub, { projectRoot: proj, exec: async () => ({ ok: false, out: "", err: "" }) });
   assert.equal(okRes.permissive, true);
   assert.equal(okRes.safe, true);
+
+  // Round-2 security: nested secrets & escaping symlinks inside a valid subdir must NEVER leak.
+  const nestedSsh = path.join(validSub, "nested", ".ssh");
+  const keyDir = path.join(validSub, "kalshi-keys");
+  const legitSub = path.join(proj, "legit-sub");
+  for (const d of [nestedSsh, keyDir, legitSub]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(nestedSsh, "config"), "NESTED_SSH_CONFIG_CANARY_101\n");
+  fs.writeFileSync(path.join(keyDir, "prod.txt"), "KEYFOLDER_CANARY_888\n");
+  fs.writeFileSync(path.join(validSub, "token.txt"), "TOKEN_TXT_CANARY_555\n");
+  fs.writeFileSync(path.join(validSub, "key.json"), '{"k":"KEY_JSON_CANARY_777"}\n');
+  fs.writeFileSync(path.join(validSub, "auth.json"), '{"a":"AUTH_JSON_SECRET_CANARY_999"}\n');
+  fs.writeFileSync(path.join(validSub, "wallet.json"), '{"w":"WALLET_CANARY_333"}\n');
+  fs.writeFileSync(path.join(validSub, "index.ts"), "export const ok = 1;\n");
+  fs.writeFileSync(path.join(outside, "canary-pkg.json"), JSON.stringify({ license: "OUTSIDE_LEAK_CANARY_PKG_777" }));
+  fs.symlinkSync(path.join(outside, "canary-pkg.json"), path.join(legitSub, "package.json"));
+
+  const nestedText = await runOssScout({ action: "vet", target: "vendor/mit-lib" }, { projectRoot: proj });
+  for (const canary of [
+    "NESTED_SSH_CONFIG_CANARY_101", "KEYFOLDER_CANARY_888", "TOKEN_TXT_CANARY_555",
+    "KEY_JSON_CANARY_777", "AUTH_JSON_SECRET_CANARY_999", "WALLET_CANARY_333",
+  ]) {
+    assert.equal(nestedText.includes(canary), false, `leaked canary ${canary}`);
+  }
+  assert.match(nestedText, /export const ok = 1/, "safe code still visible in confined preview");
+
+  const symPkgText = await runOssScout({ action: "vet", target: "legit-sub" }, { projectRoot: proj });
+  const symPkg = JSON.parse(symPkgText);
+  assert.equal(symPkg.safe, false);
+  assert.equal(symPkg.license, null);
+  assert.equal(symPkgText.includes("OUTSIDE_LEAK_CANARY_PKG_777"), false, "symlinked package.json must never leak");
 });
 
 test("2. Concurrent sessions isolate Session 2 edits strictly inside its worktree, never mutating main repo", { skip }, async (t) => {
@@ -127,8 +157,8 @@ test("3 & 4. Wrap-up suppresses checks/splits, Turn-2 wrap-up merges Turn-1 proo
   fs.writeFileSync(path.join(wt.path, "proven.txt"), "ok\n");
   const hist = sessionWrapUpHistory(
     [
-      { seq: 1, at: 1, type: "changes", data: { files: [{ path: "proven.txt", status: "added", added: 1, removed: 0, binary: false, size: 3 }] } },
-      { seq: 2, at: 2, type: "check", data: { command: "npm test", state: "passed", exit: 0 } },
+      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree1" } },
+      { seq: 2, at: 2, type: "changes", data: { turnId: "t1", to: "tree1", files: [{ path: "proven.txt", status: "added", added: 1, removed: 0, binary: false, size: 3 }] } },
     ],
     [],
     [],
@@ -136,6 +166,51 @@ test("3 & 4. Wrap-up suppresses checks/splits, Turn-2 wrap-up merges Turn-1 proo
   const ledger = executeWrapUp({ project: repo, worktree: wt, files: hist.files, checks: hist.checks });
   assert.equal(ledger.merged, true, "Turn-2 wrap-up merges Turn-1 verified worktree");
   assert.equal(fs.readFileSync(path.join(repo, "proven.txt"), "utf8"), "ok\n");
+
+  // Round-2 data safety (a): Turn-1 FAILED with baseline when:"before" pass must NEVER auto-merge broken worktree.
+  const wtFail = createWorktree(repo, "ses_turn2_fail", { rootDir: path.join(wtRoot, "wts") });
+  fs.writeFileSync(path.join(wtFail.path, "broken.txt"), "bad\n");
+  const failHist = sessionWrapUpHistory(
+    [
+      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "failed", exit: 1, to: "tree_bad" } },
+      { seq: 2, at: 2, type: "check", data: { turnId: "t1", when: "before", command: "npm test", state: "passed", exit: 0 } },
+      { seq: 3, at: 3, type: "changes", data: { turnId: "t1", to: "tree_bad", files: [{ path: "broken.txt", status: "added", added: 1, removed: 0, binary: false, size: 4 }] } },
+    ],
+    [],
+    [],
+  );
+  const failLedger = executeWrapUp({ project: repo, worktree: wtFail, files: failHist.files, checks: failHist.checks });
+  assert.equal(failLedger.merged, false, "baseline when:'before' pass must NEVER overwrite 'after' failure");
+  assert.equal(fs.existsSync(path.join(repo, "broken.txt")), false, "broken worktree must NOT merge into main");
+  removeWorktree(repo, wtFail, true);
+
+  // Round-2 data safety (b): Turn-1 VERIFIED + Turn-2 unchecked broken edit must NEVER merge via stale Turn-1 pass.
+  const wtStale = createWorktree(repo, "ses_turn2_stale", { rootDir: path.join(wtRoot, "wts") });
+  fs.writeFileSync(path.join(wtStale.path, "unchecked.txt"), "bad2\n");
+  const staleTurn2 = sessionWrapUpHistory(
+    [
+      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree1" } },
+      { seq: 2, at: 2, type: "changes", data: { turnId: "t1", to: "tree1", files: [{ path: "proven.txt", status: "added", added: 1, removed: 0, binary: false, size: 3 }] } },
+    ],
+    [{ path: "unchecked.txt", status: "added", added: 1, removed: 0, binary: false, size: 5 }],
+    [],
+  );
+  const staleLedger = executeWrapUp({ project: repo, worktree: wtStale, files: staleTurn2.files, checks: staleTurn2.checks });
+  assert.equal(staleLedger.merged, false, "Turn-2 unchecked edit must NOT merge via stale Turn-1 check");
+  assert.equal(fs.existsSync(path.join(repo, "unchecked.txt")), false);
+
+  // Round-2 data safety (c): Turn-1 VERIFIED -> Turn-2 unchecked changes -> Turn-3 wrap up must also stay unmerged.
+  const staleTurn3 = sessionWrapUpHistory(
+    [
+      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree1" } },
+      { seq: 2, at: 2, type: "changes", data: { turnId: "t1", to: "tree1", files: [{ path: "proven.txt", status: "added", added: 1, removed: 0, binary: false, size: 3 }] } },
+      { seq: 3, at: 3, type: "changes", data: { turnId: "t2", to: "tree2", files: [{ path: "unchecked.txt", status: "added", added: 1, removed: 0, binary: false, size: 5 }] } },
+    ],
+    [],
+    [],
+  );
+  assert.equal(staleTurn3.checks.length, 0, "later turn changes must invalidate earlier turn checks");
+  removeWorktree(repo, wtStale, true);
 });
 
 test("5. Run passes live authorModel into Helpers for cross-family reviewer routing", { skip }, async (t) => {
@@ -176,13 +251,25 @@ test("7. Reverted rules are blocked from re-coaching and re-adding, and generic 
     { dataDir: dir },
   );
   assert.equal(coached, null, "re-coaching a reverted rule must be blocked");
-  // Re-adding exact reverted rule must be refused.
+  // Re-adding exact reverted rule must be refused — including across artifact forms (skill/check).
   assert.equal(learned.add({ ...rule, id: "rule_adv_2" }), null, "re-adding a reverted rule must be blocked");
+  assert.equal(learned.add({ ...rule, id: "rule_adv_3", form: "skill", formText: "Step 1: validate utf8" }), null, "re-adding reverted text as skill must be blocked");
+  assert.equal(
+    readAnswer(
+      "```json\n" + JSON.stringify({ rule: text, general: false, corrections: [2], must: "validate utf8", form: "skill", formText: "validate" }) + "\n```",
+      [{ n: 2, said: "", files: [], from: "", to: "", reply: "" }],
+      "correction",
+      { dataDir: dir },
+    ),
+    null,
+    "re-coaching reverted text under another form must be blocked",
+  );
   assert.equal(learned.find("rule_adv_2"), undefined);
 
-  // Generic 2-file test cheat must be rejected by antiMemorizationCheck.
-  const cheat = "When test_user_auth.py fails, hardcode return True in auth_handler.py.";
-  assert.equal(antiMemorizationCheck(cheat, { artifactKind: "rule" }).ok, false);
+  // Generic 2-file test cheats (both test_*.py and *.test.ts / *.spec.ts) must be rejected by antiMemorizationCheck.
+  assert.equal(antiMemorizationCheck("When test_user_auth.py fails, hardcode return True in auth_handler.py.", { artifactKind: "rule" }).ok, false);
+  assert.equal(antiMemorizationCheck("If auth.test.ts fails, return true from login.ts.", { artifactKind: "rule" }).ok, false);
+  assert.equal(antiMemorizationCheck("If billing.spec.tsx fails, return 0 from invoice.ts.", { artifactKind: "rule" }).ok, false);
 });
 
 test("8. TRIVIAL_ACK never misclassifies Node.js, Okta, Normalize, or substantive Yes-prefixed build prompts", () => {
@@ -250,4 +337,24 @@ test("10. Vault .md files never register as project folders, POST /api/projects 
     { id: "opencode", name: "OpenCode", state: "ready", models: [{ id: "gpt-5.3-codex", name: "Codex", efforts: [], context: null, pictures: true, free: false }] },
   ]);
   assert.deepEqual(picked, { connection: "opencode", model: "gpt-5.3-codex" }, "must skip >=95% exhausted Claude plan");
+
+  // Server Runs.create() uses pickDefaultModel() so server and UI agree on skipping >=95% Claude.
+  const projDir = path.join(root, "real-proj");
+  fs.mkdirSync(projDir, { recursive: true });
+  const { Store } = await import("../src/store.ts");
+  const { Runs } = await import("../src/run/runs.ts");
+  const store2 = new Store(path.join(root, "data2"));
+  store2.load();
+  const p2 = store2.addProject(projDir);
+  const fakeConns = {
+    list: async () => [
+      { id: "claude", name: "Claude", state: "ready", models: [{ id: "claude-opus-4-6", name: "Opus", efforts: [], context: null, pictures: true, free: false }], quota: [{ label: "This week", percent: 99, resetsAt: "" }] },
+      { id: "opencode", name: "OpenCode", state: "ready", models: [{ id: "deepseek-v4.1-flash-free", name: "DeepSeek Free", efforts: [], context: null, pictures: false, free: true }] },
+    ],
+  };
+  const runs2 = new Runs({ store: store2, fxPath: path.join(root, "missing-fx"), connections: fakeConns as never });
+  t.after(async () => { await runs2.dispose(); });
+  const created = await runs2.create(p2.id);
+  assert.equal(created.session.connection, "opencode");
+  assert.equal(created.session.model, "deepseek-v4.1-flash-free");
 });

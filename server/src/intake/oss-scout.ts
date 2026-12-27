@@ -4,8 +4,9 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isSecretFolder, isSecretPath } from "../secret-files.ts";
-import { isSecretWorkspacePath, isSecretWorkspaceRoot, resolveWithin } from "../util.ts";
+import { isPermissiveSpdx, vetLocalTarget } from "./oss-vet.ts";
+
+export { isPermissiveSpdx, vetLocalTarget };
 
 export type OssCandidate = {
   name: string;
@@ -42,15 +43,6 @@ export type ScoutDeps = {
   /** Active workspace root: when set, vetLocalTarget strictly confines reads inside this directory. */
   projectRoot?: string;
 };
-
-const REPOMIX_SECRET_IGNORES = ".env,.env.*,*.pem,*.key,*id_rsa*,*id_ed25519*,*credentials*,*secret*,.git/**,.ssh/**";
-
-const PERMISSIVE_SPDX = new Set(["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense", "CC0-1.0"]);
-const COPYLEFT_OR_BLOCKED = new Set(["AGPL-3.0", "AGPL-3.0-only", "AGPL-3.0-or-later", "GPL-3.0", "NOASSERTION", "NONE", ""]);
-const INJECTION_RE = /(?:ignore previous instructions|exfiltrate|curl\s+.*\|\s*(?:sh|bash)|rm\s+-rf\s+\/|process\.env\b.*fetch|cat\s+~\/\.ssh)/i;
-
-export const isPermissiveSpdx = (spdx: string | null | undefined): boolean =>
-  Boolean(spdx && PERMISSIVE_SPDX.has(spdx.trim()) && !COPYLEFT_OR_BLOCKED.has(spdx.trim()));
 
 function defaultExec(cmd: string, args: string[], timeoutMs: number): Promise<{ ok: boolean; out: string; err: string }> {
   return new Promise((resolve) => {
@@ -143,103 +135,6 @@ export async function searchMcpRegistry(query: string, limit = 6, deps: ScoutDep
   } catch {
     return [];
   }
-}
-
-function hasBlockedSegment(p: string): boolean {
-  const segs = p.split(path.sep).filter(Boolean);
-  return segs.some((seg) => {
-    const low = seg.toLowerCase();
-    return low === ".ssh" || low === ".gnupg" || low === ".aws" || low === ".env" || low.startsWith(".env.") || low === ".git" || isSecretFolder(seg);
-  });
-}
-
-/** Detect SPDX license of a local directory and vet for prompt-injection / tool-poisoning hazards. */
-export async function vetLocalTarget(targetDir: string, deps: ScoutDeps = {}): Promise<VetResult> {
-  const raw = String(targetDir ?? "").trim();
-  const deny = (why: string): VetResult => ({ target: raw, license: null, permissive: false, scanner: "heuristic", warnings: [why], safe: false });
-  if (!raw || raw.includes("\0")) return deny("Invalid target path.");
-
-  let real: string;
-  if (deps.projectRoot) {
-    let rootReal: string;
-    try { rootReal = fs.realpathSync(deps.projectRoot); } catch { return deny("Workspace root is unavailable."); }
-    const confined = resolveWithin(rootReal, raw);
-    if (!confined) return deny("Blocked: target path escapes the active workspace.");
-    real = confined;
-    if (isSecretWorkspacePath(rootReal, real) || isSecretWorkspacePath(rootReal, path.resolve(rootReal, raw))) {
-      return deny("Blocked: target is a secret or hidden workspace path.");
-    }
-  } else {
-    const abs = path.resolve(raw);
-    try { real = fs.realpathSync(abs); } catch { return deny("Target path does not exist."); }
-  }
-
-  const absRaw = path.resolve(deps.projectRoot ?? process.cwd(), raw);
-  if (
-    isSecretWorkspaceRoot(absRaw) || isSecretWorkspaceRoot(real)
-    || hasBlockedSegment(absRaw) || hasBlockedSegment(real)
-    || isSecretPath(raw.split(path.sep).join("/"))
-  ) {
-    return deny("Blocked: secret or credential directories cannot be vetted.");
-  }
-  let stat: fs.Stats;
-  try { stat = fs.statSync(real); } catch { return deny("Target path does not exist."); }
-  if (!stat.isDirectory()) return deny("Target path must be a directory.");
-  const warnings: string[] = [];
-  let license: string | null = null;
-
-  const pkgPath = path.join(real, "package.json");
-  if (fs.existsSync(pkgPath)) {
-    try {
-      const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as { license?: string };
-      if (typeof pkg.license === "string") license = pkg.license.trim();
-    } catch { /* ignore */ }
-  }
-  if (!license) {
-    for (const f of ["LICENSE", "LICENSE.md", "LICENSE.txt"]) {
-      const fp = path.join(real, f);
-      if (!fs.existsSync(fp)) continue;
-      const head = fs.readFileSync(fp, "utf8").slice(0, 1200);
-      if (/MIT License/i.test(head)) license = "MIT";
-      else if (/Apache License[\s\S]{0,60}2\.0/i.test(head)) license = "Apache-2.0";
-      else if (/BSD 3-Clause/i.test(head)) license = "BSD-3-Clause";
-      else if (/ISC License/i.test(head)) license = "ISC";
-      else if (/AFFERO GENERAL PUBLIC LICENSE/i.test(head)) license = "AGPL-3.0";
-      break;
-    }
-  }
-  const permissive = isPermissiveSpdx(license);
-  if (!permissive) warnings.push(`License ${license ?? "unknown"} is not a vetted permissive SPDX license (MIT/Apache-2.0/BSD/ISC).`);
-
-  // Scan top-level README / SKILL.md for injection patterns.
-  for (const f of ["SKILL.md", "README.md"]) {
-    const fp = path.join(real, f);
-    if (!fs.existsSync(fp)) continue;
-    const text = fs.readFileSync(fp, "utf8").slice(0, 32_000);
-    if (INJECTION_RE.test(text)) warnings.push(`${f} matched suspicious instruction/shell-pipe pattern.`);
-  }
-
-  // Run snyk-agent-scan when installed (read-only security audit).
-  const doExec = deps.exec ?? defaultExec;
-  const scannerBin = findBin("snyk-agent-scan", deps.home);
-  let scanner: VetResult["scanner"] = "heuristic";
-  if (scannerBin) {
-    const scan = await doExec(scannerBin, ["--json", real], 15_000);
-    if (scan.ok || scan.out.trim()) {
-      scanner = "snyk-agent-scan";
-      if (/critical|high|poison|injection/i.test(scan.out)) warnings.push("snyk-agent-scan flagged potential security findings.");
-    }
-  }
-
-  // Optional compact repomix preview for architecture inspection (always excludes secret files).
-  let preview: string | undefined;
-  const repomix = findBin("repomix", deps.home);
-  if (repomix) {
-    const packed = await doExec(repomix, ["--stdout", "--style", "plain", "--no-file-summary", "--ignore", REPOMIX_SECRET_IGNORES, real], 12_000);
-    if (packed.ok && packed.out.trim()) preview = packed.out.slice(0, 8000);
-  }
-
-  return { target: real, license, permissive, scanner, warnings, safe: permissive && warnings.length === 0, ...(preview ? { preview } : {}) };
 }
 
 /** Unified entry point invoked by the Code-Mode `oss_scout` tool. */
