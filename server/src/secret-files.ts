@@ -7,6 +7,7 @@ import path from "node:path";
 const TEMPLATE_ENV = /\.(example|sample|template|dist)$/;
 // Formats that hold keys or saved logins.
 const CONTAINER = /\.(p12|pfx|kdbx|keystore|jks|ppk)$|^cookies\.(sqlite|txt|json)$/;
+const SECRET_FILENAMES = new Set([".netrc", ".npmrc", "credentials.json", "auth.json", "key.json", "keys.json", "wallet.json"]);
 const KEY_WORDS = new Set("key keys secret secrets credential credentials wallet wallets password passwords keystore keyring keyrings gnupg restricted mnemonic".split(" "));
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|rs|go|java|kt|swift|c|h|cc|cpp|hpp|cs|lua|luau|rb|php|sh|css|rt|zig|scala)$/;
 // A word in the name of a picture, sound, film or font ("secret_boss.png") says nothing about keys.
@@ -33,13 +34,13 @@ export function isSecretFile(name: string): boolean {
   if (isEnvFile(base)) return true;
   if (base.startsWith(".env.")) return false;
   if (base.endsWith(".pem") || base.endsWith(".key")) return true;
-  if (base === ".netrc" || base === ".npmrc" || base === "credentials.json" || CONTAINER.test(base)) return true;
+  if (SECRET_FILENAMES.has(base) || CONTAINER.test(base)) return true;
   if (base.startsWith("service-account") && base.endsWith(".json")) return true;
   return SSH_KEY.test(base) || isPastedKey(base);
 }
 
-/** A folder whose name says it holds keys: `kalshi-keys`, `secrets`, `.gnupg`. Not `keyboard` or `monkey`. */
-export const isSecretFolder = (name: string): boolean => hasKeyWord(name);
+/** A folder whose name says it holds keys: `kalshi-keys`, `secrets`, `.gnupg`, `.ssh`. Not `keyboard` or `monkey`. */
+export const isSecretFolder = (name: string): boolean => hasKeyWord(name) || name.toLowerCase() === ".ssh";
 
 /** For a path inside a project (relative to it): a secret name, or anything but source code under a key folder. */
 export function isSecretPath(relative: string): boolean {

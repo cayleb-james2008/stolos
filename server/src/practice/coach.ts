@@ -119,11 +119,20 @@ export function readAnswer(
   const must = line(raw?.must);
   if (!raw || !rule || !must) return null;
   const asked = isForm(raw.form) ? raw.form : "lesson";
+  const rawFormText = typeof raw.formText === "string" ? redactSecrets(raw.formText).trim() : "";
+  const prelimKind = artifactKindOf(asked);
+  // Check raw formText BEFORE safeCommand/line coercion so invalid punctuation never silently downgrades to lesson.
+  if (rawFormText) {
+    if (!antiMemorizationCheck(rawFormText, { artifactKind: prelimKind }).ok) return null;
+    if (!antiMemorizationCheck(rule + "\n" + rawFormText, { artifactKind: prelimKind }).ok) return null;
+    if (opts.dataDir && isBlockedProposal(opts.dataDir, prelimKind, rule, rawFormText)) return null;
+  }
   const formText = asked === "check" || asked === "tool" ? safeCommand(raw.formText) : asked === "lesson" ? null : line(raw.formText);
   const form = formText ? asked : "lesson";
   const artifactKind = artifactKindOf(form);
   if (!antiMemorizationCheck(rule, { artifactKind }).ok) return null;
   if (formText && !antiMemorizationCheck(formText, { artifactKind }).ok) return null;
+  if (formText && !antiMemorizationCheck(rule + "\n" + formText, { artifactKind }).ok) return null;
   if (opts.dataDir && isBlockedProposal(opts.dataDir, artifactKind, rule, formText ?? undefined)) return null;
   const rest = { general: raw.general === true, must, form, ...(formText ? { formText } : {}) };
   // A fix that made a check pass has no message of his to point at, and its lesson must not describe the failure.
