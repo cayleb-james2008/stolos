@@ -31,3 +31,6 @@ export function fxVersion(fxPath: string): Promise<string | null> {
     });
   });
 }
+
+/** Built-in providers supported by fx 0.0.21+. */
+export const FX_BUILTIN_PROVIDERS = ["codex", "google", "grok", "gateway"] as const;

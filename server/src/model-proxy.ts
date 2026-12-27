@@ -74,6 +74,57 @@ export function refuse(res: ServerResponse, status: number, message: string): vo
   res.end(JSON.stringify({ error: { type: 'stolos', message } }));
 }
 
+/** Loopback base URL for an engine inside or outside the box to reach Stolos's key-injecting proxy. */
+export function proxyUrlFor(connection: string, boxed: boolean, hostPort: number, insidePort: number): string {
+  return `http://127.0.0.1:${boxed ? insidePort : hostPort}/m/${encodeURIComponent(connection)}/v1`;
+}
+
+/** Verify an API key against a keyed provider's check endpoint without leaking the key. */
+export async function checkServiceKey(opts: {
+  id: string; name: string; checkUrl: string; key: string; version: string; fetcher: typeof fetch;
+}): Promise<string | null> {
+  try {
+    const nim = opts.id === 'nvidia-nim';
+    const headers: Record<string, string> = { authorization: `Bearer ${opts.key}`, 'user-agent': `stolos/${opts.version}` };
+    if (nim) headers['content-type'] = 'application/json';
+    const answer = await opts.fetcher(opts.checkUrl, {
+      method: nim ? 'POST' : 'GET', headers,
+      body: nim ? JSON.stringify({ model: 'google/gemma-3-4b-it', messages: [{ role: 'user', content: 'hi' }], max_tokens: 1 }) : undefined,
+      redirect: 'error', signal: AbortSignal.timeout(10_000),
+    });
+    await answer.body?.cancel();
+    if (answer.ok || (nim && [400, 404, 429].includes(answer.status))) return null;
+    if (answer.status === 401 || (nim && answer.status === 403)) return `${opts.name} did not accept that key.`;
+    if (answer.status === 403 && opts.id === 'opencode-go') return 'That key has no active OpenCode Go plan.';
+    return `${opts.name} answered with error ${answer.status}. Nothing was saved.`;
+  } catch {
+    return `Could not reach ${opts.name}. Nothing was saved.`;
+  }
+}
+
+/** Fetch rolling/weekly/monthly usage meters for OpenCode Go. */
+export async function fetchOpenCodeGoMeters(opts: {
+  checkUrl: string; key: string; version: string; fetcher: typeof fetch;
+}): Promise<{ usage?: { label: string; percent: number; resetsAt: string }[]; problem?: string }> {
+  try {
+    const answer = await opts.fetcher(opts.checkUrl, {
+      headers: { authorization: `Bearer ${opts.key}`, 'user-agent': `stolos/${opts.version}` },
+      redirect: 'error', signal: AbortSignal.timeout(2000),
+    });
+    if (answer.status === 401) return { problem: 'OpenCode no longer accepts this key.' };
+    if (answer.status === 403) return { problem: 'This key has no active OpenCode Go plan.' };
+    if (answer.ok) {
+      const { usage } = (await answer.json()) as Record<string, any>;
+      return {
+        usage: ([['rolling', '5 hours'], ['weekly', 'This week'], ['monthly', 'This month']] as const)
+          .filter(([name]) => typeof usage?.[name]?.percent === 'number')
+          .map(([name, label]) => ({ label, percent: usage[name].percent, resetsAt: String(usage[name].resetsAt) })),
+      };
+    }
+  } catch { /* usage is extra; connection stays ready */ }
+  return {};
+}
+
 export function bearerIs(req: IncomingMessage, token: string): boolean {
   const given = Buffer.from(req.headers.authorization ?? '');
   const wanted = Buffer.from(`Bearer ${token}`);

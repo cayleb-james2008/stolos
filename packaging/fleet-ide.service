@@ -1,0 +1,17 @@
+[Unit]
+Description=Stolos (Fleet IDE) local coding daemon
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Desktop/Stolos
+Environment=FLEET_IDE_PORT=4780
+Environment=NODE_COMPILE_CACHE=%C/fleet-ide/node-compile
+Environment=PATH=%h/.local/bin:%h/.opencode/bin:%h/.local/share/mise/shims:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node --max-semi-space-size=2 %h/Desktop/Stolos/server/src/main.ts
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target
