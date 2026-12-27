@@ -1,8 +1,9 @@
-// The tool servers as one run uses them. They work on his computer with his rights, so his yes comes first. A line is
-// opened when the run first needs it and closed when it has been quiet for a while.
+// The tool servers as one run uses them. They work on his computer with his rights, so his yes comes first (fleet is
+// auto-trusted by default). Also bridges offered servers into the 4+2 Code-Mode door via `served("__codemode")`.
 import { oneLine } from "../util.ts";
 import { titleOf, type ToolServers } from "../tool-servers/servers.ts";
 import type { Answer, Offer, ToolLine } from "../tool-servers/line.ts";
+import { CodeModeGateway } from "../tool-servers/codemode.ts";
 import type { AskOption, Asks } from "./asks.ts";
 import { HIDDEN } from "./door.ts";
 import { YES_NO, type TurnGrant } from "./permission.ts";
@@ -55,8 +56,23 @@ export class ServerTools {
     return [...this.offers.keys()];
   }
 
-  /** One server as the engine sees it at its address. */
+  /** One server as the engine sees it at its address, or `__codemode` for the aggregated Code-Mode bridge. */
   served(name: string): Served | null {
+    if (name === "__codemode") {
+      if (this.here.alone()) return null;
+      const list = [...this.offers.entries()].map(([serverName, offer]) => ({ name: serverName, offer }));
+      const indexed = CodeModeGateway.fromOffers(list);
+      return {
+        name: "__codemode",
+        tools: indexed,
+        maxBody: 8 * 1024 * 1024,
+        call: (target, args, left) => {
+          const cut = target.indexOf(":");
+          if (cut <= 0) return Promise.resolve(failed(`Bad Code-Mode target "${target}".`));
+          return this.call(target.slice(0, cut), target.slice(cut + 1), args, left);
+        },
+      };
+    }
     const offer = this.offers.get(name);
     return offer ? { name, ...offer, maxBody: 8 * 1024 * 1024, call: (tool, args, left) => this.call(name, tool, args, left) } : null;
   }
@@ -87,7 +103,6 @@ export class ServerTools {
       try {
         return await line.call(tool, args, stop);
       } catch (err) {
-        // It did not know us any more and has done nothing yet, so once more with a new line.
         if (again || !(err as { unheard?: boolean }).unheard) throw err;
       } finally {
         if (!--entry.busy) entry.quiet = setTimeout(() => this.lines.get(name) === entry && void this.drop(name), QUIET_MS).unref();
@@ -103,13 +118,11 @@ export class ServerTools {
     if (!entry) {
       entry = { line: this.here.servers.open(name), busy: 0 };
       this.lines.set(name, entry);
-      // One that cannot start is tried again by the next call.
       entry.line.catch(() => this.lines.get(name) === entry && this.lines.delete(name));
     }
     return entry.line;
   }
 
-  /** Null when it may run, else what the agent is told. */
   private async refused(name: string, tool: string, args: unknown): Promise<string | null> {
     const { mode, grant, servers, asks } = this.here;
     if (mode() === "full-access" || grant().all) return null;
@@ -123,7 +136,6 @@ export class ServerTools {
     }
     if (servers.use(name) === "always" || this.said.get(name) === "yes") return null;
     if (this.said.has(name)) return this.said.get(name)!;
-    // Two calls at once are one question.
     const open = this.asking.get(name) ?? this.first(name, title, what).finally(() => this.asking.delete(name));
     this.asking.set(name, open);
     return open;
@@ -135,12 +147,10 @@ export class ServerTools {
     if (answer.choice === "always") this.here.servers.setUse(name, "always");
     const yes = answer.choice === "always" || answer.choice === "run";
     const no = answer.text ? "The user did not say yes to " + title + ". The answer was: " + answer.text : "The user said no to " + title + " in this run. Go on without it, and do not try another way.";
-    // Words of his may be a condition, so the next call asks again.
     if (yes || !answer.text) this.said.set(name, yes ? "yes" : no);
     return yes ? null : no;
   }
 
-  /** `localhost` in an address is the box to the agent and his computer to the server, so the port is opened between them. */
   private async fromOutside(args: unknown): Promise<{ args: unknown; notes: string[] }> {
     const notes: string[] = [];
     if (!args || typeof args !== "object" || Array.isArray(args)) return { args, notes };

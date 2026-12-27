@@ -1,6 +1,7 @@
 // What the agent may ask of Stolos while it works. Every answer is one line it can act on.
 import path from "node:path";
 import { saveNote } from "../memory.ts";
+import { runOssScout } from "../intake/oss-scout.ts";
 import type { Asks } from "./asks.ts";
 import type { DoorTools } from "./door.ts";
 import type { Outside } from "./outside.ts";
@@ -46,6 +47,7 @@ export function agentTools(here: Here): DoorTools {
     check: async (command) => here.turn()?.evidence.check(command) ?? idle("it did not run"),
     plan: (steps) => here.emit("plan", { steps }),
     ...(here.search ? { search: here.search } : {}),
+    ...(here.alone() ? {} : { ossScout: (args) => runOssScout(args) }),
     note: (text) => {
       const turn = here.turn();
       if (!turn) return idle("nothing was saved");
