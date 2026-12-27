@@ -1,6 +1,8 @@
-// When nothing is running, practise work he had to correct, or a check that failed and then passed. The moment he
-// sends anything, stop.
+// Event-triggered online RSI & practice: zero background polling timers on boot (owner no-timers rule).
+// Captures friction passively on turn end and runs evolution on explicit "Never repeat this", manual trigger,
+// or >= 2-run recurring friction clusters, compatible with any ready model connection.
 import type { Runs } from "../run/runs.ts";
+import type { TurnContext } from "../run/hooks.ts";
 import { boxStatus } from "../box.ts";
 import { KEY_IDS, isFreeModel } from "../model-catalog.ts";
 import { serviceOf } from "../run/launch.ts";
@@ -8,37 +10,31 @@ import type { ConnectionInfo } from "../connections.ts";
 import type { SessionRec } from "../types.ts";
 import { findAll, type Candidate } from "./find.ts";
 import { learnFrom, retestRule } from "./lesson.ts";
-import type { Cost, Last, Pending, Retired, Rule } from "./learned.ts";
+import type { Cost, EvolutionSummary, Last, Pending, Retired, Rule } from "./learned.ts";
 import { TOKENS_A_DAY } from "./odds.ts";
 import { Refused, type Model } from "./rehearse.ts";
 import { TooBig } from "./stage.ts";
+import { captureTurnTrace, isNeverRepeatRequest, readTraces, recurringClusters } from "./trace-capture.ts";
 
-const IDLE_MS = 3 * 60_000;
 const MINUTE = 60_000;
-/** What practice may start in one day before it waits for tomorrow, on top of the service's own free limit. */
 const SESSIONS_A_DAY = 3;
-/** A connection is left alone when a usage window of it is fuller than this, and asked about it this seldom. */
 const USAGE_MAX = 60;
 const USAGE_EVERY = 10 * MINUTE;
-/** A free model takes nothing from a plan. */
 const FREE = /(-|:)free$/;
 const KEYED = new Set<string>(KEY_IDS);
 
-export type State = { rules: Rule[]; retired: Retired[]; practising: { title: string } | null; today: Cost; last: Last | null };
-
-/** The start of tomorrow, so a refused free call is not tried again today. */
-const tomorrow = (): number => {
-  const date = new Date();
-  date.setHours(24, 0, 0, 0);
-  return date.getTime();
+export type State = {
+  rules: Rule[];
+  retired: Retired[];
+  practising: { title: string } | null;
+  today: Cost;
+  last: Last | null;
+  evolution?: EvolutionSummary;
 };
+export type TriggerResult = { started: boolean; reason: string; practising: State["practising"] };
 
-const idleSetting = (): number => {
-  const n = Number(process.env.FLEET_IDE_PRACTICE_MS || IDLE_MS);
-  return Number.isFinite(n) && n >= 0 ? n : IDLE_MS;
-};
-
-/** Each practice run may take four times as long as the first real one did, between 10 and 60 minutes. */
+const tomorrow = (): number => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
+const idleSetting = (): number => { const n = Number(process.env.FLEET_IDE_PRACTICE_MS || 0); return Number.isFinite(n) && n > 0 ? n : 0; };
 export const limitFor = (seconds: number): number => Math.min(Math.max(seconds * 4000, 10 * MINUTE), 60 * MINUTE);
 
 /** Only a connection that goes through Stolos's own model proxy: the practice box has no internet. */
@@ -49,12 +45,19 @@ export function modelFor(rec: SessionRec): Model | null {
   return null;
 }
 
-/** A free model of a connected keyed service, for a run that used Claude, ChatGPT or a paid model. */
-function freeOf(list: ConnectionInfo[]): Model | null {
+const underUsageCap = (info: { usage?: ConnectionInfo["usage"] }): boolean => !info.usage?.some((w) => w.percent > USAGE_MAX);
+
+/** Pick any ready model across connected services (free preferred first; never deadlocked on unkeyed OR/NIM). */
+export function readyModelOf(list: Array<Omit<ConnectionInfo, "id"> & { id: string }>): Model | null {
   for (const info of list) {
-    if (info.state !== "ready" || !KEYED.has(info.id)) continue;
-    const model = (info.models ?? []).find((m) => isFreeModel(info.id, m) || FREE.test(m.id));
-    if (model) return { connection: info.id, model: model.id };
+    if (info.state !== "ready" || !underUsageCap(info)) continue;
+    const free = (info.models ?? []).find((m) => isFreeModel(info.id, m) || FREE.test(m.id));
+    if (free) return { connection: info.id, model: free.id };
+  }
+  for (const info of list) {
+    if (info.state !== "ready" || !underUsageCap(info)) continue;
+    const first = (info.models ?? [])[0];
+    if (first) return { connection: info.id, model: first.id };
   }
   return null;
 }
@@ -70,7 +73,6 @@ export class Practice {
   private asked = Date.now();
   private waitUntil = 0;
   private closed = false;
-  /** Sessions already read that hold nothing to learn from. */
   private empty = new Set<string>();
   private listed: { at: number; list: Promise<ConnectionInfo[]> } | null = null;
 
@@ -80,68 +82,77 @@ export class Practice {
     runs.onAsked = () => this.interrupt();
     runs.beforeDispose = () => this.close();
     runs.learned.onChange = () => this.tell();
+    const prevAfter = runs.hooks.afterTurn;
+    runs.registerHooks({ afterTurn: async (ctx, outcome) => { await prevAfter(ctx, outcome); this.onTurnEnded(ctx); } });
     if (this.idleMs > 0) {
-      this.timer = setInterval(() => void this.tick(), Math.min(Math.max(this.idleMs / 4, 50), 10_000));
+      this.timer = setInterval(() => void this.tick(false), Math.min(Math.max(this.idleMs / 4, 50), 10_000));
       this.timer.unref();
     }
   }
 
+  hasBackgroundTimer(): boolean { return Boolean(this.timer); }
+
   state(): State {
-    return { rules: this.runs.learned.rules(), retired: this.runs.learned.retired(), practising: this.practising, today: this.runs.learned.today(), last: this.runs.learned.last() };
+    const evolution = this.runs.learned.evolution();
+    return {
+      rules: this.runs.learned.rules(),
+      retired: this.runs.learned.retired(),
+      practising: this.practising,
+      today: this.runs.learned.today(),
+      last: this.runs.learned.last(),
+      ...(evolution ? { evolution } : {}),
+    };
   }
 
-  /** Whether the day still has room for another practice, in sessions and tokens. */
-  private canSpend(): boolean {
-    const today = this.runs.learned.today();
-    return today.sessions < SESSIONS_A_DAY && today.tokens < TOKENS_A_DAY;
-  }
-
-  forget(id: string): boolean {
-    return this.runs.learned.forget(id);
-  }
-
-  everywhere(id: string): boolean {
-    return this.runs.learned.everywhere(id);
-  }
-
-  /** His off switch. Kept rules still apply. */
-  switch(on: boolean): void {
-    this.runs.store.setPractice(on);
-    if (!on) this.current?.abort.abort();
-  }
-
-  private tell(): void {
-    this.runs.events.broadcast("learned.updated", this.state());
-  }
-
-  /** He sent something: the practice makes way. */
-  interrupt(): void {
-    this.asked = Date.now();
-    this.current?.abort.abort();
-  }
+  private canSpend(): boolean { const t = this.runs.learned.today(); return t.sessions < SESSIONS_A_DAY && t.tokens < TOKENS_A_DAY; }
+  forget(id: string): boolean { return this.runs.learned.forget(id); }
+  everywhere(id: string): boolean { return this.runs.learned.everywhere(id); }
+  revert(id: string, reason?: string): boolean { return this.runs.learned.revert(id, reason); }
+  switch(on: boolean): void { this.runs.store.setPractice(on); if (!on) this.current?.abort.abort(); }
+  private tell(): void { this.runs.events.broadcast("learned.updated", this.state()); }
+  interrupt(): void { this.asked = Date.now(); this.current?.abort.abort(); }
 
   async close(): Promise<void> {
     this.closed = true;
-    if (this.timer) clearInterval(this.timer);
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
     this.current?.abort.abort();
     await this.current?.done;
   }
 
-  private quiet(): boolean {
-    const now = Date.now();
-    return !this.closed && !this.current && this.runs.store.practiceOn() && !this.runs.working && now - this.asked >= this.idleMs && now >= this.waitUntil;
+  /** Event-triggered passive trace capture on turn end; triggers one pass on never-repeat or >= 2-run cluster. */
+  onTurnEnded(ctx: TurnContext): void {
+    if (this.closed || ctx.rec.hidden || ctx.rec.practice) return;
+    const events = this.runs.events.eventsFor(ctx.sessionId);
+    const captured = captureTurnTrace(this.runs.store.dir, { sessionId: ctx.sessionId, projectId: ctx.rec.projectId, turnId: ctx.turnId, events });
+    if (!this.runs.store.practiceOn()) return;
+    const explicit = isNeverRepeatRequest(ctx.prompt) || captured.some((t) => t.kind === "never_repeat");
+    const clusters = captured.length ? recurringClusters(readTraces(this.runs.store.dir, { projectId: ctx.rec.projectId }), 2) : [];
+    if (explicit || clusters.length > 0) queueMicrotask(() => void this.trigger({ sessionId: ctx.sessionId, reason: explicit ? "never_repeat" : "cluster" }));
   }
 
-  private async tick(): Promise<void> {
-    if (!this.quiet() || !boxStatus().ready) return;
+  /** Event-triggered / manual evolution run (no idle wait required). */
+  async trigger(opts: { sessionId?: string; reason?: string; force?: boolean } = {}): Promise<TriggerResult> {
+    if (this.closed) return { started: false, reason: "closed", practising: null };
+    if (this.current) return { started: false, reason: "already_running", practising: this.practising };
+    if (!opts.force && !this.runs.store.practiceOn()) return { started: false, reason: "practice_off", practising: null };
+    if (this.runs.working) return { started: false, reason: "working", practising: null };
+    if (!boxStatus().ready) return { started: false, reason: "box_unavailable", practising: null };
+    if (opts.force) this.waitUntil = 0;
+    void this.tick(true, opts.sessionId);
+    return { started: true, reason: opts.reason ?? "manual", practising: this.practising };
+  }
+
+  private quiet(manual: boolean): boolean {
+    const now = Date.now();
+    return !this.closed && !this.current && (manual || this.runs.store.practiceOn()) && !this.runs.working && (manual || now - this.asked >= this.idleMs) && now >= this.waitUntil;
+  }
+
+  private async tick(manual: boolean, preferSessionId?: string): Promise<void> {
+    if (!this.quiet(manual) || !boxStatus().ready) return;
     const abort = new AbortController();
-    const done = this.next(abort.signal).catch((err) => {
-      // A free service that refused or is used up is not an error for him: practice waits quietly until tomorrow.
-      if (err instanceof Refused) {
-        this.waitUntil = tomorrow();
-        return;
-      }
-      this.waitUntil = Date.now() + this.idleMs;
+    const done = this.next(abort.signal, preferSessionId).catch((err) => {
+      if (err instanceof Refused) { this.waitUntil = tomorrow(); return; }
+      this.waitUntil = Date.now() + Math.max(this.idleMs, 5_000);
       console.error("[fleet-ide] practice: " + String((err as Error).message || err));
     });
     this.current = { abort, done };
@@ -160,59 +171,44 @@ export class Practice {
     const { connections } = this.runs;
     if (!connections || FREE.test(model.model!)) return true;
     const info = (await this.connectionList()).find((c) => c.id === model.connection);
-    return info?.state === "ready" && !info.usage?.some((window) => window.percent > USAGE_MAX);
+    return info?.state === "ready" && underUsageCap(info);
   }
 
-  /** A model to practise this session with: its own when that is free, else a free model of a connected service. */
   private async modelForSession(session: SessionRec, list: () => Promise<ConnectionInfo[]>): Promise<Model | null> {
     const own = modelFor(session);
     if (own && FREE.test(own.model!)) return own;
-    if (!this.runs.connections) return own;
-    // A run on Claude, ChatGPT or a paid model learns on a connected free model, never on that model.
-    return freeOf(await list());
+    return this.runs.connections ? readyModelOf(await list()) : own;
   }
 
-  /** A free model for an old lesson: its own saved session's when that is free, else a connected free model. */
   private async modelForRule(rule: Rule): Promise<Model | null> {
     const session = this.runs.store.getSession(rule.from.sessionId);
     const own = session ? modelFor(session) : null;
     if (own && (FREE.test(own.model!) || !this.runs.connections)) return own;
-    if (!this.runs.connections) return null;
-    return freeOf(await this.connectionList());
+    return this.runs.connections ? readyModelOf(await this.connectionList()) : null;
   }
 
-  /** A stale lesson is retried only on a free model of a keyed connection. */
   private async modelForStale(rule: Rule): Promise<Model | null> {
     const m = rule.staleFor;
     if (!m?.connection || !KEYED.has(m.connection)) return null;
-    if (FREE.test(m.model) || !this.runs.connections) {
-      return m.connection === "opencode-go" || isFreeModel(m.connection, { id: m.model, free: false }) ? m : null;
-    }
-    const info = (await this.connectionList()).find((c) => c.id === m.connection);
-    const found = info?.models.find((x) => x.id === m.model);
+    if (FREE.test(m.model) || !this.runs.connections) return m.connection === "opencode-go" || isFreeModel(m.connection, { id: m.model, free: false }) ? m : null;
+    const found = (await this.connectionList()).find((c) => c.id === m.connection)?.models.find((x) => x.id === m.model);
     return found && isFreeModel(m.connection, found) ? m : null;
   }
 
-  /** What to go on with: an unfinished practice first, else the newest session with something to learn. */
-  private async pick(): Promise<Found | null> {
+  private async pick(preferSessionId?: string): Promise<Found | null> {
     const { store, learned, events } = this.runs;
-    const begun = (s: SessionRec) => Number(Boolean(learned.unfinished(s.id, s.turns)));
+    const rank = (s: SessionRec) => Number(s.id === preferSessionId) * 2 + Number(Boolean(learned.unfinished(s.id, s.turns)));
     let connections: Promise<ConnectionInfo[]> | null = null;
     const list = () => (connections ??= this.connectionList());
-    for (const session of store.listSessions().sort((a, b) => begun(b) - begun(a))) {
+    for (const session of store.listSessions().sort((a, b) => rank(b) - rank(a))) {
       if (session.status === "running" || session.status === "attention" || learned.judged(session.id) === session.turns) continue;
-      // The day's limit holds for new sessions; one already counted may be finished.
       if (!this.canSpend() && !learned.unfinished(session.id, session.turns)?.spent) continue;
       const key = session.id + "@" + session.turns;
       if (this.empty.has(key)) continue;
       const candidates = session.turns > 0 ? findAll(events.eventsFor(session.id)) : [];
-      if (!candidates.length) {
-        this.empty.add(key);
-        continue;
-      }
+      if (!candidates.length) { this.empty.add(key); continue; }
       const model = await this.modelForSession(session, list);
-      if (!model) continue;
-      if (await this.free(model)) return { session: { ...session }, candidates, model };
+      if (model && (await this.free(model))) return { session: { ...session }, candidates, model };
     }
     return null;
   }
@@ -224,10 +220,7 @@ export class Practice {
     const rule = kind === "model" ? learned.rules().find((r) => r.staleFor) : learned.fading().find((r) => exams.some((e) => e.ruleId === r.id));
     if (!rule) return false;
     const exam = exams.find((e) => e.ruleId === rule.id);
-    if (!exam) {
-      learned.retire(rule.id, "dropped", "The model changed and there was no saved job to try it again on.");
-      return true;
-    }
+    if (!exam) { learned.retire(rule.id, "dropped", "The model changed and there was no saved job to try it again on."); return true; }
     const model = kind === "model" ? await this.modelForStale(rule) : await this.modelForRule(rule);
     if (!model || !(await this.free(model))) return false;
     this.practising = { title: "Checking an old lesson on " + model.model };
@@ -238,11 +231,7 @@ export class Practice {
     } catch (err) {
       if (signal.aborted) return true;
       throw err;
-    } finally {
-      this.practising = null;
-      this.tell();
-    }
-    // He may have forgotten the lesson while it was tried: then there is nothing to report.
+    } finally { this.practising = null; this.tell(); }
     const kept = Boolean(learned.find(rule.id));
     if (kept || learned.retired().some((r) => r.id === rule.id)) {
       const line = kind === "fading"
@@ -254,18 +243,14 @@ export class Practice {
     return true;
   }
 
-  private async next(signal: AbortSignal): Promise<void> {
-    if (await this.retest(signal, "model")) return;
-    if (await this.retest(signal, "fading")) return;
-    const found = await this.pick();
-    // He may have asked for something while the list was read.
+  private async next(signal: AbortSignal, preferSessionId?: string): Promise<void> {
+    if (await this.retest(signal, "model") || await this.retest(signal, "fading")) return;
+    const found = await this.pick(preferSessionId);
     if (!found || signal.aborted || this.runs.working) return;
     const { session, candidates } = found;
     const { learned } = this.runs;
     const pending: Pending = learned.unfinished(session.id, session.turns) ?? { turns: session.turns, errors: 0, spent: false, proof: {}, with: [0, 0], without: [0, 0], similar: { with: [0, 0], without: [0, 0] }, exams: {} };
-    const chosen = pending.turn === undefined
-      ? candidates[0]!
-      : candidates.find((c) => c.turn === pending.turn && (!pending.kind || c.kind === pending.kind)) ?? candidates.find((c) => c.turn === pending.turn) ?? candidates[0]!;
+    const chosen = pending.turn === undefined ? candidates[0]! : candidates.find((c) => c.turn === pending.turn && (!pending.kind || c.kind === pending.kind)) ?? candidates.find((c) => c.turn === pending.turn) ?? candidates[0]!;
     this.practising = { title: session.title };
     this.tell();
     try {
@@ -273,21 +258,12 @@ export class Practice {
       learned.finish(session.id, session.turns);
       if (kept !== undefined) learned.noteLast({ at: Date.now(), line: "Practised “" + session.title + "”: " + (kept ? "kept a lesson." : "no lesson kept.") });
     } catch (err) {
-      // Broken off by him or by a shutdown: what was measured is saved and no try is used up.
       if (signal.aborted) return;
-      // A free service that refused or is used up: keep what was measured and try again tomorrow, with no error.
-      if (err instanceof Refused) {
-        this.waitUntil = tomorrow();
-        return;
-      }
+      if (err instanceof Refused) { this.waitUntil = tomorrow(); return; }
       pending.errors++;
-      // Once more later; after that the session counts as judged.
       if (pending.errors > 1 || err instanceof TooBig) learned.finish(session.id, session.turns);
       else learned.keep(session.id, pending);
       throw err;
-    } finally {
-      this.practising = null;
-      this.tell();
-    }
+    } finally { this.practising = null; this.tell(); }
   }
 }

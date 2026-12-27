@@ -52,7 +52,13 @@ export function refPath(catalog: Catalog, ref: string): string | null {
   if (at <= 0) return null;
   const root = catalog.roots?.[ref.slice(0, at)];
   if (!root) return null;
-  return path.join(expand(root), ref.slice(at + 1), "SKILL.md");
+  const rest = ref.slice(at + 1);
+  const base = expand(root);
+  const skillMd = path.join(base, rest, "SKILL.md");
+  if (fs.existsSync(skillMd)) return skillMd;
+  const plainMd = path.join(base, rest + ".md");
+  if (fs.existsSync(plainMd)) return plainMd;
+  return skillMd;
 }
 
 /** Candidate ids whose name or title the message names outright. */
@@ -92,7 +98,9 @@ export function fleetHints(catalog: Catalog | null, project: string, message: st
   if (!catalog?.categories?.length) return [];
   const hints = new Set<string>();
   const byReal = new Map<string, string>();
+  const bySlug = new Map<string, string>();
   for (const skill of skills) {
+    bySlug.set(skill.id.slice("skill:".length), skill.id);
     if (!skill.path) continue;
     try {
       byReal.set(fs.realpathSync(skill.path), skill.id);
@@ -101,12 +109,16 @@ export function fleetHints(catalog: Catalog | null, project: string, message: st
       // a link that broke between discovery and here
     }
   }
-  const resolve = (file: string): string | null => {
+  const resolve = (file: string, ref: string): string | null => {
     try {
-      return byReal.get(fs.realpathSync(file)) ?? byReal.get(path.dirname(fs.realpathSync(file))) ?? null;
+      const real = fs.realpathSync(file);
+      const hit = byReal.get(real) ?? byReal.get(path.dirname(real));
+      if (hit) return hit;
     } catch {
-      return null;
+      // fall back to slug match when symlink target lives under a catalog root
     }
+    const slug = ref.split(":").pop()!.split("/").pop()!;
+    return bySlug.get(slug) ?? null;
   };
   // An explicit /name or path to SKILL.md is the strongest hint there is.
   const stripped = message.trim();
@@ -158,7 +170,7 @@ export function fleetHints(catalog: Catalog | null, project: string, message: st
   for (const { category } of matches.slice(0, max)) {
     for (const ref of category.read ?? []) {
       const file = refPath(catalog, ref);
-      const id = file ? resolve(file) : null;
+      const id = file ? resolve(file, ref) : null;
       if (id) hints.add(id);
     }
   }
