@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { oneLine } from "../util.ts";
 import { outputOf } from "./cards.ts";
+import { routeHelper } from "./routing.ts";
 import type { ToolState } from "../types.ts";
 
 export type Helper = {
@@ -15,6 +16,8 @@ export type Helper = {
   doing?: string;
   report?: string;
   steps: number;
+  worktreeBranch?: string;
+  model?: string;
 };
 export type HelperStep = { tool: string; text: string };
 
@@ -83,6 +86,8 @@ export type HelperOptions = {
   fxHome: string;
   sessionId: () => string;
   watching: () => boolean;
+  /** Author model key so By-Job routing can assign a fast/mid/cross-family flagship model. */
+  authorModel?: () => string | undefined;
 };
 
 /** The helpers of a run, seen through the main agent's tool calls. What they do right now comes from fx's logs, or from
@@ -114,7 +119,21 @@ export class Helpers {
     if (tool.status === "pending" && helper?.state !== "working") {
       const role = typeof input.profile === "string" && input.profile ? input.profile : "helper";
       const task = String(input.message ?? "").slice(0, 600);
-      this.put({ id: "helper_" + name, name, role: helper?.role ?? role, task, state: "working", startedAt: Date.now(), steps: 0 });
+      const model = typeof input.model === "string" && input.model
+        ? input.model
+        : routeHelper(role, { authorModel: this.opts.authorModel?.() }).model;
+      const worktreeBranch = typeof input.worktree === "string" && input.worktree ? input.worktree : undefined;
+      this.put({
+        id: "helper_" + name,
+        name,
+        role: helper?.role ?? role,
+        task,
+        state: "working",
+        startedAt: Date.now(),
+        steps: 0,
+        model,
+        ...(worktreeBranch ? { worktreeBranch } : {}),
+      });
       this.poll();
     } else if (report && helper) {
       let parsed: { outcome?: string; output?: string; child_id?: string } = {};
