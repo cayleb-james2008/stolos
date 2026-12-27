@@ -48,6 +48,8 @@ export interface Engine {
   compact(): Promise<any>;
   /** Names its own saved session, where it keeps such a name. */
   rename(title: string): Promise<unknown>;
+  /** Forks the engine session into a new branch when supported. */
+  fork?(): Promise<string | null>;
   cancel(): void;
   close(forget?: boolean): Promise<void>;
 }
