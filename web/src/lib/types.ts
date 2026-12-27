@@ -1,5 +1,13 @@
 // What the server sends: server/src/types.ts, run/*.ts, routes/*.ts and connections.ts.
 
+export type EngineKind = "fx" | "claude" | "opencode" | "codex" | "pi" | "gemini";
+export type DrawerId = "files" | "terminal" | "preview" | "git";
+export type WorktreeInfo = { path: string; branch: string; baseRef: string; dirty?: boolean };
+export type IntakeSpec = { goal: string; qualityBar: string; checks: string[]; verification: string; ossBaseline?: string };
+export type SwarmPost = { seq: number; at: number; agent: string; text: string; role?: string; model?: string };
+export type HindsightFact = { text: string; type?: string; score?: number; source?: string };
+export type QuotaMeter = { label: string; percent: number; resetsAt: string };
+
 export type ProjectRec = { id: string; path: string; name: string; addedAt: number };
 export type SessionStatus = "idle" | "running" | "attention" | "done" | "error";
 export type SessionRec = {
@@ -9,6 +17,8 @@ export type SessionRec = {
   createdAt: number;
   updatedAt: number;
   status: SessionStatus;
+  engine?: EngineKind;
+  worktree?: WorktreeInfo;
   model?: string;
   provider?: string;
   mode?: string;
@@ -55,13 +65,28 @@ export type Retired = {
   reason: string;
   at: number;
 };
-export type Learned = { rules: Rule[]; retired?: Retired[]; practising: { title: string } | null; today?: { sessions: number; tokens: number }; last?: { at: number; line: string } | null };
+export type Learned = {
+  rules: Rule[];
+  retired?: Retired[];
+  practising: { title: string } | null;
+  today?: { sessions: number; tokens: number };
+  last?: { at: number; line: string } | null;
+  evolution?: { active: number; promoted: number; lastRunAt?: number; manifestSha?: string };
+};
 
 export type AppState = {
   app: { name: string; version: string };
   projects: ProjectRec[];
   sessions: SessionRec[];
-  settings: { vaultPath: string; defaultVaultPath: string; source: string; model: { connection: ConnectionId; model: string; effort?: string } | null; practice?: boolean };
+  settings: {
+    vaultPath: string;
+    defaultVaultPath: string;
+    source: string;
+    model: { connection: ConnectionId; model: string; effort?: string } | null;
+    practice?: boolean;
+    intake?: boolean;
+    codeMode?: boolean;
+  };
   home?: string;
   learned?: Learned;
 };
@@ -128,11 +153,20 @@ export type Helper = {
   doing?: string;
   report?: string;
   steps: number;
+  worktreeBranch?: string;
+  model?: string;
 };
 /** One row of a helper's own log, already in plain words. */
 export type HelperStep = { tool: string; text: string };
 /** What the engine loaded from memory for this run. */
-export type Memory = { project?: string; lessons: number; skills: number; notes: string[] };
+export type Memory = {
+  project?: string;
+  lessons: number;
+  skills: number;
+  notes: string[];
+  hindsight?: HindsightFact[];
+  indexStats?: { docs: number; ms: number };
+};
 
 /** A line the agent left for the next one; `kept` when he wants every agent to have it. */
 export type Noted = { text: string; where?: string; kept?: boolean };
@@ -203,13 +237,24 @@ export type ToolUse = "ask" | "always" | "off";
 export type ToolInfo = { name: string; title: string; use: ToolUse; tools: number | null; note?: string };
 
 export type ModelInfo = { id: string; name: string; efforts: string[]; context: number | null; pictures: boolean; free: boolean };
-export type ConnectionId = "claude" | "chatgpt" | "opencode-go" | "openrouter";
+export type ConnectionId =
+  | "claude"
+  | "chatgpt"
+  | "opencode"
+  | "opencode-go"
+  | "openrouter"
+  | "nvidia-nim"
+  | "google"
+  | "codex"
+  | "pi"
+  | "gemini";
 export type ConnectionInfo = {
   id: ConnectionId;
   name: string;
   state: "ready" | "needs-key" | "signed-out" | "error";
   note?: string;
   models: ModelInfo[];
-  usage?: Array<{ label: string; percent: number; resetsAt: string }>;
+  usage?: QuotaMeter[];
+  quota?: QuotaMeter[];
 };
 

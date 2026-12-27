@@ -22,6 +22,10 @@ import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-sea
 import { createSessionRoutes } from "./routes/sessions.ts";
 import { createConnectionRoutes } from "./routes/connections.ts";
 import { createLearnedRoutes } from "./routes/learned.ts";
+import { createMemoryRoutes } from "./routes/memory.ts";
+import { createSwarmRoutes } from "./routes/swarm.ts";
+import { createWorkspaceRoutes } from "./routes/workspace.ts";
+import { createTerminalRoutes } from "./routes/terminal.ts";
 import { Practice } from "./practice/practice.ts";
 
 export type HttpOptions = {
@@ -73,6 +77,10 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
   const connectionRoutes = createConnectionRoutes({ runs });
   const practice = new Practice(runs);
   const learnedRoutes = createLearnedRoutes({ practice });
+  const memoryRoutes = createMemoryRoutes({ runs, store });
+  const swarmRoutes = createSwarmRoutes({ runs, store });
+  const workspaceRoutes = createWorkspaceRoutes({ runs, store });
+  const terminalRoutes = createTerminalRoutes({ runs, store });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -130,6 +138,10 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       const parts = pathname.split("/").filter(Boolean);
       if (await connectionRoutes(req, res, method, parts)) return;
       if (await learnedRoutes(req, res, method, parts)) return;
+      if (await memoryRoutes(req, res, method, url, parts)) return;
+      if (await swarmRoutes(req, res, method, url, parts)) return;
+      if (await workspaceRoutes(req, res, method, url, parts)) return;
+      if (await terminalRoutes(req, res, method, url, parts)) return;
 
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "next" && parts.length === 4 && method === "GET") {
         const id = decodeParam(parts[2]);

@@ -2,6 +2,7 @@
 import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { acpMounts } from "./box-acp.ts";
 import { claudeMounts } from "./box-claude.ts";
 import { isGitConfig } from "./box-cover.ts";
 import { fxHome, fxLogin, fxMounts } from "./box-fx.ts";
@@ -12,7 +13,7 @@ import { canOverlay, mountsUnder } from "./box-mounts.ts";
 import { gitConfigs, isSecretPath } from "./secret-files.ts";
 import type { BoxSpec } from "./box.ts";
 
-const TOOLS = [".local/bin", ".local/share/mise", ".agents", ".cargo/bin", ".cargo/env", ".rustup", ".bun/bin", ".nuget", ".dotnet", ".gitconfig", ".config/git"];
+const TOOLS = [".local/bin", ".local/lib/node_modules", ".local/share/mise", ".agents", ".skill-library", ".cargo/bin", ".cargo/env", ".rustup", ".bun/bin", ".nuget", ".dotnet", ".gitconfig", ".config/git"];
 // Writable, private, thrown away.
 const CACHES = [".cache", ".npm", ".config", ".local/share", ".local/state", ".cargo", ".bun"];
 const SKIP = new Set(["node_modules", ".git", "target", "dist", ".venv", "venv"]);
@@ -176,6 +177,7 @@ export function viewArgs(spec: BoxSpec, network: string[], git: string[], scratc
   const extra = spec.extraReadOnly ?? [];
   if (spec.engine) args.push(...fxMounts(extra, spec.ownSessions));
   if (spec.claude) args.push(...claudeMounts(spec.claude));
+  if (spec.acp) args.push(...acpMounts(spec.acp));
   const thrown = ["--overlay-src", project, "--tmp-overlay", project];
   if (mode === "throwaway") {
     if (!canOverlay(project)) {

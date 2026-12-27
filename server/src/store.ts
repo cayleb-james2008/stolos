@@ -61,6 +61,24 @@ export class Store {
     this.set({ practice: on });
   }
 
+  /** Prompt-to-pro-output intake is on unless switched off. */
+  intakeOn(): boolean {
+    return this.state.settings?.intake !== false;
+  }
+
+  setIntake(on: boolean): void {
+    this.set({ intake: on });
+  }
+
+  /** Code-Mode MCP gateway is on unless switched off. */
+  codeModeOn(): boolean {
+    return this.state.settings?.codeMode !== false;
+  }
+
+  setCodeMode(on: boolean): void {
+    this.set({ codeMode: on });
+  }
+
   setDefaultModel(model: { connection: string; model: string; effort?: string }): void {
     this.set({ model });
   }

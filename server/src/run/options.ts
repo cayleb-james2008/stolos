@@ -7,6 +7,7 @@ import { Learned } from "../practice/learned.ts";
 import { ToolServers } from "../tool-servers/servers.ts";
 import type { Events } from "./events.ts";
 import { Folders } from "./folders.ts";
+import { defaultHooks } from "./hooks.ts";
 import { Listener } from "./listener.ts";
 import { writeProfiles } from "./prompt.ts";
 import { recover, type ResumeTurn } from "./recover.ts";
@@ -64,6 +65,8 @@ export function buildShared(
     lookMs: setting(opts.lookMs, "FLEET_IDE_LOOK_MS", 60_000),
     checkTimeoutMs: opts.checkTimeoutMs ?? 180_000,
     watching,
+    hooks: defaultHooks(),
+    hindsightUrl: process.env.FLEET_IDE_HINDSIGHT_URL || "http://127.0.0.1:18888",
   };
 }
 

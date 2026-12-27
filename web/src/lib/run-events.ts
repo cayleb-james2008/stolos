@@ -140,7 +140,23 @@ const handlers: Record<string, Handler> = {
   },
 
   memory: (s, _ev, d) => {
-    s.memory = { project: d.project, lessons: d.lessons ?? 0, skills: d.skills ?? 0, notes: d.notes ?? [] };
+    s.memory = {
+      project: d.project,
+      lessons: d.lessons ?? 0,
+      skills: d.skills ?? 0,
+      notes: d.notes ?? [],
+      ...(Array.isArray(d.hindsight) ? { hindsight: d.hindsight } : {}),
+      ...(d.indexStats ? { indexStats: d.indexStats } : {}),
+    };
+  },
+
+  "memory.recalled": (s, _ev, d) => {
+    const prev = s.memory ?? { lessons: 0, skills: 0, notes: [] };
+    s.memory = {
+      ...prev,
+      ...(Array.isArray(d.hindsight) ? { hindsight: d.hindsight } : {}),
+      ...(d.indexStats ? { indexStats: d.indexStats } : {}),
+    };
   },
 
   noted: (s, ev, d) => {
@@ -201,6 +217,41 @@ const handlers: Record<string, Handler> = {
   },
   "session.created": (s, _ev, d) => {
     if (Array.isArray(d.configOptions) && !s.configOptions.length) s.configOptions = d.configOptions;
+  },
+
+  "swarm.post": (s, ev, d) => {
+    const text = String(d.text ?? "").trim();
+    const agent = String(d.agent ?? "").trim();
+    if (!text || !agent) return;
+    s.swarmPosts.push({
+      seq: typeof d.seq === "number" ? d.seq : ev.seq,
+      at: typeof d.at === "number" ? d.at : ev.at,
+      agent,
+      text,
+      ...(typeof d.role === "string" ? { role: d.role } : {}),
+      ...(typeof d.model === "string" ? { model: d.model } : {}),
+    });
+  },
+  "worktree.ready": (s, _ev, d) => {
+    if (typeof d.path === "string" && typeof d.branch === "string" && typeof d.baseRef === "string") {
+      s.worktree = { path: d.path, branch: d.branch, baseRef: d.baseRef, ...(typeof d.dirty === "boolean" ? { dirty: d.dirty } : {}) };
+    }
+  },
+  "intake.spec": (s, _ev, d) => {
+    if (typeof d.goal === "string" && typeof d.qualityBar === "string" && typeof d.verification === "string") {
+      s.intakeSpec = {
+        goal: d.goal,
+        qualityBar: d.qualityBar,
+        checks: Array.isArray(d.checks) ? d.checks.map(String) : [],
+        verification: d.verification,
+        ...(typeof d.ossBaseline === "string" ? { ossBaseline: d.ossBaseline } : {}),
+      };
+    }
+  },
+  "wrapup.done": (s, ev, d) => {
+    s.wrappedUp = true;
+    const summary = String(d.summary ?? "").trim();
+    if (summary) notice(s, ev, summary, "info");
   },
 
   gate: applyOldGate,
