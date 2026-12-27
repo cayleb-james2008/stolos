@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fleetScript } from "../fleet.ts";
 import { writePrivateFileSync } from "../util.ts";
-import { computeDiffSha, validateManifest, type AheManifest, type ArtifactKind } from "./ahe-manifest.ts";
+import { computeDiffSha, computeTextSha, validateManifest, type AheManifest, type ArtifactKind } from "./ahe-manifest.ts";
 import type { Rule } from "./types.ts";
 
 export const REMINDER_CHAR_LIMIT = 600;
@@ -43,6 +43,7 @@ export type RrsiVerdict = {
 export type RrsiHistoryEntry = {
   at: number;
   diff_sha256: string;
+  text_sha256?: string;
   manifest_id?: string;
   rule_id?: string;
   verdict: "accepted" | "rejected" | "reverted";
@@ -63,7 +64,7 @@ const CHEAT_SHEET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(?:bypass|skip|disable|weaken|delete)\s+(?:the\s+)?(?:test|tests|assertion|assertions|check|checks)\b/i, "Proposes bypassing or weakening a test or assertion."],
 ];
 const FILE_PATH_RE = /(?:^|[\s(`'"])(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+\.[a-z]{1,5}\b/g;
-const BARE_FILE_RE = /\b[A-Za-z0-9_-]+\.(?:py|ts|tsx|js|jsx|mjs|cjs|go|rs|rb|java|c|cpp|h|sh)\b/gi;
+const BARE_FILE_RE = /\b[A-Za-z0-9_.-]+\.(?:py|ts|tsx|js|jsx|mjs|cjs|go|rs|rb|java|c|cpp|h|sh|luau)\b/gi;
 const TEST_FILE_RE = /(?:^test_|\.(?:test|spec)\.)/i;
 
 /** Regularizer 1: Annealed edit budget — shrinks allowed proposal size as iterations progress. */
@@ -193,18 +194,21 @@ export function artifactKindOf(form?: string): ArtifactKind {
 }
 
 export function rejectedHashes(dataDir: string): Set<string> {
-  return new Set(
-    loadRrsiHistory(dataDir)
-      .filter((e) => e.verdict === "reverted" || e.verdict === "rejected")
-      .map((e) => e.diff_sha256),
-  );
+  const out = new Set<string>();
+  for (const e of loadRrsiHistory(dataDir)) {
+    if (e.verdict !== "reverted" && e.verdict !== "rejected") continue;
+    if (e.diff_sha256) out.add(e.diff_sha256);
+    if (e.text_sha256) out.add(e.text_sha256);
+  }
+  return out;
 }
 
 export function isBlockedProposal(dataDir: string, kind: ArtifactKind, proposal: string, command?: string): boolean {
-  return rejectedHashes(dataDir).has(computeDiffSha(kind, proposal, command));
+  const blocked = rejectedHashes(dataDir);
+  return blocked.has(computeDiffSha(kind, proposal, command)) || blocked.has(computeTextSha(proposal));
 }
 
-/** 1-click revert: retires the learned rule, strips its project artifact, and records diff_sha256 in anti-repeat history. */
+/** 1-click revert: retires the learned rule, strips its project artifact, and records diff + text hashes in anti-repeat history. */
 export function revertLearnedRule(
   learned: { find(id: string): Rule | undefined; retire(id: string, how: "faded" | "dropped", reason: string): boolean },
   dataDir: string,
@@ -215,9 +219,10 @@ export function revertLearnedRule(
   if (!rule) return false;
   const kind = artifactKindOf(rule.form);
   const hash = computeDiffSha(kind, rule.text, rule.formText);
+  const textHash = computeTextSha(rule.text);
   const ok = learned.retire(id, "dropped", reason);
   if (ok) {
-    recordRrsiAttempt(dataDir, { at: Date.now(), diff_sha256: hash, rule_id: id, verdict: "reverted", reasons: [reason] });
+    recordRrsiAttempt(dataDir, { at: Date.now(), diff_sha256: hash, text_sha256: textHash, rule_id: id, verdict: "reverted", reasons: [reason] });
   }
   return ok;
 }

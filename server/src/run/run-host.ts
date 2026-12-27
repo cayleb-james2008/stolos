@@ -136,13 +136,34 @@ export function sessionWrapUpHistory(
   turnChecks: CheckFact[],
 ): { files: FileChange[]; checks: WrapUpCheck[] } {
   const byCmd = new Map<string, WrapUpCheck>();
-  for (const ev of log) {
-    if (ev.type !== "check") continue;
-    const cmd = typeof ev.data?.command === "string" ? ev.data.command.trim() : "";
-    const state = String(ev.data?.state ?? "");
-    if (!cmd || (state !== "passed" && state !== "failed" && state !== "timeout")) continue;
-    const exit = state === "passed" ? 0 : (typeof ev.data?.exit === "number" && ev.data.exit !== 0 ? ev.data.exit : 1);
-    byCmd.set(cmd, { command: cmd, exit });
+  if (turnFiles.length === 0) {
+    const checked = new Map<string, { check: WrapUpCheck; turnId: string; to: string }>();
+    let latestTree = "";
+    for (const ev of log) {
+      if (ev.type === "changes") {
+        const list = Array.isArray(ev.data?.files) ? (ev.data.files as FileChange[]) : [];
+        if (!list.length) continue;
+        const tid = typeof ev.data?.turnId === "string" ? ev.data.turnId : "";
+        const to = typeof ev.data?.to === "string" ? ev.data.to : "";
+        if (to) latestTree = to;
+        for (const [cmd, entry] of checked) {
+          const sameTurn = tid !== "" && entry.turnId === tid;
+          const sameTree = to === "" || entry.to === "" || entry.to === to;
+          if (!sameTurn || !sameTree) checked.delete(cmd);
+        }
+        continue;
+      }
+      if (ev.type !== "check" || ev.data?.when !== "after") continue;
+      const cmd = typeof ev.data?.command === "string" ? ev.data.command.trim() : "";
+      const state = String(ev.data?.state ?? "");
+      if (!cmd || (state !== "passed" && state !== "failed" && state !== "timeout")) continue;
+      const to = typeof ev.data?.to === "string" ? ev.data.to : "";
+      if (latestTree && to && to !== latestTree) continue;
+      const exit = state === "passed" ? 0 : (typeof ev.data?.exit === "number" && ev.data.exit !== 0 ? ev.data.exit : 1);
+      const turnId = typeof ev.data?.turnId === "string" ? ev.data.turnId : "";
+      checked.set(cmd, { check: { command: cmd, exit }, turnId, to });
+    }
+    for (const [cmd, entry] of checked) byCmd.set(cmd, entry.check);
   }
   for (const c of turnChecks) byCmd.set(c.command, { command: c.command, exit: c.exit });
 

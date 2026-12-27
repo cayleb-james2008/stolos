@@ -117,7 +117,9 @@ export function Pickers({ session, options, connections, pending, onPending }: {
       <Menu id={MODEL_MENU} label={"Model: " + (now.name || "none")} triggerClass={TRIGGER} onOpen={() => { setQuery(""); void connections.load(); }} trigger={<Label text={now.name || "Model"} />}>
         {(close) => (
           <div className="w-72">
-            <input className="field sticky top-0 z-1 mb-1" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search models" aria-label="Search models" />
+            <div className="sticky -top-1 z-10 -mx-1 -mt-1 bg-surface px-1 pt-1 pb-1.5">
+              <input className="field" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search models" aria-label="Search models" />
+            </div>
             {groups.map((c) => {
               const peak = quotaPeak(c);
               return (
