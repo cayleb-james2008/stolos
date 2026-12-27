@@ -155,6 +155,8 @@ export function evaluateRrsiGate(manifest: AheManifest, metrics: RrsiMetrics, st
   if (manifest.command) {
     const cmdMemo = antiMemorizationCheck(manifest.command, { artifactKind: manifest.artifact_kind });
     if (!cmdMemo.ok) reasons.push(...cmdMemo.reasons);
+    const combined = antiMemorizationCheck(manifest.proposal + "\n" + manifest.command, { artifactKind: manifest.artifact_kind });
+    if (!combined.ok) for (const r of combined.reasons) if (!reasons.includes(r)) reasons.push(r);
   }
 
   // 5) Noise-adjusted gain floor + zero guarded regressions.

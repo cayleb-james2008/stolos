@@ -1,6 +1,6 @@
 // Per-engine bubblewrap isolation mounts for ACP engines.
 // Keeps host auth readable while isolating configs/plugins/MCPs/caches so host plugins cannot explode RAM tmpfs.
-import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { EngineKind } from "./types.ts";
@@ -19,6 +19,8 @@ export type AcpMountOpts = {
 };
 
 const UV_TMPFS_CAP = String(256 * 1024 * 1024);
+const SYSTEM_PREFIXES = ["/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/proc", "/dev", "/run"];
+const ALLOWED_OC_SHARE_FILE = /^opencode\.db(?:-wal|-shm)?$|^auth\.json$/;
 
 /** Resolve an executable path to its real target so bwrap never mounts onto a symlink destination. */
 export function resolveRealExecutable(binPath: string): string {
@@ -70,8 +72,17 @@ export function acpMounts(spec: AcpBoxSpec, opts?: AcpMountOpts): string[] {
         const entryPath = join(shareTarget, ent.name);
         if (ent.name === "bin" && ent.isDirectory()) { args.push("--ro-bind-try", entryPath, entryPath); continue; }
         if (ent.isDirectory()) { args.push("--tmpfs", entryPath); continue; }
-        if (ent.isFile() && !/^opencode\.db(?:-wal|-shm)?$|^auth\.json$/.test(ent.name)) {
+        if (ent.isFile() && !ALLOWED_OC_SHARE_FILE.test(ent.name)) {
           args.push("--ro-bind", "/dev/null", entryPath);
+        } else if (ent.isSymbolicLink() && !ALLOWED_OC_SHARE_FILE.test(ent.name)) {
+          // bwrap rejects mounting onto a symlink destination; mask the resolved non-system target instead.
+          try {
+            const target = realpathSync(entryPath);
+            if (target === shareTarget || SYSTEM_PREFIXES.some((p) => target === p || target.startsWith(p + "/"))) continue;
+            const st = statSync(target);
+            if (st.isDirectory()) args.push("--tmpfs", target);
+            else if (st.isFile()) args.push("--ro-bind", "/dev/null", target);
+          } catch { /* dangling symlink */ }
         }
       }
     } else {
