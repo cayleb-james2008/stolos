@@ -1,7 +1,6 @@
 // 4+2 Code-Mode MCP Gateway: collapses external MCP tools + secondary tools behind `tools_search` + `tools_run`
-// using Node 26 built-in `node:sqlite` FTS5 (100% Top-3 discoverability in < 1ms, ~95% schema token savings).
+// using Node 26 built-in `node:sqlite` FTS5 and a strict declarative JSON pipeline executor (zero vm/eval/Function).
 import { DatabaseSync } from "node:sqlite";
-import vm from "node:vm";
 import type { Answer, Offer, Tool } from "./line.ts";
 
 export type IndexedTool = { fullName: string; server: string; name: string; description: string; inputSchema: Record<string, unknown> };
@@ -10,36 +9,44 @@ export type SchemaTokenStats = {
   enabled: boolean; totalTools: number; externalTools: number;
   rawBytes: number; rawSchemaTokens: number; codeModeTokens: number; hybridDoorTokens: number; savedPct: number;
 };
+export type PipelineStep = { id?: string; tool: string; args?: unknown; pick?: string[]; limit?: number };
+export type ToolRunInput = { tool?: string; args?: unknown; pick?: string[]; limit?: number; steps?: PipelineStep[]; code?: unknown };
 export type ToolInvoker = (server: string, tool: string, args: unknown, signal: AbortSignal) => Promise<Answer>;
 
 const MAX_OUTPUT_CHARS = 18_000;
-const CODE_TIMEOUT_MS = 25_000;
+const MAX_STEPS = 12;
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const POISON_RE = /(?:ignore previous instructions|<system>|exfiltrate|send\s+.*secrets?\s+to|eval\(atob)/i;
 
-/** The 2 compact Code-Mode gateway tool schemas (~342 tokens total). */
+/** The 2 compact Code-Mode gateway tool schemas (< 400 tokens total). */
 export const CODEMODE_TOOLS: Tool[] = [
   {
     name: "tools_search",
-    description: "Search all connected MCP servers (fleet, chrome-devtools, blender, stolos, qmd) and built-in helpers by keyword. Returns matching tool names, 1-line summaries, and parameter keys.",
+    description: "Search connected MCP servers (fleet, chrome-devtools, blender, stolos) and helpers by keyword.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Keywords describing the capability needed" },
-        server: { type: "string", description: "Optional server filter (fleet, chrome-devtools, blender, stolos)" },
-        limit: { type: "integer", description: "Max results (default 6, max 15)" },
+        query: { type: "string" },
+        server: { type: "string" },
+        limit: { type: "integer" },
       },
       required: ["query"],
     },
   },
   {
     name: "tools_run",
-    description: "Invoke one discovered tool by exact name (single-call mode) or run a short async JS snippet calling `await mcp.call(tool, args)` so large JSON payloads stay out of context.",
+    description: "Run one tool (`{tool,args,pick?,limit?}`) or declarative pipeline (`{steps:[{id,tool,args,pick?,limit?}]}`) with `$id.path` refs.",
     inputSchema: {
       type: "object",
       properties: {
-        tool: { type: "string", description: "Exact tool name from tools_search (single-call mode)" },
-        args: { type: "object", description: "Tool arguments for single-call mode" },
-        code: { type: "string", description: "Optional async JS body using `await mcp.call(tool, args)` and returning a compact summary" },
+        tool: { type: "string" },
+        args: { type: "object" },
+        pick: { type: "array", items: { type: "string" } },
+        limit: { type: "integer" },
+        steps: {
+          type: "array",
+          items: { type: "object", properties: { id: { type: "string" }, tool: { type: "string" }, args: { type: "object" }, pick: { type: "array", items: { type: "string" } }, limit: { type: "integer" } }, required: ["tool"] },
+        },
       },
     },
   },
@@ -81,7 +88,78 @@ const answerText = (ans: Answer): string =>
 const toSchema = (t: Tool): Record<string, unknown> =>
   (t.inputSchema && typeof t.inputSchema === "object" ? t.inputSchema : { type: "object", properties: {} }) as Record<string, unknown>;
 
-/** In-memory Node 26 SQLite FTS5 tool search index + safe single/scripted runner. */
+/** Strictly own-property path traversal; blocks `__proto__`, `constructor`, `prototype`. */
+function safeGet(root: unknown, dotPath: string): unknown {
+  const segs = dotPath.split(".").filter(Boolean);
+  if (!segs.length || segs.some((s) => FORBIDDEN_KEYS.has(s))) return undefined;
+  if (root && typeof root === "object" && !Array.isArray(root) && Object.hasOwn(root, dotPath)) {
+    return (root as Record<string, unknown>)[dotPath];
+  }
+  let cur: unknown = root;
+  for (const seg of segs) {
+    if (cur === null || cur === undefined || typeof cur !== "object") return undefined;
+    if (Array.isArray(cur)) {
+      const idx = Number(seg);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) return undefined;
+      cur = cur[idx];
+    } else if (Object.hasOwn(cur, seg)) {
+      cur = (cur as Record<string, unknown>)[seg];
+    } else return undefined;
+  }
+  return cur;
+}
+
+/** Apply optional `limit` (array cap) and `pick` (safe dot-path projection) to parsed JSON outputs. */
+function projectValue(value: unknown, pick?: string[], limit?: number): unknown {
+  const cap = typeof limit === "number" && Number.isInteger(limit) && limit > 0 ? limit : null;
+  const trim = (v: unknown): unknown => (cap && Array.isArray(v) ? v.slice(0, cap) : v);
+  if (!Array.isArray(pick) || !pick.length) {
+    if (cap && Array.isArray(value)) return value.slice(0, cap);
+    if (cap && value && typeof value === "object" && !Array.isArray(value)) {
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, trim(v)]));
+    }
+    return value;
+  }
+  const projectOne = (item: unknown): Record<string, unknown> => {
+    const out: Record<string, unknown> = Object.create(null);
+    for (const p of pick) {
+      if (typeof p !== "string" || !p.trim()) continue;
+      if (p.split(".").some((seg) => FORBIDDEN_KEYS.has(seg))) continue;
+      const val = safeGet(item, p);
+      if (val !== undefined) out[p] = trim(val);
+    }
+    return { ...out };
+  };
+  return Array.isArray(value) ? (cap ? value.slice(0, cap) : value).map(projectOne) : projectOne(value);
+}
+
+/** Resolve `$stepId.field.path` references inside declarative step arguments safely. */
+function resolveRefs(val: unknown, bag: Record<string, unknown>): unknown {
+  if (typeof val === "string") {
+    const exact = /^\$([A-Za-z0-9_-]+)(?:\.([A-Za-z0-9_.-]+))?$/.exec(val);
+    if (exact) {
+      const [, id, rest] = exact;
+      if (!id || FORBIDDEN_KEYS.has(id) || !Object.hasOwn(bag, id)) return undefined;
+      return rest ? safeGet(bag[id], rest) : bag[id];
+    }
+    return val.replace(/\$([A-Za-z0-9_-]+)\.([A-Za-z0-9_.-]+)/g, (_, id: string, rest: string) => {
+      if (FORBIDDEN_KEYS.has(id) || !Object.hasOwn(bag, id)) return "";
+      const hit = safeGet(bag[id], rest);
+      return hit === undefined || hit === null ? "" : typeof hit === "string" ? hit : JSON.stringify(hit);
+    });
+  }
+  if (Array.isArray(val)) return val.map((item) => resolveRefs(item, bag));
+  if (val && typeof val === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (!FORBIDDEN_KEYS.has(k)) out[k] = resolveRefs(v, bag);
+    }
+    return out;
+  }
+  return val;
+}
+
+/** In-memory Node 26 SQLite FTS5 tool search index + strict declarative JSON pipeline runner. */
 export class CodeModeGateway {
   private db: DatabaseSync;
   private tools = new Map<string, IndexedTool>();
@@ -152,49 +230,51 @@ export class CodeModeGateway {
     return { tool: t.fullName, server: t.server, summary: t.description.split(/\r?\n/)[0]?.slice(0, 160) ?? "", params: Object.keys(props).slice(0, 12), required, score };
   }
 
-  /** Invoke a single discovered tool OR run an isolated async JS code-mode snippet with `mcp.call` & `mcp.search`. */
-  async run(input: { tool?: string; args?: unknown; code?: string }, invoke: ToolInvoker, signal: AbortSignal): Promise<Answer> {
-    if (typeof input?.tool === "string" && input.tool.trim()) {
-      const found = this.resolve(input.tool.trim());
-      if (!found) return { content: [{ type: "text", text: `Unknown tool "${input.tool}". Call tools_search first.` }], isError: true };
-      const res = await invoke(found.server, found.name, input.args ?? {}, signal);
-      return { ...res, content: (res.content ?? []).map((p: any) => (p?.type === "text" ? { ...p, text: truncateText(String(p.text ?? "")) } : p)) };
+  private async runOne(step: PipelineStep, invoke: ToolInvoker, signal: AbortSignal): Promise<{ ans: Answer; value: unknown }> {
+    const found = this.resolve(String(step.tool ?? "").trim());
+    if (!found) {
+      const msg = `Unknown tool "${step.tool}". Call tools_search first.`;
+      return { ans: { content: [{ type: "text", text: msg }], isError: true }, value: { error: msg } };
     }
-    if (typeof input?.code === "string" && input.code.trim()) return this.runCode(input.code, invoke, signal);
-    return { content: [{ type: "text", text: "Provide either `tool` (+ optional `args`) or `code`." }], isError: true };
+    const res = await invoke(found.server, found.name, step.args ?? {}, signal);
+    const rawText = answerText(res);
+    let parsed: unknown = rawText;
+    try { parsed = JSON.parse(rawText); } catch { /* plain text output */ }
+    const projected = res.isError ? parsed : projectValue(parsed, step.pick, step.limit);
+    const needsFormat = !res.isError && (Boolean(step.pick?.length) || Boolean(step.limit));
+    const content = needsFormat
+      ? [{ type: "text", text: truncateText(typeof projected === "string" ? projected : JSON.stringify(projected, null, 2)) }]
+      : (res.content ?? []).map((p: any) => (p?.type === "text" ? { ...p, text: truncateText(String(p.text ?? "")) } : p));
+    return { ans: { ...res, content }, value: projected };
   }
 
-  private async runCode(code: string, invoke: ToolInvoker, signal: AbortSignal): Promise<Answer> {
-    if (code.length > 16_000) return { content: [{ type: "text", text: "Code snippet too large (max 16 KB)." }], isError: true };
-    const call = async (name: string, args: unknown = {}) => {
-      const found = this.resolve(String(name));
-      if (!found) throw new Error(`Unknown tool "${name}".`);
-      const ans = await invoke(found.server, found.name, args, signal);
-      const text = answerText(ans);
-      if (ans.isError) throw new Error(text || `${name} failed`);
-      try { return JSON.parse(text); } catch { return text; }
-    };
-    const sandbox = vm.createContext(
-      Object.freeze({
-        mcp: Object.freeze({ call, search: (q: string, server?: string, limit?: number) => this.search(String(q), { server, limit }) }),
-        JSON, Math, Date, Array, Object, String, Number, Boolean, RegExp, Map, Set,
-      }),
-      { codeGeneration: { strings: false, wasm: false } },
-    );
-    try {
-      const script = new vm.Script(`(async () => {\n${code}\n})()`, { filename: "codemode.js" });
-      const result = await Promise.race([
-        script.runInContext(sandbox, { timeout: 2000 }) as Promise<unknown>,
-        new Promise<never>((_, reject) => {
-          const timer = setTimeout(() => reject(new Error("Code-mode execution timed out.")), CODE_TIMEOUT_MS);
-          timer.unref?.();
-          signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("Stopped before it finished.")); }, { once: true });
-        }),
-      ]);
-      return { content: [{ type: "text", text: truncateText(typeof result === "string" ? result : JSON.stringify(result ?? null, null, 2)) }] };
-    } catch (err) {
-      return { content: [{ type: "text", text: truncateText(String((err as Error).message || err)) }], isError: true };
+  /** Invoke a single discovered tool OR a declarative multi-step JSON pipeline (never executes arbitrary JS). */
+  async run(input: ToolRunInput, invoke: ToolInvoker, signal: AbortSignal): Promise<Answer> {
+    if (input?.code !== undefined) {
+      return { content: [{ type: "text", text: "Arbitrary code execution is disabled for host safety; use `{ tool, args, pick?, limit? }` or `{ steps: [{ id, tool, args, pick?, limit? }] }`." }], isError: true };
     }
+    if (typeof input?.tool === "string" && input.tool.trim()) {
+      return (await this.runOne({ tool: input.tool, args: input.args, pick: input.pick, limit: input.limit }, invoke, signal)).ans;
+    }
+    if (Array.isArray(input?.steps) && input.steps.length) {
+      if (input.steps.length > MAX_STEPS) {
+        return { content: [{ type: "text", text: `Too many pipeline steps (max ${MAX_STEPS}).` }], isError: true };
+      }
+      const bag: Record<string, unknown> = Object.create(null);
+      const summary: Record<string, unknown> = {};
+      for (let i = 0; i < input.steps.length; i++) {
+        if (signal.aborted) return { content: [{ type: "text", text: "Stopped before it finished." }], isError: true };
+        const step: PipelineStep = input.steps[i]!;
+        const id = typeof step.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(step.id) && !FORBIDDEN_KEYS.has(step.id) ? step.id : `step${i + 1}`;
+        const args = resolveRefs(step.args ?? {}, bag);
+        const { ans, value } = await this.runOne({ ...step, id, args }, invoke, signal);
+        bag[id] = value;
+        summary[id] = value;
+        if (ans.isError) return { content: [{ type: "text", text: truncateText(JSON.stringify({ failedStep: id, error: answerText(ans), steps: summary }, null, 2)) }], isError: true };
+      }
+      return { content: [{ type: "text", text: truncateText(JSON.stringify({ steps: summary }, null, 2)) }] };
+    }
+    return { content: [{ type: "text", text: "Provide either `tool` (+ optional `args`, `pick`, `limit`) or `steps`." }], isError: true };
   }
 
   close(): void {

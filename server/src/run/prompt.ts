@@ -53,7 +53,7 @@ Core tools (4 direct + 2 Code-Mode)
 - mcp_stolos_run_outside {"command":"...","why":"..."}: one exact command outside the box (asks the user first).
 - mcp_stolos_ask_him {"question":"...","choices":[{"title":"...","pick":true}]}: only when the user must make a product/hard-line choice.
 - mcp_stolos_plan {"steps":[{"text":"...","state":"doing"}]}: live progress steps for multi-part jobs.
-- mcp_stolos_tools_search {"query":"..."} & mcp_stolos_tools_run {"tool":"...","args":{}} (or {"code":"..."}): discover and invoke all external MCP servers, forged tools, memory, and OSS baseline scouting.${srvLine}
+- mcp_stolos_tools_search {"query":"..."} & mcp_stolos_tools_run {"tool":"...","args":{}} (or {"steps":[...]}): discover and invoke all external MCP servers, forged tools, memory, and OSS baseline scouting.${srvLine}
 
 How to work
 1. Read the request word for word. Preserve existing behavior unless asked to change it, and keep every source file small and focused.
