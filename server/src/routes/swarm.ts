@@ -15,6 +15,22 @@ const VALID_KINDS = new Set(["claim", "update", "done", "review", "handoff", "wr
 export function createSwarmRoutes({ runs, store }: { runs: Runs; store: Store }) {
   const board = new SwarmBoard(store.dir);
 
+  // Register swarm/wrap-up lifecycle hooks cleanly without clobbering sibling lanes.
+  if (typeof runs.registerHooks === "function") {
+    const prevWrapUp = runs.hooks.onWrapUp;
+    runs.registerHooks({
+      onWrapUp: async (ctx) => {
+        const prior = await prevWrapUp(ctx);
+        board.post(
+          ctx.sessionId,
+          { agent: "coordinator", role: "coordinator", kind: "wrapup", text: `Wrap-up requested: ${ctx.prompt.slice(0, 200)}` },
+          { emit: (type, data) => runs.events.emit(ctx.sessionId, type, data) },
+        );
+        return prior || true;
+      },
+    });
+  }
+
   return async (req: http.IncomingMessage, res: http.ServerResponse, method: string, url: URL, parts: string[]): Promise<boolean> => {
     if (parts[0] !== "api" || parts[1] !== "sessions" || !parts[2]) return false;
     const area = parts[3];

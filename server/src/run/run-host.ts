@@ -13,6 +13,7 @@ import { pastChecks, refusedCommands } from "./history.ts";
 import type { Shared } from "./shared.ts";
 import { logEnded, logOpened } from "../picker-log.ts";
 import { rememberTurn, reviewRequest } from "./crew.ts";
+import { fireHook } from "./hooks.ts";
 import { SwarmBoard } from "./swarm-board.ts";
 import { executeWrapUp, hasWrapUpInLog } from "./wrap-up.ts";
 
@@ -164,6 +165,7 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
         const updated = shared.store.updateSession(rec.id, { worktree: undefined });
         if (updated) deps.emit("session.updated", { session: updated });
       }
+      fireHook(() => shared.hooks.onWrapUp({ sessionId: rec.id, turnId: "", project: agent.project().path, prompt: "wrap up", rec }));
     },
   };
 }
