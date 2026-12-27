@@ -24,6 +24,7 @@ import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
 import { hostOf, searchForRun } from "../picker-search.ts";
 import { buildTurnHost, recordCardEvidence, recordRunEvent, sendSteerToEngine } from "./run-host.ts";
+import { fireHook } from "./hooks.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -159,6 +160,7 @@ export class Run extends Session {
     const first = !rec.turns; // the record is updated in place
     this.syncStatus({ turns: (rec.turns || 0) + 1, ...title });
     if (first && this.agent.memory) this.emit("memory", this.agent.memory);
+    fireHook(() => this.shared.hooks.beforeTurn({ sessionId: this.id, turnId: turn.id, project: this.agent.project().path, prompt: message, rec }));
     this.done = this.finish(turn, () => this.blocks(message, images, unheard));
     return { turnId: turn.id };
   }
@@ -198,6 +200,7 @@ export class Run extends Session {
     // After Stop or a failure he writes again anyway; here he would wait for something nobody does.
     if (left.unheard && outcome.stopReason === "end_turn") this.emit("notice", { text: LATE, tone: "warn" });
     this.emit("turn.ended", { turnId: turn.id, ...outcome, ...left });
+    fireHook(() => this.shared.hooks.afterTurn({ sessionId: this.id, turnId: turn.id, project: this.agent.project().path, prompt: turn.words[0] ?? "", rec: this.rec() }, outcome));
     this.turn = null;
     this.move("closing");
     this.move("idle");

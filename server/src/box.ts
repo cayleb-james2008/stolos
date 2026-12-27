@@ -4,6 +4,7 @@ import { execFile, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import type { AcpBoxSpec } from "./box-acp.ts";
 import type { ClaudeFolders } from "./box-claude.ts";
 import { gitMounts, inside } from "./box-git.ts";
 import { canScratch, Scratch } from "./box-scratch.ts";
@@ -20,6 +21,7 @@ export type BoxSpec = {
   tmp: string;
   engine?: boolean; // fx is in it
   claude?: ClaudeFolders; // his own Claude Code is in it
+  acp?: AcpBoxSpec; // external ACP engine overlay mounts (Lane 1)
   scratch?: boolean; // for checks: writes outside the project succeed and are thrown away
   hostPort?: number | { inside: number; outside: number } | null;
   control?: string | null;

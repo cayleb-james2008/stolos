@@ -25,6 +25,7 @@ import { forgetPictures } from "./pictures.ts";
 import { Learned } from "../practice/learned.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
+import type { RunHooks } from "./hooks.ts";
 import { buildShared, startRecovery, type RunsOptions } from "./options.ts";
 import { endRunChildren } from "./run-children.ts";
 
@@ -47,6 +48,8 @@ export class Runs {
   readonly recovered: Promise<void>;
   private recovering = true;
   get servers(): Shared["servers"] { return this.shared.servers; }
+  get hooks(): RunHooks { return this.shared.hooks; }
+  registerHooks(partial: Partial<RunHooks>): void { Object.assign(this.shared.hooks, partial); }
   /** Practice listens: he sent something, or everything is about to close. */
   onAsked: () => void = () => {};
   beforeDispose: () => Promise<void> = async () => {};
