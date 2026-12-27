@@ -6,6 +6,7 @@ import { redactSecrets } from "../project-memory.ts";
 import type { Snapshots } from "../snapshots.ts";
 import type { Form } from "./types.ts";
 import { isForm, safeCommand } from "./forms.ts";
+import { antiMemorizationCheck } from "./rrsi-gate.ts";
 
 const DIFF_MAX = 12_000;
 export const REPLY_MAX = 4000;
@@ -13,7 +14,7 @@ const LINE_MAX = 240;
 
 export type Lesson = { rule: string; general: boolean; corrections: number[]; must: string; form: Form; formText?: string };
 
-const FORM_WORDS = `"form" is the smallest thing that fully holds this rule in this project: "check" when a shell command can fail when the rule is broken, "tool" when one small shell command is the help, "skill" when it is a short procedure to follow, "role" when it is how a helper should work, else "lesson". Choose "lesson" unless that form is clearly better. "formText" is the single line that holds it in that form: the shell command for check or tool, the instruction for skill or role; leave it out for lesson.`;
+const FORM_WORDS = `"form" follows a deterministic-first hierarchy (preferring executable checks over prose): "check" when a shell or ast-grep command can fail when the rule is broken, "tool" when one small reusable CLI command is the help, "skill" when it is a short procedure to follow, "role" when it is how a helper should work, else "lesson". "formText" is the single line that holds it in that form: the shell command for check or tool, the instruction for skill or role; leave it out for lesson.`;
 
 /** What changed between two snapshots. Secret files are not named. */
 export async function diffText(snapshots: Snapshots, project: string, from: string, to: string): Promise<string> {
@@ -115,6 +116,8 @@ export function readAnswer(reply: string, later: Candidate["later"], kind: Candi
   const asked = isForm(raw.form) ? raw.form : "lesson";
   const formText = asked === "check" || asked === "tool" ? safeCommand(raw.formText) : asked === "lesson" ? null : line(raw.formText);
   const form = formText ? asked : "lesson";
+  const artifactKind = form === "check" ? "check" : form === "tool" ? "forge_tool" : form === "skill" ? "skill" : "rule";
+  if (!antiMemorizationCheck(rule, { artifactKind }).ok) return null;
   const rest = { general: raw.general === true, must, form, ...(formText ? { formText } : {}) };
   // A fix that made a check pass has no message of his to point at, and its lesson must not describe the failure.
   if (kind === "repair") {

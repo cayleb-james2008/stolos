@@ -4,6 +4,7 @@
 // Fleet's word patterns are passed in as strong hints.
 import { makeTypoFixer } from "./picker-typo.ts";
 import { WORD_CONCEPT, conceptsOf, cosine, embed, stem, tokens } from "./picker-text.ts";
+import { isTrivialPrompt } from "./memory-index.ts";
 
 export { conceptsOf, stem, tokens };
 
@@ -98,11 +99,11 @@ export function clearIndexCache(): void {
 const REQUEST = /\b(?:add|apply|ask|audit|build|change|check|choose|create|delete|design|download|draw|edit|explain|find|fix|generate|give|grade|have|help|implement|improve|install|keep|limit|list|look|make|move|open|polish|pull|push|put|redo|redraw|refactor|remove|rename|render|replace|restyle|review|run|save|set|setup|show|start|stop|stylize|switch|test|try|turn|update|upgrade|use|verify|write|get|why|what|how|where|which|who|when|is|are|did|does|can|could|should)\w*/i;
 const FOLLOW = /^(?:yes|yeah|yep|yup|yesz|no|nope|ok|okay|sure|continue|cont|go|also|and|so|but|only|its|it'?s|just|alright|fine|looks|sounds|great|nice|perfect|thanks|do it|same|here|okie|wrap up|finish up|done)\b/i;
 
-/** A short answer to the last message, a ping, or a fragment that asks for nothing new. */
+/** A short answer to the last message, a ping, a trivial single-file op, or a fragment that asks for nothing new. */
 export function isFollowUp(message: string): boolean {
   const text = message.trim();
   if (!text) return true;
-  if (/^reply with\b/i.test(text)) return true;
+  if (isTrivialPrompt(text)) return true;
   if (/^(?:did you (?:not )?(?:get|see|read|hear)|are you (?:getting|reading)) my\b/i.test(text)) return true;
   const toks = tokens(text.replace(/https?:\/\/\S+/g, " "));
   if (FOLLOW.test(text)) {
@@ -157,14 +158,16 @@ export function pick(query: string, candidates: Candidate[], opts: { hints?: str
     let score = 0.55 * lexical + 0.45 * semantic + (direct ? 0.5 : pattern ? 0.14 : 0);
     if (doc.candidate.kind === "note") score *= 0.9;
     if (!hint) {
-      if (lexical < 0.12 && semantic < 0.24) continue;
+      if (lexical < 0.14 && semantic < 0.30) continue;
       if (onlyOne && !doc.tf.has([...qCounts.keys()][0]!) && lexical < 0.25) continue;
       if (onlyOne && matched) {
         const titleTokens = new Set(tokens(doc.candidate.title));
         if (!titleTokens.has([...qCounts.keys()][0]!) && semantic < 0.5) continue;
       }
+      if (score < 0.16) continue;
+    } else if (score < 0.14) {
+      continue;
     }
-    if (score < 0.12) continue;
     const text = doc.chunk.replace(/\s+/g, " ").trim();
     const excerpt = text.length > 320 ? text.slice(0, 319).trimEnd() + "…" : text;
     scored.push({ ...doc.candidate, score, lexical, semantic, hint, excerpt });

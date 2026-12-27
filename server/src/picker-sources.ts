@@ -3,7 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseFrontmatter } from "./fleet.ts";
-import { skillAccess } from "./run/skills.ts";
+import { isTrivialPrompt, MemoryIndex } from "./memory-index.ts";
+import { catalogSkillDirs, skillAccess } from "./run/skills.ts";
 import { PROFILES } from "./run/prompt.ts";
 import type { Offer } from "./tool-servers/line.ts";
 import type { FleetEvent, SessionRec } from "./types.ts";
@@ -42,14 +43,18 @@ const read = (file: string): string | null => {
   }
 };
 
-function skillCandidates(project: string): Candidate[] {
+function skillCandidates(project: string, vault: string | null): Candidate[] {
   const out: Candidate[] = [];
+  const seen = new Set<string>();
   const access = skillAccess(project);
-  // Skills in old folders that fx no longer reads are still offered here, with their full text and path.
-  for (const [name, dir] of [...access.names, ...access.legacy]) {
-    const file = path.join(dir, "SKILL.md");
+  // Skills across ~/.agents/skills, legacy folders, and all 5 Fleet skills.json roots (symlink-resolved).
+  const entries: Array<[string, string]> = [...access.names, ...access.legacy, ...catalogSkillDirs(vault)];
+  for (const [name, dirOrFile] of entries) {
+    if (seen.has(name)) continue;
+    const file = dirOrFile.endsWith(".md") ? dirOrFile : path.join(dirOrFile, "SKILL.md");
     const text = read(file);
     if (text === null) continue;
+    seen.add(name);
     const fm = parseFrontmatter(text);
     const title = fm.description ? name + ": " + fm.description.slice(0, 90) : name;
     out.push({ id: "skill:" + name, kind: "skill", title, path: file, text: text + "\n" + (fm.description ?? "") });
@@ -192,7 +197,7 @@ export function loadSources(opts: PickOptions): Candidate[] {
   const serverKey = (opts.servers ?? []).map((s) => s.name + ":" + (s.offer.tools?.length ?? 0)).join(",");
   const key = JSON.stringify([opts.project, opts.vault, (opts.learned ?? []).join("\n"), opts.projectId ?? "", opts.excludeSessionId ?? "", serverKey]);
   if (!opts.fresh && sources && sources.key === key && Date.now() - sources.at < CACHE_MS) return sources.candidates;
-  const skills = skillCandidates(opts.project);
+  const skills = skillCandidates(opts.project, opts.vault);
   const candidates = [
     ...skills,
     ...noteCandidates(opts.vault),
@@ -206,13 +211,30 @@ export function loadSources(opts: PickOptions): Candidate[] {
   return candidates;
 }
 
-/** The picker's answer for one message from the real corpus. */
+let ftsCache: { key: string; at: number; index: MemoryIndex } | null = null;
+
+function ftsIndexFor(opts: PickOptions): MemoryIndex {
+  const key = opts.project + "|" + (opts.vault ?? "");
+  if (!opts.fresh && ftsCache && ftsCache.key === key && Date.now() - ftsCache.at < CACHE_MS) return ftsCache.index;
+  ftsCache?.index.close();
+  const index = new MemoryIndex(":memory:");
+  index.reindex({ vault: opts.vault, project: opts.project });
+  ftsCache = { key, at: Date.now(), index };
+  return index;
+}
+
+/** The picker's answer for one message from the real corpus (zero-FP trivial gate + Stage-1 catalog + Stage-2 FTS5). */
 export function pickForMessage(message: string, opts: PickOptions): Offered {
   const started = performance.now();
+  if (isTrivialPrompt(message)) return { query: message, items: [], ms: performance.now() - started };
   const candidates = loadSources(opts);
   const catalog = loadCatalog(opts.vault);
   const skills = candidates.filter((c) => c.kind === "skill");
-  const hints = fleetHints(catalog, opts.project, message, skills);
+  const catHints = fleetHints(catalog, opts.project, message, skills);
+  const ftsHints = ftsIndexFor(opts)
+    .routeSkills(message, { project: opts.project, vault: opts.vault, limit: 3 })
+    .map((s) => "skill:" + s.slug);
+  const hints = [...new Set([...catHints, ...ftsHints])];
   const direct = mentionHints(message, candidates);
   const offered = pick(message, candidates, { hints, direct, cacheKey: opts.project + "|" + (opts.vault ?? "") });
   offered.ms = performance.now() - started;
@@ -222,4 +244,6 @@ export function pickForMessage(message: string, opts: PickOptions): Offered {
 /** Forget the short cache (tests and tools). */
 export function clearSourceCache(): void {
   sources = null;
+  ftsCache?.index.close();
+  ftsCache = null;
 }
