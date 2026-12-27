@@ -1,5 +1,6 @@
-// What his last request changed, and what was checked.
-import { Check, ChevronRight, CircleAlert, Minus, X } from "lucide-react";
+// What his last request changed, what was checked, and quick access to the Git drawer when a worktree is active.
+import { Check, ChevronRight, CircleAlert, GitBranch, Minus, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Chase } from "@/components/ui/Mark";
 import { Counts } from "@/components/DiffView";
 import { useUi } from "@/app/ui";
@@ -25,7 +26,6 @@ function FileRow({ file, onClick }: { file: FileChange; onClick: () => void }) {
         </span>
         {file.note && <span className="block text-xs text-ink-3">{file.note}</span>}
       </span>
-      {/* A lost file has no lines to count, and its note already says what happened. */}
       {!file.note && file.status !== "changed" && <span className="shrink-0 text-xs text-ink-3">{file.status === "added" ? "New" : "Deleted"}</span>}
       {!file.note && <Counts added={file.added} removed={file.removed} />}
     </button>
@@ -33,8 +33,6 @@ function FileRow({ file, onClick }: { file: FileChange; onClick: () => void }) {
 }
 
 const MARKS = { passed: [Check, "text-good", "Passed"], failed: [X, "text-bad", "Failed"], timeout: [CircleAlert, "text-warn", "Timed out"], missing: [Minus, "text-icon", "Not run"] } as const;
-
-/** Checks run to compare with. A failure there says nothing against the work, so it is not red. */
 const BESIDE: Record<string, string> = { before: "Without the change", "old-tests": "With the old tests" };
 
 function CheckRow({ check }: { check: CheckRun }) {
@@ -65,8 +63,7 @@ function CheckRow({ check }: { check: CheckRun }) {
 }
 
 export function ChangesTab({ run }: { run: RunState }) {
-  const { showDiff } = useUi();
-  // Only what belongs to his last request: an earlier tick would look like this one's.
+  const { showDiff, openDrawer } = useUi();
   const files = run.changes[run.turnId]?.files ?? [];
   const earlier = Object.values(run.changes).some((c) => c.turnId !== run.turnId && c.files.length > 0);
   const nothing = run.results[run.turnId]?.old
@@ -76,6 +73,13 @@ export function ChangesTab({ run }: { run: RunState }) {
 
   return (
     <div className="space-y-3">
+      {run.worktree && (
+        <section aria-label="Active worktree" className="card flex items-center gap-2 p-4">
+          <GitBranch className="size-4 shrink-0 text-icon" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink">{run.worktree.branch}</span>
+          <Button variant="ghost" size="sm" onClick={() => openDrawer("git")}>Git</Button>
+        </section>
+      )}
       {files.length > 0 ? (
         <section aria-label="Changes" className="card pb-1.5">
           <Heading note={plural(files.length, "file")}>Files</Heading>
