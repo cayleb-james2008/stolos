@@ -27,9 +27,11 @@ A click on a local address in a reply opens that one port of the box on this com
 (`box-port.ts`), under another number when the port is taken here. While that server runs, the box
 stays, for up to 8 hours after the last click.
 
-From inside the box the one host port reaches two things: a compact 4+2 Code-Mode MCP server, and a proxy that adds
-the key for OpenCode Go, OpenRouter or NVIDIA NIM. With Code-Mode on (default), the agent gets 4 direct core tools
-plus 2 gateway tools (`tools_search`, `tools_run`) over `note`, `search`, `oss_scout`, and all connected external MCP servers:
+From inside the box the one host port reaches two things: Stolos's own tool server, and a proxy that adds
+the key for OpenCode Go, OpenRouter or NVIDIA NIM. The agent has `check`, `ask_him`, `run_outside` and `plan`
+of its own (`run/door.ts`). With Code-Mode on, the default, `tools_search` and `tools_run` reach the rest:
+`note`, `search`, `oss_scout` and the connected MCP servers (`tool-servers/codemode.ts`). With it off,
+`search` and `note` are tools of their own.
 
 | Tool | What it does for the agent |
 | --- | --- |
@@ -37,42 +39,38 @@ plus 2 gateway tools (`tools_search`, `tools_run`) over `note`, `search`, `oss_s
 | `run_outside` | Asks you for one exact command outside the box, and runs it once if you agree. |
 | `ask_him` | Puts a question that only you can answer on a card, and waits. |
 | `plan` | Shows the steps of a big job. |
-| `tools_search` | Searches `note`, `search`, `oss_scout`, and all connected MCP servers on demand. |
-| `tools_run` | Runs a single tool or declarative JSON pipeline (zero `node:vm`/`eval`) with ~95% schema savings. |
+| `tools_search` | Finds a tool among `note`, `search`, `oss_scout` and the connected MCP servers. |
+| `tools_run` | Runs one of them, or a few in a row written as JSON. It runs no code of the agent's. |
 
-## Universal ACP engines
+## Engines
 
-`run/engine.ts` defines the engine contract (`start`, `prompt`, `steer`, `compact`, `setOption`, `close`).
-`acp/engine.ts` and `acp/adapters.ts` drive ACP v1 CLI engines (`opencode`, `codex`, `gemini`, `pi`) alongside
-`fx` (`run/engine.ts`) and Claude Code (`claude/engine.ts`), each sandboxed inside `bubblewrap` (`box-acp.ts`
-isolates configs and caches per run, never overlays `~/.local/share/opencode` or host OpenCode plugins, and never
-mounts host `~/.gemini`). Live quota meters are probed via `acp/quota.ts`.
+`run/engine.ts` says what an engine does (`start`, `prompt`, `steer`, `compact`, `setOption`, `close`) and
+drives `fx`. `claude/engine.ts` drives Claude Code. `acp/engine.ts` and `acp/adapters.ts` drive other ACP
+command-line agents (`opencode`, `codex`, `gemini`, `pi`). Each runs inside `bubblewrap`; for the ACP ones
+`box-acp.ts` gives the run its own settings and caches, without your OpenCode plugins or `~/.gemini`.
+`acp/quota.ts` reads their sign-in state and plan limits.
 
-Claude Code gets a folder per run (`claude/folder.ts`) with its own settings, skills, helper roles, and wrapped
-boxed commands; read-only helper roles receive `Read`, `Glob`, and `Grep` (never `Bash`). When a run switches
-engines or loses a saved session, `run/handover.ts` builds a `[Continuity]` handover from the event log.
+Claude Code gets a folder per run (`claude/folder.ts`) with its own settings, skills, helper roles and boxed
+commands; read-only helper roles receive `Read`, `Glob`, and `Grep` (never `Bash`). When a run switches
+engines or loses a saved session, `run/handover.ts` tells the new one where things stand, from the run's log.
 
-## 4+2 Code-Mode MCP, Intake & 3-Tier Memory
+## Messages, memory and runs
 
-- **Intake (`intake/classifier.ts`, `intake/spec.ts`, `run/which-project.ts`, `intake/oss-scout.ts`, `intake/oss-vet.ts`):**
-  A request typed with no project open goes to the one your words mean: the names and `aka:` in your project
-  notes, the same rule Fleet uses.
-  Zero-FP trivial fast-path skips skills and Hindsight; substantive tasks receive a 4-line Task Spec and workspace-confined
-  OSS baseline vetting (`oss_scout`, zero host `repomix`).
-- **4+2 Code-Mode Gateway (`run/door.ts`, `tool-servers/codemode.ts`):** Exposes 4 direct core box tools
-  (`check`, `ask_him`, `run_outside`, `plan`) plus 2 gateway tools (`tools_search`, `tools_run` with a strict
-  declarative JSON pipeline executor — zero `node:vm`/`eval`) indexing all connected MCP servers.
-- **3-Tier Memory (`memory.ts`, `memory-index.ts`, `memory-hindsight.ts`, `routes/memory.ts`):** Tier 1 Vault notes,
-  Tier 2 local `node:sqlite` FTS5 index across vault/skills/lessons/runs (excluding `vault/archive/`), and Tier 3 live
-  Hindsight episodic recall/retain with secret redaction and graceful offline fallback.
-- **Event-Triggered Online RSI (`practice/practice.ts`, `practice/rrsi-gate.ts`, `practice/ahe-manifest.ts`, `practice/ace-notes.ts`, `practice/trace-capture.ts`):**
-  Zero background polling timers on boot; passive friction capture feeds ACE working notes/bullets, falsifiable AHE
-  manifests, 7 RRSI regularizers (anti-memorization, `diff_sha256` + `text_sha256` anti-repeat, `REMINDER < 600` chars), and 1-click revert.
-- **Worktree Isolation, Dynamic Swarms & Drawers (`run/worktrees.ts`, `run/swarm-board.ts`, `run/routing.ts`, `run/wrap-up.ts`, `routes/workspace.ts`, `routes/terminal.ts`):**
-  Concurrent runs isolate in `~/Work/scratch/worktrees/`, big/multi-part runs use By-Job cross-family routing and a
-  JSONL swarm board, `"wrap up"` merges only proven final-tree work and pins `[Continuity]` across `/compact`, and
-  read-only Files, Git/Worktree, Preview, and boxed Terminal drawers open on demand.
-
+- A request typed with no project open goes to the one your words mean: the names and `aka:` in your project
+  notes, the same rule Fleet uses (`run/which-project.ts`).
+- `intake/classifier.ts` sorts each message. A trivial one is offered no skills or notes. A bigger one also
+  gets a short note to the agent: the goal, the quality bar, the checks to run and how to verify
+  (`intake/spec.ts`).
+- The `oss_scout` tool looks up open-source projects and MCP servers and checks a local folder's licence; it
+  only reads (`intake/oss-scout.ts`, `intake/oss-vet.ts`).
+- `memory.ts` tells a new engine where your rules, your notes folder and this project's note are and what
+  earlier runs did, and writes the `note` lines. `memory-index.ts` keeps a local SQLite search index of your
+  notes (not `vault/archive/`), skills, lessons and earlier runs, served by `routes/memory.ts`.
+- A helper's suggested model depends on its job, and a reviewer's is from another maker where one is known
+  (`run/routing.ts`). What helpers post is kept in a file per run (`run/swarm-board.ts`).
+- `routes/workspace.ts` and `routes/terminal.ts` serve the drawers: files and Git status, read-only, and a
+  terminal in the box.
+- "Wrap up" merges a run's worktree only when it has a check and every check passed (`run/wrap-up.ts`).
 ## Fleet's note on each message
 
 With [Fleet](https://github.com/cayleb-james2008/fleet) installed, every message you type also goes to
@@ -144,13 +142,10 @@ lost, the screen asks once more under the same name and gets the first answer; i
 
 One agent does each job by default. Stolos itself decides when a helper joins: a fresh read-only reviewer when a big job
 (three or more files, or sixty changed lines) is ready to be checked, and a split only when the request lists three or
-more truly separate parts. A helper joins only when the app's own measured record (`run/helper-record.ts`, kept in the
-data folder as `helper-record.json`, version 2 keyed by `(connection/model, shape)` so different models are never mixed) shows a helper beat solo for that job shape on at least three real runs each side:
-more jobs ended clean (VERIFIED or ANSWERED), and not slower. The app tallies every finished turn under its model and shape, so the record
-survives a restart and a new project starts with it; legacy v1 counts migrate into `legacy/unknown`; with no winning record the job stays solo. On the measured jobs
-neither shape won (solo 7/10 completely right in 2,661 s; helper 6/10 in 4,228 s), so helpers stay off. The model
-does not start helpers on its own.
-
+more truly separate parts. A helper joins only when the app's own record shows that a helper beat one agent alone for that
+kind of job and model, on at least three real runs each way: more jobs ended clean (VERIFIED or ANSWERED), and not slower.
+Every finished turn is counted, in `helper-record.json` in the data folder (`run/helper-record.ts`). With no such record
+the job stays with one agent. The model does not start helpers on its own.
 While a turn or practice uses a free model, one that is withdrawn by the service, refuses the request or stops
 answering is replaced in the same turn by another free model of a connected keyed service (OpenRouter `:free`,
 NVIDIA NIM free hosted chat, or any free OpenCode Go model); one line in the chat
@@ -166,10 +161,11 @@ files that no snapshot holds, neither repairs a check that broke, and practice l
 
 ## Practice
 
-Practice is event-triggered by default (`FLEET_IDE_PRACTICE_MS` defaults to `0`, zero background polling timers on
-boot; setting a positive value enables idle polling). Friction traces are captured passively at turn end, and an
-evolution pass triggers on explicit `"Never repeat this"`, a `>= 2`-run recurring cluster, or manual `/api/learned/trigger`:
-
+Practice starts when something happens, not on a timer: you write "never repeat" or the like, the same kind of
+trouble shows up in two runs, or `/api/learned/trigger` is called (`practice/practice.ts`). Setting
+`FLEET_IDE_PRACTICE_MS` above its default of `0` also lets it run while you are idle. At the end of each turn
+`practice/trace-capture.ts` notes corrections, checks that failed and were then fixed, Undo and repeated tool
+errors, and `practice/ace-notes.ts` keeps short notes on them. Then:
 1. A hidden run reads it and names the rule that would have avoided the correction (or the change that made the fix
    work), and what any good answer to that request has to meet.
 2. A judge, another hidden run that is told neither why it is asked nor whether a rule was used, must say no to the
@@ -179,9 +175,8 @@ evolution pass triggers on explicit `"Never repeat this"`, a `>= 2`-run recurrin
    same thing as a kept one merges into one better lesson; an edit changes one entry only.
 4. Up to two exams of earlier rules are repeated with the new rule. Two wrong answers to one of them drop it.
 
-| `practice/learned.ts`, `practice/exams.ts` | The kept rules, unfinished practice, daily cost and the exams. |
-| `practice/forms.ts` | A lesson as a check, skill, tool or role in the project folder, and its delivery. |
-
+`practice/ahe-manifest.ts` records what each kept rule is expected to fix. `practice/rrsi-gate.ts` turns down
+a rule that was tried or reverted before, and handles Revert.
 A kept rule rises and fades by use. A message that ends right (`VERIFIED` or `ANSWERED`) keeps it fresh and brings it
 back up to its start weight at most. It is tried again on a real job twice with it and twice without it under a blind
 judge: a job it helped raises its weight, a job that did not help lowers it, and one that is right without it and
@@ -250,6 +245,7 @@ All paths are under `server/src/`.
 | `practice/find.ts`, `practice/coach.ts`, `practice/judge.ts` | Spot a correction, ask for the rule, judge an answer. |
 | `practice/stage.ts`, `practice/rehearse.ts`, `practice/leftovers.ts`, `practice/worktrees.ts` | The copy, the hidden run in it, what it must not see, and throwing it away. |
 | `practice/learned.ts`, `practice/exams.ts` | The kept rules, unfinished practice, daily cost and the exams. |
+| `practice/forms.ts` | A lesson as a check, skill, tool or role in the project folder, and its delivery. |
 | `memory.ts`, `project-memory.ts`, `fleet.ts`, `run/fleet-note.ts` | Your notes and rules, earlier runs, and Fleet's note on each message. |
 | `store.ts`, `store-events.ts` | `state.json` and one event log per run. |
 
@@ -279,7 +275,7 @@ POST bodies must be `application/json`.
 | `/api/` | GET `events`, `health`, `state`, `skills`, `search/runs`, `fs/list`, `connections`; POST `settings` |
 | `/api/connections/:id` | POST the key; POST `/forget`; GET `/api/connections/engines` |
 | `/api/tools` | GET each tool server + Code-Mode token stats; POST `/:name` with `{use}` as `ask`, `always` or `off` |
-| `/api/memory` | GET `status`, `search?q=`, `hindsight?q=`; POST `retain`, `reindex` |
+| `/api/memory` | GET `status`, `search?q=`; POST `reindex` |
 | `/api/projects` | POST; GET `for?text=`; then `/:id/remove` (POST) |
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
