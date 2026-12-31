@@ -191,9 +191,29 @@ async function preview() {
     assert.equal(await field.inputValue(), "");
   }, { expected: /EventSource|Failed to load resource/ });
 }
+async function git() {
+  await flow("Git speaks plainly: no Merge in the project folder, and a click on a changed file shows the change", "fix-verified", async (page) => {
+    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "main", ahead: 0, behind: 0, worktree: null, files: [{ path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false }, { path: ".env", code: "??", status: "untracked", staged: false, masked: true }] } }));
+    await page.route("**/git/diff*", (r) => r.fulfill({ json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "@@ -1 +1 @@" }, { t: "del", text: "const day = 0;" }, { t: "add", text: "const day = 1;" }] } }));
+    await page.getByRole("button", { name: "Git", exact: true }).click();
+    const drawer = page.getByRole("region", { name: "Git drawer" });
+    await drawer.getByText("This run works in the project folder itself, so its changes are already there.").waitFor();
+    assert.equal(await drawer.getByRole("button", { name: /Merge|Discard/ }).count(), 0);
+    const row = drawer.getByRole("button", { name: /src\/dates\.ts/ });
+    await row.click();
+    await drawer.getByText("const day = 1;").waitFor();
+    assert.equal(await row.getAttribute("aria-expanded"), "true");
+    await row.click();
+    await drawer.getByText("const day = 1;").waitFor({ state: "detached" });
+    assert.equal(await drawer.getByRole("button", { name: /\.env/ }).count(), 0, "a hidden file cannot be opened");
+    const words = await drawer.innerText();
+    for (const jargon of ["Worktree", "Shared folder", "Working tree", "Checkpoint", "repository"]) assert.ok(!words.includes(jargon), jargon);
+  }, { expected: /EventSource|Failed to load resource/ });
+}
 export async function side() {
   await edges();
   await room();
   await terminal();
   await preview();
+  await git();
 }

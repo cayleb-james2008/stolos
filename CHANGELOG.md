@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Git speaks plainly.** A run in the project folder says its changes are already there and shows no Merge or Discard,
+  a click on a changed file shows what changed in it, and each request is listed under your own words.
 - **The preview is never white and silent.** It says when nothing answers at an address and offers to try again, and it
   offers the project's own page by name. A server on this computer opens in a window of its own: the app lets no
   other address into its window, so it never showed there.

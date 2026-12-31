@@ -10,6 +10,7 @@ import { isSecretFolder, isSecretPath } from "../secret-files.ts";
 import type { Store } from "../store.ts";
 import type { SessionRec } from "../types.ts";
 import { isSecretWorkspacePath, isSecretWorkspaceRoot, resolveWithin } from "../util.ts";
+import { fileDiff, GIT_ENV } from "./workspace-diff.ts";
 
 const execFileAsync = promisify(execFile);
 const MAX_TREE_ENTRIES = 500;
@@ -155,6 +156,18 @@ function readWorkspaceFile(root: string, rawPath: string): [number, unknown] {
   return [200, { path: rel, masked: false, binary: false, truncated: stat.size > MAX_READ_BYTES, size: stat.size, content: slice.toString("utf8") }];
 }
 
+function gitDiff(root: string, rawPath: string): [number, unknown] | Promise<[number, unknown]> {
+  if (!rawPath || rawPath.includes("\0")) return [400, { error: "Missing file path" }];
+  const abs = resolveWithin(root, rawPath);
+  if (!abs) return [403, { error: "Path escapes workspace" }];
+  const lexicalRel = toPosix(path.relative(root, path.resolve(root, rawPath)));
+  if (!lexicalRel) return [400, { error: "Path is a folder" }];
+  if (isMaskedEntry(root, abs, lexicalRel, false)) {
+    return [200, { path: lexicalRel, additions: 0, deletions: 0, truncated: false, created: false, changed: true, lines: [{ t: "hunk", text: "Hidden to protect secrets and keys." }] }];
+  }
+  return fileDiff(root, abs, lexicalRel).then((diff): [number, unknown] => [200, diff]);
+}
+
 function parseGitStatus(output: string, root: string): { branch: string | null; ahead: number; behind: number; files: GitFile[] } {
   const lines = output.split(/\r?\n/).filter(Boolean);
   let branch: string | null = null;
@@ -193,12 +206,14 @@ function parseGitStatus(output: string, root: string): { branch: string | null; 
 }
 
 async function gitStatus(root: string, session: SessionRec): Promise<[number, unknown]> {
-  const env = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" };
+  const run = (args: string[]) =>
+    execFileAsync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root, env: GIT_ENV, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
   try {
-    const { stdout } = await execFileAsync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "status", "--porcelain=v1", "-b"], {
-      cwd: root, env, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024,
-    });
-    return [200, { isRepo: true, ...parseGitStatus(stdout, root), worktree: session.worktree ?? null }];
+    // A project can be a folder inside a repository: its own files only, named from its own folder.
+    const prefix = (await run(["rev-parse", "--show-prefix"])).stdout.replace(/\n$/, "");
+    const { stdout } = await run(["status", "--porcelain=v1", "-b", "--", "."]);
+    const own = stdout.split("\n").map((line) => (line.startsWith("## ") || !prefix ? line : line.replaceAll(prefix, ""))).join("\n");
+    return [200, { isRepo: true, ...parseGitStatus(own, root), worktree: session.worktree ?? null }];
   } catch {
     return [200, { isRepo: false, branch: null, ahead: 0, behind: 0, files: [], worktree: session.worktree ?? null }];
   }
@@ -208,7 +223,7 @@ export function createWorkspaceRoutes({ store }: { runs: Runs; store: Store }) {
   return async (_req: http.IncomingMessage, res: http.ServerResponse, method: string, url: URL, parts: string[]): Promise<boolean> => {
     if (parts[0] !== "api" || parts[1] !== "sessions" || parts.length !== 5) return false;
     const isFiles = parts[3] === "files" && (parts[4] === "tree" || parts[4] === "read");
-    const isGit = parts[3] === "git" && parts[4] === "status";
+    const isGit = parts[3] === "git" && (parts[4] === "status" || parts[4] === "diff");
     if (!isFiles && !isGit) return false;
     if (method !== "GET") {
       sendJson(res, 405, { error: "Workspace routes are read-only" });
@@ -226,6 +241,7 @@ export function createWorkspaceRoutes({ store }: { runs: Runs; store: Store }) {
     }
     if (parts[4] === "tree") sendJson(res, ...listTree(resolved.root, (url.searchParams.get("dir") ?? "").trim()));
     else if (parts[4] === "read") sendJson(res, ...readWorkspaceFile(resolved.root, (url.searchParams.get("path") ?? "").trim()));
+    else if (parts[4] === "diff") sendJson(res, ...(await gitDiff(resolved.root, url.searchParams.get("path") ?? "")));
     else sendJson(res, ...(await gitStatus(resolved.root, resolved.session)));
     return true;
   };
