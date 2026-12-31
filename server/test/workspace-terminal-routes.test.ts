@@ -120,7 +120,7 @@ test("a changed file shows what changed in it, by the last commit, and a secret 
     const shown = (body: any) => body.lines.map((l: any) => l.t + " " + l.text);
     const changed = await diff("src/hello.ts");
     assert.equal(changed.status, 200);
-    assert.deepEqual(shown(changed.body).filter((l: string) => !l.startsWith("hunk")), ["del export const answer = 42;", "add export const answer = 99;"]);
+    assert.deepEqual(shown(changed.body), ["hunk line 1", "del export const answer = 42;", "add export const answer = 99;"]);
     fs.writeFileSync(path.join(ctx.project, "new.txt"), "one\ntwo\n");
     assert.deepEqual(shown((await diff("new.txt")).body).slice(1), ["add one", "add two"]);
     fs.rmSync(path.join(ctx.project, "src", "hello.ts"));

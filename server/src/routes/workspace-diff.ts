@@ -63,7 +63,9 @@ export async function fileDiff(root: string, abs: string, rel: string): Promise<
       inHunk = true;
       if (t === "add") preview.additions++;
       if (t === "del") preview.deletions++;
-      if (preview.lines.length < MAX_LINES) preview.lines.push({ t, text: (t === "hunk" ? line : line.slice(1)).replace(/\r$/, "") });
+      // git's "@@ -3,7 +3,8 @@" says nothing to him: where the change starts does.
+      const text = t === "hunk" ? "line " + Math.max(1, Number(/\+(\d+)/.exec(line)?.[1])) : line.slice(1).replace(/\r$/, "");
+      if (preview.lines.length < MAX_LINES) preview.lines.push({ t, text });
       else preview.truncated = true;
     }
     return preview;
