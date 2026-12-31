@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type 
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { Button, oneClick } from "@/components/ui/Button";
 import { useUi } from "@/app/ui";
+import { KEY } from "@/app/shortcuts";
 import { MAX_IMAGES, readImage } from "@/lib/images";
 import { errText } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,7 @@ export function Composer({ session, running, options, connections, draft, setDra
   pending?: PendingChoice;
   onPending?: (next: PendingChoice) => void;
 }) {
-  const { actions } = useUi();
+  const { actions, activeDrawer } = useUi();
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -66,6 +67,8 @@ export function Composer({ session, running, options, connections, draft, setDra
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (slash.onKeyDown(e)) return;
+    // As in OpenCode, Escape where he types stops the work; an open drawer is closed first.
+    if (e.key === "Escape" && running && !activeDrawer && !e.nativeEvent.isComposing) return void actions.stop();
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       void send();
@@ -131,6 +134,7 @@ export function Composer({ session, running, options, connections, draft, setDra
           variant={empty && !running ? "ghost" : "primary"}
           size="icon"
           aria-label={stops ? "Stop" : "Send"}
+          title={stops ? "Stop (Esc or " + KEY.stop + ")" : undefined}
           disabled={empty && !running}
           {...oneClick}
           onClick={() => void (stops ? actions.stop() : send())}

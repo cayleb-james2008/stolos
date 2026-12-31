@@ -10,12 +10,11 @@ import { useReorder } from "@/app/useReorder";
 import { useRunList } from "@/app/useRunList";
 import { useNow, useStored } from "@/lib/hooks";
 import { runTitle, timeAgo } from "@/lib/format";
+import { KEY } from "@/app/shortcuts";
+import { byAttention } from "@/lib/run-order";
 import { cn } from "@/lib/utils";
 import type { ProjectRec, SessionRec, SessionStatus } from "@/lib/types";
 import { EditDialog, type Edit } from "./EditDialog.tsx";
-
-export const byAttention = (a: SessionRec, b: SessionRec): number =>
-  Number(b.status === "attention") - Number(a.status === "attention") || b.updatedAt - a.updatedAt;
 
 /** Only what wants his eye gets a mark. A finished run has none. */
 export function RunMark({ status }: { status: SessionStatus }) {
@@ -167,7 +166,7 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
         <span className="text-[15px] font-medium">Stolos</span>
       </div>
       <div className="space-y-0.5 px-3 pb-4">
-        <button type="button" disabled={!projectId} onClick={() => projectId && onNewRun(projectId)} className="row h-9 px-2 font-medium">
+        <button type="button" disabled={!projectId} onClick={() => projectId && onNewRun(projectId)} title={"New run (" + KEY.newRun + ")"} className="row h-9 px-2 font-medium">
           <span className="-mx-0.5 grid size-5 shrink-0 place-items-center rounded-chip bg-ink-button text-ink-button-fg"><Plus className="size-3.5" aria-hidden="true" /></span>
           New run
         </button>

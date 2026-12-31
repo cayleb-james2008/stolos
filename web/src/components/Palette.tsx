@@ -7,7 +7,8 @@ import { api } from "@/lib/api";
 import { runTitle, timeAgo } from "@/lib/format";
 import type { ProjectRec, SessionRec } from "@/lib/types";
 
-export type Command = { id: string; icon?: LucideIcon; label: string; run: () => void };
+/** `note` is the key that does the same. */
+export type Command = { id: string; icon?: LucideIcon; label: string; note?: string; run: () => void };
 type Entry = Command & Option & { group: "Actions" | "Projects" | "Runs" | "Said in runs" };
 type Hit = { sessionId: string; sessionTitle: string; seq: number; kind: string; snippet: string };
 

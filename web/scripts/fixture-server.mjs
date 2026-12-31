@@ -134,6 +134,12 @@ export function fixtureServer() {
       if (action === "helpers") return { steps: base.helperSteps[decodeURIComponent(name)] || [] };
     }
     if (action === "attach") return { configOptions: base.config };
+    // As the real server: a pick is on the run at once.
+    if (action === "model" || action === "config") {
+      const session = sessions.find((s) => s.id === id);
+      Object.assign(session, action === "model" ? body : { [body.configId]: body.value });
+      emit("session.updated", { session }, id);
+    }
     if (action === "open-port") return { port: body.port === 5199 ? server.address().port : null };
     if (action === "answer") emit("ask.done", { id: body.id, choice: body.choice, text: body.text, by: "you" });
     if (action === "prompt") {

@@ -1,9 +1,10 @@
 // Under the message box: the model with its thinking level, and the permission mode.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Menu, MENU_ITEM } from "@/components/ui/Menu";
 import { useUi } from "@/app/ui";
 import { currentEffort, currentModel, EFFORT_IDS } from "@/lib/models";
+import { CYCLE, KEY } from "@/app/shortcuts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, ConnectionId, ConnectionInfo, SessionRec } from "@/lib/types";
@@ -116,6 +117,16 @@ export function Pickers({ session, running, options, connections, pending, onPen
     else onPending?.({ ...pending, mode: nextMode });
   };
 
+  // The keys for thinking and mode. A key never gives the run the whole computer: that stays a pick in the menu.
+  useEffect(() => {
+    const step = (e: Event) => {
+      if ((e as CustomEvent).detail === "mode") chooseMode(mode.id === "auto" ? "ask" : "auto");
+      else if (efforts.length) chooseEffort(efforts[(efforts.indexOf(effort) + 1) % efforts.length]!);
+    };
+    window.addEventListener(CYCLE, step);
+    return () => window.removeEventListener(CYCLE, step);
+  });
+
   return (
     <div className="flex min-w-0 flex-1 items-center gap-0.5">
       <ModelPicker
@@ -132,7 +143,7 @@ export function Pickers({ session, running, options, connections, pending, onPen
         onEffort={chooseEffort}
         onConnect={openSettings}
       />
-      <Menu label={"Mode: " + mode.name} triggerClass={TRIGGER + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
+      <Menu label={"Mode: " + mode.name} title={"Change mode. Ask first and Auto: " + KEY.mode} triggerClass={TRIGGER + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
         {(close) => (
           <div className="w-72">
             {MODES.map((m) => (

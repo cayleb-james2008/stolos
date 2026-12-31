@@ -4,6 +4,7 @@ import { RankAvatar } from "@/components/avatar/RankAvatar";
 import { Button } from "@/components/ui/Button";
 import { Chase, Dot } from "@/components/ui/Mark";
 import { Menu, MENU_ITEM } from "@/components/ui/Menu";
+import { KEY } from "@/app/shortcuts";
 import { useNow } from "@/lib/hooks";
 import { helperList, pendingAsks, statusWord } from "@/lib/run-view";
 import type { RunState } from "@/lib/run-state";
@@ -40,6 +41,7 @@ export function ChatHeader({
   hasSession,
   run,
   narrow,
+  runsAway,
   panelShown,
   activeDrawer,
   onMenu,
@@ -53,6 +55,8 @@ export function ChatHeader({
   hasSession: boolean;
   run: RunState;
   narrow: boolean;
+  /** The run list is not beside the chat, so there is a button for it here. */
+  runsAway: boolean;
   panelShown: boolean;
   activeDrawer: DrawerId | null;
   onMenu: () => void;
@@ -63,8 +67,8 @@ export function ChatHeader({
   const crew = helperList(run).slice(-4);
   return (
     <header className="flex h-13 shrink-0 items-center gap-2 pr-3 pl-3 sm:gap-3 sm:pl-5">
-      {narrow && (
-        <Button variant="ghost" size="icon" aria-label="Projects and runs" onClick={onMenu}>
+      {runsAway && (
+        <Button variant="ghost" size="icon" aria-label="Projects and runs" title={"Run list (" + KEY.runList + ")"} onClick={onMenu}>
           <MenuIcon className="size-4" aria-hidden="true" />
         </Button>
       )}
@@ -85,7 +89,7 @@ export function ChatHeader({
                 size="icon"
                 aria-label={label}
                 aria-pressed={on}
-                title={label}
+                title={label + (id in KEY ? " (" + KEY[id as "files"] + ")" : "")}
                 onClick={() => onDrawer(id)}
                 className={cn(on && "bg-track text-ink")}
               >

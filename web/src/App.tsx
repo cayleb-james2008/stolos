@@ -1,7 +1,7 @@
 // Three calm parts: projects and runs, the chat on its own sheet, and the fleet beside it; IDE drawers stay closed until asked.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useAppShortcuts } from "@/app/useAppShortcuts";
+import { useAppShortcuts, type Move } from "@/app/useAppShortcuts";
 import { useAppState } from "@/app/useAppState";
 import { useDrawers } from "@/app/useDrawers";
 import { useRun } from "@/app/useRun";
@@ -12,10 +12,11 @@ import { useStart } from "@/app/useStart";
 import { useStartTarget } from "@/app/useStartTarget";
 import { startSender } from "@/app/start-run";
 import { appCommands } from "@/app/commands";
-import { api, sessionUrl } from "@/lib/api";
+import { runMoves } from "@/app/moves";
 import { useTheme } from "@/app/useTheme";
 import { UiContext } from "@/app/ui";
-import { byAttention, Runs } from "@/components/left/Runs";
+import { Runs } from "@/components/left/Runs";
+import { byAttention } from "@/lib/run-order";
 import { PieceContext } from "@/components/pieces/context";
 import { Chat } from "@/components/chat/Chat";
 import { ChatHeader } from "@/components/chat/ChatHeader";
@@ -61,12 +62,14 @@ export default function App() {
   const { theme, setTheme } = useTheme();
   const phone = useMediaQuery("(max-width: 759px)");
   const narrow = useMediaQuery("(max-width: 1099px)");
-  const overlayDrawer = useMediaQuery("(max-width: 1279px)");
+  const [listHidden, setListHidden] = useStored("stolos.runs-hidden", false);
   const asks = pendingAsks(run).length;
   const empty = !run.items.length && !run.running && !asks;
   const crew = run.plan.length > 0 || Object.keys(run.helpers).length > 0;
   const beside = useBeside({ openId, crew, empty, narrow });
   const { sheet, setSheet } = beside;
+  const overlayDrawer = useMediaQuery("(max-width: 1279px)");
+  const toggleList = () => (phone ? setSheet(sheet === "runs" ? null : "runs") : setListHidden(!listHidden));
   const drawers = useDrawers(openId);
   const [lastOpen, setLastOpen] = useStored<string | null>("stolos.run", null);
   const [adding, setAdding] = useState(false);
@@ -117,7 +120,8 @@ export default function App() {
     drawers.toggle(id);
   }, [openId, setSheet, drawers.toggle]);
 
-  useAppShortcuts({ onSearch: toggleSearch, onDrawer: toggleDrawer, onCloseDrawer: drawers.close, drawerOpen: Boolean(drawers.active) });
+  const moveKeys = useRef<Record<Move, () => void> | null>(null);
+  useAppShortcuts({ onSearch: toggleSearch, onDrawer: toggleDrawer, onCloseDrawer: drawers.close, drawerOpen: Boolean(drawers.active), moves: moveKeys });
 
   const booted = useRef(false);
   useEffect(() => {
@@ -189,18 +193,9 @@ export default function App() {
     flushSync(() => setAdding(false));
     toMessageBox();
   };
-  const newRun = (id: string) => {
-    setSheet(null);
-    if (session?.projectId === id && empty) return void messageBox()?.focus();
-    const blank = state.sessions.find((s) => s.projectId === id && !s.turns && s.status === "idle");
-    if (!blank) return void actions.newRun(id);
-    openRun(blank.id);
-    // A run waiting unused takes the model he chose last, as a new one would.
-    const last = state.settings.model;
-    if (last && (last.model !== blank.model || last.connection !== blank.connection || last.effort !== blank.effort)) {
-      void api(sessionUrl(blank.id, "model"), last).then(app.refresh, () => {});
-    }
-  };
+  const moves = runMoves({ state, session, openId, projectId, empty, running: run.running, open: openRun, create: actions.newRun, stop: actions.stop, refresh: app.refresh, toggleList });
+  moveKeys.current = moves.keys;
+  const newRun = (id: string) => (setSheet(null), moves.newRun(id));
 
   const left = (
     <Runs projects={state.projects} sessions={state.sessions} openId={wanted} projectId={projectId} practising={state.learned?.practising?.title ?? null} onOpen={openRun} onNewRun={newRun} onAddProject={() => { setSheet(null); setAdding(true); }} onSearch={() => { setSheet(null); setSearching(true); }} />
@@ -212,6 +207,11 @@ export default function App() {
     settings: ui.openSettings,
     setTheme,
     panel: { shown: beside.shown, toggle: beside.toggle },
+    runList: { shown: phone ? sheet === "runs" : !listHidden, toggle: toggleList },
+    move: moves.move,
+    stop: run.running ? () => void actions.stop() : null,
+    // After the list he picked this from has gone.
+    models: () => requestAnimationFrame(ui.openModels),
   });
   const panel = (
     <Panel
@@ -233,14 +233,14 @@ export default function App() {
     <UiContext.Provider value={ui}>
       <PieceContext.Provider value={pieces}>
         <div className="flex h-full">
-          {!phone && (
+          {!phone && !listHidden && (
             <div className="column-left">
               {left}
               <ResizeHandle name="left" label="Resize the run list" edge="right" min={200} max={440} />
             </div>
           )}
-          <main className={cn("flex flex-1 flex-col bg-surface", phone ? "min-w-0" : "my-2 mr-2 min-w-105 overflow-clip rounded-sheet shadow-sheet")}>
-            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} hasSession={Boolean(session)} run={run} narrow={phone} panelShown={beside.shown} activeDrawer={drawers.active} onMenu={() => setSheet("runs")} onDrawer={toggleDrawer} onPanel={beside.toggle} />
+          <main className={cn("flex flex-1 flex-col bg-surface", phone ? "min-w-0" : "my-2 mr-2 min-w-105 overflow-clip rounded-sheet shadow-sheet", !phone && listHidden && "ml-2")}>
+            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} hasSession={Boolean(session)} run={run} narrow={phone} runsAway={phone || listHidden} panelShown={beside.shown} activeDrawer={drawers.active} onMenu={toggleList} onDrawer={toggleDrawer} onPanel={beside.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
               <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onNewRun={(id) => void actions.newRun(id)} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />

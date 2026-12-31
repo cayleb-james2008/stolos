@@ -55,6 +55,18 @@ test("global shortcuts map Cmd/Ctrl combos to drawers, palette, and Escape close
   assert.equal(matchShortcut(key({ key: "P", metaKey: true, shiftKey: true }), false), "palette");
   assert.equal(matchShortcut(key({ key: "Escape" }), true), "close-drawer");
   assert.equal(matchShortcut(key({ key: "Escape" }), false), null);
+  // The keys OpenCode's desktop app has for the same things.
+  const ctrl = (k: string, more: Partial<KeyLike> = {}) => matchShortcut(key({ key: k, ctrlKey: true, ...more }), false);
+  const shift = { shiftKey: true };
+  assert.deepEqual(
+    [ctrl("'"), ctrl("D", shift), ctrl("."), ctrl(">", { ...shift, code: "Period" }), ctrl("B", shift), ctrl("F", shift), ctrl("g"), ctrl("S", shift)],
+    ["models", "effort", "mode", "mode", "run-list", "palette", "stop", "new-run"],
+  );
+  assert.equal(matchShortcut(key({ key: "ArrowUp", altKey: true }), false), "previous");
+  assert.equal(matchShortcut(key({ key: "ArrowDown", altKey: true }), false), "next");
+  // The window's own stay the window's.
+  for (const own of ["n", "t", "w", "l", "r"]) assert.equal(ctrl(own), null, own);
+  assert.equal(ctrl("T", shift), null);
   assert.equal(matchShortcut(key({ key: "b", ctrlKey: true, altKey: true }), false), null);
   assert.equal(matchShortcut(key({ key: "b" }), false), null);
 });

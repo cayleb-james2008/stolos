@@ -7,6 +7,7 @@ import { modelKey, modelList, remember, stepEffort, type Row } from "@/lib/model
 import { effortName } from "@/lib/models";
 import { usePresence } from "@/lib/motion";
 import type { ConnectionId, ConnectionInfo } from "@/lib/types";
+import { KEY } from "@/app/shortcuts";
 import { ModelRows } from "./ModelRows.tsx";
 import { MODEL_MENU, placePicker } from "./picker-place.ts";
 
@@ -117,7 +118,7 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
 
   return (
     <>
-      <button ref={trigger} type="button" id={MODEL_MENU + "-trigger"} popoverTarget={MODEL_MENU} aria-haspopup="dialog" aria-label={"Model: " + (name || "none") + (level ? ", thinking " + level : "")} title="Change model (Ctrl+')" className={triggerClass}>
+      <button ref={trigger} type="button" id={MODEL_MENU + "-trigger"} popoverTarget={MODEL_MENU} aria-haspopup="dialog" aria-label={"Model: " + (name || "none") + (level ? ", thinking " + level : "")} title={"Change model (" + KEY.models + "). Next thinking level: " + KEY.effort} className={triggerClass}>
         <span className="truncate">{name || "Model"}</span>
         {level && <span className="shrink-0 text-ink-3">{level}</span>}
         <ChevronDown className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
