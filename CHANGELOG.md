@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **One model picker.** `Ctrl+'` or one click opens it with the search box ready, favourites and recently
+  used models first, then each signed-in service. The thinking level is set in the same place. The box keeps
+  one size while you type, and Escape returns to the message box.
+- Hover, press and coming-and-going take 120 to 180 ms. Typing after a click on the page goes into the
+  message box, and closing Settings returns there.
+
+### Added
+
+- Every column can be dragged, remembered and put back with a double click: the run list, the side panel,
+  the drawers, the file list, and the two columns Settings now has.
+
+### Fixed
+
+- Clicking on a message, a panel or in Settings and then pressing a key drew a blue line round the whole
+  chat or dialog.
+
 ## [0.15.0] — 2026-12-27
 
 ### Added
