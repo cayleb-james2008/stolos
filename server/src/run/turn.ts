@@ -1,4 +1,5 @@
 import { uid } from "../util.ts";
+import { Additions } from "./added.ts";
 import { holdUnstored, reopenHold, withLost, type Hold } from "../attic.ts";
 import { verdict, type Facts } from "../verdict.ts";
 import type { FileChange } from "../snapshots.ts";
@@ -51,7 +52,10 @@ export class Turn {
   readonly words: string[];
   /** What was checked, and on which files. */
   readonly evidence: Evidence;
-  private queued: string[] = [];
+  /** What he added while it worked. */
+  readonly added: Additions;
+  /** He pressed Stop, as against a run that is closed or lost its engine. */
+  his = false;
   /** His words in the message that goes out next or is with the engine, until it is known to have them. */
   private going: string[];
   /** The engine has a message in hand. */
@@ -79,6 +83,7 @@ export class Turn {
     this.words = [words];
     this.going = going;
     this.evidence = new Evidence(host, this.id, this.signal);
+    this.added = new Additions(this.id, (type, data) => host.emit(type, data));
   }
 
   get signal(): AbortSignal {
@@ -97,18 +102,19 @@ export class Turn {
   }
 
   /** His steering that fx did not take; it goes out as the next prompt of this turn. */
-  queue(text: string): void {
-    this.queued.push(text);
+  queue(text: string, id?: string): void {
+    this.added.queue(text, id);
   }
 
   /** What he added and the engine took into its work. */
-  taken(text: string): void {
+  taken(text: string, id: string): void {
     if (this.out) this.going.push(text);
+    this.added.took(id);
   }
 
   /** What he said and no engine is known to have. */
   get unheard(): string[] {
-    return [...this.going, ...this.queued].filter(Boolean);
+    return [...this.going, ...this.added.queuedTexts].filter(Boolean);
   }
 
   /** `first` is asked once the folder is ours: another run may have changed files or the mode. */
@@ -224,14 +230,14 @@ export class Turn {
   }
 
   private waiting(): Block[] | null {
-    const words = this.queued.splice(0);
+    const words = this.added.drain();
     this.going.push(...words);
     return words.length ? words.map(textBlock) : null;
   }
 
   /** The prompt, but a stop must end the wait even when fx does not answer. */
   private async send(blocks: Block[]) {
-    const sent = this.host.send(blocks, this.signal, () => (this.out = true));
+    const sent = this.host.send(blocks, this.signal, () => ((this.out = true), this.added.left()));
     sent.catch(() => {});
     let onAbort = () => {};
     const stopped = new Promise<null>((resolve) => {

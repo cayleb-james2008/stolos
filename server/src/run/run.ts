@@ -12,13 +12,14 @@ import { modeOf } from "./mode.ts";
 import { Turn, type Block } from "./turn.ts";
 import type { Shared } from "./shared.ts";
 import { Session, conflict } from "./session.ts";
-import { controlOf, otherService, serviceOf } from "./launch.ts";
+import { controlOf, otherService } from "./launch.ts";
 import { openPort } from "../box-port.ts";
 import { ServerTools } from "./server-tools.ts";
 import { announcePictures } from "./pictures.ts";
 import { Delivery } from "./delivery.ts";
-import { switchFallback, workedThisTurn } from "./fallback.ts";
-import { leftOver, retold, unheardIn } from "./heard.ts";
+import { freeElsewhere, switchFallback, workedThisTurn } from "./fallback.ts";
+import { asNext, type Again } from "./added.ts";
+import { leftOver, retold, unheardIn, untaken } from "./heard.ts";
 import { messageBlocks } from "./message.ts";
 import { fleetNote } from "./fleet-note.ts";
 import { resumeRun } from "./resumed.ts";
@@ -120,7 +121,7 @@ export class Run extends Session {
 
   // ---- the turn ----
 
-  async prompt(text: string, images: PromptImage[]): Promise<{ turnId: string }> {
+  async prompt(text: string, images: PromptImage[], more?: Again): Promise<{ turnId: string }> {
     const message = text.trim();
     if (!message && !images.length) throw Object.assign(new Error("Empty prompt"), { status: 400 });
     if (message.length > 256 * 1024) throw Object.assign(new Error("Prompt text too large (max 256 KB)"), { status: 400 });
@@ -130,8 +131,9 @@ export class Run extends Session {
     this.clearIdle();
     this.agent.project(); // says so when the folder is gone
     prepareWorktreeIfBlocked(this.shared, this.id, this.emit);
-    const unheard = unheardIn(this.log).filter((words) => words !== message);
+    const unheard = unheardIn(this.log).filter((words) => words !== message && !more?.carried.includes(words));
     const turn = new Turn(this.host(), message, [...unheard, retold(message, images)]);
+    if (unheard.length) turn.added.carry(untaken(this.log));
     this.turn = turn;
     // In a practice run there is nobody to ask, so no card may open; the box holds it in.
     this.grant = { all: Boolean(this.rec().practice) };
@@ -153,7 +155,7 @@ export class Run extends Session {
     const rec = this.rec();
     const title = !rec.title || rec.title === "Untitled run" ? { title: oneLine(message.replace(/^\/[\w-]+\s+(?=\S)/, "") || "Image prompt", 60) } : {};
     const note = fleetNote(this.shared, rec, message);
-    this.emit("user.message", { text: message, turnId: turn.id, ...(images.length ? { images } : {}) });
+    this.emit("user.message", { text: message, turnId: turn.id, ...(images.length ? { images } : {}), ...more });
     this.emit("turn.started", { turnId: turn.id, at: turn.startedAt });
     const first = !rec.turns; // the record is updated in place
     this.syncStatus({ turns: (rec.turns || 0) + 1, ...title });
@@ -194,7 +196,11 @@ export class Run extends Session {
   private async finish(turn: Turn, first: () => Promise<Block[]>): Promise<void> {
     const outcome = await turn.run(first).catch((err: Error) => ({ stopReason: "error", usage: null, error: String(err.message || err) }));
     await this.delivery.steered();
-    const left = leftOver(this.log, turn.unheard, outcome.stopReason === "refusal" && this.delivery.refused?.words !== false);
+    // His Stop: what no engine had taken is his next message. Not when the run closes, and never in practice.
+    const again = turn.his && !this.closed && !this.rec().practice ? turn.added.waiting : [];
+    // Until that message is out they ride along, should the app be killed in between.
+    const unheard = [...turn.unheard, ...again.map((word) => word.sent).filter((words) => !turn.unheard.includes(words))];
+    const left = leftOver(this.log, unheard, outcome.stopReason === "refusal" && this.delivery.refused?.words !== false);
     // After Stop or a failure he writes again anyway; here he would wait for something nobody does.
     if (left.unheard && outcome.stopReason === "end_turn") this.emit("notice", { text: LATE, tone: "warn" });
     this.emit("turn.ended", { turnId: turn.id, ...outcome, ...left });
@@ -206,6 +212,11 @@ export class Run extends Session {
     this.syncStatus({ status: failed ? "error" : "idle", lastStopReason: outcome.stopReason });
     try { this.shared.store.compactSessionLog(this.id); } catch { /* only upkeep */ }
     this.scheduleIdle();
+    if (again.length && !this.closed) this.sendOn(asNext(again));
+  }
+
+  private sendOn({ text, more }: ReturnType<typeof asNext>): void {
+    void this.prompt(text, [], more).catch((err: Error) => this.emit("notice", { text: "What you added is not sent yet: " + err.message + " It goes along with your next message.", tone: "warn" }));
   }
 
   private async cancelFx(): Promise<void> {
@@ -217,10 +228,7 @@ export class Run extends Session {
 
   private lost(): void {
     // A free model on a keyed service may move to another free model: let the failed prompt reach Delivery.
-    const rec = this.rec();
-    const connection = serviceOf(rec);
-    const free = Boolean(rec.model && (connection === "opencode-go" ? /(-|:)free$/.test(rec.model) : connection === "openrouter" && rec.model.endsWith(":free")));
-    if (free && this.shared.connections) return;
+    if (freeElsewhere(this.rec()) && this.shared.connections) return;
     // A turn says so in its result; with nothing running it is not worth a word.
     this.turn?.stop("connection_lost");
   }
@@ -247,9 +255,10 @@ export class Run extends Session {
     if (turn.signal.aborted || this.phase === "closing") return this.done.then(() => this.steer(message));
     const note = fleetNote(this.shared, this.rec(), message);
     turn.words.push(message);
-    this.emit("turn.steered", { text: message, turnId: turn.id });
+    const id = turn.added.add(message);
+    this.emit("turn.steered", { text: message, turnId: turn.id, id });
     const typed = this.agent.typed(message);
-    const send = (say: string) => sendSteerToEngine(turn, this.agent, this.delivery, this.phase, say ? typed + "\n\n" + say : typed);
+    const send = (say: string) => sendSteerToEngine(turn, this.agent, this.delivery, this.phase, say ? typed + "\n\n" + say : typed, id);
     if (note) this.delivery.steers.push((this.telling = Promise.all([note, this.telling]).then(([say]) => send(say))));
     else send("");
     return { ok: true };
@@ -259,7 +268,10 @@ export class Run extends Session {
     this.manual?.abort();
     const turn = this.turn;
     // A Stop is his: after it, a restart must not go on by itself.
-    if (turn && !turn.signal.aborted) this.emit("turn.cancelled", { turnId: turn.id });
+    if (turn && !turn.signal.aborted) {
+      this.emit("turn.cancelled", { turnId: turn.id });
+      turn.his = true;
+    }
     turn?.stop();
     return { ok: true };
   }

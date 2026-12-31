@@ -305,3 +305,26 @@ test("plain words for work", () => {
   assert.equal(stepWords(steps[0], true), "Reading a");
   assert.equal(stepWords(steps[3], false), "Ran npm test");
 });
+
+test("what he adds stands there at once, waits until it is taken, and stands once after Stop sent it on", () => {
+  const own = (type: string, data: object = {}): FleetEvent => ({ seq: 0, at: 9000, type, data });
+  const working = reduceEvents([...start(), ev("tool.call", { tool: tool("a", "read", { path: "a" }, "in_progress") })]);
+  const yours = (s: ReturnType<typeof emptyRun>) => s.items.flatMap((i) => (i.kind === "you" ? [[i.text.split("\n")[0], Boolean(i.waits)]] : []));
+  const said = applyEvents(working, [own("sent", { text: "Cart", images: [], steer: true }), own("sent", { text: "Frost", images: [], steer: true })]);
+  assert.deepEqual(yours(said).slice(1), [["Cart", true], ["Frost", true]]);
+  assert.equal(said.plan, working.plan, "nothing else changes");
+  assert.deepEqual(yours(applyEvents(said, [own("unsent", { text: "Cart" })])).slice(1), [["Frost", true]]);
+  const there = applyEvents(said, [ev("turn.steered", { text: "Cart", id: "a1" }), ev("turn.steered", { text: "Frost", id: "a2" })]);
+  assert.deepEqual(yours(there).slice(1), [["Cart", true], ["Frost", true]], "once each");
+  assert.deepEqual(yours(applyEvents(there, [ev("turn.taken", { ids: ["a1"] })])).slice(1), [["Cart", false], ["Frost", true]]);
+  const after = applyEvents(there, [ev("turn.ended", { stopReason: "cancelled" }), ev("user.message", { text: "Cart\n\nFrost", again: ["a1", "a2"] }), ev("turn.started", { turnId: "t2" })]);
+  assert.deepEqual(yours(after), [["Fix the date bug", false], ["Cart", false]]);
+  // Tools that report late still find their row.
+  const late = applyEvents(after, [ev("tool.update", { tool: tool("a", "read", { path: "a" }) })]);
+  assert.deepEqual(late.items.map((i) => i.kind), after.items.map((i) => i.kind));
+});
+
+test("an old log, which never says what was taken, marks nothing", () => {
+  const s = reduceEvents([...start(), ev("turn.steered", { text: "Cart" })]);
+  assert.ok(s.items.every((i) => i.kind !== "you" || !i.waits));
+});

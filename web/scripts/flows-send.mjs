@@ -151,6 +151,44 @@ export async function sending() {
     assert.equal(posts("/cancel"), 1);
   });
 
+  await flow("what he adds to running work stands there at once, waits until taken, and once under Stopped after Stop", "big-job", async (page) => {
+    const rows = page.locator('[data-row="you"]');
+    const row = (text) => rows.filter({ hasText: text });
+    const answers = [];
+    await page.route("**/steer", (route) => answers.push(route));
+    await go(page, "Why the PDF is cut off");
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    await go(page, "Add CSV export to reports");
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+    for (const words of ["Also the totals", "And in bold"]) {
+      await box(page).fill(words);
+      await box(page).press("Enter");
+      await row(words).getByText("Still waits").waitFor({ timeout: 400 });
+    }
+    assert.equal(await box(page).inputValue(), "");
+    server.emit("turn.steered", { text: "Also the totals", id: "a1" });
+    server.emit("turn.steered", { text: "And in bold", id: "a2" });
+    await answers[0].fulfill({ json: { ok: true } });
+    await answers[1].fulfill({ json: { ok: true } });
+    await page.waitForTimeout(200);
+    assert.equal(await rows.filter({ hasText: /totals|bold/ }).count(), 2);
+    server.emit("turn.taken", { ids: ["a1"] });
+    await row("Also the totals").getByText("Still waits").waitFor({ state: "detached" });
+    assert.equal(await row("And in bold").getByText("Still waits").count(), 1);
+    await page.getByRole("button", { name: "Stop" }).click();
+    server.emit("user.message", { text: "And in bold", again: ["a2"] });
+    server.emit("turn.started", { turnId: "t9" });
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+    await page.waitForTimeout(200);
+    assert.equal(await row("And in bold").count(), 1);
+    assert.equal(await row("And in bold").getByText("Still waits").count(), 0);
+    await box(page).fill("One more");
+    await box(page).press("Enter");
+    await answers.at(-1).fulfill({ status: 409, json: { error: "The run was closed." } });
+    await page.getByRole("alert").getByText("Could not send: The run was closed.").waitFor();
+    assert.equal(await box(page).inputValue(), "One more");
+    assert.equal(await row("One more").count(), 0);
+  }, { expected: /409/ });
   await flow("another window was faster: his words here come back, and the work of the other one goes on", "fix-verified", async (page) => {
     let answer;
     await page.route("**/prompt", (route) => { answer = route; });

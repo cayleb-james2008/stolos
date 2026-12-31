@@ -8,7 +8,9 @@ import type { Listener } from "./useAppState.ts";
 
 /** A message on its way. `after` is the last event known when he sent it. */
 type Mine = { ev: FleetEvent; after: number };
-const isIn = (events: FleetEvent[], { ev, after }: Mine) => events.some((e) => e.seq > after && e.type === "user.message" && e.data.text === ev.data.text);
+// What he adds to running work comes back as an addition, or as a message of its own when the work had just ended.
+const isIn = (events: FleetEvent[], { ev, after }: Mine) =>
+  events.some((e) => e.seq > after && (e.type === "user.message" || (ev.data.steer && e.type === "turn.steered")) && e.data.text === ev.data.text);
 
 type Page = { session: SessionRec; preview?: string; events: FleetEvent[]; metaEvents?: FleetEvent[]; paging?: { hasEarlier?: boolean } };
 
@@ -28,15 +30,14 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
   /** The run whose events go straight to the screen. */
   const onScreen = useRef<string | null>(null);
   /** His messages on their way to the server, by run: a run shows its own again when he comes back to it. */
-  const onTheWay = useRef(new Map<string, Mine>()).current;
+  const onTheWay = useRef(new Map<string, Mine[]>()).current;
 
   /** Everything known about the open run, as the screen draws it. */
   const drawn = useCallback((id: string): RunState => {
-    const mine = onTheWay.get(id);
     const { events } = log.current;
-    const there = mine && isIn(events, mine);
-    if (there) onTheWay.delete(id);
-    return applyEvents(reduceEvents(events), mine && !there ? [mine.ev] : []);
+    const mine = (onTheWay.get(id) ?? []).filter((one) => !isIn(events, one));
+    onTheWay.set(id, mine);
+    return applyEvents(reduceEvents(events), mine.map((one) => one.ev));
   }, []);
 
   const flush = useCallback(() => {
@@ -104,7 +105,8 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
     listener.current = {
       event: (ev) => {
         const mine = onTheWay.get(ev.sessionId!);
-        if (mine && isIn([ev], mine)) onTheWay.delete(ev.sessionId!);
+        const here = mine?.findIndex((one) => isIn([ev], one)) ?? -1;
+        if (here >= 0) mine!.splice(here, 1);
         if (!ev.sessionId || ev.sessionId !== log.current.id) return;
         log.current.events.push(ev);
         // While its first page is on the way the screen still shows another run.
@@ -128,16 +130,17 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
   }, []);
   /** Puts his message on the screen before the server has it. What it returns is called with how the sending went, null
    *  when no answer came, and says whether the server has the message. If not, it is off the screen again. */
-  const say = useCallback((id: string, text: string, images: PromptImage[]) => {
+  const say = useCallback((id: string, text: string, images: PromptImage[], steer = false) => {
     const { events } = log.current;
-    const mine = { ev: own(id, "sent", { text, images }), after: log.current.id === id ? events.at(-1)?.seq ?? 0 : Infinity };
-    onTheWay.set(id, mine);
+    const mine = { ev: own(id, "sent", { text, images, steer }), after: log.current.id === id ? events.at(-1)?.seq ?? 0 : Infinity };
+    onTheWay.set(id, [...(onTheWay.get(id) ?? []), mine]);
     return async (sent: boolean | null): Promise<boolean> => {
       // The run itself says whether the message is there.
       if (sent === null) sent = await api<Page>(sessionUrl(id)).then((page) => isIn(page.events, mine), () => false);
-      if (onTheWay.get(id) !== mine) return true;
-      onTheWay.delete(id);
-      if (!sent) own(id, "unsent");
+      const waiting = onTheWay.get(id);
+      if (!waiting?.includes(mine)) return true;
+      waiting.splice(waiting.indexOf(mine), 1);
+      if (!sent) own(id, "unsent", { text });
       return sent;
     };
   }, [own]);

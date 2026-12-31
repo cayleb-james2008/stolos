@@ -41,17 +41,19 @@ export function sendSteerToEngine(
   delivery: Delivery,
   phase: string,
   sent: string,
+  id: string,
 ): void {
   const engine = agent.engine;
+  turn.added.as(id, sent);
   if (!turn.begun || phase !== "working" || !engine?.alive || !engine.steering) {
-    turn.queue(sent);
+    turn.queue(sent, id);
     return;
   }
   delivery.steers.push(
     engine.steer(sent, 0).then(
-      (how) => (how === "dropped" ? turn.queue(sent) : turn.taken(sent)),
+      (how) => (how === "dropped" ? turn.queue(sent, id) : turn.taken(sent, id)),
       // The engine's turn ended before it took the message: it goes out as the next prompt.
-      () => turn.queue(sent),
+      () => turn.queue(sent, id),
     ),
   );
 }

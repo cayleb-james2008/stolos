@@ -148,7 +148,12 @@ export function fixtureServer() {
     }
     // As the real one: the run has the new model from now on.
     if (action === "model") Object.assign(sessions.find((s) => s.id === id), { connection: body.connection, model: body.model, ...(body.effort ? { effort: body.effort } : {}) });
-    if (action === "steer") emit("user.message", { text: body.text }, id);
+    // As the real one: an addition gets its own name, and here it is taken at once.
+    if (action === "steer") {
+      const added = "add" + events.length;
+      emit("turn.steered", { text: body.text, id: added }, id);
+      emit("turn.taken", { ids: [added] }, id);
+    }
     if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" }, id);
     // As the real one: it answers when the check is over.
     if (action === "check") {

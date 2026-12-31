@@ -52,9 +52,9 @@ export default function App() {
   const running = useRef(false);
   running.current = run.running;
   const { dock, leaving } = useStart();
-  const sayFrom = useCallback((id: string, text: string, images: PromptImage[]) => {
+  const sayFrom = useCallback((id: string, text: string, images: PromptImage[], steer?: boolean) => {
     leaving();
-    const settle = say(id, text, images);
+    const settle = say(id, text, images, steer);
     const takeBack = app.begin(id, text);
     return async (sent: boolean | null) => (await settle(sent)) || (takeBack(), false);
   }, [leaving, say, app.begin]);

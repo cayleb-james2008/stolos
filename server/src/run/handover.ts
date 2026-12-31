@@ -5,6 +5,7 @@ import { redactSecrets } from "../project-memory.ts";
 import { oneLine } from "../util.ts";
 import { commandOf } from "./cards.ts";
 import { hasWrapUpInLog, WRAP_UP_PIN } from "./wrap-up.ts";
+import { once } from "./heard.ts";
 
 const MAX = 24_000;
 const HIS_WORDS = 6000;
@@ -112,9 +113,10 @@ export function handover(log: FleetEvent[], picked = ""): string | null {
   const asks = new Map<string, Record<string, any>>();
   const allChanged = new Set<string>();
   let turn: Told | null = null;
+  const told = once(log);
   // What he asked for last may still be under way, so there every word counts.
-  const last = log.findLastIndex((e) => e.type === "user.message");
-  for (const [n, { type, data }] of log.entries()) {
+  const last = told.findLastIndex((e) => e.type === "user.message");
+  for (const [n, { type, data }] of told.entries()) {
     const his = () => cut(String(data.text ?? ""), n < last ? HIS_WORDS : Infinity);
     if (type === "user.message") {
       if (turn) turns.push(close(turn));

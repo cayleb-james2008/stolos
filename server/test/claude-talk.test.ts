@@ -70,6 +70,7 @@ test("Stop ends the command and drops what was still waiting", { skip }, async (
   assert.equal(f.notes("interrupt")[0].cancel_queued, true);
   assert.equal(f.cards()[0].content[0].content.text, "Stopped before it finished.");
   assert.deepEqual(end.unheard, ["Wait for this."]);
+  await f.until(() => f.of("turn.ended").length === 2, "the words sent on by themselves");
   const next = await f.go({ do: [{ say: "Still here." }] });
   assert.equal(next.end.stopReason, "end_turn");
   assert.equal(f.notes("start").length, 1, "the same Claude goes on");

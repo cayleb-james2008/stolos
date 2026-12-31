@@ -17,6 +17,7 @@ export const You = memo(function You({ item }: { item: Extract<Item, { kind: "yo
         </ul>
       )}
       {item.text && <p className="max-w-[85%] rounded-2xl rounded-br-chip bg-track px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap">{item.text}</p>}
+      {item.waits && <p className="text-meta text-ink-2" title="The agent has not taken this in yet">Still waits</p>}
     </div>
   );
 });

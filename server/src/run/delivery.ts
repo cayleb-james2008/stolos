@@ -107,7 +107,12 @@ export class Delivery {
   /** Every steering message has been taken or refused. */
   async steered(): Promise<void> {
     // One that waited for Fleet's note first is only handed to the engine then, and joins the list.
-    while (this.steers.length) await Promise.race([Promise.all(this.steers.splice(0)), pause(this.steerMs)]);
+    // They stay in the list until then, so that a second one who waits for them waits too.
+    while (this.steers.length) {
+      const now = [...this.steers];
+      await Promise.race([Promise.all(now), pause(this.steerMs)]);
+      this.steers = this.steers.filter((one) => !now.includes(one));
+    }
   }
 
   /** Ask fx to stop. False when it did not answer in time and has to be closed. */

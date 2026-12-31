@@ -125,7 +125,11 @@ death, a turn you stopped, a practice run and a last sign of life over 12 hours 
 instead (`run/recover.ts`, `run/resumed.ts`).
 
 Stop works in every phase. While the agent works, what you type steers the same turn; once the work is
-over it begins the next one.
+over it begins the next one. Such an addition is `turn.steered` with its own `id`, and the chat says it
+still waits until `turn.taken` names it: when the engine answers that it took it in, or when the prompt
+that carries it goes out. When you press Stop, what no engine has taken goes out at once as one next
+message (`user.message` with `again`, the ids it stands for, `run/added.ts`); a second Stop ends that
+too. A run that is closed, a lost engine and a practice run send nothing by themselves.
 
 Your words count as heard once an engine that had them ended its part alive and still remembers them
 (`run/heard.ts`, `run/delivery.ts`). All others are kept with the end of the turn (`unheard`) and go
@@ -259,7 +263,7 @@ Each event is numbered, logged and sent over `GET /api/events`. Removal events a
 | Group | Types |
 | --- | --- |
 | Runs | `session.created`, `session.updated`, `session.info`, `session.error`, `session.removed`, `project.removed` |
-| Turn | `user.message`, `turn.started`, `turn.steered`, `turn.ended`, `turn.cancelled`, `turn.resumed` |
+| Turn | `user.message`, `turn.started`, `turn.steered`, `turn.taken`, `turn.ended`, `turn.cancelled`, `turn.resumed` |
 | Agent | `message.delta`, `thought.delta`, `tool.call`, `tool.update`, `tool.pictures`, `plan`, `helper`, `memory`, `noted` |
 | Waiting | `ask`, `ask.done` |
 | Proof | `check`, `changes`, `result` |

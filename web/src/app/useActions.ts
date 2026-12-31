@@ -13,7 +13,7 @@ type Deps = {
   setConfig: (c: ConfigOption[]) => void;
   /** Shows his message at once. What it returns is told how the sending went, null when no answer came, and says whether
    *  the server has it. */
-  say: (id: string, text: string, images: PromptImage[]) => (sent: boolean | null) => Promise<boolean>;
+  say: (id: string, text: string, images: PromptImage[], steer?: boolean) => (sent: boolean | null) => Promise<boolean>;
   stopping: (id: string, on: boolean) => void;
   onError: (text: string) => void;
 };
@@ -40,10 +40,11 @@ export function useActions({ openId, running, open, putSession, setState, refres
         await open(r.session.id);
       });
 
-    const deliver = async (id: string, clean: string, images: PromptImage[]): Promise<boolean> => {
-      const settle = say(id, clean, images);
+    /** `steer`: added to the work that is running. */
+    const deliver = async (id: string, clean: string, images: PromptImage[], steer = false): Promise<boolean> => {
+      const settle = say(id, clean, images, steer);
       try {
-        await api(sessionUrl(id, "prompt"), { text: clean, ...(images.length ? { images } : {}) });
+        await api(sessionUrl(id, steer ? "steer" : "prompt"), { text: clean, ...(images.length ? { images } : {}) });
         return await settle(true);
       } catch (e) {
         if (await settle(e instanceof NoAnswer ? null : false)) return true;
@@ -59,9 +60,8 @@ export function useActions({ openId, running, open, putSession, setState, refres
         if (clean === "/compact") return post("Could not compact", "compact");
         const rename = /^\/rename\s+(.+)$/.exec(clean);
         if (rename) return post("Could not rename", "rename", { title: rename[1] });
-        if (running.current) return post("Could not send", "steer", { text: clean });
         if (!openId) return false;
-        return deliver(openId, clean, images);
+        return deliver(openId, clean, images, running.current);
       },
       /** Sends his first words to a run the start screen has just picked. */
       sendTo: (id: string, text: string, images: PromptImage[]): Promise<boolean> =>

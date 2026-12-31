@@ -1,0 +1,79 @@
+// What he adds while a turn works waits until the engine has taken it. His Stop sends what still waits as his next
+// message, by itself.
+import { uid } from "../util.ts";
+
+type Emit = (type: string, data: Record<string, unknown>) => void;
+/** Added words no engine has taken. `said`: as he wrote them. `sent`: as they would reach the engine. */
+export type Word = { id: string; said: string; sent: string };
+/** Marks the message that is what he added before Stop: which additions it is, and the words it takes the place of. */
+export type Again = { again: string[]; carried: string[] };
+
+export class Additions {
+  private open = new Map<string, Word>();
+  /** For the next prompt of this turn: the engine takes nothing in while it works, or did not take these. */
+  private queued: { text: string; id?: string }[] = [];
+  /** Those in the prompt that goes out now, and which of them are of earlier work. */
+  private leaving: string[] = [];
+  private carried: string[] = [];
+  private turnId: string;
+  private emit: Emit;
+
+  constructor(turnId: string, emit: Emit) {
+    this.turnId = turnId;
+    this.emit = emit;
+  }
+
+  add(said: string): string {
+    const id = uid("add");
+    this.open.set(id, { id, said, sent: said });
+    return id;
+  }
+
+  /** As they reach the engine, which may be with something beside them. */
+  as(id: string, sent: string): void {
+    const word = this.open.get(id);
+    if (word) word.sent = sent;
+  }
+
+  queue(text: string, id?: string): void {
+    this.queued.push({ text, id });
+  }
+
+  /** The words that go out with the next prompt. */
+  drain(): string[] {
+    const out = this.queued.splice(0);
+    this.leaving.push(...out.flatMap((one) => one.id ?? []));
+    return out.map((one) => one.text);
+  }
+
+  /** Additions of earlier work that ride along in this turn's first prompt. */
+  carry(ids: string[]): void {
+    this.leaving.push(...ids);
+    this.carried.push(...ids);
+  }
+
+  /** That prompt has left, so the engine has them. */
+  left(): void {
+    const earlier = this.carried.splice(0);
+    const ids = this.leaving.splice(0).filter((id) => this.open.delete(id) || earlier.includes(id));
+    if (ids.length) this.emit("turn.taken", { turnId: this.turnId, ids });
+  }
+
+  took(id: string): void {
+    if (this.open.delete(id)) this.emit("turn.taken", { turnId: this.turnId, ids: [id] });
+  }
+
+  get queuedTexts(): string[] {
+    return this.queued.map((one) => one.text);
+  }
+
+  get waiting(): Word[] {
+    return [...this.open.values()];
+  }
+}
+
+/** One message of all that still waits, in the order he sent it. */
+export const asNext = (words: Word[]): { text: string; more: Again } => ({
+  text: words.map((word) => word.said).join("\n\n"),
+  more: { again: words.map((word) => word.id), carried: words.map((word) => word.sent) },
+});
