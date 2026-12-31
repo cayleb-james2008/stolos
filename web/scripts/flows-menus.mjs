@@ -26,6 +26,30 @@ async function modelMenu() {
     return all.height + " px";
   });
 }
+async function modeMenu() {
+  await flow("the choices of what it may do stand in the same place whether or not something runs", "fix-verified", async (page) => {
+    const places = async () => {
+      await page.getByRole("button", { name: /^Mode:/ }).click();
+      const menu = page.getByRole("group", { name: /^Mode:/ });
+      await menu.waitFor();
+      await page.waitForTimeout(300);
+      const at = [];
+      for (const choice of await menu.getByRole("button").all()) at.push([(await choice.innerText()).split("\n")[0], Math.round((await choice.boundingBox()).y)]);
+      const said = await menu.getByText("From your next message.").isVisible();
+      await page.keyboard.press("Escape");
+      return { at, said };
+    };
+    const idle = await places();
+    await box(page).fill("Carry on");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+    const working = await places();
+    assert.deepEqual(idle.at.map(([name]) => name), ["Auto", "Ask first", "Whole computer"]);
+    assert.deepEqual(working.at, idle.at);
+    assert.deepEqual([idle.said, working.said], [false, true]);
+  });
+}
 export async function menus() {
   await modelMenu();
+  await modeMenu();
 }

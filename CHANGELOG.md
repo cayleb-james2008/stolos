@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The permission menu keeps its place.** Its choices stand where they stood whether or not something runs, so "Whole
+  computer" is never where "Ask first" was a moment ago.
 - **The model menu is as tall as what is in it** and stands clear of the message you are typing. A model without thinking
   levels shows no level, and no tooltip stands where a menu opens (the keys are listed in search).
 - **The side panel stays put.** The tab you chose stays when you change runs, and New run no longer takes the panel away

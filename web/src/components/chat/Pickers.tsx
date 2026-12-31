@@ -150,7 +150,8 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
             {MODES.map((m) => (
               <Choice key={m.id} name={m.name} what={m.what} on={m.id === mode.id} onPick={() => { close(); chooseMode(m.id); }} />
             ))}
-            {running && <p className="px-2.5 py-1.5 text-xs text-ink-2">From your next message.</p>}
+            {/* At the end and always taking its room: the menu opens upward, and a line added later would move every choice. */}
+            <p className={"px-2.5 py-1.5 text-xs text-ink-2" + (running ? "" : " invisible")}>From your next message.</p>
           </div>
         )}
       </Menu>
