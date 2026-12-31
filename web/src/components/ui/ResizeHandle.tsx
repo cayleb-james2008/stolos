@@ -1,6 +1,7 @@
 // The one drag handle. It sizes the column it stands in, remembers that size, and a double click puts it back.
 // The size is written straight onto the column, so dragging does not redraw the screen on every move.
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { restoreRoom, settleRoom, takeRoom } from "@/lib/room";
 
 export type Sizing = {
   /** What the size is remembered under; the column reads it as `--size-<name>`. */
@@ -39,12 +40,15 @@ export function ResizeHandle({ name, label, min, max, edge }: Sizing & { edge: "
     set(px);
   };
   const reset = () => {
+    takeRoom(name, column());
     localStorage.removeItem(store(name));
     column().style.removeProperty(variable);
+    settleRoom(name);
     show();
   };
 
   useLayoutEffect(() => {
+    restoreRoom(name, column());
     const px = saved(name);
     if (px === null) show();
     else set(px);
@@ -60,6 +64,7 @@ export function ResizeHandle({ name, label, min, max, edge }: Sizing & { edge: "
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { from: down ? e.clientY : e.clientX, size: now() };
+    takeRoom(name, column());
     document.documentElement.dataset.resizing = down ? "height" : "width";
   };
   const onPointerMove = (e: PointerEvent) => {
@@ -75,6 +80,7 @@ export function ResizeHandle({ name, label, min, max, edge }: Sizing & { edge: "
     delete document.documentElement.dataset.resizing;
     // A press that moved nothing keeps the default.
     if (Math.round(now()) !== Math.round(d.size)) keep();
+    settleRoom(name);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -85,8 +91,10 @@ export function ResizeHandle({ name, label, min, max, edge }: Sizing & { edge: "
     else {
       const px = e.key === grow ? now() + step : e.key === shrink ? now() - step : e.key === "Home" ? min : e.key === "End" ? max : null;
       if (px === null) return;
+      takeRoom(name, column());
       set(px);
       keep();
+      settleRoom(name);
     }
     e.preventDefault();
     e.stopPropagation();

@@ -12,9 +12,11 @@ helpers. Opened by hand it stays, closed by hand it stays away for that run. Bel
 sheet; below 760 px the left part is a drawer, and `Ctrl+Shift+B` hides or shows it at any width.
 
 Every column has the same drag handle (`components/ui/ResizeHandle.tsx`): the list, the panel, the
-drawers, both columns of Settings and the split in Files. A double click puts the width back, arrow keys
-move it, and a narrow window takes from the columns before the chat: the chat keeps 640 px, and a tool
-drawer lies over the page where it no longer fits beside it.
+drawers, both columns of Settings and the split in Files. Its strip is 12 px wide on the edge he sees, a
+double click puts the width back and arrow keys move it. A narrow window takes from the columns before the
+chat, which keeps 640 px, and a tool drawer lies over the page where it no longer fits beside it. Dragging
+a column takes from the chat down to 420 px, then from the panel, the drawer and the list in that order, and
+the chat keeps what he left it (`lib/room.ts`).
 
 Scrollbars are thin, with no arrows or track; the run list shows its own only under the pointer or while
 it moves, fades at its lower edge, and brings the open run into view.

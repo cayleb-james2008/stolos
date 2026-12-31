@@ -1,28 +1,42 @@
 /* The columns he can drag (components/ui/ResizeHandle.tsx). Each keeps a width he chose as far as the window allows:
-   when it is narrow the columns give way first, down to their least, and the chat keeps its room. */
-.column-left { position: relative; width: var(--size-left, 256px); min-width: 200px; }
+   the chat keeps 640 px, or what he left it by dragging (lib/room.ts, never under 420), and the columns give way. */
+/* The 6 px beside the list are half of its edge's strip, so the strip does not lie on the list's scrollbar. */
+.column-left { position: relative; width: var(--size-left, 256px); min-width: 200px; margin-right: 6px; }
 .column-drawer { position: relative; display: flex; width: var(--size-drawer, min(368px, 38vw)); min-width: 320px; }
 .column-tree { position: relative; }
 .column-settings { position: relative; display: flex; flex-direction: column; flex-shrink: 0; width: var(--size-settings-list, 176px); max-width: 45%; border-right: 1px solid var(--hairline); }
+/* A gap between two sheets is not text: a drag that starts there selects nothing. */
+.app-row { user-select: none; }
+.app-row > * { user-select: text; }
+.chat-column { min-width: 420px; }
+@media (min-width: 848px) { .chat-column { min-width: var(--chat-least, 640px); } }
+/* Who gives way when there is not room for all: the panel first, then the drawer, then the run list. The one he
+   dragged last gives way only when nothing else can. */
+.beside { flex-shrink: 1000000; }
+.column-drawer { flex-shrink: 10000; }
+.column-left { flex-shrink: 100; }
+.column-left[data-mine], .column-drawer[data-mine], .beside[data-mine] { flex-shrink: 1; }
+/* Room for the strip of the edge on their right, clear of their scrollbars. */
+.chat-column [aria-label="Conversation"] { margin-right: 6px; }
+.column-drawer:has(~ .beside) > section { padding-right: 6px; }
 /* A phone has room for the page only. */
 @media (max-width: 639px) { .column-settings { display: none; } }
 
-/* A strip wide enough to grab, with a thin line that shows when the pointer or the keyboard is on it. */
+/* A strip wide enough to grab, centred on the edge he sees, with a line that shows while the pointer or the keyboard
+   is on it. */
+dialog.sheet[data-resize] { overflow: visible; }
 .resize { position: absolute; z-index: 5; touch-action: none; user-select: none; outline: none; }
 .resize::after { content: ""; position: absolute; border-radius: 1px; background: transparent; transition: background-color var(--press) var(--ease); }
-.resize[data-edge="left"], .resize[data-edge="right"] { top: 0; bottom: 0; width: 10px; cursor: col-resize; }
-.resize[data-edge="left"] { left: 0; }
-.resize[data-edge="right"] { right: 0; }
-.resize[data-edge="left"]::after, .resize[data-edge="right"]::after { top: 12px; bottom: 12px; width: 2px; }
-.resize[data-edge="left"]::after { left: 0; }
-.resize[data-edge="right"]::after { right: 0; }
-.resize[data-edge="bottom"] { right: 0; bottom: -5px; left: 0; height: 10px; cursor: row-resize; }
-.resize[data-edge="bottom"]::after { top: 4px; right: 8px; left: 8px; height: 2px; }
-/* Beside a column with a list that scrolls, the strip reaches out into the gap, so it does not cover the scrollbar. */
-.column-left > .resize { right: -6px; }
-.column-left > .resize::after { right: 5px; }
-.resize:hover::after { background: var(--icon); transition-delay: 100ms; }
-.resize:active::after, .resize:focus-visible::after { background: var(--accent); transition-delay: 0s; }
+.resize[data-edge="left"], .resize[data-edge="right"] { top: 0; bottom: 0; width: 12px; cursor: col-resize; }
+.resize[data-edge="left"] { left: -6px; }
+.resize[data-edge="right"] { right: -6px; }
+.resize[data-edge="left"]::after, .resize[data-edge="right"]::after { top: 12px; bottom: 12px; left: 5px; width: 2px; }
+.resize[data-edge="bottom"] { right: 0; bottom: -6px; left: 0; height: 12px; cursor: row-resize; }
+.resize[data-edge="bottom"]::after { top: 5px; right: 8px; left: 8px; height: 2px; }
+/* The list's edge he sees is the sheet's, 6 px out. */
+.column-left > .resize { right: -12px; }
+.resize:hover::after { background: var(--icon); transition: none; }
+.resize:active::after, .resize:focus-visible::after { background: var(--accent); }
 /* While he drags, the cursor keeps its shape everywhere and nothing under it answers or selects. */
 html[data-resizing] * { user-select: none !important; }
 html[data-resizing="width"], html[data-resizing="width"] * { cursor: col-resize !important; }

@@ -1,0 +1,116 @@
+// What he does with his hands beside the chat: the column edges, the tool drawer, the side panel and the menus.
+import assert from "node:assert/strict";
+import { box, flow, panel } from "./flow-kit.mjs";
+
+const handle = (page, name) => page.getByRole("separator", { name, exact: true });
+const wide = async (part) => Math.round((await part.boundingBox()).width);
+const widths = async (page) => ({
+  list: await wide(page.locator(".column-left")),
+  chat: await wide(page.getByRole("main")),
+  drawer: await wide(page.locator(".column-drawer")),
+  panel: await wide(page.locator(".beside")),
+});
+/** Drags from a point by `dx` and says what got selected on the way. */
+async function pull(page, x, y, dx) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 12 });
+  await page.mouse.up();
+  return page.evaluate(() => String(getSelection()));
+}
+/** The edges he sees, and the handle that belongs to each. */
+const EDGES = [
+  ["Resize the run list", "main", "left"],
+  ["Resize the drawer", ".column-drawer > section", "left"],
+  ["Resize the side panel", ".column-drawer > section", "right"],
+];
+
+async function edges() {
+  await flow("each edge can be grabbed 5 px to either side of the line he sees, shows it at once and selects nothing", "fix-verified", async (page) => {
+    await page.setViewportSize({ width: 1700, height: 1000 });
+    await panel(page);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
+    await page.waitForTimeout(400);
+    for (const [name, part, side] of EDGES) {
+      const at = await page.locator(part).boundingBox();
+      const edge = side === "left" ? at.x : at.x + at.width;
+      const grip = await handle(page, name).boundingBox();
+      assert.ok(grip.width >= 12, name + " is " + grip.width + " px wide");
+      assert.ok(Math.abs(grip.x + grip.width / 2 - edge) <= 1, name + " is not on the edge: " + (grip.x + grip.width / 2) + " for " + edge);
+      for (const off of [-5, 5]) {
+        const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.getAttribute("aria-label"), [edge + off, 500]);
+        assert.equal(hit, name, name + " is not under the pointer " + off + " px from the edge");
+      }
+      await page.mouse.move(edge - 3, 500);
+      const line = await handle(page, name).evaluate((el) => getComputedStyle(el, "::after").backgroundColor);
+      assert.notEqual(line, "rgba(0, 0, 0, 0)", name + " shows no line under the pointer");
+      for (const off of [-5, 5]) assert.equal(await pull(page, edge + off, 300, 40), "", name + " selected text");
+      await handle(page, name).dblclick();
+    }
+    // The chat's scrollbar stays clear of the strip beside it.
+    const chat = await page.getByRole("region", { name: "Conversation" }).boundingBox();
+    const sheet = await page.getByRole("main").boundingBox();
+    assert.ok(sheet.x + sheet.width - (chat.x + chat.width) >= 6, "the strip lies on the chat's scrollbar");
+  }, { expected: /EventSource|Failed to load resource/ });
+}
+
+async function room() {
+  await flow("with the Fleet panel open the drawer's edge takes room from the chat, then from the panel, and keeps it", "fix-verified", async (page) => {
+    await page.setViewportSize({ width: 1700, height: 1000 });
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await box(page).waitFor();
+    await panel(page);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
+    await page.waitForTimeout(400);
+    const start = await widths(page);
+    const grab = async (name, dx) => {
+      const grip = await handle(page, name).boundingBox();
+      assert.equal(await pull(page, grip.x + grip.width / 2, 500, dx), "", "dragging selected text");
+      return widths(page);
+    };
+    // A little: only the chat gives.
+    let now = await grab("Resize the drawer", -100);
+    assert.equal(now.drawer, start.drawer + 100, JSON.stringify([start, now]));
+    assert.equal(now.panel, start.panel);
+    assert.equal(now.chat, start.chat - 100);
+    // All the way: the chat stops at 420, the panel at its least, and the drawer is past 40% of the window.
+    now = await grab("Resize the drawer", -900);
+    assert.ok(Math.abs(now.chat - 420) <= 1, "the chat is " + now.chat);
+    assert.ok(Math.abs(now.panel - 300) <= 1, "the panel is " + now.panel);
+    assert.ok(now.drawer >= 700, "the drawer is " + now.drawer);
+    await page.reload();
+    await box(page).waitFor();
+    await panel(page);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
+    await page.waitForTimeout(400);
+    const after = await widths(page);
+    for (const part of Object.keys(now)) assert.ok(Math.abs(after[part] - now[part]) <= 1, part + " was not kept: " + JSON.stringify([now, after]));
+    // Back the other way, the chat gets its room again.
+    now = await grab("Resize the drawer", 500);
+    assert.ok(now.chat >= 700, "the chat is " + now.chat);
+    // The panel takes from the chat first, then from the drawer.
+    await handle(page, "Resize the side panel").dblclick();
+    await handle(page, "Resize the drawer").focus();
+    await page.keyboard.press("End");
+    now = await grab("Resize the side panel", -300);
+    assert.ok(Math.abs(now.chat - 420) <= 1 && now.panel > 550 && now.drawer >= 320, JSON.stringify(now));
+    // The run list does the same.
+    now = await grab("Resize the run list", 150);
+    assert.ok(Math.abs(now.chat - 420) <= 1 && now.list > 300 && now.drawer >= 320 && now.panel >= 300, JSON.stringify(now));
+    // A smaller window never pushes anything off the screen.
+    for (const width of [1600, 1500]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.ok((await wide(page.getByRole("main"))) >= 419);
+    }
+    await page.evaluate(() => localStorage.clear());
+    return "drawer " + after.drawer + " of 1700 px";
+  }, { expected: /EventSource|Failed to load resource/ });
+}
+
+export async function side() {
+  await edges();
+  await room();
+}

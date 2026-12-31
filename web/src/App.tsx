@@ -231,14 +231,14 @@ export default function App() {
   return (
     <UiContext.Provider value={ui}>
       <PieceContext.Provider value={pieces}>
-        <div className="flex h-full">
+        <div className="app-row flex h-full">
           {!phone && !listHidden && (
             <div className="column-left">
               {left}
               <ResizeHandle name="left" label="Resize the run list" edge="right" min={200} max={440} />
             </div>
           )}
-          <main className={cn("flex flex-1 flex-col bg-surface", phone ? "min-w-0" : "my-2 mr-2 min-w-105 overflow-clip rounded-sheet shadow-sheet min-[848px]:min-w-160", !phone && listHidden && "ml-2")}>
+          <main className={cn("flex flex-1 flex-col bg-surface", phone ? "min-w-0" : "chat-column my-2 mr-2 overflow-clip rounded-sheet shadow-sheet", !phone && listHidden && "ml-2")}>
             <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} hasSession={Boolean(session)} run={run} narrow={phone} runsAway={phone || listHidden} panelShown={beside.shown} activeDrawer={drawers.active} onMenu={toggleList} onDrawer={toggleDrawer} onPanel={beside.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
