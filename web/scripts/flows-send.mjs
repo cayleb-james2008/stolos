@@ -3,6 +3,19 @@ import assert from "node:assert/strict";
 import { box, flow, go, server } from "./flow-kit.mjs";
 
 export async function sending() {
+  await flow("a letter he types redraws the message box, never the chat above it", "long-run", async (page) => {
+    // React hands an element new props each time the part around it is drawn again.
+    const drawn = () => page.evaluate(() => {
+      const chat = document.querySelector("[data-chat]");
+      const props = chat[Object.keys(chat).find((k) => k.startsWith("__reactProps$"))];
+      return (window.__chat ??= props) === props;
+    });
+    const words = "The words of a long message come in faster than anyone types. ".repeat(6);
+    assert.equal(await drawn(), true);
+    await box(page).pressSequentially(words);
+    assert.equal(await box(page).inputValue(), words);
+    assert.equal(await drawn(), true, "the chat was drawn again while he typed");
+  });
   await flow("his words stand in the chat before the server answers, and come back when they could not be sent", "fix-verified", async (page) => {
     let answer;
     await page.route("**/prompt", (route) => { answer = route; });

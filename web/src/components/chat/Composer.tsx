@@ -6,23 +6,19 @@ import { useUi } from "@/app/ui";
 import { KEY } from "@/app/shortcuts";
 import { MAX_IMAGES, readImage } from "@/lib/images";
 import { errText } from "@/lib/api";
+import { FRESH, NO_DRAFT, setDraft, useDraft } from "@/lib/drafts";
 import { cn } from "@/lib/utils";
 import { Pickers, type PendingChoice } from "./Pickers.tsx";
 import { useSlash } from "./useSlash.tsx";
 import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 
-export type Draft = { text: string; images: PromptImage[] };
-export const NO_DRAFT: Draft = { text: "", images: [] };
-
-export function Composer({ session, running, options, connections, draft, setDraft, onError, onSend, pending, onPending }: {
+export function Composer({ session, running, options, connections, onError, onSend, pending, onPending }: {
   /** Null only before there is a run at all: the first words make one. */
   session: SessionRec | null;
   running: boolean;
   options: ConfigOption[];
   connections: Connections;
-  draft: Draft;
-  setDraft: (d: Draft | ((now: Draft) => Draft)) => void;
   onError: (text: string) => void;
   /** The start screen sends into the folder his words mean. */
   onSend?: (text: string, images: PromptImage[]) => Promise<boolean>;
@@ -34,10 +30,12 @@ export function Composer({ session, running, options, connections, draft, setDra
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const { text, images } = draft;
+  const id = session?.id ?? FRESH;
+  const { text, images } = useDraft(id);
+  const put = (next: Parameters<typeof setDraft>[1]) => setDraft(id, next);
   const empty = !text.trim() && !images.length;
   const stops = running && empty;
-  const slash = useSlash(text, (next) => setDraft({ text: next, images }), root);
+  const slash = useSlash(text, (next) => put({ text: next, images }), root);
 
   // The cursor is in the box when a run opens (not on a phone, where it would raise the keyboard).
   useEffect(() => {
@@ -49,9 +47,9 @@ export function Composer({ session, running, options, connections, draft, setDra
     if (running && images.length) return onError("Pictures can be sent once this work is finished.");
     box.current?.focus();
     const sent = (onSend ?? actions.send)(text, images);
-    setDraft(NO_DRAFT);
+    put(NO_DRAFT);
     // What could not be sent is back in the box, before anything he has typed since.
-    if (!(await sent)) setDraft((now) => ({ text: [text, now.text].filter(Boolean).join("\n"), images: [...images, ...now.images] }));
+    if (!(await sent)) put((now) => ({ text: [text, now.text].filter(Boolean).join("\n"), images: [...images, ...now.images] }));
   };
 
   const add = async (files: File[]) => {
@@ -59,7 +57,7 @@ export function Composer({ session, running, options, connections, draft, setDra
     try {
       const next = await Promise.all(files.slice(0, MAX_IMAGES - images.length).map(readImage));
       if (files.length > MAX_IMAGES - images.length) onError("At most " + MAX_IMAGES + " pictures at once.");
-      setDraft({ text, images: [...images, ...next] });
+      put({ text, images: [...images, ...next] });
     } catch (e) {
       onError(errText(e));
     }
@@ -101,7 +99,7 @@ export function Composer({ session, running, options, connections, draft, setDra
           {images.map((img, i) => (
             <li key={i} className="relative">
               <img src={"data:" + img.mimeType + ";base64," + img.data} alt={img.name || "Picture " + (i + 1)} className="size-16 rounded-control border border-hairline object-cover" />
-              <button type="button" aria-label={"Remove " + (img.name || "picture " + (i + 1))} onClick={() => setDraft({ text, images: images.filter((_, x) => x !== i) })} className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-hairline-strong bg-surface text-ink-2 hover:text-ink">
+              <button type="button" aria-label={"Remove " + (img.name || "picture " + (i + 1))} onClick={() => put({ text, images: images.filter((_, x) => x !== i) })} className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-hairline-strong bg-surface text-ink-2 hover:text-ink">
                 <X className="size-3.5" aria-hidden="true" />
               </button>
             </li>
@@ -115,7 +113,7 @@ export function Composer({ session, running, options, connections, draft, setDra
         onChange={(e) => {
           // Never warm a no-project or unrouted start screen before project auto-routing settles.
           if (empty && session && !session.noProject && !onSend) actions.warm();
-          setDraft({ text: e.target.value, images });
+          put({ text: e.target.value, images });
         }}
         onKeyDown={onKeyDown}
         {...slash.field}

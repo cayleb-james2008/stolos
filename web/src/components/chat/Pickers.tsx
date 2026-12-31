@@ -1,5 +1,5 @@
 // Under the message box: the model with its thinking level, and the permission mode.
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Menu, MENU_ITEM } from "@/components/ui/Menu";
 import { useUi } from "@/app/ui";
@@ -75,7 +75,8 @@ function fallbackSession(pending: PendingChoice | undefined, connections: Connec
 
 type Wanted = { connection: ConnectionId; model: string; effort?: string };
 
-export function Pickers({ session, running, options, connections, pending, onPending }: {
+/** Stands still while he types. */
+export const Pickers = memo(function Pickers({ session, running, options, connections, pending, onPending }: {
   session: SessionRec | null;
   running: boolean;
   options: ConfigOption[];
@@ -155,4 +156,4 @@ export function Pickers({ session, running, options, connections, pending, onPen
       </Menu>
     </div>
   );
-}
+});

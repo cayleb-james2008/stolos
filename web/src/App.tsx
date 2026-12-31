@@ -20,7 +20,7 @@ import { byAttention } from "@/lib/run-order";
 import { PieceContext } from "@/components/pieces/context";
 import { Chat } from "@/components/chat/Chat";
 import { ChatHeader } from "@/components/chat/ChatHeader";
-import { Composer, NO_DRAFT, type Draft } from "@/components/chat/Composer";
+import { Composer } from "@/components/chat/Composer";
 import { NoRunView } from "@/components/chat/NoRunView";
 import { Starters, StartHello } from "@/components/chat/Start";
 import { MODEL_MENU } from "@/components/chat/picker-place";
@@ -34,6 +34,7 @@ import { ErrorNote } from "@/components/ErrorNote";
 import { ResizeHandle } from "@/components/ui/ResizeHandle";
 import { Palette } from "@/components/Palette";
 import { Dialog } from "@/components/ui/Dialog";
+import { setDraft } from "@/lib/drafts";
 import { toMessageBox, useMediaQuery, useStored } from "@/lib/hooks";
 import { runTitle } from "@/lib/format";
 import { pendingAsks } from "@/lib/run-view";
@@ -76,17 +77,14 @@ export default function App() {
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [fallbackProject, setFallbackProject] = useState<string | null>(null);
 
   const state = app.state;
   const session = state?.sessions.find((s) => s.id === openId) ?? null;
   const projectId = session ? (session.noProject ? null : session.projectId) : fallbackProject ?? state?.projects[0]?.id ?? null;
   const project = state?.projects.find((p) => p.id === projectId) ?? null;
-  const draft = session ? drafts[session.id] ?? NO_DRAFT : NO_DRAFT;
   const startTarget = useStartTarget({
     sessionId: session?.id ?? null,
-    text: draft.text,
     enabled: Boolean(session && empty && !loading),
     current: project ? { name: project.name, path: project.path } : null,
   });
@@ -149,7 +147,7 @@ export default function App() {
 
   const write = useCallback((text: string) => {
     setSheet(null);
-    if (openId) setDrafts((d) => ({ ...d, [openId]: { text, images: d[openId]?.images ?? [] } }));
+    if (openId) setDraft(openId, (now) => ({ text, images: now.images }));
     requestAnimationFrame(() => {
       const box = messageBox();
       box?.focus();
@@ -256,7 +254,7 @@ export default function App() {
                 )}
                 <div ref={dock} className={cn("relative z-1 mx-auto w-full max-w-190 shrink-0 px-3 pb-3 sm:px-5", !empty && "sm:pb-5")}>
                   {errorNote}
-                  <Composer key={session.id} session={session} running={run.running} options={run.configOptions} connections={connections} draft={draft} setDraft={(next) => setDrafts((d) => ({ ...d, [session.id]: typeof next === "function" ? next(d[session.id] ?? NO_DRAFT) : next }))} onError={onError} onSend={empty ? startSend : undefined} />
+                  <Composer key={session.id} session={session} running={run.running} options={run.configOptions} connections={connections} onError={onError} onSend={empty ? startSend : undefined} />
                 </div>
                 {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} projectId={startId} onOpen={openRun} onWrite={write} /></div>}
               </>
