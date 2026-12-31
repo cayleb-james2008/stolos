@@ -66,7 +66,6 @@ export function buildShared(
     checkTimeoutMs: opts.checkTimeoutMs ?? 180_000,
     watching,
     hooks: defaultHooks(),
-    hindsightUrl: process.env.FLEET_IDE_HINDSIGHT_URL || "http://127.0.0.1:18888",
   };
 }
 

@@ -1,5 +1,5 @@
 // Pluggable lifecycle hooks shared across runs so feature lanes compose cleanly without editing run.ts.
-import type { HindsightFact, IntakeSpec, SessionRec, SwarmPost } from "../types.ts";
+import type { IntakeSpec, SessionRec, SwarmPost } from "../types.ts";
 
 export type TurnContext = {
   sessionId: string;
@@ -23,21 +23,11 @@ export type IntakeResult = {
   resolvedProject?: string | null;
 };
 
-export type MemoryContext = {
-  project?: string;
-  lessons: number;
-  skills: number;
-  notes: string[];
-  hindsight?: HindsightFact[];
-  indexStats?: { docs: number; ms: number };
-  extraBlocks?: string[];
-};
-
 export type RunHooks = {
   beforeTurn: (ctx: TurnContext) => Promise<void> | void;
   afterTurn: (ctx: TurnContext, outcome: TurnOutcome) => Promise<void> | void;
   resolveIntake: (ctx: TurnContext) => Promise<IntakeResult | null>;
-  resolveMemory: (ctx: TurnContext) => Promise<MemoryContext | null>;
+  resolveMemory: (ctx: TurnContext) => Promise<void>;
   onWrapUp: (ctx: TurnContext) => Promise<boolean>;
   onSwarmEvent: (sessionId: string, post: SwarmPost) => Promise<void> | void;
 };
@@ -48,7 +38,7 @@ export function defaultHooks(): RunHooks {
     beforeTurn: () => {},
     afterTurn: () => {},
     resolveIntake: async () => null,
-    resolveMemory: async () => null,
+    resolveMemory: async () => {},
     onWrapUp: async () => false,
     onSwarmEvent: () => {},
   };

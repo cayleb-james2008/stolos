@@ -32,5 +32,4 @@ export type Shared = {
   checkTimeoutMs: number;
   watching: () => boolean;
   hooks: RunHooks;
-  hindsightUrl?: string;
 };

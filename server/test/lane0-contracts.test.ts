@@ -65,7 +65,7 @@ test("defaultHooks and fireHook stay safe and swallow throwing hooks", async () 
     rec: { id: "s1", projectId: "p1", fxSessionId: null, title: "x", createdAt: 1, updatedAt: 1, status: "idle" as const, turns: 0 },
   };
   assert.equal(await hooks.resolveIntake(ctx), null);
-  assert.equal(await hooks.resolveMemory(ctx), null);
+  assert.equal(await hooks.resolveMemory(ctx), undefined);
   assert.equal(await hooks.onWrapUp(ctx), false);
   assert.ok(Array.isArray(acpMounts({ engine: "opencode" })));
   assert.doesNotThrow(() => fireHook(() => { throw new Error("boom"); }));

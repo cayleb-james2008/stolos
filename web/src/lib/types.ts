@@ -5,7 +5,6 @@ export type DrawerId = "files" | "terminal" | "preview" | "git";
 export type WorktreeInfo = { path: string; branch: string; baseRef: string; dirty?: boolean };
 export type IntakeSpec = { goal: string; qualityBar: string; checks: string[]; verification: string; ossBaseline?: string };
 export type SwarmPost = { seq: number; at: number; agent: string; text: string; role?: string; model?: string };
-export type HindsightFact = { text: string; type?: string; score?: number; source?: string };
 export type QuotaMeter = { label: string; percent: number; resetsAt: string };
 
 export type ProjectRec = { id: string; path: string; name: string; addedAt: number };
@@ -165,7 +164,6 @@ export type Memory = {
   project?: string;
   skills: number;
   notes: string[];
-  hindsight?: HindsightFact[];
   indexStats?: { docs: number; ms: number };
 };
 

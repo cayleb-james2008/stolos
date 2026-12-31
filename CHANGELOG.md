@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The app no longer uses the old second memory service; your notes, skills and earlier runs are searched as before.
 - **Works with the rebuilt Fleet.** Every message you type gets the project's note and your rules for that
   kind of work, and they come back after a summary or an engine switch. "Keep for every agent" and the
   automatic trust for a `fleet` tool server are gone with the parts of Fleet they used.

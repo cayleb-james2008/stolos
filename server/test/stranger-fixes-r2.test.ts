@@ -1,4 +1,4 @@
-// Regression tests (Part 2: Tests 6-11) for Cold Stranger findings: Hindsight, RRSI, classifier, codemode, bwrap secrets.
+// Regression tests (Part 2: Tests 7-11) for Cold Stranger findings: RRSI, classifier, codemode, bwrap secrets.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import { classifyIntent } from "../src/intake/classifier.ts";
 import { isTrivialPrompt } from "../src/memory-index.ts";
-import { DEFAULT_RECALL_TIMEOUT_MS } from "../src/memory-hindsight.ts";
 import { CodeModeGateway } from "../src/tool-servers/codemode.ts";
 import { antiMemorizationCheck, evaluateRrsiGate } from "../src/practice/rrsi-gate.ts";
 import { buildManifest, computeEvalManifestSha } from "../src/practice/ahe-manifest.ts";
@@ -24,10 +23,6 @@ import { boot, request } from "./server-kit.ts";
 const LATER = [{ n: 2, said: "", files: [], from: "", to: "", reply: "" }];
 const coach = (obj: Record<string, unknown>, dataDir?: string) =>
   readAnswer("```json\n" + JSON.stringify(obj) + "\n```", LATER, "correction", dataDir ? { dataDir } : {});
-
-test("6. Live Hindsight recall default timeout is >= 5000ms", () => {
-  assert.ok(DEFAULT_RECALL_TIMEOUT_MS >= 5000, `expected >= 5000ms, got ${DEFAULT_RECALL_TIMEOUT_MS}`);
-});
 
 test("7. RRSI blocks reverted rules, raw/coerced/split formText cheats, and cross-form reverts", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-rsi-block-"));

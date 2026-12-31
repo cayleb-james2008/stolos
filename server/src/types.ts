@@ -35,13 +35,6 @@ export type SwarmPost = {
   model?: string;
 };
 
-export type HindsightFact = {
-  text: string;
-  type?: string;
-  score?: number;
-  source?: string;
-};
-
 export type QuotaMeter = {
   label: string;
   percent: number;

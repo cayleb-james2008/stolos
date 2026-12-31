@@ -200,7 +200,6 @@ test("messageBlocks skips skills/picker/memory on trivial prompts and runs memor
     hooks: {
       resolveMemory: async (ctx: { prompt: string }) => {
         memPrompts.push(ctx.prompt);
-        return { lessons: 1, skills: 2, notes: [], extraBlocks: ["EPISODIC MEMORY: remembered Solos fix"] };
       },
     },
   } as unknown as Shared;
@@ -216,7 +215,6 @@ test("messageBlocks skips skills/picker/memory on trivial prompts and runs memor
   const proBlocks = await messageBlocks(shared, agent, rec, "build a new open-source workflow dashboard for Solos with live metrics and tests", [], [], "t2");
   const proText = proBlocks.map((b) => b.text ?? "").join("\n");
   assert.ok(proText.includes("[Stolos Task Spec]"), "Pro-Output ask receives compact Task Spec");
-  assert.ok(proText.includes("EPISODIC MEMORY: remembered Solos fix"), "Pro-Output ask injects parallel memory block");
   assert.match(String(memPrompts[0] ?? ""), /dashboard for Solos/, "memory is asked in his words");
   assert.ok(emitted.some((e) => e.type === "intake.spec" && e.data.spec.checks.includes("npm test") && typeof e.data.goal === "string"));
 });

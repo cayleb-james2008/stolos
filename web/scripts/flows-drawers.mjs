@@ -1,4 +1,4 @@
-// Flows covering progressive-disclosure IDE drawers, start auto-routing/pickers, slash menu bounds, Hindsight & swarm board.
+// Flows covering progressive-disclosure IDE drawers, start auto-routing/pickers, slash menu bounds and the swarm board.
 import assert from "node:assert/strict";
 import { box, flow, panel, sent, server, url } from "./flow-kit.mjs";
 
@@ -48,16 +48,12 @@ export async function drawersAndPanels() {
     assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= 480, "slash menu stays inside viewport: " + JSON.stringify(rect));
   });
 
-  await flow("Memory tab supports live Hindsight recall search and Fleet tab renders swarm board posts", "fix-verified", async (page) => {
-    await page.route("**/api/memory/hindsight*", (r) => r.fulfill({ json: { facts: [{ text: "Keep source files under 300 lines.", type: "rule", source: "vault" }] } }));
+  await flow("Fleet tab renders swarm board posts and the Memory tab shows what the run loaded", "fix-verified", async (page) => {
     server.emit("swarm.post", { seq: 99, at: Date.now(), agent: "verifier", role: "verifier", model: "opus", text: "Cold diff check passed." });
     await panel(page);
     await page.getByRole("tab", { name: /Fleet/ }).click();
     await page.getByText("Cold diff check passed.").waitFor();
     await page.getByRole("tab", { name: /Memory/ }).click();
-    const recall = page.getByRole("region", { name: "Long-term recall" });
-    await recall.getByRole("textbox", { name: "Search long-term memory" }).fill("300 lines");
-    await recall.getByRole("button", { name: "Search", exact: true }).click();
-    await recall.getByText("Keep source files under 300 lines.").waitFor();
+    await page.getByRole("region", { name: "Loaded for this run" }).waitFor();
   });
 }

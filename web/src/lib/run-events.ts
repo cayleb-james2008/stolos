@@ -144,7 +144,6 @@ const handlers: Record<string, Handler> = {
       project: d.project,
       skills: d.skills ?? 0,
       notes: d.notes ?? [],
-      ...(Array.isArray(d.hindsight) ? { hindsight: d.hindsight } : {}),
       ...(d.indexStats ? { indexStats: d.indexStats } : {}),
     };
   },
@@ -153,7 +152,6 @@ const handlers: Record<string, Handler> = {
     const prev = s.memory ?? { skills: 0, notes: [] };
     s.memory = {
       ...prev,
-      ...(Array.isArray(d.hindsight) ? { hindsight: d.hindsight } : {}),
       ...(d.indexStats ? { indexStats: d.indexStats } : {}),
     };
   },

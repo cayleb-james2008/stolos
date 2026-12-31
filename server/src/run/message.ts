@@ -109,10 +109,9 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   }
 
   const order = orderLine(shared, rec, project.path, message);
-  const memoryCtx = message && !practice && !skipMemory && shared.hooks?.resolveMemory
-    ? await shared.hooks.resolveMemory({ sessionId: id, turnId, project: project.path, prompt: queryPrompt, rec }).catch(() => null)
-    : null;
-  const memoryBlocks = memoryCtx?.extraBlocks?.filter(Boolean) ?? [];
+  if (message && !practice && !skipMemory) {
+    await shared.hooks?.resolveMemory?.({ sessionId: id, turnId, project: project.path, prompt: queryPrompt, rec }).catch(() => {});
+  }
 
   let picked = "";
   if (message && !practice && !skipSkills) {
@@ -157,7 +156,6 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   return [
     ...(message ? [reminder] : []),
     ...(specBlock ? [specBlock] : []),
-    ...memoryBlocks,
     ...(kept ? [kept] : []),
     ...(rules ? [rules] : []),
     ...(form ? [form] : []),
