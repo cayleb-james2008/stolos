@@ -145,6 +145,13 @@ export async function screen() {
       assert.ok((await page.getByRole("main").boundingBox()).width >= 419, "the chat is squeezed at " + width);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     }
+    // A phone has no room for two columns: Settings is one page there.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await box(page).waitFor();
+    await page.getByRole("button", { name: "Projects and runs" }).click();
+    await settings();
+    assert.equal(await page.getByRole("navigation", { name: "Parts of Settings" }).count(), 0, "the Settings list crowds a phone");
     await page.evaluate(() => localStorage.clear());
     return "8 handles";
   });

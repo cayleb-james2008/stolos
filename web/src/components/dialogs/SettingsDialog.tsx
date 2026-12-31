@@ -78,7 +78,7 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, pra
     <Dialog open={open} onClose={onClose} label="Settings" width={720} resize={SIZE}>
       <DialogHead title="Settings" onClose={onClose} />
       <div className="relative flex min-h-0 flex-1">
-        <div className="column-settings max-sm:hidden">
+        <div className="column-settings">
           <nav aria-label="Parts of Settings" className="space-y-0.5 overflow-y-auto px-2">
             {PARTS.map(([id, label]) => (
               <button key={id} type="button" aria-current={at === id || undefined} onClick={() => go(id)} className={cn("row h-8 px-3 text-sm transition-colors duration-(--press)", at === id ? "bg-track font-medium text-ink" : "text-ink-2")}>

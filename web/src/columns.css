@@ -4,6 +4,8 @@
 .column-drawer { position: relative; display: flex; width: var(--size-drawer, min(368px, 38vw)); min-width: 320px; }
 .column-tree { position: relative; }
 .column-settings { position: relative; display: flex; flex-direction: column; flex-shrink: 0; width: var(--size-settings-list, 176px); max-width: 45%; border-right: 1px solid var(--hairline); }
+/* A phone has room for the page only. */
+@media (max-width: 639px) { .column-settings { display: none; } }
 
 /* A strip wide enough to grab, with a thin line that shows when the pointer or the keyboard is on it. */
 .resize { position: absolute; z-index: 5; touch-action: none; user-select: none; outline: none; }
