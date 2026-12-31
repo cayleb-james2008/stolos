@@ -1,0 +1,22 @@
+/* Thin, rounded, no arrows and no track. Chromium drops these rules for any element that also has the standard
+   scrollbar-width or scrollbar-color, so those are only for browsers without them. */
+@layer base {
+  ::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+  ::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--hairline-strong); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--icon); }
+  ::-webkit-scrollbar-button { display: none; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  /* The list of runs shows its own only while he is over it or it moves. Both are attributes, not :hover: Chromium
+     does not repaint a scrollbar when only the hover changes. */
+  .run-scroll::-webkit-scrollbar-thumb { background: transparent; }
+  .run-scroll:is([data-over], [data-scrolling])::-webkit-scrollbar-thumb { background: var(--hairline-strong); }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
+    .run-scroll:not([data-over], [data-scrolling]) { scrollbar-color: transparent transparent; }
+  }
+}
+
+/* The list ends in a short fade instead of a row cut through. At the end of the list it lies on nothing. */
+@layer components {
+  .run-scroll::after { content: ""; display: block; position: sticky; bottom: 0; height: 32px; margin: 0; pointer-events: none; background: linear-gradient(transparent, var(--canvas) 80%); }
+}

@@ -11,7 +11,8 @@ const PAGE = `<!doctype html>
 (() => {
   const style = "<style>:root{color-scheme:light;--ink:#16181d;--muted:#555b67;--line:#e2e4e8;--accent:#2257d6;--good:#1c9a6c;--warn:#c98208;--bad:#d5343f}" +
     ":root[data-theme=dark]{color-scheme:dark;--ink:#ebecee;--muted:#a6abb5;--line:#2b2e33;--accent:#86a8ff;--good:#35b886;--warn:#eda72c;--bad:#f0616c}" +
-    "html{background:transparent;color:var(--ink)}body{margin:0;font:14px/20px Geist,system-ui,sans-serif}</style>";
+    "html{background:transparent;color:var(--ink)}body{margin:0;font:14px/20px Geist,system-ui,sans-serif}" +
+    "::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{border-radius:3px;background:var(--line)}::-webkit-scrollbar-button{display:none}</style>";
   function receive(event) {
     const message = event.data;
     if (event.source !== window.parent || message?.type !== "stolos:piece" || typeof message.html !== "string") return;

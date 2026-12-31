@@ -1,5 +1,5 @@
 // Left part: the crown, New run, his projects with their runs, Settings.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Ellipsis, FolderPlus, Plus, Search, Settings } from "lucide-react";
 import { Crown } from "@/components/brand/Crown";
 import { Fold } from "@/components/ui/Fold";
@@ -7,6 +7,7 @@ import { Menu, MENU_ITEM } from "@/components/ui/Menu";
 import { Chase, Dot } from "@/components/ui/Mark";
 import { useUi } from "@/app/ui";
 import { useReorder } from "@/app/useReorder";
+import { useRunList } from "@/app/useRunList";
 import { useNow, useStored } from "@/lib/hooks";
 import { runTitle, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -148,6 +149,16 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
   const now = useNow(true, 30_000);
   const unfiled = sessions.filter((s) => s.noProject).sort(byAttention);
   const NO_PROJECT = "no-project";
+  const list = useRunList(openId);
+  // Opening a run from elsewhere opens its group too.
+  const open = sessions.find((s) => s.id === openId);
+  const home = open ? (open.noProject ? NO_PROJECT : open.projectId) : null;
+  const before = useRef(openId);
+  useEffect(() => {
+    if (before.current === openId || !home) return;
+    before.current = openId;
+    if (folded.includes(home)) setFolded(folded.filter((x) => x !== home));
+  });
 
   return (
     <nav aria-label="Projects and runs" className="flex h-full min-h-0 flex-col pt-2">
@@ -166,7 +177,7 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
           <kbd className="kbd">Ctrl K</kbd>
         </button>
       </div>
-      <div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3 pb-4">
+      <div {...list} className="run-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3">
         {projects.map((p) => (
           <Project
             key={p.id}
