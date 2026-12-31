@@ -126,7 +126,7 @@ export function Composer({ session, running, options, connections, draft, setDra
         <Button variant="ghost" size="icon" aria-label="Add a picture" disabled={running} onClick={() => file.current?.click()}>
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
-        <Pickers session={session} options={options} connections={connections} pending={pending} onPending={onPending} />
+        <Pickers session={session} running={running} options={options} connections={connections} pending={pending} onPending={onPending} />
         <Button
           variant={empty && !running ? "ghost" : "primary"}
           size="icon"

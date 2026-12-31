@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./motion.css";
+@import "./columns.css";
 
 @font-face { font-family: "Geist"; font-weight: 400; font-display: swap; src: url("./fonts/Geist-Regular.woff2") format("woff2"); }
 @font-face { font-family: "Geist"; font-weight: 500; font-display: swap; src: url("./fonts/Geist-Medium.woff2") format("woff2"); }
@@ -15,6 +16,10 @@
   button, [role="button"], summary { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   button:disabled { cursor: default; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* A ring marks something he can press or type into. A dialog, a menu, or a part of the page that only scrolls can
+     hold the keyboard too, and after one key press the browser would draw the ring round all of it. It says where the
+     keyboard is with the colour of its scrollbar instead. */
+  dialog:focus-visible, iframe:focus-visible, .menu:focus-visible, :where(div, pre, section, ul, ol, nav, aside, main)[tabindex]:not([role="separator"]):focus-visible { outline: none; scrollbar-color: var(--accent) transparent; }
   input, textarea { caret-color: var(--accent); }
   ::placeholder { color: var(--ink-3); }
   ::selection { background: var(--accent-soft); }
@@ -69,7 +74,9 @@ dialog.sheet { position: fixed; inset: 0; border: 0; padding: 0; background: var
 dialog.sheet:modal { overscroll-behavior: contain; }
 dialog.sheet::backdrop { background: var(--backdrop); overflow: hidden; overscroll-behavior: contain; }
 dialog.sheet[data-side="center"] { margin: auto; width: min(100vw - 24px, var(--dialog-width, 480px)); max-height: min(100dvh - 24px, 760px); border-radius: var(--radius-dialog); }
-dialog.sheet[data-side="left"], dialog.sheet[data-side="right"] { height: 100dvh; max-height: 100dvh; width: min(100vw - 44px, var(--dialog-width, 372px)); margin: 0; }
+dialog.sheet[data-side="left"], dialog.sheet[data-side="right"] { height: 100dvh; max-height: 100dvh; width: min(100vw - 44px, var(--dialog-size, var(--dialog-width, 372px))); margin: 0; }
+/* One he can widen stands where it opened and grows to the right, so its edge stays under the pointer. */
+dialog.sheet[data-side="center"][data-resize] { --from-left: max(12px, (100vw - var(--dialog-width)) / 2); margin-left: var(--from-left); margin-right: auto; width: min(100vw - var(--from-left) - 12px, var(--dialog-size, var(--dialog-width))); height: min(100dvh - 24px, 720px); max-height: none; }
 dialog.sheet[data-side="left"] { background: var(--canvas); }
 dialog.sheet[data-side="right"] { margin-left: auto; }
 dialog.sheet[open] { display: flex; flex-direction: column; }
@@ -77,7 +84,7 @@ dialog.sheet[open] { display: flex; flex-direction: column; }
 dialog.sheet:not([open]), .menu:not(:popover-open), [data-how="leaving"] { pointer-events: none; }
 
 /* The side panel stands 12 px from the sheet, whose own margin is part of that. */
-.beside { width: calc(var(--spacing) * 95); margin-left: -8px; flex-shrink: 0; }
+.beside { position: relative; width: var(--size-panel, 380px); min-width: 300px; margin-left: -8px; }
 /* While one look fades into the other he can already press things. */
 ::view-transition { pointer-events: none; }
 /* Two signs in one place, of which one shows. */
@@ -89,6 +96,9 @@ dialog.sheet:not([open]), .menu:not(:popover-open), [data-how="leaving"] { point
 /* A popover menu under or over the button that opens it. */
 .menu { margin: 6px 0; padding: 4px; border: 0; border-radius: var(--radius-card); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); position: fixed; inset: auto; position-area: top span-right; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; max-height: min(60dvh, 420px); overflow-y: auto; min-width: 224px; max-width: min(340px, 100vw - 16px); }
 .menu[data-below] { position-area: bottom span-left; }
+/* The model picker is placed and sized by the screen: one height while open, with the list scrolling inside it. */
+.menu.picker { position-area: none; inset: auto; margin: 0; padding: 0; min-width: 0; max-width: none; max-height: none; overflow: hidden; }
+.menu.picker:popover-open { display: flex; flex-direction: column; }
 
 /* The list of a select, drawn like every other menu where the browser lets it be styled. */
 @supports (appearance: base-select) {

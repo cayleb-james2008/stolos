@@ -2,6 +2,7 @@
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { ResizeHandle } from "@/components/ui/ResizeHandle";
 import type { RunState } from "@/lib/run-state";
 import type { DrawerId, SessionRec } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,8 @@ const TABS: Array<[DrawerId, string]> = [
   ["preview", "Preview"],
   ["git", "Git"],
 ];
+
+const SHEET = { name: "drawer-sheet", label: "Resize the drawer", min: 360, max: 1100 };
 
 export function DrawerShell({
   active,
@@ -74,15 +77,18 @@ export function DrawerShell({
 
   if (overlay) {
     return (
-      <Dialog open onClose={onClose} label={current + " drawer"} side="right" width={460}>
+      <Dialog open onClose={onClose} label={current + " drawer"} side="right" width={460} resize={SHEET}>
         {body}
       </Dialog>
     );
   }
 
   return (
-    <section aria-label={current + " drawer"} className="my-2 mr-2 flex w-92 max-w-[38vw] shrink-0 flex-col overflow-hidden rounded-sheet bg-surface shadow-sheet">
-      {body}
-    </section>
+    <div className="column-drawer my-2 mr-2">
+      <section aria-label={current + " drawer"} className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-sheet bg-surface shadow-sheet">
+        {body}
+      </section>
+      <ResizeHandle name="drawer" label="Resize the drawer" edge="left" min={320} max={1000} />
+    </div>
   );
 }

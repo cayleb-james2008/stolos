@@ -3,13 +3,16 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { usePresence } from "@/lib/motion";
 import { Button } from "./Button.tsx";
+import { ResizeHandle, type Sizing } from "./ResizeHandle.tsx";
 
-export function Dialog({ open, onClose, label, side = "center", width, instant, children }: {
+export function Dialog({ open, onClose, label, side = "center", width, resize, instant, children }: {
   open: boolean;
   onClose: () => void;
   label: string;
   side?: "center" | "left" | "right";
   width?: number;
+  /** He can drag its inner edge, or its right one when it stands in the middle. */
+  resize?: Sizing;
   /** Opened by a key many times a day: it is there and gone at once. */
   instant?: boolean;
   children: ReactNode;
@@ -30,9 +33,10 @@ export function Dialog({ open, onClose, label, side = "center", width, instant, 
       ref={ref}
       className="sheet"
       data-side={side}
+      data-resize={resize ? "" : undefined}
       data-instant={instant || undefined}
       aria-label={label}
-      style={width ? ({ "--dialog-width": width + "px" } as CSSProperties) : undefined}
+      style={{ ...(width ? { "--dialog-width": width + "px" } : {}), ...(resize ? { "--dialog-size": "var(--size-" + resize.name + ")" } : {}) } as CSSProperties}
       // The browser reports a close a moment later. Opened again by then (Escape, Ctrl+K), it has to stay open:
       // so Escape goes through our own state first, and a late report counts only when it really is closed.
       onCancel={(e) => {
@@ -44,6 +48,7 @@ export function Dialog({ open, onClose, label, side = "center", width, instant, 
       {...{ closedby: "any" }}
     >
       {how && kept.current}
+      {how && resize && <ResizeHandle {...resize} edge={side === "right" ? "left" : "right"} />}
     </dialog>
   );
 }

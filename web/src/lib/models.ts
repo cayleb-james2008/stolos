@@ -17,12 +17,3 @@ export function currentModel(connections: ConnectionInfo[], session: SessionRec 
 
 export const currentEffort = (session: SessionRec | null, options: ConfigOption[]): string =>
   session?.effort || options.find((o) => EFFORT_IDS.includes(o.id))?.currentValue || "";
-
-/** Ready connections first, each list narrowed by what he typed. */
-export function modelGroups(connections: ConnectionInfo[], query: string): ConnectionInfo[] {
-  const q = query.trim().toLowerCase();
-  return [...connections]
-    .sort((a, b) => Number(b.state === "ready") - Number(a.state === "ready"))
-    .map((c) => ({ ...c, models: c.state === "ready" ? c.models.filter((m) => (m.name + " " + c.name).toLowerCase().includes(q)) : [] }))
-    .filter((c) => !q || c.models.length || c.name.toLowerCase().includes(q));
-}

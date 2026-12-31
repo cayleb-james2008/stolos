@@ -1,7 +1,6 @@
 // Three calm parts: projects and runs, the chat on its own sheet, and the fleet beside it; IDE drawers stay closed until asked.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Eye, FolderPlus, FolderTree, GitBranch, Moon, PanelRight, Plus, Settings, Sun, Terminal } from "lucide-react";
 import { useAppShortcuts } from "@/app/useAppShortcuts";
 import { useAppState } from "@/app/useAppState";
 import { useDrawers } from "@/app/useDrawers";
@@ -12,6 +11,8 @@ import { useConnections } from "@/app/useConnections";
 import { useStart } from "@/app/useStart";
 import { useStartTarget } from "@/app/useStartTarget";
 import { startSender } from "@/app/start-run";
+import { appCommands } from "@/app/commands";
+import { api, sessionUrl } from "@/lib/api";
 import { useTheme } from "@/app/useTheme";
 import { UiContext } from "@/app/ui";
 import { byAttention, Runs } from "@/components/left/Runs";
@@ -21,7 +22,7 @@ import { ChatHeader } from "@/components/chat/ChatHeader";
 import { Composer, NO_DRAFT, type Draft } from "@/components/chat/Composer";
 import { NoRunView } from "@/components/chat/NoRunView";
 import { Starters, StartHello } from "@/components/chat/Start";
-import { MODEL_MENU } from "@/components/chat/Pickers";
+import { MODEL_MENU } from "@/components/chat/picker-place";
 import { DrawerShell } from "@/components/drawers/DrawerShell";
 import { Panel, tabFor } from "@/components/side/Panel";
 import { DiffDialog } from "@/components/dialogs/DiffDialog";
@@ -29,7 +30,8 @@ import { FolderDialog } from "@/components/dialogs/FolderDialog";
 import { SettingsDialog } from "@/components/dialogs/SettingsDialog";
 import { Boot } from "@/components/Boot";
 import { ErrorNote } from "@/components/ErrorNote";
-import { Palette, type Command } from "@/components/Palette";
+import { ResizeHandle } from "@/components/ui/ResizeHandle";
+import { Palette } from "@/components/Palette";
 import { Dialog } from "@/components/ui/Dialog";
 import { toMessageBox, useMediaQuery, useStored } from "@/lib/hooks";
 import { runTitle } from "@/lib/format";
@@ -37,6 +39,7 @@ import { pendingAsks } from "@/lib/run-view";
 import type { DrawerId, PromptImage, SessionRec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+const PANEL_SHEET = { name: "panel-sheet", label: "Resize the side panel", min: 320, max: 900 };
 const messageBox = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]");
 
 export default function App() {
@@ -170,6 +173,11 @@ export default function App() {
     closeDrawer: drawers.close,
   }), [actions, write, beside.setDiff, beside.setHelper, beside.setTab, beside.show, setSheet, connections.load, drawers.active, drawers.open, toggleDrawer, drawers.close]);
 
+  // Back where he types, as after the model picker.
+  const closeSettings = () => {
+    setSettings(false);
+    requestAnimationFrame(toMessageBox);
+  };
   const root = project?.path ?? null;
   const { openLocal } = actions;
   const pieces = useMemo(() => ({ send: null, answered: null, base: files, root, openLocal }), [files, root, openLocal]);
@@ -185,32 +193,26 @@ export default function App() {
     setSheet(null);
     if (session?.projectId === id && empty) return void messageBox()?.focus();
     const blank = state.sessions.find((s) => s.projectId === id && !s.turns && s.status === "idle");
-    if (blank) return openRun(blank.id);
-    void actions.newRun(id);
+    if (!blank) return void actions.newRun(id);
+    openRun(blank.id);
+    // A run waiting unused takes the model he chose last, as a new one would.
+    const last = state.settings.model;
+    if (last && (last.model !== blank.model || last.connection !== blank.connection || last.effort !== blank.effort)) {
+      void api(sessionUrl(blank.id, "model"), last).then(app.refresh, () => {});
+    }
   };
 
   const left = (
     <Runs projects={state.projects} sessions={state.sessions} openId={wanted} projectId={projectId} practising={state.learned?.practising?.title ?? null} onOpen={openRun} onNewRun={newRun} onAddProject={() => { setSheet(null); setAdding(true); }} onSearch={() => { setSheet(null); setSearching(true); }} />
   );
-  const dark = document.documentElement.dataset.theme === "dark";
-  const commands: Command[] = [
-    ...(projectId ? [{ id: "new-run", icon: Plus, label: "New run", run: () => newRun(projectId) }] : []),
-    ...(session ? ([
-      ["files", FolderTree, "Files"],
-      ["terminal", Terminal, "Terminal"],
-      ["preview", Eye, "Preview"],
-      ["git", GitBranch, "Git"],
-    ] as const).map(([id, icon, name]) => ({
-      id: "drawer-" + id,
-      icon,
-      label: (drawers.active === id ? "Close " : "Open ") + name + " drawer",
-      run: () => toggleDrawer(id),
-    })) : []),
-    { id: "add-project", icon: FolderPlus, label: "Add a project", run: () => setAdding(true) },
-    { id: "settings", icon: Settings, label: "Settings", run: ui.openSettings },
-    { id: "look", icon: dark ? Sun : Moon, label: dark ? "Switch to light" : "Switch to dark", run: () => setTheme(dark ? "light" : "dark") },
-    { id: "panel", icon: PanelRight, label: beside.shown ? "Hide the side panel" : "Show the side panel", run: beside.toggle },
-  ];
+  const commands = appCommands({
+    newRun: projectId ? () => newRun(projectId) : null,
+    drawer: session ? { active: drawers.active, toggle: toggleDrawer } : null,
+    addProject: () => setAdding(true),
+    settings: ui.openSettings,
+    setTheme,
+    panel: { shown: beside.shown, toggle: beside.toggle },
+  });
   const panel = (
     <Panel
       sessionId={openId}
@@ -231,8 +233,13 @@ export default function App() {
     <UiContext.Provider value={ui}>
       <PieceContext.Provider value={pieces}>
         <div className="flex h-full">
-          {!phone && <div className="w-64 shrink-0">{left}</div>}
-          <main className={cn("flex min-w-0 flex-1 flex-col bg-surface", !phone && "my-2 mr-2 overflow-clip rounded-sheet shadow-sheet")}>
+          {!phone && (
+            <div className="column-left">
+              {left}
+              <ResizeHandle name="left" label="Resize the run list" edge="right" min={200} max={440} />
+            </div>
+          )}
+          <main className={cn("flex flex-1 flex-col bg-surface", phone ? "min-w-0" : "my-2 mr-2 min-w-105 overflow-clip rounded-sheet shadow-sheet")}>
             <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} hasSession={Boolean(session)} run={run} narrow={phone} panelShown={beside.shown} activeDrawer={drawers.active} onMenu={() => setSheet("runs")} onDrawer={toggleDrawer} onPanel={beside.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
@@ -255,10 +262,15 @@ export default function App() {
             )}
           </main>
           <DrawerShell active={drawers.active} overlay={overlayDrawer} session={session} run={run} previewBase={files} onSelect={drawers.open} onClose={drawers.close} onRefreshState={app.refresh} />
-          {beside.how && <div className="beside" data-how={beside.how} inert={beside.how === "leaving"}>{panel}</div>}
+          {beside.how && (
+            <div className="beside" data-how={beside.how} inert={beside.how === "leaving"}>
+              {panel}
+              <ResizeHandle name="panel" label="Resize the side panel" edge="left" min={300} max={720} />
+            </div>
+          )}
         </div>
         <Dialog open={phone && sheet === "runs"} onClose={() => setSheet(null)} label="Projects and runs" side="left" width={300}>{left}</Dialog>
-        <Dialog open={narrow && sheet === "panel"} onClose={() => setSheet(null)} label="Side panel" side="right" width={400}>{panel}</Dialog>
+        <Dialog open={narrow && sheet === "panel"} onClose={() => setSheet(null)} label="Side panel" side="right" width={400} resize={PANEL_SHEET}>{panel}</Dialog>
         <Palette
           open={searching}
           onClose={() => setSearching(false)}
@@ -275,7 +287,7 @@ export default function App() {
       </PieceContext.Provider>
       <DiffDialog sessionId={openId} target={beside.diff} onClose={() => beside.setDiff(null)} />
       <FolderDialog open={adding} onClose={() => setAdding(false)} onPick={addProject} />
-      <SettingsDialog open={settings} onClose={() => setSettings(false)} theme={theme} onTheme={setTheme} connections={connections} practice={state.settings.practice !== false} today={state.learned?.today} evolution={state.learned?.evolution} vaultPath={state.settings.vaultPath} home={state.home} onSaved={app.refresh} />
+      <SettingsDialog open={settings} onClose={closeSettings} theme={theme} onTheme={setTheme} connections={connections} practice={state.settings.practice !== false} today={state.learned?.today} evolution={state.learned?.evolution} vaultPath={state.settings.vaultPath} home={state.home} onSaved={app.refresh} />
     </UiContext.Provider>
   );
 }

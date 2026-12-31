@@ -16,7 +16,7 @@
 
   /* The side panel pushes the chat aside, and lets it back. */
   .beside { transition: margin var(--enter) var(--ease), opacity var(--enter) var(--ease); }
-  .beside[data-how="leaving"] { margin-left: 0; margin-right: calc(var(--spacing) * -95); opacity: 0; transition-duration: var(--leave); }
+  .beside[data-how="leaving"] { margin-left: 0; margin-right: calc(var(--size-panel, 380px) * -1); opacity: 0; transition-duration: var(--leave); }
 
   /* What opens under a line takes its room little by little, so the rows below are pushed and not thrown. */
   .fold, details::details-content { overflow: clip; interpolate-size: allow-keywords; transition: height var(--enter) var(--ease), opacity var(--enter) var(--ease), content-visibility var(--enter) allow-discrete; }
@@ -52,7 +52,7 @@
     dialog.sheet[open][data-side="right"] { translate: 20px 0; }
     .menu:popover-open { translate: 0 4px; }
     .menu[data-below]:popover-open { translate: 0 -4px; }
-    .beside[data-how="here"] { opacity: 0; margin-left: 0; margin-right: calc(var(--spacing) * -95); }
+    .beside[data-how="here"] { opacity: 0; margin-left: 0; margin-right: calc(var(--size-panel, 380px) * -1); }
     .fold[data-how="here"] { height: 0; opacity: 0; }
     .comes[data-how="here"] { opacity: 0; translate: 0 6px; }
     [data-live] .enter { opacity: 0; translate: 0 6px; }

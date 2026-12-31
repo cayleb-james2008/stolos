@@ -1,0 +1,28 @@
+/* The columns he can drag (components/ui/ResizeHandle.tsx). Each keeps a width he chose as far as the window allows:
+   when it is narrow the columns give way first, down to their least, and the chat keeps its room. */
+.column-left { position: relative; width: var(--size-left, 256px); min-width: 200px; }
+.column-drawer { position: relative; display: flex; width: var(--size-drawer, min(368px, 38vw)); min-width: 320px; }
+.column-tree { position: relative; }
+.column-settings { position: relative; display: flex; flex-direction: column; flex-shrink: 0; width: var(--size-settings-list, 176px); max-width: 45%; border-right: 1px solid var(--hairline); }
+
+/* A strip wide enough to grab, with a thin line that shows when the pointer or the keyboard is on it. */
+.resize { position: absolute; z-index: 5; touch-action: none; user-select: none; outline: none; }
+.resize::after { content: ""; position: absolute; border-radius: 1px; background: transparent; transition: background-color var(--press) var(--ease); }
+.resize[data-edge="left"], .resize[data-edge="right"] { top: 0; bottom: 0; width: 10px; cursor: col-resize; }
+.resize[data-edge="left"] { left: 0; }
+.resize[data-edge="right"] { right: 0; }
+.resize[data-edge="left"]::after, .resize[data-edge="right"]::after { top: 12px; bottom: 12px; width: 2px; }
+.resize[data-edge="left"]::after { left: 0; }
+.resize[data-edge="right"]::after { right: 0; }
+.resize[data-edge="bottom"] { right: 0; bottom: -5px; left: 0; height: 10px; cursor: row-resize; }
+.resize[data-edge="bottom"]::after { top: 4px; right: 8px; left: 8px; height: 2px; }
+/* Beside a column with a list that scrolls, the strip reaches out into the gap, so it does not cover the scrollbar. */
+.column-left > .resize { right: -6px; }
+.column-left > .resize::after { right: 5px; }
+.resize:hover::after { background: var(--icon); transition-delay: 100ms; }
+.resize:active::after, .resize:focus-visible::after { background: var(--accent); transition-delay: 0s; }
+/* While he drags, the cursor keeps its shape everywhere and nothing under it answers or selects. */
+html[data-resizing] * { user-select: none !important; }
+html[data-resizing="width"], html[data-resizing="width"] * { cursor: col-resize !important; }
+html[data-resizing="height"], html[data-resizing="height"] * { cursor: row-resize !important; }
+html[data-resizing] iframe { pointer-events: none; }

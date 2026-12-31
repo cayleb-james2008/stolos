@@ -1,8 +1,9 @@
 // Only what he can really change: the look, the models, connected tools, learning, and the memory folder.
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogHead } from "@/components/ui/Dialog";
+import { ResizeHandle } from "@/components/ui/ResizeHandle";
 import { api, errText } from "@/lib/api";
 import { maskHome } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,9 @@ import { Learning } from "./Learning.tsx";
 import { ModelSettings } from "./ModelSettings.tsx";
 
 const LOOKS: Record<Theme, typeof Sun> = { system: Monitor, light: Sun, dark: Moon };
+const SIZE = { name: "settings", label: "Resize Settings", min: 520, max: 1200 };
+const PARTS = [["look", "Look"], ["models", "Models"], ["tools", "Connected tools"], ["learning", "Learning"], ["memory", "Memory folder"]] as const;
+type Part = (typeof PARTS)[number][0];
 
 function Vault({ path, onSaved }: { path: string; onSaved: () => Promise<void> }) {
   const [value, setValue] = useState(path);
@@ -52,12 +56,40 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, pra
   home?: string;
   onSaved: () => Promise<void>;
 }) {
+  const [at, setAt] = useState<Part>("look");
+  const page = useRef<HTMLDivElement>(null);
+  /** He chose a part from the list: the scroll that brings it up does not choose another. */
+  const jumped = useRef(false);
+  const go = (part: Part) => {
+    jumped.current = true;
+    setAt(part);
+    page.current?.querySelector('[data-part="' + part + '"]')?.scrollIntoView({ block: "start" });
+  };
+  const follow = () => {
+    const view = page.current!;
+    if (jumped.current) return;
+    const end = view.scrollTop + view.clientHeight >= view.scrollHeight - 2;
+    const passed = [...view.querySelectorAll<HTMLElement>("[data-part]")].filter((el) => el.offsetTop <= view.scrollTop + 40);
+    setAt(end ? "memory" : ((passed.at(-1)?.dataset.part as Part | undefined) ?? "look"));
+  };
+  const own = () => void (jumped.current = false);
+
   return (
-    <Dialog open={open} onClose={onClose} label="Settings" width={520}>
+    <Dialog open={open} onClose={onClose} label="Settings" width={720} resize={SIZE}>
       <DialogHead title="Settings" onClose={onClose} />
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 space-y-7 overflow-y-auto px-5 pb-8">
-          <section className="space-y-3">
+      <div className="relative flex min-h-0 flex-1">
+        <div className="column-settings max-sm:hidden">
+          <nav aria-label="Parts of Settings" className="space-y-0.5 overflow-y-auto px-2">
+            {PARTS.map(([id, label]) => (
+              <button key={id} type="button" aria-current={at === id || undefined} onClick={() => go(id)} className={cn("row h-8 px-3 text-sm transition-colors duration-(--press)", at === id ? "bg-track font-medium text-ink" : "text-ink-2")}>
+                <span className="truncate">{label}</span>
+              </button>
+            ))}
+          </nav>
+          <ResizeHandle name="settings-list" label="Resize the Settings list" edge="right" min={130} max={300} />
+        </div>
+        <div ref={page} onScroll={follow} onWheel={own} onPointerDown={own} onKeyDown={own} className="relative min-h-0 min-w-0 flex-1 space-y-7 overflow-y-auto px-5 pb-8">
+          <section data-part="look" className="space-y-3">
             <h3 className="font-medium">Look</h3>
             <div role="radiogroup" aria-label="Look" className="pills relative grid w-full grid-cols-3 rounded-control bg-track p-0.5">
               <span aria-hidden="true" className="pill" style={{ translate: THEMES.findIndex(([id]) => id === theme) * 100 + "%" }} />
@@ -73,19 +105,19 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, pra
               })}
             </div>
           </section>
-          <section className="space-y-3">
+          <section data-part="models" className="space-y-3">
             <h3 className="font-medium">Models</h3>
             <ModelSettings connections={connections} />
           </section>
-          <section className="space-y-3">
+          <section data-part="tools" className="space-y-3">
             <h3 className="font-medium">Connected tools</h3>
             <ConnectedTools />
           </section>
-          <section className="space-y-3">
+          <section data-part="learning" className="space-y-3">
             <h3 className="font-medium">Learning</h3>
             <Learning on={practice} today={today} evolution={evolution} onSaved={onSaved} />
           </section>
-          <section className="space-y-3">
+          <section data-part="memory" className="space-y-3">
             <h3 className="font-medium">Memory folder</h3>
             <Vault path={maskHome(vaultPath, home)} onSaved={onSaved} />
           </section>

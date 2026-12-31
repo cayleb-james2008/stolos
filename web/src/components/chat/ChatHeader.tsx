@@ -69,8 +69,9 @@ export function ChatHeader({
         </Button>
       )}
       <div className="flex min-w-0 flex-1 items-baseline gap-2">
-        <h1 className={empty ? "sr-only" : "truncate text-[15px] font-medium"}>{title}</h1>
-        {project && !narrow && !empty && <span className="shrink-0 text-meta text-ink-3">{project}</span>}
+        <h1 className={empty ? "sr-only" : "min-w-0 truncate text-[15px] font-medium"}>{title}</h1>
+        {/* When the columns are wide the project's name gives way long before the title does. */}
+        {project && !narrow && !empty && <span className="min-w-0 shrink-[99] truncate text-meta text-ink-3">{project}</span>}
       </div>
       <Standing run={run} narrow={narrow} />
       {hasSession && !narrow && (
