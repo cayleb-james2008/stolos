@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **A thin ring beside the model says how full its memory is**, once the engine has said. It turns warm at 70%, and a
+  click sums the conversation up now.
 - **The permission menu keeps its place.** Its choices stand where they stood whether or not something runs, so "Whole
   computer" is never where "Ask first" was a moment ago.
 - **The model menu is as tall as what is in it** and stands clear of the message you are typing. A model without thinking

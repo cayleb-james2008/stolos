@@ -31,6 +31,8 @@ export type RunState = {
   plan: PlanStep[];
   skills: string[];
   memory: Memory | null;
+  /** How much of its memory the engine says is used, once it has said numbers. */
+  usage: { used: number; size: number } | null;
   noted: Noted[];
   running: boolean;
   turnId: string;
@@ -54,7 +56,7 @@ export type RunState = {
 export function emptyRun(): RunState {
   return {
     items: [], toolAt: {}, asks: {}, helpers: {}, checks: [], changes: {},
-    results: {}, plan: [], skills: [], memory: null, noted: [], running: false, turnId: "", turnStartedAt: 0, heard: false, turns: 0,
+    results: {}, plan: [], skills: [], memory: null, usage: null, noted: [], running: false, turnId: "", turnStartedAt: 0, heard: false, turns: 0,
     stopped: false, aside: null, stopping: false, configOptions: [], swarmPosts: [], worktree: null, intakeSpec: null, wrappedUp: false, seq: 0,
   };
 }

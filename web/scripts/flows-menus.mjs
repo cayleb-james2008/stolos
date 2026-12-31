@@ -1,6 +1,6 @@
 // The menus under the message box, and the ring that says how full the memory is.
 import assert from "node:assert/strict";
-import { box, flow } from "./flow-kit.mjs";
+import { box, flow, go, server } from "./flow-kit.mjs";
 
 async function modelMenu() {
   const bound = async (loc) => { const b = await loc.boundingBox(); return { top: b.y, bottom: b.y + b.height, height: Math.round(b.height) }; };
@@ -49,7 +49,33 @@ async function modeMenu() {
     assert.deepEqual([idle.said, working.said], [false, true]);
   });
 }
+async function memoryRing() {
+  await flow("a ring beside the model says how full its memory is, only once there are numbers, and a click sums up", "fix-verified", async (page, calls) => {
+    const ring = page.getByRole("button", { name: /of its memory is full/ });
+    await page.getByRole("button", { name: /^Model:/ }).waitFor();
+    assert.equal(await ring.count(), 0);
+    server.emit("usage", { used: 42_000, size: 100_000 });
+    await ring.waitFor();
+    const words = "42% of its memory is full. When it is full it sums up and goes on.";
+    assert.equal(await ring.getAttribute("aria-label"), words);
+    assert.equal(await ring.getAttribute("title"), words);
+    assert.equal(await ring.getAttribute("data-tone"), "quiet");
+    await ring.click();
+    await page.waitForTimeout(200);
+    assert.equal(calls.filter(([path]) => path.endsWith("/compact")).length, 1);
+    server.emit("usage", { used: 85_000, size: 100_000 });
+    await page.getByRole("button", { name: /^85%/ }).waitFor();
+    assert.equal(await ring.getAttribute("data-tone"), "warn");
+    // Numbers that are not numbers change nothing, and another run shows none of this one's.
+    server.emit("usage", { used: null, size: null });
+    await page.waitForTimeout(200);
+    assert.equal(await ring.count(), 1);
+    await go(page, "Why the PDF is cut off");
+    await ring.waitFor({ state: "detached" });
+  }, { expected: /EventSource|Failed to load resource/ });
+}
 export async function menus() {
   await modelMenu();
   await modeMenu();
+  await memoryRing();
 }

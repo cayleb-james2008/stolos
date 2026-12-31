@@ -22,6 +22,7 @@ import { Chat } from "@/components/chat/Chat";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { Composer } from "@/components/chat/Composer";
 import { NoRunView } from "@/components/chat/NoRunView";
+import { MemoryUse } from "@/components/chat/MemoryRing";
 import { Starters, StartHello } from "@/components/chat/Start";
 import { MODEL_MENU } from "@/components/chat/picker-place";
 import { DrawerShell } from "@/components/drawers/DrawerShell";
@@ -254,7 +255,9 @@ export default function App() {
                 )}
                 <div ref={dock} className={cn("relative z-1 mx-auto w-full max-w-190 shrink-0 px-3 pb-3 sm:px-5", !empty && "sm:pb-5")}>
                   {errorNote}
-                  <Composer key={session.id} session={session} running={run.running} options={run.configOptions} connections={connections} onError={onError} onSend={empty ? startSend : undefined} />
+                  <MemoryUse.Provider value={run.usage}>
+                    <Composer key={session.id} session={session} running={run.running} options={run.configOptions} connections={connections} onError={onError} onSend={empty ? startSend : undefined} />
+                  </MemoryUse.Provider>
                 </div>
                 {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} projectId={startId} onOpen={openRun} onWrite={write} /></div>}
               </>

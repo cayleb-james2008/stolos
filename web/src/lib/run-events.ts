@@ -166,6 +166,11 @@ const handlers: Record<string, Handler> = {
     s.items[at] = { ...item, pictures: [...(item.pictures ?? []), ...names] };
   },
 
+  usage: (s, _ev, d) => {
+    // An engine that knows only one of the two says nothing he can read, so what stood stays.
+    if (d.used > 0 && d.size > 0) s.usage = { used: d.used, size: d.size };
+  },
+
   memory: (s, _ev, d) => {
     s.memory = {
       project: d.project,
