@@ -6,9 +6,10 @@ import type { ProjectRec } from "../types.ts";
 import type { Store } from "../store.ts";
 import { vaultFolder } from "../vault-path.ts";
 import { expandHome } from "../util.ts";
-import { discoverWorkspaceProjects } from "../intake/voice-aliases.ts";
 import type { Runs } from "./runs.ts";
 import type { KnownProject } from "./which-project.ts";
+
+const SKIP_DIRS = new Set(["Work", "joblib", "signoff-1221", "uacg-watch", "node_modules", "dist", "build"]);
 
 export async function addProject(runs: Runs, folder: string): Promise<ProjectRec> {
   await runs.snapshots.fits(runs.store.projectFolder(folder));
@@ -30,56 +31,85 @@ export async function removeProject(runs: Runs, id: string): Promise<boolean> {
   return true;
 }
 
-// Paths listed in a note's head, or null when the head has no `paths:`.
-function notePaths(file: string): string[] | null {
-  let text: string;
+/** Folders in `~/Desktop` and `~/Work/projects`. */
+function workspaceFolders(home: string): { name: string; path: string }[] {
+  const out: { name: string; path: string }[] = [];
+  for (const root of [path.join(home, "Desktop"), path.join(home, "Work", "projects")]) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(root);
+    } catch {
+      continue;
+    }
+    for (const name of names) if (!name.startsWith(".") && !SKIP_DIRS.has(name)) out.push({ name, path: path.join(root, name) });
+  }
+  return out;
+}
+
+/** What a note's head says: the folders in `paths:`, what else he calls it, and how much a mention of it weighs. */
+function noteHead(file: string): { paths: string[]; aka: string[]; weight: number } {
+  let text = "";
   try {
     text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
   } catch {
-    return null;
+    // an unreadable note has only its file name
   }
   const parts = text.split("\n");
-  if (parts[0] !== "---") return null;
-  const end = parts.indexOf("---", 1);
-  if (end < 0) return null;
-  const lines = parts.slice(1, end);
+  const end = parts[0] === "---" ? parts.indexOf("---", 1) : -1;
+  const lines = end < 0 ? [] : parts.slice(1, end);
+  const head = lines.join("\n");
+  const value = (key: string) => new RegExp("^" + key + "[ \\t]*:(.*)$", "m").exec(head)?.[1]?.trim() ?? "";
+  const unquote = (items: string[]) => items.map((item) => item.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  const listed = value("paths");
+  let paths = listed ? (listed.startsWith("[") && listed.endsWith("]") ? listed.slice(1, -1).split(",") : [listed]) : [];
   const at = lines.findIndex((line) => /^paths\s*:/.test(line));
-  if (at < 0) return null;
-  const rest = lines[at]!.replace(/^paths\s*:/, "").trim();
-  let items: string[];
-  if (rest) {
-    items = rest.startsWith("[") && rest.endsWith("]") ? rest.slice(1, -1).split(",") : [rest];
-  } else {
-    items = [];
+  if (at >= 0 && !listed) {
     for (const line of lines.slice(at + 1)) {
       const item = /^\s+-\s+(.+?)\s*$/.exec(line);
       if (!item) break;
-      items.push(item[1]!);
+      paths.push(item[1]!);
     }
   }
-  return items.map((item) => item.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  paths = unquote(paths);
+  const stem = path.basename(file, ".md").split("-");
+  const initials = stem.length > 3 ? [stem.map((word) => word[0]).join("")] : [];
+  const aka = [value("name"), ...unquote(value("aka").split(/[,[\]]/)), ...paths.map((item) => path.basename(item)), ...initials].filter(Boolean);
+  const asleep = ["archived", "scrapped", "parked", "done"].includes(value("status"));
+  return { paths, aka, weight: (value("kind") === "tool" ? 0.35 : 1) * (asleep ? 0.7 : 1) };
 }
 
-/** The folders his words may name: projects in the list, vault project notes, and (for live home vaults) Desktop/Work repos. */
+/** The projects his words may name: those in the list, the vault's project notes, and (for a vault in his home) Desktop and Work repos. */
 export function knownProjects(store: Store, opts?: { includeWorkspace?: boolean; home?: string }): KnownProject[] {
   const out: KnownProject[] = [];
-  const seen = new Set<string>();
-  const add = (name: string, folder: string, mustExistDir = false) => {
+  const byName = new Map<string, KnownProject>();
+  let listed = 0;
+  /** `real`: a folder that must be there, else the entry has a name and no folder. */
+  const add = (name: string, folder: string | null, real: boolean, more: { aka?: string[]; weight?: number } = {}) => {
     const key = name.toLowerCase().replace(/[\s_-]+/g, "");
-    const raw = folder.trim();
-    if (!key || !raw || seen.has(key)) return;
-    const resolved = path.resolve(expandHome(raw));
-    if (resolved.toLowerCase().endsWith(".md")) return;
-    try {
-      const st = fs.statSync(resolved);
-      if (!st.isDirectory()) return;
-    } catch {
-      if (mustExistDir) return;
+    if (!key) return;
+    let dir = folder?.trim() ? path.resolve(expandHome(folder.trim())) : "";
+    if (dir.toLowerCase().endsWith(".md")) dir = "";
+    if (dir) {
+      try {
+        if (!fs.statSync(dir).isDirectory()) dir = "";
+      } catch {
+        if (real) dir = "";
+      }
     }
-    seen.add(key);
-    out.push({ name, path: resolved });
+    // A folder he added under his own name is still the one its note is about.
+    const same = byName.get(key) ?? (dir ? out.slice(0, listed).find((project) => project.path === dir) : undefined);
+    if (same) {
+      same.aka = [...(same.aka ?? []), name, ...(more.aka ?? [])];
+      same.weight = more.weight ?? same.weight;
+      same.path ||= dir;
+      return;
+    }
+    const entry = { name, path: dir, ...more };
+    byName.set(key, entry);
+    out.push(entry);
   };
-  for (const project of store.listProjects()) add(project.name, project.path);
+  for (const project of store.listProjects()) add(project.name, project.path, false);
+  listed = out.length;
   let vault: string | null = null;
   try {
     vault = vaultFolder(store.getVaultPath());
@@ -89,7 +119,7 @@ export function knownProjects(store: Store, opts?: { includeWorkspace?: boolean;
   const home = opts?.home ?? os.homedir();
   const inHomeVault = Boolean(vault && (vault === home || vault.startsWith(home + path.sep)));
   const scanWorkspace = opts?.includeWorkspace ?? inHomeVault;
-
+  const noted = new Set<string>();
   if (vault) {
     const notes = path.join(vault, "projects");
     let files: string[] = [];
@@ -100,22 +130,19 @@ export function knownProjects(store: Store, opts?: { includeWorkspace?: boolean;
     }
     for (const file of files) {
       const name = file.slice(0, -3);
-      const folder = pickPath(name, notePaths(path.join(notes, file)));
-      if (folder) add(name, folder, scanWorkspace);
+      const { paths, aka, weight } = noteHead(path.join(notes, file));
+      for (const item of paths) noted.add(path.resolve(expandHome(item)));
+      add(name, pickPath(name, paths), scanWorkspace, { aka, weight });
     }
-    // For live home vaults, also expose actual workspace repos (~/Desktop, ~/Work/projects) — never bare .md notes.
-    if (scanWorkspace) {
-      for (const ws of discoverWorkspaceProjects(home)) add(ws.name, ws.path, true);
-    }
-  } else if (opts?.includeWorkspace) {
-    for (const ws of discoverWorkspaceProjects(home)) add(ws.name, ws.path);
   }
+  // A repo a note already speaks for is not a project of its own.
+  if (scanWorkspace) for (const ws of workspaceFolders(home)) if (!noted.has(ws.path)) add(ws.name, ws.path, true);
   return out;
 }
 
 // One folder is clear. With several, use the one named like the project; if none is, they are not one project.
-function pickPath(name: string, paths: string[] | null): string | null {
-  if (!paths || !paths.length) return null;
+function pickPath(name: string, paths: string[]): string | null {
+  if (!paths.length) return null;
   if (paths.length === 1) return paths[0]!;
   const bases = paths.map((item) => path.basename(item).toLowerCase().replace(/[\s-]+/g, ""));
   if (bases.every((base) => base === bases[0])) return paths[0]!;

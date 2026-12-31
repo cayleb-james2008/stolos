@@ -19,7 +19,6 @@ import type { Block } from "./turn.ts";
 import { ensureForm, formNote } from "../practice/forms.ts";
 import { classifyIntent } from "../intake/classifier.ts";
 import { formatIntakeSpec, synthesizeSpec } from "../intake/spec.ts";
-import { loadVoiceAliases, normalizeVoiceText } from "../intake/voice-aliases.ts";
 import { continuityBlock } from "./handover.ts";
 import { hasWrapUpInLog, isWrapUpIntent } from "./wrap-up.ts";
 
@@ -96,8 +95,7 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
       : null;
   const skipSkills = Boolean(hookIntake?.skipSkills ?? cls?.skipSkills);
   const skipMemory = Boolean(hookIntake?.skipMemory ?? cls?.skipMemory);
-  const vault = store?.getVaultPath?.() ?? null;
-  const queryPrompt = hookIntake?.normalizedPrompt || (message && !skipSkills ? normalizeVoiceText(message, loadVoiceAliases(vault)) : message);
+  const queryPrompt = hookIntake?.normalizedPrompt || message;
 
   let specBlock = "";
   if (message && !practice && intakeEnabled && (hookIntake?.spec || cls?.needsSpec)) {

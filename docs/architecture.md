@@ -54,7 +54,9 @@ engines or loses a saved session, `run/handover.ts` builds a `[Continuity]` hand
 
 ## 4+2 Code-Mode MCP, Intake & 3-Tier Memory
 
-- **Intake & Voice Routing (`intake/classifier.ts`, `intake/spec.ts`, `intake/voice-aliases.ts`, `intake/oss-scout.ts`, `intake/oss-vet.ts`):**
+- **Intake (`intake/classifier.ts`, `intake/spec.ts`, `run/which-project.ts`, `intake/oss-scout.ts`, `intake/oss-vet.ts`):**
+  A request typed with no project open goes to the one your words mean: the names and `aka:` in your project
+  notes, the same rule Fleet uses.
   Zero-FP trivial fast-path skips skills and Hindsight; substantive tasks receive a 4-line Task Spec and workspace-confined
   OSS baseline vetting (`oss_scout`, zero host `repomix`).
 - **4+2 Code-Mode Gateway (`run/door.ts`, `tool-servers/codemode.ts`):** Exposes 4 direct core box tools
