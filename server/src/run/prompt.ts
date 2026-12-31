@@ -13,7 +13,7 @@ const forHere = (notes: boolean): string => `
 The user's rules${notes ? " and notes" : ""}
 - ${notes ? "Loaded notes are already below; add one-line durable notes via tools_run(tool='mcp_stolos_note') at the end." : "Follow the loaded rules."}
 - External actions (push, deploy, outside edits) go through mcp_stolos_run_outside, which asks.
-- External MCP servers (fleet, browser, blender, oss_scout) are available via tools_search and tools_run.`;
+- External MCP servers (browser, blender, oss_scout) are available via tools_search and tools_run.`;
 
 // Kept strictly < 600 chars: general habits only, zero anti-research or task-specific rules.
 export const REMINDER =

@@ -5,6 +5,7 @@ import { claudeEngine } from "../claude/launch.ts";
 import type { ConfigOption, SessionRec } from "../types.ts";
 import type { Engine } from "./engine.ts";
 import { handover } from "./handover.ts";
+import { fleetAgain } from "./fleet-note.ts";
 import { hostOf, keptForSession } from "../picker-search.ts";
 import { boxOf, controlOf, engineOf, fxEngine, otherService, serviceOf } from "./launch.ts";
 import { freshLogin } from "./login.ts";
@@ -176,7 +177,7 @@ export class Agent {
 
   /** For an engine that knows nothing of this run yet: what was said and done. `all`: also in the turn that runs now;
    *  otherwise that request follows by itself. */
-  story(all: boolean, turnId = ""): string | null {
+  async story(all: boolean, turnId = ""): Promise<string | null> {
     const rec = this.rec();
     if (!rec.untold) return null;
     const log = this.shared.events.eventsFor(this.sessionId);
@@ -189,7 +190,9 @@ export class Agent {
         kept = "";
       }
     }
-    return handover(used, kept);
+    const told = handover(used, kept);
+    const again = told ? await fleetAgain(this.shared, this.sessionId) : "";
+    return again ? told + "\n\n" + again : told;
   }
 
   /** The engine has had a message, and the story with it. */

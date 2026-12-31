@@ -249,9 +249,9 @@ test("unknown events are ignored and old logs still open", () => {
   assert.deepEqual(s.items.map((i) => i.kind), ["you", "you", "result"]);
 });
 
-test("a line written down is said once, and kept later without a second line", () => {
+test("a line written down is said once, also in an old log that says it again", () => {
   const s = reduceEvents([...start(), ev("noted", { text: "Use TZ=UTC.", where: "harbor.md" }), ev("noted", { text: "Use TZ=UTC.", kept: true }), ev("noted", { text: " " })]);
-  assert.deepEqual(s.noted, [{ text: "Use TZ=UTC.", where: "harbor.md", kept: true }]);
+  assert.deepEqual(s.noted, [{ text: "Use TZ=UTC.", where: "harbor.md" }]);
   assert.deepEqual(s.items.filter((i) => i.kind === "notice").map((i) => i.kind === "notice" && i.text), ["Written down in harbor.md for next time: Use TZ=UTC."]);
 });
 

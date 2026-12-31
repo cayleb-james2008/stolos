@@ -161,15 +161,14 @@ export type HelperStep = { tool: string; text: string };
 /** What the engine loaded from memory for this run. */
 export type Memory = {
   project?: string;
-  lessons: number;
   skills: number;
   notes: string[];
   hindsight?: HindsightFact[];
   indexStats?: { docs: number; ms: number };
 };
 
-/** A line the agent left for the next one; `kept` when he wants every agent to have it. */
-export type Noted = { text: string; where?: string; kept?: boolean };
+/** A line the agent left for the next one. */
+export type Noted = { text: string; where?: string };
 
 export type AskOption = { id: string; label: string; tone: "primary" | "plain" | "danger"; text?: string; pick?: boolean };
 export type Ask = {

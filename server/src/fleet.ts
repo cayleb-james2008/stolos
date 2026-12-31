@@ -70,18 +70,46 @@ export function listSkills(): SkillInfo[] {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function fleetRepo(): string {
-  return process.env.FLEET_IDE_FLEET_REPO || path.join(os.homedir(), "Work", "projects", "fleet");
+/** Where Fleet is installed: the folder its `fleet` command runs, or the one a test names. */
+export function fleetDir(): string | null {
+  if (process.env.FLEET_IDE_FLEET_REPO) return process.env.FLEET_IDE_FLEET_REPO;
+  try {
+    const command = fs.readFileSync(path.join(os.homedir(), ".local", "bin", "fleet"), "utf8");
+    return /"([^"\n]+)[/\\]harness\.py"/.exec(command)?.[1] ?? null;
+  } catch {
+    return null;
+  }
 }
 
-/** Run one of Fleet's own scripts. Null when Fleet is not on this computer; it throws when the script fails. */
-export function fleetScript(name: string, args: string[], opts: { input?: string; env?: Record<string, string>; timeoutMs?: number } = {}): Promise<string> | null {
-  const file = path.join(fleetRepo(), "scripts", name);
-  if (!fs.existsSync(file)) return null;
-  return new Promise((resolve, reject) => {
-    const child = execFile("python3", [file, ...args], { timeout: opts.timeoutMs ?? 10_000, killSignal: "SIGKILL", maxBuffer: 1024 * 1024, env: { ...process.env, ...opts.env } }, (err, stdout, stderr) =>
-      err ? reject(new Error((stderr.trim() || err.message).split("\n").at(-1)!.slice(0, 300))) : resolve(stdout));
+/** Fleet's one hook program. Null when Fleet is not on this computer. */
+export function fleetHook(): string | null {
+  const dir = fleetDir();
+  const file = dir && path.join(dir, "fleet", "hooks.py");
+  return file && fs.existsSync(file) ? file : null;
+}
+
+// A slow hook never holds up what he typed.
+const WAIT = 1500;
+
+/** What Fleet would tell the chat: `prompt` for a message he typed, `cut` after its memory was lost. "" when it has nothing or fails. */
+export function askFleet(hook: string, event: "prompt" | "cut", payload: Record<string, unknown>, vault: string | null): Promise<string> {
+  return new Promise((resolve) => {
+    let late: NodeJS.Timeout | null = null;
+    const done = (say: string) => {
+      if (late) clearTimeout(late);
+      resolve(say);
+    };
+    const env = vault ? { ...process.env, FLEET_VAULT: vault } : process.env;
+    const child = execFile("python3", ["-I", hook, event, "--format", "opencode"], { env, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      try {
+        done(err ? "" : String(JSON.parse(stdout).say ?? ""));
+      } catch {
+        done("");
+      }
+    });
+    // Not execFile's own timeout: that still waits for whatever the hook started to let go of its output.
+    late = setTimeout(() => (child.kill("SIGKILL"), done("")), WAIT);
     child.stdin?.on("error", () => {}); // it may end without reading
-    child.stdin?.end(opts.input ?? "");
+    child.stdin?.end(JSON.stringify(payload));
   });
 }

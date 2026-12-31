@@ -87,7 +87,7 @@ function lessonCandidates(vault: string | null, learned: string[]): Candidate[] 
   const out: Candidate[] = [];
   const seen = new Set<string>();
   let n = 0;
-  // lessons.md is capped by Fleet; the ones it pushes out stay in lessons-archive.md for the picker.
+  // His vault's lesson list, and the older ones kept beside it.
   for (const name of ["lessons.md", "lessons-archive.md"]) {
     const file = vault ? path.join(vault, name) : null;
     const text = file ? read(file) : null;

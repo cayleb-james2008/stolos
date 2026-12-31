@@ -1,15 +1,16 @@
-// What goes to the engine with one message of his: Intake Classifier + Task Spec + Zero-FP Skill/Picker Routing.
+// What goes to the engine with one message of his: intake and task spec, the picker, and what Fleet says about it.
 import path from "node:path";
 import { commandFile } from "../commands.ts";
 import { preloadPromptFiles } from "../preload.ts";
 import type { PromptImage, SessionRec } from "../types.ts";
 import type { Agent } from "./agent.ts";
-import { alongWith } from "./heard.ts";
+import { alongWith, unheardIn } from "./heard.ts";
 import { splitRequest } from "./crew.ts";
 import { takeCompacted } from "./session.ts";
 import { asksAboutProject, learnedPart, LOOK_FIRST, REMINDER } from "./prompt.ts";
 import type { Shared } from "./shared.ts";
-import { autoSkillNote, skillAccess } from "./skills.ts";
+import { skillAccess } from "./skills.ts";
+import { fleetAgain, notesSaid } from "./fleet-note.ts";
 import { pickerNote } from "../picker.ts";
 import { pickForMessage } from "../picker-sources.ts";
 import { logOffered } from "../picker-log.ts";
@@ -110,14 +111,9 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   }
 
   const order = orderLine(shared, rec, project.path, message);
-  const [note, memoryCtx] = await Promise.all([
-    message && !practice && !skipSkills
-      ? autoSkillNote({ prompt: queryPrompt, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] })
-      : Promise.resolve(""),
-    message && !practice && !skipMemory && shared.hooks?.resolveMemory
-      ? shared.hooks.resolveMemory({ sessionId: id, turnId, project: project.path, prompt: queryPrompt, rec }).catch(() => null)
-      : Promise.resolve(null),
-  ]);
+  const memoryCtx = message && !practice && !skipMemory && shared.hooks?.resolveMemory
+    ? await shared.hooks.resolveMemory({ sessionId: id, turnId, project: project.path, prompt: queryPrompt, rec }).catch(() => null)
+    : null;
   const memoryBlocks = memoryCtx?.extraBlocks?.filter(Boolean) ?? [];
 
   let picked = "";
@@ -168,15 +164,29 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
     ...(rules ? [rules] : []),
     ...(form ? [form] : []),
     ...(order ? [order] : []),
-    ...(note ? [note] : []),
     ...(split ? [split] : []),
   ];
 }
 
-/** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */
-export async function messageBlocks(shared: Shared, agent: Agent, rec: SessionRec, message: string, images: PromptImage[], unheard: string[], turnId = ""): Promise<Block[]> {
+/** What the engine may have lost of what Fleet said: all of it after a summary, the notes after a message it never got. */
+async function lostNotes(shared: Shared, sessionId: string): Promise<string> {
+  const log = shared.events?.eventsFor?.(sessionId) ?? [];
+  // Since the message before this one.
+  const before = log.slice(0, Math.max(0, log.findLastIndex((e) => e.type === "user.message")));
+  const since = log.slice(before.findLastIndex((e) => e.type === "user.message") + 1);
+  if (since.some((e) => e.type === "notice" && e.data.summed)) return fleetAgain(shared, sessionId);
+  return unheardIn(log).length ? notesSaid(log) : "";
+}
+
+/** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up.
+ *  `asked`: Fleet's note on this message. */
+export async function messageBlocks(shared: Shared, agent: Agent, rec: SessionRec, message: string, images: PromptImage[], unheard: string[], turnId = "", asked: Promise<string> | null = null): Promise<Block[]> {
   const files = message ? preloadPromptFiles(agent.project().path, message) : null;
-  const texts = [agent.story(false, turnId), alongWith(unheard), message && agent.typed(message), files, ...(await beside(shared, agent, rec, message, turnId))];
+  const say = (await asked) ?? "";
+  const story = await agent.story(false, turnId);
+  const again = story ? "" : await lostNotes(shared, rec.id);
+  const fleet = [again, (story ?? again).includes(say) ? "" : say];
+  const texts = [story, alongWith(unheard), message && agent.typed(message), files, ...(await beside(shared, agent, rec, message, turnId)), ...fleet];
   return [
     ...texts.filter((text): text is string => Boolean(text)).map((text) => ({ type: "text", text })),
     ...images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType })),

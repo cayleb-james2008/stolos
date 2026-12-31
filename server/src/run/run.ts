@@ -20,6 +20,7 @@ import { Delivery } from "./delivery.ts";
 import { switchFallback, workedThisTurn } from "./fallback.ts";
 import { leftOver, retold, unheardIn } from "./heard.ts";
 import { messageBlocks } from "./message.ts";
+import { fleetNote } from "./fleet-note.ts";
 import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
 import { hostOf, searchForRun } from "../picker-search.ts";
@@ -40,6 +41,8 @@ export class Run extends Session {
   /** While the engine starts for a message of his. */
   private starting: Promise<unknown> | null = null;
   private grant: TurnGrant = { all: false };
+  /** His steering that waits for Fleet's note, in the order he sent it. */
+  private telling: Promise<void> = Promise.resolve();
   private delivery: Delivery;
 
   protected emit = (type: string, data: Record<string, unknown>): void => {
@@ -149,20 +152,21 @@ export class Run extends Session {
     }
     const rec = this.rec();
     const title = !rec.title || rec.title === "Untitled run" ? { title: oneLine(message.replace(/^\/[\w-]+\s+(?=\S)/, "") || "Image prompt", 60) } : {};
+    const note = fleetNote(this.shared, rec, message);
     this.emit("user.message", { text: message, turnId: turn.id, ...(images.length ? { images } : {}) });
     this.emit("turn.started", { turnId: turn.id, at: turn.startedAt });
     const first = !rec.turns; // the record is updated in place
     this.syncStatus({ turns: (rec.turns || 0) + 1, ...title });
     if (first && this.agent.memory) this.emit("memory", this.agent.memory);
     fireHook(() => this.shared.hooks.beforeTurn({ sessionId: this.id, turnId: turn.id, project: this.agent.project().path, prompt: message, rec }));
-    this.done = this.finish(turn, () => this.blocks(message, images, unheard));
+    this.done = this.finish(turn, () => this.blocks(message, images, unheard, note));
     return { turnId: turn.id };
   }
 
-  private async blocks(message: string, images: PromptImage[], unheard: string[]): Promise<Block[]> {
+  private async blocks(message: string, images: PromptImage[], unheard: string[], note: Promise<string> | null): Promise<Block[]> {
     // Starts the engine again when the mode or the files that must be covered changed during a wait.
     await this.agent.ensure();
-    return messageBlocks(this.shared, this.agent, this.rec(), message, images, unheard, this.turn?.id ?? "");
+    return messageBlocks(this.shared, this.agent, this.rec(), message, images, unheard, this.turn?.id ?? "", note);
   }
 
   /** A turn killed with the app goes on by itself: same turn, same start, all words it never had. */
@@ -241,9 +245,13 @@ export class Run extends Session {
     const turn = this.turn;
     if (!turn) return this.prompt(message, []).then(() => ({ ok: true }));
     if (turn.signal.aborted || this.phase === "closing") return this.done.then(() => this.steer(message));
+    const note = fleetNote(this.shared, this.rec(), message);
     turn.words.push(message);
     this.emit("turn.steered", { text: message, turnId: turn.id });
-    sendSteerToEngine(turn, this.agent, this.delivery, this.phase, this.agent.typed(message));
+    const typed = this.agent.typed(message);
+    const send = (say: string) => sendSteerToEngine(turn, this.agent, this.delivery, this.phase, say ? typed + "\n\n" + say : typed);
+    if (note) this.delivery.steers.push((this.telling = Promise.all([note, this.telling]).then(([say]) => send(say))));
+    else send("");
     return { ok: true };
   }
 

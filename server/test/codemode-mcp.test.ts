@@ -1,5 +1,5 @@
 // Lane 2 tests: 4+2 Code-Mode MCP gateway (15/15 Top-3 tool discovery, -95% schema tokens, safe code runner),
-// fleet MCP auto-trust, multi-app MCP discovery, and /api/tools token stats endpoint.
+// trust of a server, multi-app MCP discovery, and /api/tools token stats endpoint.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -187,7 +187,7 @@ test("Code-Mode executes single calls, declarative pipelines with pick/limit, tr
   gw.close();
 });
 
-test("4+2 Hybrid Door exposes 6 tools and auto-trusts fleet MCP without asking", async (t) => {
+test("4+2 Hybrid Door exposes 6 tools and uses a server set to Always without asking", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-fleet-trust-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = new Store(dir);
@@ -195,13 +195,9 @@ test("4+2 Hybrid Door exposes 6 tools and auto-trusts fleet MCP without asking",
     { name: "fleet", spec: { command: [process.execPath, FAKE], env: {} } },
     { name: "blender", spec: { command: [process.execPath, FAKE], env: {} } },
   ]);
-  assert.equal(servers.use("fleet"), "always", "fleet is auto-trusted by default");
-  assert.equal(servers.use("blender"), "ask", "non-fleet external servers remain ask by default");
-
-  // User can explicitly override fleet to ask/off
-  assert.equal(servers.setUse("fleet", "ask"), true);
-  assert.equal(servers.use("fleet"), "ask");
-  servers.setUse("fleet", "always");
+  assert.equal(servers.use("fleet"), "ask", "no server is trusted before he says so");
+  assert.equal(servers.use("blender"), "ask");
+  assert.equal(servers.setUse("fleet", "always"), true);
 
   const cards: any[] = [];
   const asks = new Asks((type, data) => void (type === "ask" && cards.push(data)), () => {});
@@ -229,12 +225,12 @@ test("4+2 Hybrid Door exposes 6 tools and auto-trusts fleet MCP without asking",
     "4+2 Hybrid Door exposes exactly 6 tools",
   );
 
-  // Calling a fleet tool through tools_run works immediately with 0 approval cards!
+  // A tool of a trusted server runs with no approval card.
   const searchRes = await door.call("tools_search", { query: "look", server: "fleet" }, stop.signal);
   assert.match((searchRes.content[0] as { text: string }).text, /mcp_fleet_look/);
   const runRes = await door.call("tools_run", { tool: "mcp_fleet_look", args: {} }, stop.signal);
   assert.equal(runRes.isError, undefined);
-  assert.equal(cards.length, 0, "auto-trusted fleet needs no approval card");
+  assert.equal(cards.length, 0, "a trusted server needs no approval card");
 
   // Calling internal stolos note through tools_run also works cleanly
   const noteRes = await door.call("tools_run", { tool: "mcp_stolos_note", args: { text: "decided X" } }, stop.signal);

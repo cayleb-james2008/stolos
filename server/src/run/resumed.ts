@@ -4,6 +4,7 @@ import { preloadPromptFiles } from "../preload.ts";
 import type { Agent } from "./agent.ts";
 import { canUndo, keptLater } from "./changes.ts";
 import type { Delivery } from "./delivery.ts";
+import { notesSaid } from "./fleet-note.ts";
 import { alongWith } from "./heard.ts";
 import { beside } from "./message.ts";
 import type { ResumeTurn } from "./recover.ts";
@@ -88,11 +89,13 @@ async function resumeBlocks(run: ResumeRun, info: ResumeTurn): Promise<Block[]> 
   const rec = run.shared.store.getSession(info.sessionId);
   const project = agent.project();
   const texts = [
-    agent.story(false, info.turnId),
+    await agent.story(false, info.turnId),
     RESUME_NOTE,
     alongWith(info.unheard),
     info.message ? preloadPromptFiles(project.path, info.message) : null,
     ...(rec ? await beside(run.shared, agent, rec, info.message) : []),
+    // The kill may have taken them before the engine saved them.
+    info.unheard.length ? notesSaid(run.shared.events.eventsFor(info.sessionId)) : null,
   ];
   return texts.filter((text): text is string => Boolean(text)).map((text) => ({ type: "text", text }));
 }

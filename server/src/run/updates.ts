@@ -94,7 +94,7 @@ export class Updates {
         });
       case "notice": {
         const note = String(u.text ?? u.message ?? "");
-        if (note && !this.skillWarning(note)) emit("notice", { text: note, tone: u.tone || "info" });
+        if (note && !this.skillWarning(note)) emit("notice", { text: note, tone: u.tone || "info", ...(u.summed ? { summed: true } : {}) });
         return;
       }
       default: {

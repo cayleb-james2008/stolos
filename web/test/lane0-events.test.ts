@@ -10,7 +10,7 @@ const ev = (type: string, data: Record<string, unknown>): FleetEvent => ({ seq: 
 test("additive Lane 0 events populate swarmPosts, memory hindsight, worktree, intakeSpec and wrappedUp", () => {
   seq = 1;
   const s = reduceEvents([
-    ev("memory", { project: "stolos", lessons: 2, skills: 1, notes: ["Vault"] }),
+    ev("memory", { project: "stolos", skills: 1, notes: ["Vault"] }),
     ev("memory.recalled", { hindsight: [{ text: "Keep files <= 300 lines", type: "rule" }], indexStats: { docs: 405, ms: 3 } }),
     ev("worktree.ready", { path: "/home/u/Work/scratch/wt-1", branch: "feat/x", baseRef: "main", dirty: false }),
     ev("intake.spec", { goal: "Ship ACP", qualityBar: "Verified", checks: ["npm test"], verification: "Cold review" }),

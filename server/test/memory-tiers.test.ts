@@ -9,7 +9,6 @@ import { MemoryIndex, isTrivialPrompt } from "../src/memory-index.ts";
 import { dedupeFacts, jaccardSimilarity, recallHindsight, retainHindsight } from "../src/memory-hindsight.ts";
 import { startingMemory } from "../src/memory.ts";
 import { clearSourceCache, pickForMessage } from "../src/picker-sources.ts";
-import { visibleNote } from "../src/run/skills.ts";
 import { createMemoryRoutes } from "../src/routes/memory.ts";
 import { Store } from "../src/store.ts";
 import { Runs } from "../src/run/runs.ts";
@@ -150,29 +149,6 @@ test("0/3 trivial-prompt false positives across MemoryIndex, picker, and Hindsig
     assert.equal(hs.facts.length, 0);
   }
   assert.equal(hindsightCalls, 0, "trivial prompts must never call Hindsight");
-});
-
-test("visibleNote keeps ~/.skill-library skills when boxed while still stripping keyed folders", (t) => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "stolos-visnote-")));
-  const prevHome = process.env.HOME;
-  const home = path.join(root, "home");
-  process.env.HOME = home;
-  t.after(() => { process.env.HOME = prevHome; fs.rmSync(root, { recursive: true, force: true }); });
-  const project = path.join(home, "Work", "shop");
-  const ok = path.join(home, ".agents", "skills", "pr", "SKILL.md");
-  const lib = path.join(home, ".skill-library", "packs", "motion", "SKILL.md");
-  const keyed = path.join(home, ".skill-library", "packs", "leaky", "SKILL.md");
-  const unmounted = path.join(home, ".private-hidden", "secret-skill", "SKILL.md");
-  for (const f of [ok, lib, keyed, unmounted]) write(f, "---\nname: x\n---\n");
-  write(path.join(path.dirname(keyed), ".env"), "SECRET=1\n");
-  fs.mkdirSync(project, { recursive: true });
-
-  const note = `SKILLS FOR THIS REQUEST:\n- Pack: ${ok}, ${lib}, ${keyed}, ${unmounted}`;
-  const boxed = visibleNote(note, { project, boxed: true, reads: [] });
-  assert.ok(boxed.includes(ok), "keeps ~/.agents skill");
-  assert.ok(boxed.includes(lib), "keeps ~/.skill-library skill mounted by Lane 0 box-view.ts");
-  assert.ok(!boxed.includes(keyed), "strips skill folder holding .env");
-  assert.ok(!boxed.includes(unmounted), "strips unmounted dotfolder");
 });
 
 test("Tier-3 Hindsight recall, Jaccard dedup (>= 0.75), offline fallback, and secret-redacted retain via mock server", async (t) => {

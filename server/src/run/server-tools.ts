@@ -1,5 +1,5 @@
-// The tool servers as one run uses them. They work on his computer with his rights, so his yes comes first (fleet is
-// auto-trusted by default). Also bridges offered servers into the 4+2 Code-Mode door via `served("__codemode")`.
+// The tool servers as one run uses them. They work on his computer with his rights, so his yes comes first.
+// Also bridges offered servers into the 4+2 Code-Mode door via `served("__codemode")`.
 import { oneLine } from "../util.ts";
 import { titleOf, type ToolServers } from "../tool-servers/servers.ts";
 import type { Answer, Offer, ToolLine } from "../tool-servers/line.ts";

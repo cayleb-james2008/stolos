@@ -142,7 +142,6 @@ const handlers: Record<string, Handler> = {
   memory: (s, _ev, d) => {
     s.memory = {
       project: d.project,
-      lessons: d.lessons ?? 0,
       skills: d.skills ?? 0,
       notes: d.notes ?? [],
       ...(Array.isArray(d.hindsight) ? { hindsight: d.hindsight } : {}),
@@ -151,7 +150,7 @@ const handlers: Record<string, Handler> = {
   },
 
   "memory.recalled": (s, _ev, d) => {
-    const prev = s.memory ?? { lessons: 0, skills: 0, notes: [] };
+    const prev = s.memory ?? { skills: 0, notes: [] };
     s.memory = {
       ...prev,
       ...(Array.isArray(d.hindsight) ? { hindsight: d.hindsight } : {}),
@@ -162,9 +161,10 @@ const handlers: Record<string, Handler> = {
   noted: (s, ev, d) => {
     const text = String(d.text ?? "").trim();
     if (!text) return;
-    const known = s.noted.some((n) => n.text === text);
-    s.noted = known ? s.noted.map((n) => (n.text === text ? { ...n, ...d, text } : n)) : [...s.noted, { ...d, text }];
-    if (!known && d.where) notice(s, ev, "Written down in " + d.where + " for next time: " + text, "info");
+    // Old logs say a line twice: the second time when he had it kept for every agent.
+    if (s.noted.some((n) => n.text === text)) return;
+    s.noted = [...s.noted, { text, where: d.where }];
+    if (d.where) notice(s, ev, "Written down in " + d.where + " for next time: " + text, "info");
   },
 
   // Comes long after the turn it is about, once practice has shown that the rule makes the difference.

@@ -224,6 +224,7 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
     phase: deps.phase,
     send: (blocks, signal, left) => delivery.send(blocks, signal, left),
     had: () => delivery.had,
+    steered: () => delivery.steered(),
     cancel: deps.cancel,
     outsideCount: () => deps.outside()?.count ?? 0,
     review: (files) => {

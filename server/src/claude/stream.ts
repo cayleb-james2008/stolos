@@ -152,7 +152,7 @@ export class ClaudeStream {
   private system(msg: any): void {
     if (msg.subtype === "compact_boundary") {
       const { trigger, post_tokens } = msg.compact_metadata ?? {};
-      if (trigger === "auto") this.opts.emit({ sessionUpdate: "notice", text: "The conversation had grown long, so Claude summed it up and goes on from there.", tone: "info" });
+      if (trigger === "auto") this.opts.emit({ sessionUpdate: "notice", text: "The conversation had grown long, so Claude summed it up and goes on from there.", tone: "info", summed: true });
       this.used(post_tokens ?? 0);
     } else if (/^model_refusal/.test(msg.subtype) && msg.content) {
       this.opts.emit({ sessionUpdate: "notice", text: String(msg.content), tone: "warn" });

@@ -21,17 +21,16 @@ test("the first turn says what of his memory the agent was given, once", { skip 
   await f.go("hello");
   await f.go("again");
   assert.equal(f.of("memory").length, 1);
-  assert.equal(typeof f.of("memory")[0].lessons, "number");
   assert.equal(typeof f.of("memory")[0].skills, "number");
 });
 
 test("an agent can leave a line in his project note; he sees it, and three per request is the most", { skip }, async (t) => {
   const note = path.join(VAULT, "projects", "p.md");
-  const fleet = path.join(VAULT, "fleet", "scripts");
+  const fleet = path.join(VAULT, "fleet", "fleet");
   fs.mkdirSync(path.dirname(note), { recursive: true });
   fs.mkdirSync(fleet, { recursive: true });
   fs.writeFileSync(note, "# P\n\n## Status\n- old\n");
-  fs.writeFileSync(path.join(fleet, "decisions_hook.py"), "import json\nprint(json.dumps({'hookSpecificOutput': {'additionalContext': 'PROJECT NOTE p (" + note + "):\\n# P'}}))\n");
+  fs.writeFileSync(path.join(fleet, "hooks.py"), "print('{}')\n");
   const none = process.env.FLEET_IDE_FLEET_REPO;
   process.env.FLEET_IDE_FLEET_REPO = path.dirname(fleet);
   t.after(() => (process.env.FLEET_IDE_FLEET_REPO = none));

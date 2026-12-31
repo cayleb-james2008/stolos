@@ -1,11 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
-import { shownFolders } from "../box-home.ts";
 import { commandsRoot } from "../commands.ts";
-import { fleetRepo, fleetScript } from "../fleet.ts";
-import { isTrivialPrompt } from "../memory-index.ts";
 import { loadCatalog, refPath } from "../picker-hints.ts";
 import { isSecretFile } from "../secret-files.ts";
 
@@ -122,85 +118,6 @@ export function catalogSkillDirs(vault: string | null, home = os.homedir()): Map
     }
   }
   return out;
-}
-
-// Fleet's skill router names the skills that fit a request. Longer than this and the message goes without its note.
-const ROUTER_MS = 500;
-
-/** Ask Fleet to check stale skill sources in the background, without holding up the note. */
-function refreshSkills(input: string): void {
-  const file = path.join(fleetRepo(), "scripts", "skill_router.py");
-  if (!fs.existsSync(file)) return;
-  const env = { ...process.env };
-  delete env.HARNESS_SKILL_REFRESH;
-  try {
-    const child = spawn("python3", [file, "--format", "claude"], { detached: true, stdio: ["pipe", "ignore", "ignore"], env });
-    child.on("error", () => {});
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(input);
-    child.unref();
-  } catch {
-    // a refresh must never break a message
-  }
-}
-
-/** Fleet's note on the skills that fit this message, cut down to what the box shows and to folders without keys. */
-export async function autoSkillNote(o: { prompt: string; sessionId: string; project: string; boxed: boolean; reads: string[] }): Promise<string> {
-  if (!o.prompt.trim() || isTrivialPrompt(o.prompt)) return "";
-  const input = JSON.stringify({ prompt: o.prompt, cwd: o.project, session_id: o.sessionId });
-  // Refresh waits up to 3 seconds inside the router; keep that wait out of the note so the note lands.
-  const run = fleetScript("skill_router.py", ["--format", "claude"], {
-    input,
-    timeoutMs: ROUTER_MS,
-    env: { HARNESS_SKILL_REFRESH: "0" },
-  });
-  if (!run) return "";
-  let text = "";
-  try {
-    const context = JSON.parse(await run).hookSpecificOutput?.additionalContext;
-    if (typeof context === "string") text = context;
-  } catch {
-    return "";
-  }
-  if (!text) return "";
-  const note = visibleNote(text, o);
-  if (note) refreshSkills(input);
-  return note;
-}
-
-/** Drops each skill file the box cannot show, or whose folder holds a key; the rest of the note stays. */
-export function visibleNote(text: string, o: { project: string; boxed: boolean; reads: string[] }): string {
-  const home = os.homedir();
-  // Lane 0 mounted ~/.skill-library read-only in box-view.ts TOOLS, so library:* skills stay visible.
-  const shown = o.boxed
-    ? [...shownFolders(o.project, o.reads), path.join(home, ".agents"), path.join(home, ".skill-library"), ...skillAccess(o.project).mounts.map((m) => m.to)]
-    : null;
-  const keep = (entry: string): boolean => {
-    const file = entry.replace(/\s+\(read directly\)$/, "").replace(/^~(?=\/)/, home);
-    try {
-      const real = fs.realpathSync(file);
-      if (!fs.statSync(real).isFile()) return false;
-      if (shown && !inside(real, o.project) && !shown.some((dir) => inside(real, dir))) return false;
-      return !holdsSecrets(path.dirname(real));
-    } catch {
-      return false;
-    }
-  };
-  const lines: string[] = [];
-  for (const line of text.split("\n")) {
-    if (!line.startsWith("- ") || !line.includes("SKILL.md")) {
-      lines.push(line);
-      continue;
-    }
-    const at = line.indexOf(": ");
-    if (at < 0) {
-      lines.push(line);
-      continue;
-    }
-    const kept = line.slice(at + 2).split(", ").filter(keep);
-    if (kept.length) lines.push(line.slice(0, at + 2) + kept.join(", "));
-  }
-  return lines.some((line) => line.startsWith("- ")) ? lines.join("\n").trim() : "";
 }
 
 /** He types `/name` for a skill; fx's own form is `$name`. Anything that is not a skill stays as typed. */

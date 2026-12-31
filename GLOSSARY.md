@@ -19,5 +19,5 @@
 - **Stolos core**: the Rattle program that picks the result word and checks an approved command.
   The **mirror** is the same rules in TypeScript, used when the program is not there.
 - **Lesson**: a short note proposed from a run. You keep it or drop it.
-- **Notes folder** (vault): where lessons and standing decisions are read from.
+- **Notes folder** (vault): where your project notes and rules are read from.
 - **Door**: the small server inside the daemon that gives the agent `run_outside` and `plan`.

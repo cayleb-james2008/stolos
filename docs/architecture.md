@@ -59,7 +59,7 @@ engines or loses a saved session, `run/handover.ts` builds a `[Continuity]` hand
   OSS baseline vetting (`oss_scout`, zero host `repomix`).
 - **4+2 Code-Mode Gateway (`run/door.ts`, `tool-servers/codemode.ts`):** Exposes 4 direct core box tools
   (`check`, `ask_him`, `run_outside`, `plan`) plus 2 gateway tools (`tools_search`, `tools_run` with a strict
-  declarative JSON pipeline executor — zero `node:vm`/`eval`) indexing all connected MCP servers (`fleet` auto-trusted).
+  declarative JSON pipeline executor — zero `node:vm`/`eval`) indexing all connected MCP servers.
 - **3-Tier Memory (`memory.ts`, `memory-index.ts`, `memory-hindsight.ts`, `routes/memory.ts`):** Tier 1 Vault notes,
   Tier 2 local `node:sqlite` FTS5 index across vault/skills/lessons/runs (excluding `vault/archive/`), and Tier 3 live
   Hindsight episodic recall/retain with secret redaction and graceful offline fallback.
@@ -70,6 +70,16 @@ engines or loses a saved session, `run/handover.ts` builds a `[Continuity]` hand
   Concurrent runs isolate in `~/Work/scratch/worktrees/`, big/multi-part runs use By-Job cross-family routing and a
   JSONL swarm board, `"wrap up"` merges only proven final-tree work and pins `[Continuity]` across `/compact`, and
   read-only Files, Git/Worktree, Preview, and boxed Terminal drawers open on demand.
+
+## Fleet's note on each message
+
+With [Fleet](https://github.com/cayleb-james2008/fleet) installed, every message you type also goes to
+Fleet's hook program (`fleet/hooks.py`, in the folder the `~/.local/bin/fleet` command runs). What it
+answers goes to the agent with that message: the project's note, an open run page and your rules for
+that kind of work, each once per run. Stolos keeps what was said in the run's log and sends it again,
+with your own words from Fleet, after a summary or when another engine takes over. A hook that takes
+longer than 1.5 seconds or fails is left out. Fleet keeps your messages in its own private store, as it
+does for your other apps. Without Fleet nothing is asked.
 
 ## One message, from Enter to the result line
 
@@ -238,7 +248,7 @@ All paths are under `server/src/`.
 | `practice/find.ts`, `practice/coach.ts`, `practice/judge.ts` | Spot a correction, ask for the rule, judge an answer. |
 | `practice/stage.ts`, `practice/rehearse.ts`, `practice/leftovers.ts`, `practice/worktrees.ts` | The copy, the hidden run in it, what it must not see, and throwing it away. |
 | `practice/learned.ts`, `practice/exams.ts` | The kept rules, unfinished practice, daily cost and the exams. |
-| `memory.ts`, `project-memory.ts`, `fleet.ts` | Your notes and rules, earlier runs, Fleet's scripts. |
+| `memory.ts`, `project-memory.ts`, `fleet.ts`, `run/fleet-note.ts` | Your notes and rules, earlier runs, and Fleet's note on each message. |
 | `store.ts`, `store-events.ts` | `state.json` and one event log per run. |
 
 The screen is in `web/src/`. One reducer, `web/src/lib/run-state.ts`, turns events into what the
@@ -283,7 +293,7 @@ POST bodies must be `application/json`.
   A run with no project is listed under "No project" on the left. Its agent is told that his projects can be read and that a change on the computer goes through `run_outside`.
 - A broken `state.json` is moved aside. One that cannot be read stops startup.
 - Your notes folder (default `~/Work/vault`) is read at the start of a run. Stolos writes there only
-  the `note` lines, and a line you press "Keep for every agent" on. `fx` keeps its sessions in
+  the `note` lines. `fx` keeps its sessions in
   `~/.fx`. The box keeps lists of what it hides under `~/.cache/stolos/`.
 - The daemon listens on `127.0.0.1` only and checks `Host`, `Origin` and the fetch site. Stolos
   sends no telemetry. Your prompts and whatever the agent reads go to the model service you pick.

@@ -23,6 +23,8 @@ export type TurnHost = EvidenceHost & {
   send: (blocks: Block[], signal: AbortSignal, left: () => void) => Promise<{ stopReason?: string; usage?: unknown }>;
   /** Whether the engine still has the message it was sent last. */
   had: () => boolean;
+  /** Resolves when what he added has reached the engine or is queued. */
+  steered: () => Promise<void>;
   /** Ask fx to stop; closes it when it does not answer in time. */
   cancel: () => Promise<void>;
   outsideCount: () => number;
@@ -162,6 +164,7 @@ export class Turn {
         if (wrapping()) break;
         host.phase("checking");
         const check = await this.evidence.proof(end, changed);
+        await host.steered();
         beforeExit = null;
         if (this.stopped || wrapping()) break;
         if ((next = this.waiting())) continue;

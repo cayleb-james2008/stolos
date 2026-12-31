@@ -1,6 +1,5 @@
-// Connected tool servers with Code-Mode token savings meter, Fleet auto-trust indicator, and Ask/Always/Off switches.
+// Connected tool servers with Code-Mode token savings meter and Ask/Always/Off switches.
 import { useCallback, useEffect, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { api, errText } from "@/lib/api";
 import { compactNumber } from "@/lib/format";
 import { plural } from "@/lib/tool-text";
@@ -79,7 +78,6 @@ export function ConnectedTools() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h4 className="font-medium">{t.title}</h4>
-                {t.name === "fleet" && t.use === "always" && <Badge tone="good">Auto-trusted</Badge>}
               </div>
               <p className="break-words text-meta text-ink-2">{t.tools === null ? t.note || "It does not answer." : plural(t.tools, "tool")}</p>
             </div>

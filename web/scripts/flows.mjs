@@ -128,19 +128,16 @@ try {
     await page.getByText("Loaded for this run", { exact: true }).waitFor();
   });
 
-  await flow("keep a line for every agent, and pick another effort and mode", "fix-verified", async (page, calls) => {
+  await flow("see the project note that was loaded, and pick another effort and mode", "fix-verified", async (page, calls) => {
     await panel(page);
     await page.getByRole("tab", { name: /Memory/ }).click();
     await page.getByText("Project note, ~/Work/vault/projects/harbor.md").waitFor();
-    await page.getByRole("button", { name: "Keep for every agent" }).click();
-    await page.getByText("Every agent starts with this now.").waitFor();
     await page.getByRole("button", { name: /^Model:/ }).click();
     await page.getByRole("radio", { name: "Low", exact: true }).click();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /^Mode:/ }).click();
     await page.getByRole("button", { name: /^Ask first/ }).click();
     await page.waitForTimeout(200);
-    assert.deepEqual(sent(calls, "/keep"), { note: "Run the date tests with TZ=UTC or they fail at night." });
     assert.equal(sent(calls, "/model").effort, "low");
     assert.deepEqual(sent(calls, "/config"), { configId: "mode", value: "ask" });
   });

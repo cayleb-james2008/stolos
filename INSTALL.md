@@ -70,8 +70,9 @@ throwaway copy of the app, on a free model unless you name another with
 ## Your notes
 
 Stolos starts the agent with your rule file (`~/.agents/AGENTS.md`), your notes folder
-(`~/Work/vault`) and the last runs in the project. With [Fleet](docs/architecture.md) on the computer
-it gets the project's note, standing decisions and lessons; without it, only a pointer to the folder.
+(`~/Work/vault`) and the last runs in the project. With [Fleet](docs/architecture.md#fleets-note-on-each-message)
+on the computer it is also told which note is the project's, and gets your rules for the kind of work each
+message asks for; without it, only a pointer to the folder.
 The agent can add a dated line to the project's note, three per request at most, and you see each one.
 Choose another folder in Settings (Memory folder), or with `FLEET_IDE_VAULT`. Without such a folder it
 works the same, only without notes.

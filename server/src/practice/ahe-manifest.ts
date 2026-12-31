@@ -71,7 +71,7 @@ export function computeTextSha(proposal: string): string {
 /**
  * Deterministic-first artifact selector:
  * 1. check (ast-grep / deterministic shell verifier)
- * 2. forge_tool (fleet forge reusable CLI verifier/helper)
+ * 2. forge_tool (a reusable CLI verifier or helper)
  * 3. skill (multi-step workflow procedure)
  * 4. rule (last-resort concise prose rule)
  */

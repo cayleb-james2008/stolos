@@ -36,7 +36,7 @@ export function Panel({ sessionId, run, tab, onTab, helper, onHelper, onClose, v
   const counts: Record<Tab, number> = {
     fleet: asks || workingHelpers(run).length,
     changes: run.changes[run.turnId]?.files.length ?? 0,
-    memory: run.noted.filter((n) => !n.kept).length,
+    memory: run.noted.length,
   };
   const index = TABS.findIndex(([id]) => id === tab);
 
@@ -81,7 +81,7 @@ export function Panel({ sessionId, run, tab, onTab, helper, onHelper, onClose, v
       <div id="side-tabpanel" role="tabpanel" aria-labelledby={"tab-" + tab} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-4">
         {tab === "fleet" && <FleetTab run={run} sessionId={sessionId} selected={helper} onSelect={onHelper} />}
         {tab === "changes" && <ChangesTab run={run} />}
-        {tab === "memory" && <MemoryTab run={run} sessionId={sessionId} vaultPath={vaultPath} lessons={lessons} />}
+        {tab === "memory" && <MemoryTab run={run} vaultPath={vaultPath} lessons={lessons} />}
       </div>
     </aside>
   );

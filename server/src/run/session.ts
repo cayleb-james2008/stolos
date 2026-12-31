@@ -153,7 +153,7 @@ export abstract class Session {
       const engine = await this.agent.ensure();
       const res = await engine.compact();
       this.compacted = true;
-      this.emit("notice", { text: "Context compacted.", tone: "info" });
+      this.emit("notice", { text: "Context compacted.", tone: "info", summed: true });
       return { ok: true, usage: res?.usage ?? null };
     });
   }

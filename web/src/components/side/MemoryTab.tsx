@@ -1,9 +1,9 @@
 // Vault notes, Tier-2 local index stats, Tier-3 live Hindsight recall search, and learned rules.
 import { useState, type FormEvent } from "react";
-import { BookOpen, Bookmark, Database, FileText, FolderClosed, Search, Sparkle, type LucideIcon } from "lucide-react";
+import { Database, FileText, FolderClosed, Search, Sparkle, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { api, errText } from "@/lib/api";
+import { api } from "@/lib/api";
 import { plural } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
 import type { HindsightFact, Learned } from "@/lib/types";
@@ -39,21 +39,11 @@ function parseFacts(payload: unknown): HindsightFact[] {
     }));
 }
 
-export function MemoryTab({ run, sessionId, vaultPath, lessons }: { run: RunState; sessionId: string | null; vaultPath: string; lessons: Lessons | null }) {
-  const [problem, setProblem] = useState("");
+export function MemoryTab({ run, vaultPath, lessons }: { run: RunState; vaultPath: string; lessons: Lessons | null }) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [hits, setHits] = useState<HindsightFact[] | null>(null);
   const [recallNote, setRecallNote] = useState("");
-
-  const keep = async (note: string) => {
-    try {
-      await api("/api/sessions/" + sessionId + "/keep", { note });
-      setProblem("");
-    } catch (e) {
-      setProblem(errText(e));
-    }
-  };
 
   const searchRecall = async (e: FormEvent) => {
     e.preventDefault();
@@ -89,13 +79,9 @@ export function MemoryTab({ run, sessionId, vaultPath, lessons }: { run: RunStat
         <Card title="Written down in this run">
           <ul className="space-y-4">
             {run.noted.map((n) => (
-              <li key={n.text} className="space-y-2">
-                <p className="break-words">{n.text}</p>
-                {n.kept ? <p className="text-meta text-ink-3">Every agent starts with this now.</p> : <Button onClick={() => void keep(n.text)}><Bookmark className="size-4 text-icon" aria-hidden="true" />Keep for every agent</Button>}
-              </li>
+              <li key={n.text} className="break-words">{n.text}</li>
             ))}
           </ul>
-          {problem && <p role="alert" className="mt-2 break-words text-bad">{problem}</p>}
         </Card>
       )}
       <Card title="Long-term recall">
@@ -133,7 +119,6 @@ export function MemoryTab({ run, sessionId, vaultPath, lessons }: { run: RunStat
         {run.memory ? (
           <ul className="space-y-2">
             {run.memory.notes.map((note) => <Line key={note} icon={FileText}>{note}</Line>)}
-            <Line icon={BookOpen}>{plural(run.memory.lessons, "lesson")}</Line>
             <Line icon={Sparkle}>{plural(run.memory.skills, "skill")} to choose from</Line>
             {run.memory.indexStats && (
               <Line icon={Database}>

@@ -1,9 +1,8 @@
-// All 7 RRSI regularizers + bridge to fleet ratchet & 1-click revert.
+// All 7 RRSI regularizers & 1-click revert.
 // Prevents PR #187-#195 benchmark memorization, prompt bloat (REMINDER >= 600 chars), token inflation (> +10%),
 // history loops (diff_sha256), stalled prose tweaks, noisy gains, and unused component accumulation.
 import fs from "node:fs";
 import path from "node:path";
-import { fleetScript } from "../fleet.ts";
 import { writePrivateFileSync } from "../util.ts";
 import { computeDiffSha, computeTextSha, validateManifest, type AheManifest, type ArtifactKind } from "./ahe-manifest.ts";
 import type { Rule } from "./types.ts";
@@ -181,7 +180,7 @@ export function evaluateRrsiGate(manifest: AheManifest, metrics: RrsiMetrics, st
   return { accepted: reasons.length === 0, reasons, budgetChars, ...(redirectTo ? { redirectTo } : {}) };
 }
 
-// ---- History persistence, fleet ratchet bridge & 1-click revert ----
+// ---- History persistence & 1-click revert ----
 
 const historyPath = (dataDir: string) => path.join(dataDir, "rrsi-history.json");
 
@@ -245,16 +244,4 @@ export function revertLearnedRule(
     });
   }
   return ok;
-}
-
-/** Bridge to `fleet ratchet measure`: checks always-on kernel byte/line budgets safely without blocking. */
-export async function fleetRatchetMeasure(): Promise<{ available: boolean; ok: boolean; output?: string }> {
-  const run = fleetScript("ratchet.py", ["measure"], { timeoutMs: 10_000 });
-  if (!run) return { available: false, ok: true };
-  try {
-    const output = (await run).trim();
-    return { available: true, ok: true, output };
-  } catch (err) {
-    return { available: true, ok: false, output: String((err as Error).message || err) };
-  }
 }

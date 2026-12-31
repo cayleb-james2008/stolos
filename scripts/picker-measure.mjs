@@ -4,10 +4,8 @@
 // labels: [{ i: messageIndex, expect: null | [candidateId, ...], why? }]
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { clearSourceCache, loadSources, pickForMessage } from "../server/src/picker-sources.ts";
 import { clearIndexCache } from "../server/src/picker.ts";
-import { skillAccess } from "../server/src/run/skills.ts";
 
 const args = {};
 for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^--/, "")] = process.argv[i + 1];
@@ -38,10 +36,7 @@ const store = {
   readEvents: (id) => store.readCompactedEvents(id),
 };
 
-// Before the picker, the app sent the folder note, all lessons, recent 3 runs, Fleet's router note, all tools and roles.
-const catalogFile = path.join(vault, "skills.json");
-const catalog = fs.existsSync(catalogFile) ? JSON.parse(fs.readFileSync(catalogFile, "utf8")) : null;
-const fleetRouter = process.env.FLEET_ROUTER || "";
+// Before the picker, the app sent the folder note, all lessons, recent 3 runs, all tools and roles.
 const lessonLines = fs.existsSync(path.join(vault, "lessons.md")) ? fs.readFileSync(path.join(vault, "lessons.md"), "utf8").split(/\r?\n/) : [];
 const lessonIds = [];
 for (const line of lessonLines) {
@@ -65,30 +60,11 @@ function folderNoteIds(folder) {
   }
   return out;
 }
-function fleetSkillIds(message, folder) {
-  if (!fleetRouter || !fs.existsSync(fleetRouter) || !catalog) return [];
-  try {
-    const out = execFileSync("python3", [fleetRouter, "--route", message.slice(0, 8000)], { cwd: folder, timeout: 3000, encoding: "utf8", env: { ...process.env, HARNESS_SKILL_REFRESH: "0" } });
-    const names = new Set(skillAccess(folder).names.keys());
-    const ids = [];
-    for (const line of out.split("\n")) {
-      if (!line.startsWith("- ")) continue;
-      for (const part of line.slice(line.indexOf(": ") + 2).split(", ")) {
-        const mm = /\/skills\/([^/]+)\/SKILL\.md/.exec(part.trim());
-        if (mm && names.has(mm[1])) ids.push("skill:" + mm[1]);
-      }
-    }
-    return [...new Set(ids)];
-  } catch {
-    return [];
-  }
-}
-function currentOffers(message, folder, sessionId) {
+function currentOffers(folder, sessionId) {
   return [
     ...folderNoteIds(folder),
     ...lessonIds,
     ...sessions.filter((s) => s.projectId === folder && s.id !== sessionId).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3).map((s) => "run:" + s.id),
-    ...fleetSkillIds(message, folder),
     ...servers.map((s) => "tool:" + s.name),
     ...["scout", "builder", "reviewer"].map((r) => "role:" + r),
   ];
@@ -113,7 +89,7 @@ for (const entry of labels) {
   clearSourceCache();
   clearIndexCache();
   result.after.coldMs.push(pickForMessage(text, { ...opts, fresh: true }).ms);
-  const before = currentOffers(text, folder, msg.s);
+  const before = currentOffers(folder, msg.s);
   if (!expect || expect.length === 0) {
     result.needNothing++;
     if (offered.items.length === 0) result.after.abstain++;

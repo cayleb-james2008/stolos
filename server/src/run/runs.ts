@@ -12,7 +12,6 @@ import { forgetFolder } from "../claude/folder.ts";
 import { pickDefaultModel, type Connections } from "../connections.ts";
 import { normalizePromptImages } from "../tools.ts";
 import { listSkills } from "../fleet.ts";
-import { keepLesson } from "../memory.ts";
 import { vaultFolder, vaultSettings } from "../vault-path.ts";
 import { Events } from "./events.ts";
 import { Run } from "./run.ts";
@@ -249,14 +248,6 @@ export class Runs {
     const run = this.run(id);
     if (!run.idle) throw conflict("Wait for the run to finish before undoing.");
     return run.alone(() => undo(this.trees(id), turnId, file));
-  }
-
-  /** A line of this run he wants every agent of his to start with. */
-  async keep(id: string, note: string) {
-    this.rec(id);
-    await keepLesson(note, vaultFolder(this.store.getVaultPath()));
-    this.events.emit(id, "noted", { text: note, kept: true });
-    return { ok: true };
   }
 
   async close(id: string): Promise<void> {

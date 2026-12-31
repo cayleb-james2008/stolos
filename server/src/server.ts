@@ -153,7 +153,7 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
         if (id === null) return sendJson(res, 400, { error: "Bad project id" });
         const project = store.getProject(id);
         if (!project) return sendJson(res, 404, { error: "Unknown project" });
-        return sendJson(res, 200, { points: await projectNext(project.path, vaultFolder(store.getVaultPath())) });
+        return sendJson(res, 200, { points: projectNext(project.path, vaultFolder(store.getVaultPath())) });
       }
 
       if (parts[0] === "api" && parts[1] === "projects" && parts[2] && parts[3] === "remove" && method === "POST") {
