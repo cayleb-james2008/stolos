@@ -6,11 +6,13 @@ import { feel } from "./flows-feel.mjs";
 import { sending } from "./flows-send.mjs";
 import { starting } from "./flows-start.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
+import { screen } from "./flows-screen.mjs";
 
 try {
   await sending();
   await feel();
   await starting();
+  await screen();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {
     assert.equal(await focused(page), "Message");
@@ -132,8 +134,9 @@ try {
     await page.getByText("Project note, ~/Work/vault/projects/harbor.md").waitFor();
     await page.getByRole("button", { name: "Keep for every agent" }).click();
     await page.getByText("Every agent starts with this now.").waitFor();
-    await page.getByRole("button", { name: /^Effort:/ }).click();
-    await page.getByRole("button", { name: "Low", exact: true }).click();
+    await page.getByRole("button", { name: /^Model:/ }).click();
+    await page.getByRole("radio", { name: "Low", exact: true }).click();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /^Mode:/ }).click();
     await page.getByRole("button", { name: /^Ask first/ }).click();
     await page.waitForTimeout(200);
@@ -162,8 +165,8 @@ try {
 
   await flow("the used-up plan opens the model picker", "plan-used-up", async (page, calls) => {
     await page.getByRole("button", { name: "Pick another model" }).click();
-    await page.getByRole("textbox", { name: "Search models" }).fill("sol");
-    await page.getByRole("button", { name: "GPT-6 Sol" }).click();
+    await page.getByRole("combobox", { name: "Search models" }).fill("sol");
+    await page.getByRole("option", { name: "GPT-6 Sol" }).click();
     await page.waitForTimeout(200);
     assert.equal(sent(calls, "/model").connection, "chatgpt");
   });

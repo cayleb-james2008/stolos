@@ -140,6 +140,8 @@ export function fixtureServer() {
       emit("user.message", { text: body.text, images: body.images }, id);
       emit("turn.started", { turnId: "t" + events.length }, id);
     }
+    // As the real one: the run has the new model from now on.
+    if (action === "model") Object.assign(sessions.find((s) => s.id === id), { connection: body.connection, model: body.model, ...(body.effort ? { effort: body.effort } : {}) });
     if (action === "keep") emit("noted", { text: body.note, kept: true });
     if (action === "steer") emit("user.message", { text: body.text }, id);
     if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" }, id);

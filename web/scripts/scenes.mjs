@@ -47,11 +47,11 @@ export const SCENES = [
   { name: "18-plan-used-up", fixture: "plan-used-up" },
   { name: "19-model-picker", fixture: "go-usage", act: async (page) => {
     await page.getByRole("button", { name: /^Model:/ }).click();
-    await page.getByRole("textbox", { name: "Search models" }).waitFor();
+    await page.getByRole("combobox", { name: "Search models" }).waitFor();
   } },
   { name: "20-model-picker-connect", fixture: "go-missing", act: async (page) => {
     await page.getByRole("button", { name: /^Model:/ }).click();
-    await page.getByRole("button", { name: "Connect" }).waitFor();
+    await page.getByRole("button", { name: "Add a service" }).waitFor();
   } },
   { name: "21-settings-go-usage", fixture: "go-usage", act: async (page, { size }) => {
     if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
@@ -109,7 +109,7 @@ export const SCENES = [
     if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByText("37 tools").waitFor();
-    await page.getByText("Connected tools").scrollIntoViewIfNeeded();
+    await page.getByRole("heading", { name: "Connected tools" }).scrollIntoViewIfNeeded();
   } },
   { name: "28-add-project", fixture: "empty", act: async (page, { size }) => {
     if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
