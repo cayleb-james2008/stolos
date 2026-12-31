@@ -8,6 +8,7 @@ import { starting } from "./flows-start.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
 import { screen } from "./flows-screen.mjs";
 import { side } from "./flows-side.mjs";
+import { menus } from "./flows-menus.mjs";
 
 try {
   await sending();
@@ -15,6 +16,7 @@ try {
   await starting();
   await screen();
   await side();
+  await menus();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {
     assert.equal(await focused(page), "Message");

@@ -1,5 +1,5 @@
 // Change the model in three moves: open (click or Ctrl+'), type or arrow, Enter. Thinking is set in the same place.
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown } from "lucide-react";
 import { toMessageBox, useStored } from "@/lib/hooks";
@@ -7,7 +7,6 @@ import { modelKey, modelList, remember, stepEffort, type Row } from "@/lib/model
 import { effortName } from "@/lib/models";
 import { usePresence } from "@/lib/motion";
 import type { ConnectionId, ConnectionInfo } from "@/lib/types";
-import { KEY } from "@/app/shortcuts";
 import { ModelRows } from "./ModelRows.tsx";
 import { MODEL_MENU, placePicker } from "./picker-place.ts";
 
@@ -107,18 +106,35 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
     }
   };
 
+  const where = () => {
+    const button = trigger.current!;
+    return placePicker((button.closest(".composer") ?? button).getBoundingClientRect(), undefined, button.getBoundingClientRect());
+  };
+  /** As tall as what is in it, and then it stays so: typing a search never makes it jump. */
+  const fit = () => {
+    const el = menu.current;
+    if (!el?.matches(":popover-open")) return;
+    el.style.height = "";
+    el.style.height = el.offsetHeight + "px";
+  };
+  // Services can arrive after it has opened.
+  useLayoutEffect(() => {
+    if (open && !query) fit();
+  }, [connections, favourites, place]);
+
   useEffect(() => {
     if (!open) return;
-    const again = () => setPlace(placePicker(trigger.current!.getBoundingClientRect()));
+    const again = () => setPlace(where());
     window.addEventListener("resize", again);
     return () => window.removeEventListener("resize", again);
   }, [open]);
 
-  const level = effort && effort !== "auto" ? effortName(effort) : "";
+  // A model without thinking levels has none to show, whatever the run was set to before.
+  const level = efforts.length && effort && effort !== "auto" ? effortName(effort) : "";
 
   return (
     <>
-      <button ref={trigger} type="button" id={MODEL_MENU + "-trigger"} popoverTarget={MODEL_MENU} aria-haspopup="dialog" aria-label={"Model: " + (name || "none") + (level ? ", thinking " + level : "")} title={"Change model (" + KEY.models + "). Next thinking level: " + KEY.effort} className={triggerClass}>
+      <button ref={trigger} type="button" id={MODEL_MENU + "-trigger"} popoverTarget={MODEL_MENU} aria-haspopup="dialog" aria-label={"Model: " + (name || "none") + (level ? ", thinking " + level : "")} className={triggerClass}>
         <span className="truncate">{name || "Model"}</span>
         {level && <span className="shrink-0 text-ink-3">{level}</span>}
         <ChevronDown className="size-3.5 shrink-0 text-icon" aria-hidden="true" />
@@ -137,7 +153,7 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
           flushSync(() => {
             setOpen(next);
             if (!next) return;
-            setPlace(placePicker(trigger.current!.getBoundingClientRect()));
+            setPlace(where());
             setQuery("");
             setDraft("");
             setArrowed(false);
@@ -146,7 +162,9 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
           if (next) onOpen();
         }}
         onToggle={(e) => {
-          if (e.newState === "open") scrollTo(now);
+          if (e.newState !== "open") return;
+          fit();
+          scrollTo(now);
         }}
       >
         {how !== "" && (

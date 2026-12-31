@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The model menu is as tall as what is in it** and stands clear of the message you are typing. A model without thinking
+  levels shows no level, and no tooltip stands where a menu opens (the keys are listed in search).
 - **The side panel stays put.** The tab you chose stays when you change runs, and New run no longer takes the panel away
   to bring it back when you send.
 - **Git speaks plainly.** A run in the project folder says its changes are already there and shows no Merge or Discard,

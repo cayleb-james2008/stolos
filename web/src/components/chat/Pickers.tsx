@@ -4,7 +4,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { Menu, MENU_ITEM } from "@/components/ui/Menu";
 import { useUi } from "@/app/ui";
 import { currentEffort, currentModel, EFFORT_IDS } from "@/lib/models";
-import { CYCLE, KEY } from "@/app/shortcuts";
+import { CYCLE } from "@/app/shortcuts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, ConnectionId, ConnectionInfo, SessionRec } from "@/lib/types";
@@ -144,7 +144,7 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
         onEffort={chooseEffort}
         onConnect={openSettings}
       />
-      <Menu label={"Mode: " + mode.name} title={"Change mode. Ask first and Auto: " + KEY.mode} triggerClass={TRIGGER + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
+      <Menu label={"Mode: " + mode.name} triggerClass={TRIGGER + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
         {(close) => (
           <div className="w-72">
             {MODES.map((m) => (
