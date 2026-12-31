@@ -68,8 +68,9 @@ engines or loses a saved session, `run/handover.ts` tells the new one where thin
   notes (not `vault/archive/`), skills, lessons and earlier runs, served by `routes/memory.ts`.
 - A helper's suggested model depends on its job, and a reviewer's is from another maker where one is known
   (`run/routing.ts`). What helpers post is kept in a file per run (`run/swarm-board.ts`).
-- `routes/workspace.ts` and `routes/terminal.ts` serve the drawers: files and Git status, read-only, and a
-  terminal in the box.
+- `routes/workspace.ts` and `routes/terminal.ts` serve the drawers: files, Git status and what changed in one
+  file since the last commit (`routes/workspace-diff.ts`, which runs nothing the project's Git settings name),
+  all read-only, and a terminal in the box.
 - "Wrap up" merges a run's worktree only when it has a check and every check passed (`run/wrap-up.ts`).
 ## Fleet's note on each message
 
@@ -283,7 +284,7 @@ POST bodies must be `application/json`.
 | `/api/projects` | POST; GET `for?text=`; then `/:id/remove` (POST) |
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
-| `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/terminal/stream` |
+| `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/git/diff`, `/terminal/stream` |
 | `/api/sessions/:id/` | POST `warm`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `worktree/merge`, `worktree/discard`, `terminal/input`, `terminal/stop` |
 
 ## Your data

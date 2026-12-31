@@ -8,7 +8,8 @@ are there. Avatars and the crown are not redrawn.
 
 Three parts and no more: projects and runs on the left, the chat on a sheet of its own in the middle,
 and one side panel with Fleet, Changes and Memory. The panel comes by itself when a run has a plan or
-helpers. Opened by hand it stays, closed by hand it stays away for that run. Below 1148 px it is a
+helpers. Opened by hand it stays, closed by hand it stays away for that run; the tab he picked stays with
+it, and a panel on the screen stays through New run. Below 1148 px it is a
 sheet; below 760 px the left part is a drawer, and `Ctrl+Shift+B` hides or shows it at any width.
 
 Every column has the same drag handle (`components/ui/ResizeHandle.tsx`): the list, the panel, the
@@ -25,7 +26,9 @@ The keys are OpenCode's desktop ones where the browser window allows, listed in 
 shown in `Ctrl+K`. A key never gives a run the whole computer.
 
 The model and its thinking level are one picker: search on top, favourites and recent first, then each
-service you are signed in to, one line per model.
+service you are signed in to, one line per model. It is as tall as its content and stands clear of the
+message box. A menu that opens upward keeps every choice in its place: a line that only shows sometimes
+always has its room. Beside the model a thin ring says how full the memory is, once the engine has said.
 
 A focus ring marks what can be pressed and has no caret. A box he types in looks the same with and
 without focus. A dialog or a part that only scrolls never gets a ring; reached by keyboard, it colours
