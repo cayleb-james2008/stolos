@@ -21,7 +21,7 @@ export async function flow(name, fixture, run, { still = false, expected = /$^/ 
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   // Each begins with its own run, whichever one was open last.
-  await page.addInitScript(() => sessionStorage.length || (localStorage.removeItem("stolos.run"), sessionStorage.setItem("begun", "yes")));
+  await page.addInitScript(() => window !== window.top || sessionStorage.length || (localStorage.removeItem("stolos.run"), sessionStorage.setItem("begun", "yes")));
   if (still) await page.emulateMedia({ reducedMotion: "reduce" });
   const errors = [];
   page.on("console", (m) => m.type() === "error" && !expected.test(m.text()) && errors.push(m.text()));
