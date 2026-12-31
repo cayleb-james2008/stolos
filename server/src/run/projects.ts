@@ -9,8 +9,6 @@ import { expandHome } from "../util.ts";
 import type { Runs } from "./runs.ts";
 import type { KnownProject } from "./which-project.ts";
 
-const SKIP_DIRS = new Set(["Work", "joblib", "signoff-1221", "uacg-watch", "node_modules", "dist", "build"]);
-
 export async function addProject(runs: Runs, folder: string): Promise<ProjectRec> {
   await runs.snapshots.fits(runs.store.projectFolder(folder));
   const project = runs.store.addProject(folder);
@@ -31,7 +29,7 @@ export async function removeProject(runs: Runs, id: string): Promise<boolean> {
   return true;
 }
 
-/** Folders in `~/Desktop` and `~/Work/projects`. */
+/** Repositories in `~/Desktop` and `~/Work/projects`; any other folder there is a project only when a note says so. */
 function workspaceFolders(home: string): { name: string; path: string }[] {
   const out: { name: string; path: string }[] = [];
   for (const root of [path.join(home, "Desktop"), path.join(home, "Work", "projects")]) {
@@ -41,7 +39,7 @@ function workspaceFolders(home: string): { name: string; path: string }[] {
     } catch {
       continue;
     }
-    for (const name of names) if (!name.startsWith(".") && !SKIP_DIRS.has(name)) out.push({ name, path: path.join(root, name) });
+    for (const name of names) if (fs.existsSync(path.join(root, name, ".git"))) out.push({ name, path: path.join(root, name) });
   }
   return out;
 }
