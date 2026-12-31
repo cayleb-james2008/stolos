@@ -25,14 +25,21 @@ checked.
   request. The list of changes, the diffs and Undo come from those, whatever command made the change.
   Undo leaves alone what you changed afterwards. A file you edit yourself while the agent is working
   counts as part of that request.
-- **Universal engines & models.** Runs on `fx`, Claude Code, OpenCode, Codex, Gemini CLI, and Pi over ACP/JSON streams inside a sealed `bubblewrap` + `pasta` box with live quota meters and effort/model pickers.
-- **Intake & 4+2 Code-Mode MCP.** Finds the project by the names your notes give it, routes trivial asks with zero skill/memory noise, synthesizes a compact 4-line Task Spec + OSS baseline check for substantive jobs, and collapses external MCP tools behind `tools_search` + `tools_run` (saving ~95% schema tokens).
-- **3-tier memory & event-triggered learning.** Combines vault notes (Tier 1), a local `node:sqlite` FTS5 index over skills/vault/runs (Tier 2), and live Hindsight episodic recall (Tier 3). Learning is event-triggered (zero background polling timers) with ACE working notes, falsifiable AHE manifests, 7 RRSI anti-memorization regularizers, and 1-click revert.
-- **Worktree-isolated dynamic swarms & wrap-up continuity.** Concurrent runs on committed git repos automatically isolate in `~/Work/scratch/worktrees/`, big/multi-part jobs use By-Job helper routing and a shared swarm board, and `"wrap up"` merges proven work and pins `[Continuity]` across compactions.
-- **Calm UI with progressive-disclosure IDE drawers.** Starts clean with chat, GenUI blocks, and the Fleet/Memory/Changes side panel; `Ctrl+'` changes the model and how hard it thinks; every column can be dragged to the width you like; the keys are OpenCode's where the browser window allows (`Ctrl+K` lists them all); on-demand drawers (`Ctrl+B` Files with secret masking, ``Ctrl+` `` boxed Terminal, `Ctrl+Shift+G` Git/worktrees, Preview/Artifacts) stay closed until needed.
 - **"Done and checked" means something.** It appears only when a check (tests, types, lint, build)
   passed on exactly the final files. If the check fails, Stolos runs it on the files from before too,
   so you know whether your change broke it.
+- **The models you already pay for.** Claude Code, OpenCode, Codex, Gemini CLI, Pi and `fx` run inside
+  the same box. `Ctrl+'` changes the model and how hard it thinks, also in the middle of a job, and
+  says when one of your plans is running low.
+- **It finds the project.** Type with no folder open and the job goes to the project your words mean,
+  by the names in your notes. [Fleet](https://github.com/cayleb-james2008/fleet) reads the same notes.
+- **Two jobs in one project stay apart.** In a git project the second one works on its own copy of the
+  files and comes back only when it is proven.
+- **It remembers.** Your notes are plain Markdown files. Stolos searches them, your skills and earlier
+  runs, and hands a job what fits. What it learned from a mistake is listed, and one click undoes it.
+- **A calm screen.** Runs on the left, the chat in the middle, helpers and changes on the right, each
+  as wide as you drag it. Files, a boxed terminal, git and a preview open when you want them. The keys
+  are OpenCode's where a browser window allows it, and `Ctrl+K` lists them all.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-dark.png">
