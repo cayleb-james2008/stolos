@@ -39,7 +39,7 @@ export function useFollow(): Follow {
   const [away, setAway] = useState(false);
   // `at` is where the view stands, `goal` where it is going, `lag` what lies between. A new row pushes the foot down in
   // the same moment, so `held` keeps the foot where it was and lets it go at the same pace: it seems to stand still.
-  const s = useRef({ on: true, at: 0, goal: 0, free: 0, high: 0, lag: rest(), held: rest(), footAt: -1, frame: 0, then: 0, born: 0, opened: null as Element | null, openedAt: -OPENING, away: false }).current;
+  const s = useRef({ on: true, at: 0, goal: 0, free: 0, high: 0, lag: rest(), held: rest(), footAt: -1, frame: 0, then: 0, born: 0, opened: null as Element | null, openedAt: -OPENING, away: false, short: false }).current;
 
   /** Asked at every frame of a scroll, so the chat is drawn anew only when the answer changes. */
   const tell = (far: boolean) => far !== s.away && setAway((s.away = far));
@@ -47,6 +47,13 @@ export function useFollow(): Follow {
   const over = () => body.current!.offsetHeight - view.current!.clientHeight;
   /** Where the view stands at the newest words, without the free room. */
   const end = () => Math.max(0, over());
+
+  /** What he opened is longer than the view: he reads it from its first line, and new words do not pull him away. */
+  const stay = () => {
+    if (s.frame || !s.short) return;
+    s.on = s.short = false;
+    tell(true);
+  };
 
   const place = () => {
     const el = view.current!;
@@ -68,11 +75,7 @@ export function useFollow(): Follow {
     if (s.on) s.at = s.goal - s.lag.x;
     place();
     s.frame = s.lag.x || s.held.x ? requestAnimationFrame(step) : 0;
-    // What he opened is longer than the view: he reads it from its first line, and new words do not pull him away.
-    if (!s.frame && s.on && s.goal < end() - NEAR) {
-      s.on = false;
-      tell(true);
-    }
+    stay();
   };
   const start = () => {
     if (s.frame || (!s.lag.x && !s.held.x)) return;
@@ -95,6 +98,7 @@ export function useFollow(): Follow {
       s.footAt = footAt;
       // The end is in sight again.
       if (!s.on && last <= s.at + 1) s.on = true;
+      s.short = false;
       if (s.on && atOnce) {
         s.at = s.goal = last;
         s.lag = rest();
@@ -104,10 +108,13 @@ export function useFollow(): Follow {
         const top = opening && s.opened?.isConnected ? s.opened.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 12 : last;
         s.goal = Math.max(s.at, Math.min(last, top));
         s.lag.x = s.goal - s.at;
+        // Only this holds it back. That the end has moved on since it was last measured does not.
+        s.short = s.goal < last - NEAR;
       }
       s.high = high;
       place();
       start();
+      stay();
     };
     measure();
     const watch = new ResizeObserver(measure);
@@ -130,6 +137,7 @@ export function useFollow(): Follow {
     } else if (Math.abs(top - Math.round(s.at)) > 1) {
       // Not from here, so it was his hand.
       s.on = top > s.at && top >= end() - NEAR;
+      s.short = false;
       s.at = s.goal = top;
       s.lag = rest();
       place();
@@ -142,6 +150,7 @@ export function useFollow(): Follow {
   };
   const toEnd = () => {
     s.on = true;
+    s.short = false;
     s.goal = end();
     // From far away only the last stretch is travelled.
     s.at = still() ? s.goal : Math.max(s.at, s.goal - view.current!.clientHeight);

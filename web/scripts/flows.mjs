@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { box, done, flow, focused, panel, sent, server, url } from "./flow-kit.mjs";
 import { feel } from "./flows-feel.mjs";
+import { following } from "./flows-follow.mjs";
 import { sending } from "./flows-send.mjs";
 import { starting } from "./flows-start.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
@@ -10,6 +11,7 @@ import { screen } from "./flows-screen.mjs";
 
 try {
   await sending();
+  await following();
   await feel();
   await starting();
   await screen();
