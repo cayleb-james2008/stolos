@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The terminal is ready when it opens.** The cursor is in its field, control codes are gone and four colours stay,
+  and each run keeps its own output, also while you look elsewhere. A new shell says so.
 - **The tool drawer can be dragged wide.** With the side panel open too, its edge takes room from the chat down to
   420 px, then from the panel. The other columns do the same, and each edge can be grabbed 6 px to either side.
 - The app no longer uses the old second memory service; your notes, skills and earlier runs are searched as before.

@@ -1,6 +1,6 @@
 // What he does with his hands beside the chat: the column edges, the tool drawer, the side panel and the menus.
 import assert from "node:assert/strict";
-import { box, flow, panel } from "./flow-kit.mjs";
+import { box, flow, focused, go, panel } from "./flow-kit.mjs";
 
 const handle = (page, name) => page.getByRole("separator", { name, exact: true });
 const wide = async (part) => Math.round((await part.boundingBox()).width);
@@ -110,7 +110,44 @@ async function room() {
   }, { expected: /EventSource|Failed to load resource/ });
 }
 
+async function terminal() {
+  await flow("the terminal opens with the cursor in its field, shows plain colours, and keeps each run its own output", "fix-verified", async (page) => {
+    await page.route("**/terminal/stream", (r) => {
+      const run = r.request().url().split("/sessions/")[1].split("/")[0];
+      const said = run === "s1" ? "\u001b[32mgreen words\u001b[0m\n" + "a long line that goes on ".repeat(12) + "\nname    size\n" : "the other run\n";
+      const frame = (event, data) => "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
+      return r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: frame("ready", { pid: run === "s1" ? 41 : 42 }) + frame("output", { stream: "stdout", data: said }) + frame("exit", { code: 0 }) });
+    });
+    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    const log = page.getByRole("log", { name: "Terminal output" });
+    const field = page.getByRole("textbox", { name: "Terminal command" });
+    await log.getByText("green words").waitFor();
+    assert.equal(await focused(page), "Terminal command");
+    assert.ok(!(await log.innerText()).includes("[32m"), "a colour code is on the screen");
+    const color = (el) => getComputedStyle(el).color;
+    assert.notEqual(await log.getByText("green words").evaluate(color), await log.evaluate(color), "the green is not green");
+    assert.ok(await log.evaluate((el) => el.scrollWidth <= el.clientWidth), "a long line does not wrap at the drawer's width");
+    assert.ok((await log.innerText()).includes("name    size"), "the columns lost their shape");
+    await field.fill("npm test");
+    await go(page, "Why the PDF is cut off");
+    await log.getByText("the other run").waitFor();
+    assert.ok(!(await log.innerText()).includes("green words"), "the output of another run is on the screen");
+    assert.equal(await field.inputValue(), "");
+    assert.notEqual(await focused(page), "Terminal command", "another run took the cursor into the terminal");
+    await go(page, "Fix Sunday in the weekly report");
+    await log.getByText("green words").waitFor();
+    assert.equal((await log.innerText()).split("green words").length, 2, "the output is there twice");
+    assert.ok(!(await log.innerText()).includes("the other run"));
+    assert.equal(await field.inputValue(), "npm test");
+    // Away to another tab and back, it is all still there.
+    await page.getByRole("tab", { name: "Git", exact: true }).click();
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+    await log.getByText("green words").waitFor();
+    assert.equal(await focused(page), "Terminal command");
+  }, { expected: /EventSource|Failed to load resource/ });
+}
 export async function side() {
   await edges();
   await room();
+  await terminal();
 }
