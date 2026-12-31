@@ -10,7 +10,7 @@ import type { ConnectionId, ConnectionInfo } from "@/lib/types";
 import { ModelRows } from "./ModelRows.tsx";
 import { MODEL_MENU, placePicker } from "./picker-place.ts";
 
-export function ModelPicker({ connections, connection, model, name, effort, efforts, busy, triggerClass, onOpen, onPick, onEffort, onConnect }: {
+export function ModelPicker({ connections, connection, model, name, effort, efforts, working, triggerClass, onOpen, onPick, onEffort, onConnect }: {
   connections: ConnectionInfo[];
   /** What the run uses now. */
   connection: ConnectionId | null;
@@ -18,8 +18,8 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
   name: string;
   effort: string;
   efforts: string[];
-  /** While the agent works the server takes no other model. */
-  busy: boolean;
+  /** While the agent works, a pick is for his next message. */
+  working: boolean;
   triggerClass: string;
   onOpen: () => void;
   onPick: (connection: ConnectionId, model: string, effort?: string) => void;
@@ -95,7 +95,7 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
       setDraft(stepEffort(levels, shown, e.key === "ArrowRight" ? 1 : -1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (!current || busy) return;
+      if (!current) return;
       if (current.key === now) {
         close();
         if (draft && draft !== effort) onEffort(draft);
@@ -167,16 +167,16 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
                 spellCheck={false}
               />
             </div>
-            <ModelRows groups={groups} none={query ? "No model matches." : "No service is connected yet."} marked={current?.key} now={now} favourites={favourites} busy={busy} onMark={(key) => { setMarked(key); setArrowed(false); }} onPick={(row) => (row.key === now ? close() : pick(row))} onFavourite={favourite} />
+            <ModelRows groups={groups} none={query ? "No model matches." : "No service is connected yet."} marked={current?.key} now={now} favourites={favourites} onMark={(key) => { setMarked(key); setArrowed(false); }} onPick={(row) => (row.key === now ? close() : pick(row))} onFavourite={favourite} />
             <div className="shrink-0 space-y-1.5 border-t border-hairline px-3 py-2">
-              {busy && <p className="text-xs text-ink-2">It is working. The model can be changed once it stops.</p>}
+              {working && <p className="text-xs text-ink-2">From your next message.</p>}
               <div className="flex items-center justify-between gap-2">
                 <p className="truncate text-xs text-ink-3">{other ? "Thinking for " + other.name : "Thinking"}</p>
                 <button type="button" className="shrink-0 rounded-chip px-1 text-xs text-ink-2 hover:text-ink" onClick={() => { menu.current?.hidePopover(); onConnect(); }}>Add a service</button>
               </div>
               <div role="radiogroup" aria-label="Thinking" className="flex min-h-7 gap-1">
                 {levels.map((l) => (
-                  <button key={l} type="button" role="radio" aria-checked={l === shown} disabled={busy} onClick={() => choose(l)} className={"h-7 min-w-0 flex-1 truncate rounded-chip border px-1 text-xs transition-colors duration-(--press) " + (l === shown ? "border-hairline-strong bg-track font-medium text-ink" : "border-transparent text-ink-2 hover:bg-track hover:text-ink")}>
+                  <button key={l} type="button" role="radio" aria-checked={l === shown} onClick={() => choose(l)} className={"h-7 min-w-0 flex-1 truncate rounded-chip border px-1 text-xs transition-colors duration-(--press) " + (l === shown ? "border-hairline-strong bg-track font-medium text-ink" : "border-transparent text-ink-2 hover:bg-track hover:text-ink")}>
                     {l === "xhigh" ? "X-high" : effortName(l)}
                   </button>
                 ))}

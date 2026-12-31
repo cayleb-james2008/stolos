@@ -2,14 +2,13 @@
 import { Check, Star } from "lucide-react";
 import type { Group, Row } from "@/lib/model-list";
 
-export function ModelRows({ groups, none, marked, now, favourites, busy, onMark, onPick, onFavourite }: {
+export function ModelRows({ groups, none, marked, now, favourites, onMark, onPick, onFavourite }: {
   groups: Group[];
   /** What to say when there is nothing to list. */
   none: string;
   marked: string | undefined;
   now: string;
   favourites: string[];
-  busy: boolean;
   onMark: (key: string) => void;
   onPick: (row: Row) => void;
   onFavourite: (key: string) => void;
@@ -33,11 +32,10 @@ export function ModelRows({ groups, none, marked, now, favourites, busy, onMark,
                   role="option"
                   aria-selected={row.key === marked}
                   aria-current={row.key === now || undefined}
-                  aria-disabled={(busy && row.key !== now) || undefined}
                   // The cursor stays in the search box.
                   onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => !(busy && row.key !== now) && onPick(row)}
-                  className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 pl-2.5 aria-disabled:cursor-default aria-disabled:opacity-50 pointer-coarse:min-h-11"
+                  onClick={() => onPick(row)}
+                  className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 pl-2.5 pointer-coarse:min-h-11"
                 >
                   <span className="min-w-0 flex-1 truncate">{row.name}</span>
                   {row.note && <span className="shrink-0 text-xs text-ink-3">{row.note}</span>}

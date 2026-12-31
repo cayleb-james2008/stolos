@@ -138,7 +138,7 @@ export class Run extends Session {
     this.delivery.newTurn();
     this.move("working");
     try {
-      await (this.starting = this.agent.ensure().finally(() => (this.starting = null)));
+      await (this.starting = this.takePick().then(() => this.agent.ensure()).finally(() => (this.starting = null)));
     } catch (err) {
       this.turn = null;
       this.move("idle");

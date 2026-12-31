@@ -5,7 +5,7 @@ import { firstWords, UNTITLED } from "@/lib/format";
 import type { AppState, FleetEvent, Learned, SessionRec } from "@/lib/types";
 
 function upsert(list: SessionRec[], s: SessionRec): SessionRec[] {
-  return list.some((x) => x.id === s.id) ? list.map((x) => (x.id === s.id ? { ...x, ...s, worktree: s.worktree } : x)) : [s, ...list];
+  return list.some((x) => x.id === s.id) ? list.map((x) => (x.id === s.id ? { ...x, ...s, worktree: s.worktree, next: s.next } : x)) : [s, ...list];
 }
 
 function fold(state: AppState, ev: FleetEvent): AppState {

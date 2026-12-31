@@ -74,6 +74,8 @@ export type SessionRec = {
   /** The model service and effort he picked for this run. */
   connection?: string;
   effort?: string;
+  /** What he picked while it worked: from his next message. */
+  next?: { connection?: string; model?: string; effort?: string };
   turns: number;
   hidden?: true;
   /** A run with no project: its own empty folder in Stolos's data folder. */

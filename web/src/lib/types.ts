@@ -24,6 +24,8 @@ export type SessionRec = {
   mode?: string;
   connection?: ConnectionId;
   effort?: string;
+  /** What he picked while it worked: from his next message. */
+  next?: { connection?: ConnectionId; model?: string; effort?: string };
   turns: number;
   /** A run with no project: shown under "No project". */
   noProject?: true;

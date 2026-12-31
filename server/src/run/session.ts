@@ -121,6 +121,8 @@ export abstract class Session {
       this.syncStatus({ mode: value });
       return this.agent.offered();
     }
+    // One picked already and not taken up yet would undo this one.
+    if (configId === "effort" && (!this.free || this.rec().next)) return this.later({ ...this.rec().next, effort: value });
     return this.between(async () => {
       await this.agent.setOption(configId, value);
       if (configId === "effort") this.shared.store.updateSession(this.id, { effort: value });
@@ -128,15 +130,41 @@ export abstract class Session {
     });
   }
 
+  private get free(): boolean {
+    return this.phase === "idle" && !this.busy;
+  }
+
+  /** While something runs, a pick waits for his next message, and what runs is left alone. */
+  private later(next: NonNullable<SessionRec["next"]>) {
+    this.syncStatus({ next });
+    return this.agent.offered();
+  }
+
   async setModel(choice: ModelChoice) {
+    const why = await this.agent.unusable(choice);
+    if (why) throw Object.assign(new Error(why), { status: 400 });
+    this.shared.store.setDefaultModel(choice);
+    if (!this.free) return { ok: true, configOptions: this.later(choice) };
     return this.between(async () => {
-      const why = await this.agent.unusable(choice);
-      if (why) throw Object.assign(new Error(why), { status: 400 });
       await this.agent.useModel(choice);
-      this.shared.store.setDefaultModel(choice);
-      this.syncStatus({});
+      this.syncStatus({ next: undefined });
       return { ok: true, configOptions: this.agent.offered() };
     });
+  }
+
+  /** Takes up what was picked meanwhile, before the engine gets his message. */
+  protected async takePick(): Promise<void> {
+    const { next, connection, model } = this.rec();
+    if (!next) return;
+    const choice = { connection: next.connection ?? connection, model: next.model ?? model, effort: next.effort };
+    if (choice.connection && choice.model) await this.agent.useModel(choice as ModelChoice);
+    else if (next.effort) {
+      await this.agent.ensure();
+      await this.agent.setOption("effort", next.effort);
+      this.shared.store.updateSession(this.id, { effort: next.effort });
+    }
+    // Not one he picked while this one was taken up.
+    if (this.rec().next === next) this.shared.store.updateSession(this.id, { next: undefined });
   }
 
   get compacted(): boolean {

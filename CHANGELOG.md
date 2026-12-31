@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows
 - **Works with the rebuilt Fleet.** Every message you type gets the project's note and your rules for that
   kind of work, and they come back after a summary or an engine switch. "Keep for every agent" and the
   automatic trust for a `fleet` tool server are gone with the parts of Fleet they used.
+- **Change the model while it works.** Model, thinking and mode can be picked at any time; the turn that is
+  running is left alone and your next message uses the new pick.
 - **The project is found by what you call it** (the `aka:` of its note), not by guessing at spellings.
   Fewer requests are missed and fewer go to the wrong project.
 - **One model picker.** `Ctrl+'` or one click opens it with the search box ready, favourites and recently

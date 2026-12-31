@@ -87,7 +87,8 @@ export function Pickers({ session, running, options, connections, pending, onPen
   const [wanted, setWanted] = useState<Wanted | null>(null);
   const told = useRef<Promise<unknown>>(Promise.resolve());
   const latest = useRef(0);
-  const effective = session ?? fallbackSession(pending, connections.connections);
+  // What waits for his next message is what he picked, so that is what shows.
+  const effective = session ? { ...session, ...session.next } : fallbackSession(pending, connections.connections);
   const chosen = wanted && effective ? { ...effective, connection: wanted.connection, model: wanted.model, effort: wanted.effort } : effective;
   const now = currentModel(connections.connections, chosen, options);
   const effort = currentEffort(chosen, options);
@@ -124,7 +125,7 @@ export function Pickers({ session, running, options, connections, pending, onPen
         name={now.name}
         effort={effort}
         efforts={efforts}
-        busy={running}
+        working={running}
         triggerClass={TRIGGER}
         onOpen={() => void connections.load()}
         onPick={chooseModel}
@@ -137,6 +138,7 @@ export function Pickers({ session, running, options, connections, pending, onPen
             {MODES.map((m) => (
               <Choice key={m.id} name={m.name} what={m.what} on={m.id === mode.id} onPick={() => { close(); chooseMode(m.id); }} />
             ))}
+            {running && <p className="px-2.5 py-1.5 text-xs text-ink-2">From your next message.</p>}
           </div>
         )}
       </Menu>
