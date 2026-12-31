@@ -210,10 +210,44 @@ async function git() {
     for (const jargon of ["Worktree", "Shared folder", "Working tree", "Checkpoint", "repository"]) assert.ok(!words.includes(jargon), jargon);
   }, { expected: /EventSource|Failed to load resource/ });
 }
+async function beside() {
+  const aside = (page) => page.getByRole("complementary", { name: "Fleet, changes and memory" });
+  /** Notes every time the panel is taken off the screen from now on. */
+  const watch = (page) => page.evaluate(() => {
+    window.__gone = 0;
+    new MutationObserver(() => document.querySelector(".beside") || window.__gone++).observe(document.body, { childList: true, subtree: true });
+  });
+  const chosen = (page) => page.getByRole("tab", { selected: true }).innerText();
+  const startNew = (page) => page.getByRole("navigation").getByRole("button", { name: "New run", exact: true }).first().click();
+  for (const [how, fixture] of [["opened by hand", "fix-verified"], ["that came by itself", "big-job"]]) {
+    await flow("a side panel " + how + " keeps the tab he chose, and stays through New run", fixture, async (page) => {
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+      await page.locator("textarea").waitFor();
+      if (fixture === "fix-verified") await panel(page);
+      await aside(page).waitFor();
+      await page.getByRole("tab", { name: /Memory/ }).click();
+      await watch(page);
+      if (fixture === "fix-verified") {
+        await go(page, "Why the PDF is cut off");
+        await page.waitForTimeout(300);
+        assert.match(await chosen(page), /Memory/);
+      }
+      await startNew(page);
+      await page.waitForTimeout(400);
+      assert.match(await chosen(page), /Memory/);
+      await box(page).fill("Tidy the notes");
+      await page.keyboard.press("Enter");
+      await page.getByRole("region", { name: "Conversation" }).getByText("Tidy the notes").waitFor();
+      assert.equal(await page.evaluate(() => window.__gone), 0, "the panel left the screen");
+    }, { expected: /EventSource|Failed to load resource/ });
+  }
+}
 export async function side() {
   await edges();
   await room();
   await terminal();
   await preview();
   await git();
+  await beside();
 }

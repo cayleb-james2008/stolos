@@ -1,5 +1,6 @@
 // What stands beside the chat, and what in it he picked. The panel comes by itself when a run has a plan or a crew.
-// Opened by hand it stays for every run, until he closes it. On a narrow screen it is a sheet over the chat instead.
+// Opened by hand it stays for every run, until he closes it, and the tab he picked stays with it. A panel on the
+// screen stays through New run. On a narrow screen it is a sheet over the chat instead.
 import { useCallback, useState } from "react";
 import type { DiffTarget } from "@/components/dialogs/DiffDialog";
 import type { Tab } from "@/components/side/Panel";
@@ -15,17 +16,18 @@ export function useBeside({ openId, crew, empty, narrow }: { openId: string | nu
   const [helper, setHelper] = useState<string | null>(null);
   const [diff, setDiff] = useState<DiffTarget | null>(null);
 
-  // What he had picked belonged to the run before.
+  // A helper or a file he had opened belonged to the run before. A run not yet begun keeps the panel as it was.
   const [scene, setScene] = useState(openId);
+  const [was, setWas] = useState(false);
   if (scene !== openId) {
     setScene(openId);
-    setHere(null);
-    setTab(null);
+    setHere(was && empty && openId ? true : null);
     setHelper(null);
     setDiff(null);
   }
 
-  const shown = narrow ? sheet === "panel" : here ?? (!empty && (keep || crew));
+  const shown = narrow ? sheet === "panel" : here ?? (keep ? Boolean(openId) : !empty && crew);
+  if (scene === openId && was !== shown) setWas(shown);
   const how = usePresence(!narrow && shown, openId);
   const show = useCallback(() => (narrow ? setSheet("panel") : setHere(true)), [narrow]);
   const toggle = () => {

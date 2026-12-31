@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The side panel stays put.** The tab you chose stays when you change runs, and New run no longer takes the panel away
+  to bring it back when you send.
 - **Git speaks plainly.** A run in the project folder says its changes are already there and shows no Merge or Discard,
   a click on a changed file shows what changed in it, and each request is listed under your own words.
 - **The preview is never white and silent.** It says when nothing answers at an address and offers to try again, and it
