@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows
 - **OpenCode's keys.** `Ctrl+Shift+D` thinking, `Ctrl+.` Auto or Ask first, `Ctrl+Shift+B` run list,
   `Ctrl+Shift+F` search, `Alt+↑/↓` previous and next run, `Esc` or `Ctrl+G` stop, `Ctrl+Shift+S` new run.
   `Ctrl+K` shows every key beside what it does. The run list can be hidden.
+- **The chat keeps its room.** It stays at least 640 px wide; the columns beside it give way first and come back.
 - **A calmer window.** Thin scrollbars (in the run list only while you are over it or it moves), a short fade
   where the list ends, the open run scrolls into view by itself, and the message box keeps the same hairline
   when you type in it.

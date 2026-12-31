@@ -61,14 +61,15 @@ export default function App() {
   const connections = useConnections();
   const { theme, setTheme } = useTheme();
   const phone = useMediaQuery("(max-width: 759px)");
-  const narrow = useMediaQuery("(max-width: 1099px)");
+  // The chat keeps 640 px: below these widths the columns beside it could no longer give way far enough.
+  const narrow = useMediaQuery("(max-width: 1147px)");
   const [listHidden, setListHidden] = useStored("stolos.runs-hidden", false);
   const asks = pendingAsks(run).length;
   const empty = !run.items.length && !run.running && !asks;
   const crew = run.plan.length > 0 || Object.keys(run.helpers).length > 0;
   const beside = useBeside({ openId, crew, empty, narrow });
   const { sheet, setSheet } = beside;
-  const overlayDrawer = useMediaQuery("(max-width: 1279px)");
+  const overlayDrawer = useMediaQuery(beside.shown && !narrow ? "(max-width: 1479px)" : "(max-width: 1279px)");
   const toggleList = () => (phone ? setSheet(sheet === "runs" ? null : "runs") : setListHidden(!listHidden));
   const drawers = useDrawers(openId);
   const [lastOpen, setLastOpen] = useStored<string | null>("stolos.run", null);
@@ -239,7 +240,7 @@ export default function App() {
               <ResizeHandle name="left" label="Resize the run list" edge="right" min={200} max={440} />
             </div>
           )}
-          <main className={cn("flex flex-1 flex-col bg-surface", phone ? "min-w-0" : "my-2 mr-2 min-w-105 overflow-clip rounded-sheet shadow-sheet", !phone && listHidden && "ml-2")}>
+          <main className={cn("flex flex-1 flex-col bg-surface", phone ? "min-w-0" : "my-2 mr-2 min-w-105 overflow-clip rounded-sheet shadow-sheet min-[848px]:min-w-160", !phone && listHidden && "ml-2")}>
             <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} hasSession={Boolean(session)} run={run} narrow={phone} runsAway={phone || listHidden} panelShown={beside.shown} activeDrawer={drawers.active} onMenu={toggleList} onDrawer={toggleDrawer} onPanel={beside.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
