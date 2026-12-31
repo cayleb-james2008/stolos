@@ -8,18 +8,26 @@ are there. Avatars and the crown are not redrawn.
 
 Three parts and no more: projects and runs on the left, the chat on a sheet of its own in the middle,
 and one side panel with Fleet, Changes and Memory. The panel comes by itself when a run has a plan or
-helpers. Opened by hand it stays, closed by hand it stays away for that run. Below 1100 px it is a
-sheet; below 760 px the left part is a drawer.
+helpers. Opened by hand it stays, closed by hand it stays away for that run. Below 1148 px it is a
+sheet; below 760 px the left part is a drawer, and `Ctrl+Shift+B` hides or shows it at any width.
 
 Every column has the same drag handle (`components/ui/ResizeHandle.tsx`): the list, the panel, the
 drawers, both columns of Settings and the split in Files. A double click puts the width back, arrow keys
-move it, and a narrow window takes from the columns before the chat.
+move it, and a narrow window takes from the columns before the chat: the chat keeps 640 px, and a tool
+drawer lies over the page where it no longer fits beside it.
+
+Scrollbars are thin, with no arrows or track; the run list shows its own only under the pointer or while
+it moves, fades at its lower edge, and brings the open run into view.
+
+The keys are OpenCode's desktop ones where the browser window allows, listed in `app/shortcuts.ts` and
+shown in `Ctrl+K`. A key never gives a run the whole computer.
 
 The model and its thinking level are one picker: search on top, favourites and recent first, then each
 service you are signed in to, one line per model.
 
-A focus ring marks what can be pressed or typed into. A dialog or a part that only scrolls never gets
-one; reached by keyboard, it colours its scrollbar.
+A focus ring marks what can be pressed and has no caret. A box he types in looks the same with and
+without focus. A dialog or a part that only scrolls never gets a ring; reached by keyboard, it colours
+its scrollbar.
 
 ## Shown at once, or on demand
 
