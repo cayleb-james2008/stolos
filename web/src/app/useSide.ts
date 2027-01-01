@@ -54,7 +54,8 @@ export function useSide({ openId, crew, empty, narrow }: {
   const tab: SideTab = (openId && tabs[openId]) || "fleet";
   const shown = narrow ? sheet === "side" : here ?? (!closedHere && (keep ? Boolean(openId) : !empty && crew));
   if (scene === openId && was !== shown) setWas(shown);
-  const how = usePresence(!narrow && shown, openId);
+  // In a window that got another size it is there or gone at once, so the chat is not squeezed for a moment.
+  const how = usePresence(!narrow && shown, openId + " " + narrow);
 
   const pick = useCallback((next: SideTab) => openId && keepTab(openId, next), [openId, keepTab]);
   /** His first words went from one new run to another: what he had on the screen goes with them. */

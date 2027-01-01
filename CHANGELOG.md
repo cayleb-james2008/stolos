@@ -49,6 +49,8 @@ Stolos and OpenCode are two screens on the same chats.
 
 - In half a window the side stands beside the chat. The run list makes room for it and comes back at the button beside the name
   of the run.
+- A window that gets another size keeps the chat where it was: at the newest words, with nothing empty under them, or at the line
+  you were reading.
 - On OpenCode's start screen no row moves under your mouse: one that ended says so where it stands.
 - A chat says so while it is being summed up, whichever of the two apps began that.
 - “What each request changed” credits a change to the request that made it, also when you have written since.

@@ -77,7 +77,8 @@ export class FakeOpenCode {
   /** A chat that is there already. `asked` and `said` are its first request and the answer. */
   chat(folder: string, given: { id?: string; parentID?: string; title?: string; asked?: string; said?: string; time?: object; model?: object } = {}): string {
     const id = given.id ?? this.id("ses"), now = Date.now();
-    const time = { created: now - 1000, updated: now, ...(given.asked ? { busy: now - 900, idle: now - 100, viewed: now } : {}), ...given.time };
+    // Begun before anything that was done in it.
+    const time = { created: Math.min(now, ...(Object.values(given.time ?? {}) as number[])) - 1000, updated: now, ...(given.asked ? { busy: now - 900, idle: now - 100, viewed: now } : {}), ...given.time };
     const model = given.model ?? { providerID: "plan", id: "big", variant: "max" };
     this.chats.set(id, { rec: { id, title: given.title ?? "A chat", location: { directory: folder }, time, model, ...(given.parentID ? { parentID: given.parentID } : {}), ...(given.asked ? { outcome: "succeeded" } : {}) }, messages: [], inbox: [], permission: [], form: [] });
     if (given.asked) {

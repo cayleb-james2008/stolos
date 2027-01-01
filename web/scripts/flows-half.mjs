@@ -3,7 +3,52 @@ import assert from "node:assert/strict";
 import { flow, panel } from "./flow-kit.mjs";
 import { aside, button, fresh, quiet, settle, wide } from "./flows-side.mjs";
 
-export async function half() {
+/** Where the chat stands: how far the view is from its end, the free room under the rows, and the row at its top. */
+const stands = (page) => page.evaluate(() => {
+  const view = document.querySelector('[aria-label="Conversation"]'), top = view.getBoundingClientRect().top;
+  const rows = [...view.querySelectorAll("[data-row]")], first = rows.find((r) => r.getBoundingClientRect().bottom > top + 1);
+  return { top: Math.round(view.scrollTop), left: Math.round(view.scrollHeight - view.clientHeight - view.scrollTop), free: view.lastElementChild.offsetHeight, last: Math.round(view.getBoundingClientRect().bottom - rows.at(-1).getBoundingClientRect().bottom), row: first?.dataset.id };
+});
+
+async function turned() {
+  const sizes = [[900, 900], [1440, 900], [560, 900], [1440, 500], [1440, 1000], [700, 620], [1440, 900]];
+  await flow("made narrower, wider, lower and higher the window keeps the newest words at its end, with nothing empty under them", "long-run", async (page) => {
+    await page.locator("[data-row]").first().waitFor();
+    await settle(page);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+      const now = await stands(page);
+      assert.ok(now.left <= 1 && now.free === 0 && now.last >= 0 && now.last < 80, width + " by " + height + ": " + JSON.stringify(now));
+    }
+    // He reads further up, past where older rows come: the row he reads stays.
+    await page.getByRole("region", { name: "Conversation" }).hover();
+    for (let i = 0; i < 24; i++) {
+      await page.mouse.wheel(0, -100);
+      await page.waitForTimeout(25);
+    }
+    await settle(page);
+    const { row } = await stands(page);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+      const now = await stands(page), ids = await page.evaluate(() => [...document.querySelectorAll("[data-row]")].map((r) => r.dataset.id));
+      assert.ok(now.free === 0 && Math.abs(ids.indexOf(now.row) - ids.indexOf(row)) <= 2, width + " by " + height + " lost his place: " + row + " " + JSON.stringify(now));
+    }
+  });
+  await flow("a short chat is at its top again after the window was narrow for a moment", "fix-verified", async (page) => {
+    await settle(page);
+    for (const [width, height] of [[420, 400], ...sizes]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(60);
+    }
+    await settle(page);
+    const now = await stands(page);
+    assert.ok(now.free === 0 && now.left <= 1, JSON.stringify(now));
+  });
+}
+
+async function gives() {
   await flow("in half a window the run list makes room for the side, comes back over the chat at its button, and is there again after", "fix-verified", async (page) => {
     await fresh(page, 1262);
     await panel(page);
@@ -39,4 +84,8 @@ export async function half() {
     await settle(page);
     assert.equal(await page.locator(".beside").count(), 0, "no room for two");
   }, { expected: quiet });
+}
+export async function half() {
+  await gives();
+  await turned();
 }
