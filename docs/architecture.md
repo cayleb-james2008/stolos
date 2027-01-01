@@ -77,6 +77,8 @@ engines or loses a saved session, `run/handover.ts` tells the new one where thin
 - `routes/workspace.ts` and `routes/terminal.ts` serve the drawers: files, Git status and what changed in one
   file since the last commit (`routes/workspace-diff.ts`, which runs nothing the project's Git settings name),
   all read-only, and a terminal in the box.
+- `@` in the message box asks `/api/projects/:id/files?q=` (`file-names.ts`): in a Git project Git's own list, so
+  ignored files stay out, and no secret is named. The list is kept for 5 seconds.
 - A terminal's shell lives with its run (`run/shells.ts`), not with the screen that shows it. It ends on Stop,
   when the run is removed, when Stolos ends, or to make room for a newer one (eight live at most, and its
   terminal says so). Being quiet ends nothing. It has its own way to open a port, so Preview reaches a server
@@ -293,7 +295,7 @@ POST bodies must be `application/json`.
 | `/api/connections/:id` | POST the key; POST `/forget`; GET `/api/connections/engines` |
 | `/api/tools` | GET each tool server + Code-Mode token stats; POST `/:name` with `{use}` as `ask`, `always` or `off` |
 | `/api/memory` | GET `status`; POST `reindex` |
-| `/api/projects` | POST; GET `for?text=`; then `/:id/remove` (POST) |
+| `/api/projects` | POST; GET `for?text=`; then `/:id/remove` (POST) and `/:id/files?q=` (GET) |
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/git/diff`, `/terminal/stream` |

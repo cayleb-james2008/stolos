@@ -11,12 +11,15 @@ import { FRESH, NO_DRAFT, setDraft, useDraft } from "@/lib/drafts";
 import { cn } from "@/lib/utils";
 import { Pickers, type PendingChoice } from "./Pickers.tsx";
 import { useSlash } from "./useSlash.tsx";
+import { useFileNames } from "./useFileNames.tsx";
 import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 
-export function Composer({ session, running, question, options, connections, onError, onSend, pending, onPending }: {
+export function Composer({ session, folder = null, running, question, options, connections, onError, onSend, pending, onPending }: {
   /** Null only before there is a run at all: the first words make one. */
   session: SessionRec | null;
+  /** The project whose files "@" names. */
+  folder?: string | null;
   running: boolean;
   /** A question waits for words of his: what he sends is the answer. */
   question?: boolean;
@@ -38,7 +41,9 @@ export function Composer({ session, running, question, options, connections, onE
   const put = (next: Parameters<typeof setDraft>[1]) => setDraft(id, next);
   const empty = !text.trim() && !images.length;
   const stops = running && empty;
-  const slash = useSlash(text, (next) => put((now) => ({ ...now, text: next })), root);
+  const setText = (next: string) => put((now) => ({ ...now, text: next }));
+  const slash = useSlash(text, setText, root);
+  const names = useFileNames(text, setText, folder, box, root);
 
   // The cursor is at the end of what stands in the box when a run opens (not on a phone, where it would raise the keyboard).
   useEffect(() => {
@@ -69,7 +74,7 @@ export function Composer({ session, running, question, options, connections, onE
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (slash.onKeyDown(e)) return;
+    if (slash.onKeyDown(e) || names.onKeyDown(e)) return;
     // As in OpenCode, Escape where he types stops the work; an open drawer is closed first.
     if (e.key === "Escape" && running && !activeDrawer && !e.nativeEvent.isComposing) return void actions.stop();
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
@@ -99,6 +104,7 @@ export function Composer({ session, running, question, options, connections, onE
       onDrop={onDrop}
     >
       {slash.list}
+      {names.list}
       {images.length > 0 && (
         <ul className="flex flex-wrap gap-2.5 px-2 pt-2">
           {images.map((img, i) => (
@@ -118,11 +124,12 @@ export function Composer({ session, running, question, options, connections, onE
         onChange={(e) => {
           // Never warm a no-project or unrouted start screen before project auto-routing settles.
           if (empty && session && !session.noProject && !onSend) actions.warm();
-          const typed = e.target.value;
-          put((now) => ({ ...now, text: typed }));
+          names.track(e.target);
+          setText(e.target.value);
         }}
+        onSelect={(e) => names.track(e.currentTarget)}
         onKeyDown={onKeyDown}
-        {...slash.field}
+        {...(names.field ?? slash.field)}
         onPaste={onPaste}
         aria-label="Message"
         placeholder={question ? "Your answer" : running ? "Add something while it works" : "Say what you want done"}

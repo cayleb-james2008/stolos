@@ -4,6 +4,7 @@ import fs from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { promisify } from "node:util";
+import { fileNames } from "../file-names.ts";
 import { decodeParam, sendJson } from "../http-io.ts";
 import type { Runs } from "../run/runs.ts";
 import { isSecretFolder, isSecretPath } from "../secret-files.ts";
@@ -223,8 +224,35 @@ async function gitStatus(root: string): Promise<[number, unknown]> {
   }
 }
 
+/** A file that may be named to him: there, in the project, and neither it nor a folder above it secret. */
+function mayName(root: string, rel: string): boolean {
+  if (rel.split("/").slice(0, -1).some((seg) => seg.toLowerCase().startsWith(".env") || isSecretFolder(seg))) return false;
+  const abs = resolveWithin(root, rel);
+  if (!abs || isMaskedEntry(root, abs, rel, false)) return false;
+  try {
+    return fs.statSync(abs).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function filesByName(store: Store, id: string | null, query: string): Promise<[number, unknown]> {
+  const folder = id ? store.getProject(id)?.path : undefined;
+  if (!folder || isSecretWorkspaceRoot(folder)) return [404, { error: "Unknown project" }];
+  try {
+    const root = fs.realpathSync(folder);
+    return [200, { files: await fileNames(root, query.slice(0, 200), (rel) => mayName(root, rel)) }];
+  } catch {
+    return [200, { files: [] }];
+  }
+}
+
 export function createWorkspaceRoutes({ store }: { runs: Runs; store: Store }) {
   return async (_req: http.IncomingMessage, res: http.ServerResponse, method: string, url: URL, parts: string[]): Promise<boolean> => {
+    if (parts[0] === "api" && parts[1] === "projects" && parts[3] === "files" && parts.length === 4 && method === "GET") {
+      sendJson(res, ...(await filesByName(store, decodeParam(parts[2]!), url.searchParams.get("q") ?? "")));
+      return true;
+    }
     if (parts[0] !== "api" || parts[1] !== "sessions" || parts.length !== 5) return false;
     const isFiles = parts[3] === "files" && (parts[4] === "tree" || parts[4] === "read");
     const isGit = parts[3] === "git" && (parts[4] === "status" || parts[4] === "diff");

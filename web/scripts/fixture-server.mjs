@@ -21,6 +21,8 @@ function longEvents(count) {
   return out.slice(0, count);
 }
 
+const FILES = ["src/app.ts", "src/App.test.ts", "src/routes.ts", "docs/app-notes.md", "types.ts", "README.md"];
+
 export function fixtureServer() {
   const base = read("_base");
   const clients = new Set();
@@ -88,6 +90,12 @@ export function fixtureServer() {
       return method === "POST" ? { ok: true } : learned;
     }
     if (url.pathname === "/api/skills") return { skills: base.skills, commands: base.commands ?? [] };
+    // The real one ranks better; this is enough to drive the list.
+    if (p[0] === "projects" && p[2] === "files") {
+      const q = (url.searchParams.get("q") || "").toLowerCase();
+      const named = (f) => f.split("/").pop().toLowerCase().startsWith(q);
+      return { files: FILES.filter((f) => f.toLowerCase().includes(q)).sort((a, b) => named(b) - named(a)) };
+    }
     if (url.pathname === "/api/projects/for") {
       const text = (url.searchParams.get("text") || "").toLowerCase();
       const known = [...projects.map((x) => ({ name: x.name, path: x.path })), { name: "Kairos", path: "/home/you/Work/kairos" }];

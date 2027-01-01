@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **`@` finds a file.** Type it anywhere in a message and the project's files are listed by name, best match first;
+  arrows, Enter or Tab put the path in, Escape or a click elsewhere closes the list. Secrets and files Git ignores
+  are never listed, and an e-mail address or a package name does not open it.
+
 - **The coordinator's line does not look like a button.** It says where things stand; only helpers, which open, stand on a
   card.
 - **The terminal keeps running.** Looking at another tab or another run no longer ends its shell: a server you started

@@ -69,10 +69,10 @@ function Search({ sessions, projects, commands, onRun, onProject, onClose }: Pro
     e.run();
   };
   useEffect(() => {
-    if (early !== query || !entries.length || !field.current?.closest("dialog")?.open) return;
+    if (early !== query || (waiting && !entries.length) || !field.current?.closest("dialog")?.open) return;
     setEarly(null);
-    pick(entries[0]);
-  }, [early, query, entries.length]);
+    if (entries[0]) pick(entries[0]);
+  }, [early, query, waiting, entries.length]);
   const onKeyDown = (e: KeyboardEvent) => {
     const next = arrowTo(e, "palette", picked, entries.length);
     if (next !== null) {
