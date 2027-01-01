@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { PromptImage } from "../types.ts";
 import { RpcProcess } from "../rpc.ts";
 import { APP_VERSION } from "../version.ts";
 import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "../util.ts";
@@ -42,8 +43,10 @@ export interface Engine {
   start(resume: string | null): Promise<Started>;
   /** `forgotten` in the answer: it does not remember this message. */
   prompt(blocks: unknown[], timeoutMs?: number): Promise<any>;
+  /** Whether a picture can go with it. */
+  readonly takesPictures?: boolean;
   /** "absorbed" or "dropped"; rejects when the turn ended before the message was taken. */
-  steer(text: string, timeoutMs: number): Promise<string>;
+  steer(text: string, timeoutMs: number, images?: PromptImage[]): Promise<string>;
   setOption(configId: string, value: string): Promise<any[] | null>;
   compact(): Promise<any>;
   /** Names its own saved session, where it keeps such a name. */

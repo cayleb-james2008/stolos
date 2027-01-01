@@ -1,5 +1,7 @@
 import { uid } from "../util.ts";
+import type { PromptImage } from "../types.ts";
 import { Additions } from "./added.ts";
+import { retold } from "./heard.ts";
 import { holdUnstored, reopenHold, withLost, type Hold } from "../attic.ts";
 import { verdict, type Facts } from "../verdict.ts";
 import type { FileChange } from "../snapshots.ts";
@@ -102,13 +104,13 @@ export class Turn {
   }
 
   /** His steering that fx did not take; it goes out as the next prompt of this turn. */
-  queue(text: string, id?: string): void {
-    this.added.queue(text, id);
+  queue(text: string, id?: string, images: PromptImage[] = []): void {
+    this.added.queue(text, id, images);
   }
 
   /** What he added and the engine took into its work. */
-  taken(text: string, id: string): void {
-    if (this.out) this.going.push(text);
+  taken(text: string, id: string, images: PromptImage[] = []): void {
+    if (this.out) this.going.push(retold(text, images));
     this.added.took(id);
   }
 
@@ -231,8 +233,9 @@ export class Turn {
 
   private waiting(): Block[] | null {
     const words = this.added.drain();
-    this.going.push(...words);
-    return words.length ? words.map(textBlock) : null;
+    this.going.push(...words.map((word) => retold(word.text, word.images)));
+    const blocks = words.flatMap((word) => [...(word.text ? [textBlock(word.text)] : []), ...word.images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }))]);
+    return words.length ? blocks : null;
   }
 
   /** The prompt, but a stop must end the wait even when fx does not answer. */

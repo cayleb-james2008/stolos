@@ -47,7 +47,6 @@ export function Composer({ session, running, question, options, connections, onE
 
   const send = async () => {
     if (empty) return;
-    if (running && images.length) return onError("Pictures can be sent once this work is finished.");
     box.current?.focus();
     const sent = (onSend ?? actions.send)(text, images);
     put(NO_DRAFT);

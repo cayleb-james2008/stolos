@@ -174,11 +174,11 @@ export class Runs {
     return this.run(id).prompt(String(text ?? ""), normalizePromptImages(rawImages));
   }
 
-  async steer(id: string, text: string) {
+  async steer(id: string, text: string, rawImages: unknown = []) {
     // In the order he sent them.
     await this.recovered;
     this.onAsked();
-    return this.run(id).steer(text);
+    return this.run(id).steer(text, normalizePromptImages(rawImages));
   }
 
   cancel(id: string) {

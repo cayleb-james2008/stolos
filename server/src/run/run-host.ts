@@ -2,6 +2,7 @@ import fs from "node:fs";
 import type { FleetEvent, SessionRec } from "../types.ts";
 import type { FileChange } from "../snapshots.ts";
 import type { Agent } from "./agent.ts";
+import type { PromptImage } from "../types.ts";
 import type { Asks } from "./asks.ts";
 import type { Delivery } from "./delivery.ts";
 import type { Outside } from "./outside.ts";
@@ -42,18 +43,20 @@ export function sendSteerToEngine(
   phase: string,
   sent: string,
   id: string,
+  images: PromptImage[] = [],
 ): void {
   const engine = agent.engine;
   turn.added.as(id, sent);
-  if (!turn.begun || phase !== "working" || !engine?.alive || !engine.steering) {
-    turn.queue(sent, id);
+  // A picture an engine cannot take in the middle of its work waits, and goes out when that work ends.
+  if (!turn.begun || phase !== "working" || !engine?.alive || !engine.steering || (images.length && !engine.takesPictures)) {
+    turn.queue(sent, id, images);
     return;
   }
   delivery.steers.push(
-    engine.steer(sent, 0).then(
-      (how) => (how === "dropped" ? turn.queue(sent, id) : turn.taken(sent, id)),
+    engine.steer(sent, 0, images).then(
+      (how) => (how === "dropped" ? turn.queue(sent, id, images) : turn.taken(sent, id, images)),
       // The engine's turn ended before it took the message: it goes out as the next prompt.
-      () => turn.queue(sent, id),
+      () => turn.queue(sent, id, images),
     ),
   );
 }

@@ -268,6 +268,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const mail = { id: msg.uuid, texts, images: msg.message.content.length - texts.length };
   if (!turn) return void work(mail);
   life(mail.id, "queued");
-  note("steer", { text: texts[0], blocks: texts, priority: msg.priority });
+  note("steer", { text: texts[0], blocks: texts, images: mail.images, priority: msg.priority });
   queue.push(mail);
 }).on("close", () => process.exit(0));

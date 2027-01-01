@@ -12,6 +12,7 @@ import { hasTalk, longOutput, type ClaudeFolder } from "./folder.ts";
 import { ClaudeStream } from "./stream.ts";
 import { callUpdate, textOf } from "./tools.ts";
 import { ClaudeWire, toContent } from "./wire.ts";
+import type { PromptImage } from "../types.ts";
 
 export type ClaudeOptions = {
   program: string;
@@ -222,14 +223,16 @@ export class ClaudeEngine implements Engine {
     if (named?.title && !this.closed) this.opts.onUpdate({ sessionUpdate: "session_info_update", title: String(named.title) });
   }
 
-  steer(text: string): Promise<string> {
+  readonly takesPictures = true;
+
+  steer(text: string, _timeoutMs = 0, images: PromptImage[] = []): Promise<string> {
     const turn = this.turn;
     if (!this.wire || !turn || turn.stopping) return Promise.reject(new Error("Nothing is running"));
     const id = randomUUID();
     const taken = new Promise<string>((resolve, reject) => turn.messages.set(id, { state: "sent", took: resolve, lost: () => reject(new Error("Claude Code was gone before it took the message")) }));
     // Alone in a message, "/clear" would be a command to Claude Code.
     const beside = text.startsWith("/") ? [{ type: "text", text: "[Stolos, not the user: this came in while you were working.]" }] : [];
-    this.wire.say(id, [{ type: "text", text }, ...beside], "next");
+    this.wire.say(id, [...(text ? [{ type: "text" as const, text }] : []), ...beside, ...toContent(images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType })))], "next");
     return taken;
   }
 

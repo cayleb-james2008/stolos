@@ -158,7 +158,7 @@ export function fixtureServer() {
     // As the real one: an addition gets its own name, and here it is taken at once.
     if (action === "steer") {
       const added = "add" + events.length;
-      emit("turn.steered", { text: body.text, id: added }, id);
+      emit("turn.steered", { text: body.text, id: added, images: body.images }, id);
       emit("turn.taken", { ids: [added] }, id);
     }
     if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" }, id);

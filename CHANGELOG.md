@@ -46,6 +46,8 @@ All notable changes to this project are documented here. The format follows
   gone; the chat says in one line which run works there too, and that the result can include its changes.
 - **You see what finished while you were away.** Its run has a dot in the list until you open it, also after a
   reload, and a run with words you typed and did not send has a small pencil.
+- **You can add a picture while it works.** Claude Code takes it in the middle; with other engines it says
+  "Still waits" and goes out when the work ends, also after a Stop.
 - **Stop no longer swallows what you added.** A message typed while it works stands in the chat at once and
   says "Still waits" until the agent has it. If you press Stop first, it goes out by itself as your next
   message; before, it sat there until you wrote something else.

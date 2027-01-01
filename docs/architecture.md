@@ -127,7 +127,8 @@ instead (`run/recover.ts`, `run/resumed.ts`).
 Stop works in every phase. While the agent works, what you type steers the same turn; once the work is
 over it begins the next one. Such an addition is `turn.steered` with its own `id`, and the chat says it
 still waits until `turn.taken` names it: when the engine answers that it took it in, or when the prompt
-that carries it goes out. When you press Stop, what no engine has taken goes out at once as one next
+that carries it goes out. A picture goes with it where the engine takes one in the middle of its work
+(Claude Code); otherwise it waits for the next prompt. When you press Stop, what no engine has taken goes out at once as one next
 message (`user.message` with `again`, the ids it stands for, `run/added.ts`); a second Stop ends that
 too. A run that is closed, a lost engine and a practice run send nothing by themselves.
 
