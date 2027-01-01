@@ -67,9 +67,11 @@ export const steps = async (page, what, during) => {
 };
 /** Opened by hand the panel stays for the next runs too. */
 export const panel = async (page) => {
+  const side = page.getByRole("complementary");
   const show = page.getByRole("button", { name: /Show the side panel/ });
-  if (await show.isVisible()) await show.click();
-  await page.getByRole("complementary").waitFor();
+  // With a plan or a crew it comes by itself, also between a look and a click: then there is nothing left to press.
+  for (let i = 0; i < 20 && !(await side.isVisible()); i++) await show.click({ timeout: 250 }).catch(() => {});
+  await side.waitFor();
 };
 /** Opens the side on one of its tabs, as he does: the button, then the tab. */
 export const tool = async (page, name) => {
