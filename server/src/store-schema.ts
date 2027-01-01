@@ -12,13 +12,6 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === "object" && !Array.isArray(v);
 }
 
-function isWorktree(v: unknown): boolean {
-  return (
-    v === undefined ||
-    (isRecord(v) && typeof v.path === "string" && typeof v.branch === "string" && typeof v.baseRef === "string")
-  );
-}
-
 export function isValidState(raw: unknown): raw is State {
   if (!isRecord(raw) || raw.version !== 1) return false;
   if (!Array.isArray(raw.projects) || !Array.isArray(raw.sessions)) return false;
@@ -33,7 +26,6 @@ export function isValidState(raw: unknown): raw is State {
       typeof s.title === "string" &&
       (s.fxSessionId === null || typeof s.fxSessionId === "string") &&
       (s.engine === undefined || typeof s.engine === "string") &&
-      isWorktree(s.worktree) &&
       typeof s.createdAt === "number" &&
       typeof s.updatedAt === "number" &&
       typeof s.status === "string" &&

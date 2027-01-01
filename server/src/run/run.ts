@@ -25,7 +25,7 @@ import { fleetNote } from "./fleet-note.ts";
 import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
 import { hostOf, searchForRun } from "../picker-search.ts";
-import { buildTurnHost, prepareWorktreeIfBlocked, recordCardEvidence, recordRunEvent, sendSteerToEngine } from "./run-host.ts";
+import { buildTurnHost, recordCardEvidence, recordRunEvent, sendSteerToEngine } from "./run-host.ts";
 import { fireHook } from "./hooks.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
@@ -130,7 +130,6 @@ export class Run extends Session {
     if (this.busy) throw conflict("The run is busy; try again in a moment.");
     this.clearIdle();
     this.agent.project(); // says so when the folder is gone
-    prepareWorktreeIfBlocked(this.shared, this.id, this.emit);
     const unheard = unheardIn(this.log).filter((words) => words !== message && !more?.carried.includes(words));
     const turn = new Turn(this.host(), message, [...unheard, retold(message, images)]);
     if (unheard.length) turn.added.carry(untaken(this.log));

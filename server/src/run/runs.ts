@@ -125,7 +125,6 @@ export class Runs {
 
   private project(sessionId: string): string {
     const rec = this.rec(sessionId);
-    if (rec.worktree?.path && fs.existsSync(rec.worktree.path)) return fs.realpathSync(rec.worktree.path);
     const project = this.store.getProject(rec.projectId);
     if (!project) throw notFound("Unknown project");
     return project.path;

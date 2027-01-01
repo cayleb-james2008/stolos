@@ -70,7 +70,7 @@ engines or loses a saved session, `run/handover.ts` tells the new one where thin
   (`run/routing.ts`). What helpers post is kept in a file per run (`run/swarm-board.ts`).
 - `routes/workspace.ts` and `routes/terminal.ts` serve the drawers: files and Git status, read-only, and a
   terminal in the box.
-- "Wrap up" merges a run's worktree only when it has a check and every check passed (`run/wrap-up.ts`).
+- "Wrap up" lists what a check after the last change passed and what it did not (`run/wrap-up.ts`).
 ## Fleet's note on each message
 
 With [Fleet](https://github.com/cayleb-james2008/fleet) installed, every message you type also goes to
@@ -158,9 +158,8 @@ says which model it moved to. It never falls back to a paid or metered model (Ch
 marked free on OpenRouter or OpenCode Go), and with no free model left the turn stops cleanly and says so. A
 paid plan that is used up also goes on only with a free model. Your default model is not changed.
 
-A second run on a committed git repo automatically isolates in its own worktree under `~/Work/scratch/worktrees/`
-(`run/worktrees.ts`), so both runs work cleanly in parallel without collisions and merge back only when proven. In a
-non-git or uncommitted folder both work in it at once, and the second one's chat says so in one line: both
+Every run works in the project folder itself, in a Git project too, so what it reports as done is there to be
+seen. A second run in the same folder starts at once and its chat says so in one line: both
 results name the other run (`shared`), Undo is left out except for lost files that no snapshot holds, neither
 repairs a check that broke, and practice leaves such turns out. No run waits for another, except for the moment
 in which Undo puts files back (`run/folders.ts`).
@@ -286,7 +285,7 @@ POST bodies must be `application/json`.
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/terminal/stream` |
-| `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `worktree/merge`, `worktree/discard`, `terminal/input`, `terminal/stop` |
+| `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/stop` |
 
 ## Your data
 

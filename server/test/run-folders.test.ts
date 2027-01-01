@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { Folders } from "../src/run/folders.ts";
 import { fixture, skip, goodEdit, type Fixture } from "./run-harness.ts";
 
@@ -39,6 +40,22 @@ test("a second run in the folder starts at once, says who else works there, and 
   await assert.rejects(f.runs.undo(b, turnId), /at the same time/);
 });
 
+test("in a Git project too, a second run works in the folder itself, with what is not committed yet", { skip }, async (t) => {
+  const { f, other, ended, free } = await held(t);
+  for (const args of [["add", "-A"], ["-c", "user.name=Test", "-c", "user.email=t@local", "commit", "-qm", "base"]]) {
+    execFileSync("git", args, { cwd: f.project, env: { PATH: process.env.PATH, HOME: f.root, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+  }
+  f.put("notes.txt", "not committed yet\n");
+  const b = await other();
+  await f.runs.prompt(b, f.script({ do: [{ sh: "cp notes.txt seen.txt" }, goodEdit] }));
+  await ended(b);
+  assert.equal(f.read("seen.txt"), "not committed yet\n");
+  assert.match(f.read("value.js"), /part7/);
+  assert.equal(beside(f, b).length, 1);
+  assert.deepEqual(of(f, b, "worktree.ready"), []);
+  free();
+  await ended(f.id);
+});
 test("beside another run, a lost file that Git ignores still comes back, and nothing else", { skip }, async (t) => {
   const { f, other, ended, free } = await held(t);
   f.put(".gitignore", ".fake-fx/\n*.db\n");

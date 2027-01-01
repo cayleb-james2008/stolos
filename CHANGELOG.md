@@ -42,6 +42,9 @@ All notable changes to this project are documented here. The format follows
   at its end. With Tab and the arrows, Space and Enter press buttons as before.
 - **What you say while a question waits is the answer to it,** the oldest question first. It stands on the
   card. A card that asks for your yes takes no words; what you send then is added to the work as before.
+- **Every run works in your project folder.** A second run in a Git project no longer gets a hidden copy made
+  from the last commit, where it said "done" and your app stayed as it was. It sees what you have not committed
+  yet, and what it writes is there. The wrap-up and the run's routes no longer merge or discard such copies.
 - **A second run in the same folder starts at once.** The "is working in this folder" card and the wait are
   gone; the chat says in one line which run works there too, and that the result can include its changes.
 - **Copy an answer or a block of code with one press.** Beside the answer's button it says quietly which model

@@ -37,7 +37,7 @@ const toPosix = (rel: string): string => rel.split(path.sep).join("/");
 function resolveWorkspace(store: Store, id: string): { root: string; session: SessionRec } | { status: number; error: string } {
   const session = store.getSession(id);
   if (!session || session.hidden) return { status: 404, error: "Unknown session" };
-  const candidates = [session.worktree?.path, store.getProject(session.projectId)?.path].filter((p): p is string => Boolean(p));
+  const candidates = [store.getProject(session.projectId)?.path].filter((p): p is string => Boolean(p));
   for (const folder of candidates) {
     if (isSecretWorkspaceRoot(folder)) continue;
     try {
@@ -198,9 +198,9 @@ async function gitStatus(root: string, session: SessionRec): Promise<[number, un
     const { stdout } = await execFileAsync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "status", "--porcelain=v1", "-b"], {
       cwd: root, env, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024,
     });
-    return [200, { isRepo: true, ...parseGitStatus(stdout, root), worktree: session.worktree ?? null }];
+    return [200, { isRepo: true, ...parseGitStatus(stdout, root) }];
   } catch {
-    return [200, { isRepo: false, branch: null, ahead: 0, behind: 0, files: [], worktree: session.worktree ?? null }];
+    return [200, { isRepo: false, branch: null, ahead: 0, behind: 0, files: [] }];
   }
 }
 

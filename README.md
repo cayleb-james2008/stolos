@@ -100,9 +100,8 @@ the agent reads go to the model service you chose.
 ## Limits
 
 - Linux only, one user, one computer.
-- A second job on a committed git repo automatically isolates in its own worktree under
-  `~/Work/scratch/worktrees/` (merging back only when proven). In a non-git or uncommitted folder it
-  waits for the first unless you start it anyway, in which case neither result can be undone.
+- Every job works in the project folder itself. Two jobs in one folder run side by side: each says so, and
+  neither can be undone, because Stolos cannot tell whose change is whose.
 - A passing check is as good as your tests. Stolos cannot know what they do not cover.
 - The rule that picks the result word is a small program written in Rattle, a research preview. A
   fresh clone uses the same rule in TypeScript until you build it: [docs/rattle.md](docs/rattle.md).

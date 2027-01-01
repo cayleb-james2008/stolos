@@ -1,6 +1,6 @@
 // Structured compaction-proof handover across engine switches and context cuts:
 // preserves Goal, Settled Decisions, Modified Files, Open Checks, Worktree Refs, and pinned "wrap up" mode.
-import type { FleetEvent, ToolState, WorktreeRec } from "../types.ts";
+import type { FleetEvent, ToolState } from "../types.ts";
 import { redactSecrets } from "../project-memory.ts";
 import { oneLine } from "../util.ts";
 import { commandOf } from "./cards.ts";
@@ -19,7 +19,6 @@ export type ContinuitySummary = {
   decisions: string[];
   modifiedFiles: string[];
   openChecks: string[];
-  worktree: WorktreeRec | null;
   wrappedUp: boolean;
 };
 
@@ -50,12 +49,11 @@ function answered(ask: Record<string, any> | undefined, { choice, text }: Record
   return "You asked: " + oneLine([ask.title, ask.command].filter(Boolean).join(" "), 300) + "\nThe user: " + cut([picked, text].filter(Boolean).join(". "), 1000);
 }
 
-/** Extract compaction-proof state from the event log: goal, decisions, files, open checks, worktree, wrap-up pin. */
+/** Extract compaction-proof state from the event log: goal, decisions, files, open checks, wrap-up pin. */
 export function continuitySummary(log: FleetEvent[]): ContinuitySummary {
   const decisions: string[] = [];
   const modified = new Set<string>();
   const checks = new Map<string, { command: string; state: string }>();
-  let worktree: WorktreeRec | null = null;
   let goal = "";
 
   for (const { type, data } of log) {
@@ -71,8 +69,6 @@ export function continuitySummary(log: FleetEvent[]): ContinuitySummary {
       for (const f of data.files as Array<{ path?: string }>) if (typeof f?.path === "string") modified.add(f.path);
     } else if (type === "check" && typeof data.id === "string" && typeof data.command === "string") {
       checks.set(data.id, { command: oneLine(data.command, 140), state: String(data.state ?? "running") });
-    } else if (type === "worktree.ready" && typeof data.path === "string" && typeof data.branch === "string") {
-      worktree = { path: data.path, branch: data.branch, baseRef: String(data.baseRef ?? "main") };
     }
   }
 
@@ -85,7 +81,6 @@ export function continuitySummary(log: FleetEvent[]): ContinuitySummary {
     decisions: [...new Set(decisions)].slice(-10),
     modifiedFiles: [...modified].slice(0, LISTED),
     openChecks: openChecks.slice(-6),
-    worktree,
     wrappedUp: hasWrapUpInLog(log),
   };
 }
@@ -94,7 +89,6 @@ function continuityHeader(summary: ContinuitySummary): string {
   const lines: string[] = [];
   if (summary.goal) lines.push(`Goal: ${summary.goal}`);
   if (summary.wrappedUp) lines.push(WRAP_UP_PIN);
-  if (summary.worktree) lines.push(`Worktree: ${summary.worktree.branch} at ${summary.worktree.path} (base ${summary.worktree.baseRef})`);
   if (summary.decisions.length) lines.push(`Settled decisions: ${summary.decisions.join(" | ")}`);
   if (summary.openChecks.length) lines.push(`Open checks: ${summary.openChecks.join("; ")}`);
   if (summary.modifiedFiles.length) lines.push(`Modified files: ${summary.modifiedFiles.join(", ")}`);
