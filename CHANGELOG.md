@@ -16,6 +16,7 @@ A calmer screen that behaves like the chat apps you already know, on the new, sm
   dictate goes on at the end of what is there, and no Space or Enter presses the button you clicked before. Only a field
   you click into takes the cursor. With Tab and the arrows, keys press buttons as they always did. The box is there
   from the start, also in a project that has no run yet.
+- **What you have not sent stays,** also when you close the window or Stolos starts again. Pictures you have to add again.
 - **Say more while it works.** Your message stands in the chat at once, says “Still waits” until the agent has it, and
   can be taken back until then. Pictures too. If you press Stop first, it goes out by itself as your next message. Stop
   is a button of its own beside Send.

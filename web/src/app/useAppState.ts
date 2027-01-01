@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errText } from "@/lib/api";
 import { reportFront, WINDOW } from "./front.ts";
+import { NO_DRAFT, setDraft } from "@/lib/drafts";
 import { firstWords, UNTITLED } from "@/lib/format";
 import type { AppState, FleetEvent, Learned, SessionRec } from "@/lib/types";
 
@@ -66,6 +67,7 @@ export function useAppState() {
         return;
       }
       setState((s) => (s ? fold(s, ev) : s));
+      if (ev.type === "session.removed") setDraft(ev.data?.id || ev.sessionId, NO_DRAFT);
       listener.current.event(ev);
     });
     return () => {

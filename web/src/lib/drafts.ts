@@ -1,5 +1,6 @@
 // What he has typed and not sent, one text per run. It lives outside the screen's state on purpose: a letter
-// redraws the message box and nothing else, however long the chat above it is.
+// redraws the message box and nothing else, however long the chat above it is. The words are kept in the browser too, so
+// a closed window does not lose them; pictures are too big for that and last as long as the page.
 import { useSyncExternalStore } from "react";
 import type { PromptImage } from "./types.ts";
 
@@ -8,7 +9,31 @@ export const NO_DRAFT: Draft = { text: "", images: [] };
 /** The box on the screen before there is a run. */
 export const FRESH = "new";
 
-const drafts = new Map<string, Draft>();
+const KEPT = "stolos.unsent";
+
+function kept(): Record<string, string> {
+  try {
+    const all: unknown = JSON.parse(localStorage.getItem(KEPT) ?? "{}");
+    return all && typeof all === "object" ? Object.fromEntries(Object.entries(all).filter(([, text]) => text && typeof text === "string")) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Only this run's words change there: another window may hold others. */
+function keep(run: string, text: string): void {
+  const all = kept();
+  if ((all[run] ?? "") === text) return;
+  if (text) all[run] = text;
+  else delete all[run];
+  try {
+    localStorage.setItem(KEPT, JSON.stringify(all));
+  } catch {
+    /* a private window or a full store: they last as long as the page */
+  }
+}
+
+const drafts = new Map<string, Draft>(Object.entries(kept()).map(([run, text]) => [run, { text, images: NO_DRAFT.images }]));
 const watchers = new Set<() => void>();
 
 export function watchDrafts(tell: () => void): () => void {
@@ -22,6 +47,7 @@ export function setDraft(run: string, next: Draft | ((now: Draft) => Draft)): vo
   const draft = typeof next === "function" ? next(draftOf(run)) : next;
   if (draft.text || draft.images.length) drafts.set(run, draft);
   else drafts.delete(run);
+  keep(run, draft.text);
   for (const tell of [...watchers]) tell();
 }
 
