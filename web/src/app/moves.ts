@@ -3,14 +3,16 @@ import { neighbour } from "@/lib/run-order";
 import { api, sessionUrl } from "@/lib/api";
 import { toMessageBox } from "@/lib/hooks";
 import type { AppState, SessionRec } from "@/lib/types";
+import { isBlank } from "./blank.ts";
 import type { Move } from "./useAppShortcuts.ts";
 
-export function runMoves({ state, session, openId, projectId, empty, running, open, create, stop, refresh, toggleList }: {
+export function runMoves({ state, listed, session, openId, projectId, running, open, create, stop, refresh, toggleList }: {
   state: AppState;
+  /** The runs the list shows. */
+  listed: SessionRec[];
   session: SessionRec | null;
   openId: string | null;
   projectId: string | null;
-  empty: boolean;
   running: boolean;
   open: (id: string) => void;
   create: (projectId: string) => Promise<unknown>;
@@ -19,8 +21,9 @@ export function runMoves({ state, session, openId, projectId, empty, running, op
   toggleList: () => void;
 }) {
   const newRun = (id: string) => {
-    if (session?.projectId === id && empty) return toMessageBox();
-    const blank = state.sessions.find((s) => s.projectId === id && !s.turns && s.status === "idle");
+    // Words waiting in the open one stay with it: he asked for another.
+    if (session?.projectId === id && isBlank(session)) return toMessageBox();
+    const blank = state.sessions.find((s) => s.projectId === id && isBlank(s));
     if (!blank) return void create(id);
     open(blank.id);
     // A run waiting unused takes the model he chose last, as a new one would.
@@ -30,7 +33,7 @@ export function runMoves({ state, session, openId, projectId, empty, running, op
     }
   };
   const move = (step: 1 | -1) => {
-    const id = neighbour(state.projects, state.sessions, openId, step);
+    const id = neighbour(state.projects, listed, openId, step);
     if (id && id !== openId) open(id);
   };
   const keys: Record<Move, () => void> = {

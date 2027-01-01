@@ -2,6 +2,7 @@
 import { api, errText } from "@/lib/api";
 import type { ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 import type { Known } from "./useStartTarget.ts";
+import { isBlank } from "./blank.ts";
 
 const sameFolder = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 
@@ -39,7 +40,7 @@ export async function startRun(deps: Deps, text: string, images: PromptImage[]):
     }
   }
   if (session && project && dest.id === project.id) return deps.sendHere(text, images);
-  const blank = sessions.find((s) => s.projectId === dest!.id && !s.turns && s.status === "idle");
+  const blank = sessions.find((s) => s.projectId === dest!.id && isBlank(s));
   try {
     let id = blank?.id;
     if (!id) {

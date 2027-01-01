@@ -21,6 +21,7 @@ import { isMode } from "./mode.ts";
 import { resolveFxPath, fxReady, fxVersion } from "./fx.ts";
 import { changes, diff, undo, type Trees } from "./changes.ts";
 import { forgetPictures } from "./pictures.ts";
+import { dropEmpty } from "./empty.ts";
 import { Learned } from "../practice/learned.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
@@ -62,6 +63,7 @@ export class Runs {
     this.learned.projectDir = (id) => this.store.getProject(id)?.path ?? null;
     this.shared = buildShared(opts, this.fxPath, this.events, this.learned, () => this.watchers > 0);
     clearPractice(this.store, this.shared.snapshots);
+    dropEmpty(this.store);
     this.recovered = startRecovery(
       this.shared,
       (info) => this.run(info.sessionId).resume(info),
