@@ -52,7 +52,7 @@ jobs:
   e2e:
     name: browser end-to-end (fake fx)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,6 +71,6 @@ jobs:
       - name: Install Chromium for playwright-core
         run: web/node_modules/.bin/playwright-core install --with-deps chromium
       - name: Screen flows against made-up runs
-        run: timeout 300 npm run flows
+        run: timeout 900 npm run flows # about six minutes here, a third of that on a desktop
       - name: One whole job through the real server
         run: timeout 300 npm run e2e
