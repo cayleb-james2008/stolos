@@ -8,6 +8,7 @@ import { sending } from "./flows-send.mjs";
 import { starting } from "./flows-start.mjs";
 import { talking } from "./flows-words.mjs";
 import { atFiles } from "./flows-at.mjs";
+import { asking } from "./flows-ask.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
 import { screen } from "./flows-screen.mjs";
 import { side } from "./flows-side.mjs";
@@ -22,6 +23,7 @@ try {
   await starting();
   await talking();
   await atFiles();
+  await asking();
   await screen();
   await side();
   await drawerTools();

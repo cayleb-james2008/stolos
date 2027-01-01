@@ -3,6 +3,7 @@ import { memo } from "react";
 import { CircleAlert, Info, Reply } from "lucide-react";
 import { Markdown } from "@/lib/markdown";
 import type { AskState, Item } from "@/lib/run-state";
+import { SKIPPED } from "@/lib/run-view";
 
 export const You = memo(function You({ item }: { item: Extract<Item, { kind: "you" }> }) {
   return (
@@ -36,10 +37,11 @@ export const Agent = memo(function Agent({ text }: { text: string }) {
 export const Answered = memo(function Answered({ ask }: { ask: AskState }) {
   const done = ask.done!;
   const chosen = done.text || ask.options.find((o) => o.id === done.choice)?.label || "No answer";
+  const skipped = done.text === SKIPPED;
   return (
     <p className="flex items-start gap-2 text-meta text-ink-2">
       <Reply className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
-      <span className="min-w-0 break-words">{done.by === "you" ? "You answered" : "Stolos answered"} <span className="font-medium text-ink">{chosen}</span> to: {ask.title}</span>
+      <span className="min-w-0 break-words">{skipped ? <>You skipped: {ask.title}</> : <>{done.by === "you" ? "You answered" : "Stolos answered"} <span className="font-medium text-ink">{chosen}</span> to: {ask.title}</>}</span>
     </p>
   );
 });

@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Questions are harder to answer by accident.** Choices look like buttons, the message box is the one place for your
+  own words (with several open, one card says it is the one they answer), and a question can be skipped.
 - **Stop stays.** While it works Stop is its own button left of Send, also with words in the box; Send never moves
   or turns into anything else.
 - **Talking at Settings types nowhere.** It opens with the cursor in no field, and a key box is hidden as you type

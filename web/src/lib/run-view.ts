@@ -6,6 +6,8 @@ import { stepWords } from "./tool-text.ts";
 export const pendingAsks = (s: RunState): AskState[] => Object.values(s.asks).filter((a) => !a.done);
 /** Questions that wait and take words of his own, the oldest first. A card that asks for permission takes none. */
 export const openQuestions = (s: RunState): AskState[] => pendingAsks(s).filter((a) => a.kind === "question" && a.freeText);
+/** What "Skip" on a question answers for him. */
+export const SKIPPED = "I closed this question without answering. That is not a yes: go on with what does not need it.";
 export const helperList = (s: RunState): Helper[] => Object.values(s.helpers);
 export const workingHelpers = (s: RunState): Helper[] => helperList(s).filter((h) => h.state === "working");
 

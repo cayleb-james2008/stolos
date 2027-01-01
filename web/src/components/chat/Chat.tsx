@@ -9,7 +9,7 @@ import { useUi } from "@/app/ui";
 import { useFlow } from "@/app/useFlow";
 import { useFollow } from "@/app/useFollow";
 import { usePresence } from "@/lib/motion";
-import { liveLine, pendingAsks, turnChecks, WAITING } from "@/lib/run-view";
+import { liveLine, openQuestions, pendingAsks, turnChecks, WAITING } from "@/lib/run-view";
 import type { Item, RunState } from "@/lib/run-state";
 import { Agent, Answered, Notice, plainSaid, You } from "./Items.tsx";
 import { Copy } from "@/components/ui/Copy";
@@ -107,6 +107,8 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
   const items = run.items.slice(-shown);
   const lastAnswer = items.findLast((i) => i.kind === "agent" && i.end)?.id;
   const asks = pendingAsks(run);
+  const questions = openQuestions(run);
+  const next = questions.length > 1 ? questions[0]!.id : null;
   const live = asks.length ? null : liveLine(run);
   // While helpers work their card is the live thing, not this line.
   const now = live === WAITING ? null : live;
@@ -136,7 +138,7 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
           {/* What waits for him and what happens now stay last. New rows come out from behind them. */}
           {(asks.length > 0 || now) && (
             <div ref={foot} data-foot className="relative z-1 flex flex-col gap-4 bg-surface before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-linear-to-t before:from-surface before:to-transparent">
-              {asks.map((a) => <div key={a.id} className="enter"><AskCard ask={a} /></div>)}
+              {asks.map((a) => <div key={a.id} className="enter"><AskCard ask={a} next={a.id === next} /></div>)}
               {now && (
                 <div data-now className="enter flex items-center gap-2.5 text-meta text-ink-2">
                   <RankAvatar name="coordinator" rank="commander" working />
