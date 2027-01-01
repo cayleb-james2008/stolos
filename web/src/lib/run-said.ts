@@ -82,8 +82,8 @@ export const saidHandlers: Record<string, Handler> = {
     const at = s.items.findIndex((i) => i.kind === "you" && i.add === d.id);
     if (at >= 0) drop(s, at);
   },
-  "turn.taken": (s, _ev, d) => {
+  "turn.taken": (s, ev, d) => {
     if (!Array.isArray(d.ids)) return;
-    s.items = s.items.map((i) => (i.kind === "you" && i.add && i.waits && d.ids.includes(i.add) ? { ...i, waits: false } : i));
+    s.items = s.items.map((i) => (i.kind === "you" && i.add && i.waits && d.ids.includes(i.add) ? { ...i, waits: false, takenAt: ev.at } : i));
   },
 };

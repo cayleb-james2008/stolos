@@ -44,7 +44,10 @@ function answered(s: RunState, at: number, d: any): void {
     const item = s.items[i]!;
     if (item.kind === "you" && !item.steer) return;
     if (item.kind !== "agent") continue;
-    s.items[i] = { ...item, end: { ms: s.turnStartedAt ? at - s.turnStartedAt : 0, ...(d.model ? { model: String(d.model), connection: String(d.connection ?? "") } : {}) } };
+    // From the message these words answer: one he added counts from when the agent took it in, if all of them came after.
+    const asked = s.items.slice(0, i).findLast((x) => x.kind === "you" && (!x.steer || x.takenAt));
+    const from = (asked?.kind === "you" && asked.takenAt) || s.turnStartedAt;
+    s.items[i] = { ...item, end: { ms: from ? at - from : 0, ...(d.model ? { model: String(d.model), connection: String(d.connection ?? "") } : {}) } };
     return;
   }
 }
