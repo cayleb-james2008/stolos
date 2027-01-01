@@ -158,7 +158,7 @@ export function FileDrawer({ sessionId }: { sessionId: string }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-3 py-2">
-        <p className="text-meta text-ink-2">Read-only workspace files</p>
+        <p className="text-meta text-ink-2">This project's files, to look at</p>
         <Button variant="ghost" size="icon" aria-label="Refresh files" onClick={() => { setDirs({}); setExpanded({}); void loadDir(""); }}>
           <RefreshCw className="size-3.5" aria-hidden="true" />
         </Button>
@@ -167,7 +167,7 @@ export function FileDrawer({ sessionId }: { sessionId: string }) {
       <div className={cn("column-tree flex min-h-0 flex-col", file || loadingFile ? "h-(--size-tree,42%) max-h-[80%] shrink-0 border-b border-hairline" : "flex-1")}>
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-2">
         {loadingRoot ? (
-          <p className="px-2.5 py-2 text-meta text-ink-2">Loading workspace…</p>
+          <p className="px-2.5 py-2 text-meta text-ink-2">Loading files…</p>
         ) : (dirs[""]?.length ?? 0) === 0 ? (
           <p className="px-2.5 py-2 text-meta text-ink-2">No files in this folder yet.</p>
         ) : (

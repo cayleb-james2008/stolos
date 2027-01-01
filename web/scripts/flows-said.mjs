@@ -21,22 +21,22 @@ export async function said() {
     assert.doesNotMatch(await mark.getAttribute("class"), /lucide-square\b/);
   });
 
-  await flow("freeing up memory shows that it began and that it is done, in the row and in the chat", "fix-verified", async (page) => {
+  await flow("summing up a chat shows that it began and that it is done, in the row and in the chat", "fix-verified", async (page) => {
     const ask = async (title) => {
       await nav(page).getByRole("button", { name: "Options for " + title }).click();
-      await page.getByRole("button", { name: "Free up its memory" }).click();
+      await page.getByRole("button", { name: "Sum up this chat" }).click();
     };
     // A run that is not open: its row says it.
     await ask("Why the PDF is cut off");
     const row = nav(page).locator("li[data-id]").filter({ hasText: "Why the PDF is cut off" });
-    await row.getByText("Freeing memory").waitFor({ timeout: 600 });
-    await row.getByText("Memory freed").waitFor();
+    await row.getByText("Summing up").waitFor({ timeout: 600 });
+    await row.getByText("Summed up").waitFor();
     // The open one: its chat says it.
     await ask("Fix Sunday in the weekly report");
     const chat = page.getByRole("region", { name: "Conversation" });
-    await chat.getByText("Freeing up its memory.").waitFor({ timeout: 600 });
-    await chat.getByText("Its memory is freed up.").waitFor();
-    assert.equal(await chat.getByText("Freeing up its memory.").count(), 0);
+    await chat.getByText("Summing up the chat so it can go on.").waitFor({ timeout: 600 });
+    await chat.getByText("Summed up. It goes on from here.").waitFor();
+    assert.equal(await chat.getByText("Summing up the chat so it can go on.").count(), 0);
   });
 
   await flow("an opened helper says its task once", "big-job", async (page) => {

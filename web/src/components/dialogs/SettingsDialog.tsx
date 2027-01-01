@@ -86,9 +86,8 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, not
   const follow = () => {
     const view = page.current!;
     if (jumped.current) return;
-    const end = view.scrollTop + view.clientHeight >= view.scrollHeight - 2;
     const passed = [...view.querySelectorAll<HTMLElement>("[data-part]")].filter((el) => el.offsetTop <= view.scrollTop + 40);
-    setAt(end ? "memory" : ((passed.at(-1)?.dataset.part as Part | undefined) ?? "look"));
+    setAt((passed.at(-1)?.dataset.part as Part | undefined) ?? "look");
   };
   const own = () => void (jumped.current = false);
 
@@ -139,7 +138,8 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, not
             <h3 className="font-medium">Learning</h3>
             <Learning on={practice} today={today} evolution={evolution} onSaved={onSaved} />
           </section>
-          <section data-part="memory" className="space-y-3">
+          {/* As tall as the view, so that the last parts too can be brought to the top. */}
+          <section data-part="memory" className="min-h-full space-y-3">
             <h3 className="font-medium">Memory folder</h3>
             <Vault path={maskHome(vaultPath, home)} onSaved={onSaved} />
           </section>

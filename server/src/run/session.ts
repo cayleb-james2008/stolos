@@ -201,10 +201,10 @@ export abstract class Session {
   async compact() {
     return this.between(async () => {
       const say = (text: string, more = {}) => this.emit("notice", { text, tone: "info", about: "memory", ...more });
-      say("Freeing up its memory.");
+      say("Summing up the chat so it can go on.");
       const res = await this.agent.ensure().then((engine) => engine.compact()).catch((error) => { say(""); throw error; });
       this.compacted = true;
-      say("Its memory is freed up.", { summed: true });
+      say("Summed up. It goes on from here.", { summed: true });
       return { ok: true, usage: res?.usage ?? null };
     });
   }

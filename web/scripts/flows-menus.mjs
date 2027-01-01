@@ -54,7 +54,7 @@ async function modeMenu() {
   });
 }
 async function memoryRing() {
-  await flow("Settings puts the cursor into no field, words he talks then go nowhere, and no browser is asked to keep a key", "fix-verified", async (page) => {
+  await flow("Settings puts the cursor into no field, words he talks then go to the box behind, and no browser is asked to keep a key", "fix-verified", async (page) => {
     const dialog = page.getByRole("dialog", { name: "Settings" });
     const held = () => dialog.locator("input:not([type=radio]):not([type=checkbox]), textarea").evaluateAll((all) => all.map((f) => f.value));
     await page.getByRole("button", { name: "Settings" }).click();
@@ -76,19 +76,20 @@ async function memoryRing() {
     assert.equal(await key.inputValue(), "sk-123");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Message");
-    assert.equal(await page.getByRole("textbox", { name: "Message" }).inputValue(), "");
+    assert.equal(await page.getByRole("textbox", { name: "Message" }).inputValue(), "open the side panel and save it");
+    await page.getByRole("textbox", { name: "Message" }).fill("");
   });
   await flow("a ring beside the model says how full its memory is, and a click only opens what it says there", "fix-verified", async (page, calls) => {
     const ring = page.getByRole("button", { name: /of its memory is full/ });
     const card = page.getByRole("group", { name: /of its memory is full/ });
-    const sum = card.getByRole("button", { name: "Sum up now" });
+    const sum = card.getByRole("button", { name: "Sum up this chat" });
     const summed = () => calls.filter(([path]) => path.endsWith("/compact")).length;
     const inBox = () => page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Message", null, { timeout: 1000 });
     await page.getByRole("button", { name: /^Model:/ }).waitFor();
     assert.equal(await ring.count(), 0);
     server.emit("usage", { used: 42_000, size: 100_000 });
     await ring.waitFor();
-    const words = "42% of its memory is full. When it is full it sums up and goes on.";
+    const words = "42% of its memory is full. When it is full the chat is summed up and it goes on.";
     assert.equal(await ring.getAttribute("aria-label"), words);
     assert.equal(await ring.getAttribute("title"), words);
     assert.equal(await ring.locator("[data-tone]").getAttribute("data-tone"), "quiet");
@@ -129,17 +130,19 @@ const slow = (page, refuse) => page.route(/\/(model|config)$/, async (route) => 
   await (refuse ? route.fulfill({ status: 409, json: { error: "The run is busy" } }) : route.continue());
 });
 const label = (page, what) => page.getByRole("button", { name: new RegExp("^" + what + ":") }).getAttribute("aria-label");
-const pickModel = async (page, name) => {
-  await page.getByRole("button", { name: /^Model:/ }).click();
-  await page.getByRole("dialog", { name: "Choose a model" }).getByRole("option", { name }).first().click();
+/** A pick with the mouse leaves the menu open: it is opened only when it is not. */
+const modelMenuOf = async (page) => {
+  const menu = page.getByRole("dialog", { name: "Choose a model" });
+  if (!(await menu.isVisible())) await page.getByRole("button", { name: /^Model:/ }).click();
+  return menu;
 };
+const pickModel = async (page, name) => (await modelMenuOf(page)).getByRole("option", { name }).first().click();
 const pickMode = async (page, name) => {
   await page.getByRole("button", { name: /^Mode:/ }).click();
   await page.getByRole("group", { name: /^Mode:/ }).getByRole("button", { name: new RegExp("^" + name) }).click();
 };
 const pickLevel = async (page, name) => {
-  await page.getByRole("button", { name: /^Model:/ }).click();
-  await page.getByRole("dialog", { name: "Choose a model" }).getByRole("radio", { name, exact: true }).click();
+  await (await modelMenuOf(page)).getByRole("radio", { name, exact: true }).click();
   await page.keyboard.press("Escape");
 };
 

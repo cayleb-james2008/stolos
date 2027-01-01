@@ -107,9 +107,9 @@ export async function vetLocalTarget(targetDir: string, deps: ScoutDeps = {}): P
   let real: string;
   let confineRoot: string;
   if (deps.projectRoot) {
-    try { confineRoot = fs.realpathSync(deps.projectRoot); } catch { return deny("Workspace root is unavailable."); }
+    try { confineRoot = fs.realpathSync(deps.projectRoot); } catch { return deny("The project's folder is unavailable."); }
     const confined = resolveWithin(confineRoot, raw);
-    if (!confined) return deny("Blocked: target path escapes the active workspace.");
+    if (!confined) return deny("Blocked: target path is outside the project.");
     real = confined;
   } else {
     const abs = path.resolve(raw);
@@ -128,7 +128,7 @@ export async function vetLocalTarget(targetDir: string, deps: ScoutDeps = {}): P
   let license: string | null = null;
 
   const pkgRead = safeReadConfined(confineRoot, path.join(real, "package.json"), 64_000);
-  if (pkgRead.escaped) warnings.push("Blocked symlink escaping workspace: package.json.");
+  if (pkgRead.escaped) warnings.push("Blocked a link out of the project: package.json.");
   if (pkgRead.text) {
     try {
       const pkg = JSON.parse(pkgRead.text) as { license?: string };

@@ -1,6 +1,7 @@
 // One calm line per model: its name, a small note, and a star that keeps it at the top.
 import { Check, Star } from "lucide-react";
 import type { Group, Row } from "@/lib/model-list";
+import { byMouse } from "./picker-place.ts";
 
 export function ModelRows({ groups, none, marked, now, favourites, onMark, onPick, onFavourite }: {
   groups: Group[];
@@ -10,7 +11,7 @@ export function ModelRows({ groups, none, marked, now, favourites, onMark, onPic
   now: string;
   favourites: string[];
   onMark: (key: string) => void;
-  onPick: (row: Row) => void;
+  onPick: (row: Row, mouse: boolean) => void;
   onFavourite: (key: string) => void;
 }) {
   let index = 0;
@@ -34,7 +35,7 @@ export function ModelRows({ groups, none, marked, now, favourites, onMark, onPic
                   aria-current={row.key === now || undefined}
                   // The cursor stays in the search box.
                   onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => onPick(row)}
+                  onClick={(e) => onPick(row, byMouse(e))}
                   className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 pl-2.5 pointer-coarse:min-h-11"
                 >
                   <span className="min-w-0 flex-1 truncate">{row.name}</span>

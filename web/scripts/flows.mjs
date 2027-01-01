@@ -19,6 +19,7 @@ import { drags } from "./flows-drag.mjs";
 import { still } from "./flows-still.mjs";
 import { sticks } from "./flows-sticks.mjs";
 import { said } from "./flows-said.mjs";
+import { last } from "./flows-last.mjs";
 
 try {
   await sending();
@@ -37,6 +38,7 @@ try {
   await still();
   await sticks();
   await said();
+  await last();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {
     assert.equal(await focused(page), "Message");

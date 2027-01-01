@@ -1,7 +1,7 @@
 // What waits for him, how far the plan is, the crew roster with model chips, and live swarm board posts.
 import { Check, GitBranch } from "lucide-react";
 import { AskCard } from "@/components/chat/AskCard";
-import { HelperEnd, helperLine, helperStands } from "@/components/chat/FleetCard";
+import { HelperEnd, helperLine, helperStands, lineCut } from "@/components/chat/FleetCard";
 import { inferRank, RANK_META, RankAvatar, type AgentRank } from "@/components/avatar/RankAvatar";
 import { Badge } from "@/components/ui/Badge";
 import { Fold } from "@/components/ui/Fold";
@@ -12,7 +12,7 @@ import { crewName } from "@/lib/people";
 import { crewOrder, goal, liveLine, pendingAsks, planDone } from "@/lib/run-view";
 import { ticking } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
-import type { SwarmPost } from "@/lib/types";
+import type { Helper, PlanStep, SwarmPost } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { HelperDetail } from "./HelperDetail.tsx";
 
@@ -42,12 +42,25 @@ function PlanCard({ run }: { run: RunState }) {
   );
 }
 
-function Member({ name, role, model, branch, line, end, working, expanded, onClick }: {
+/** How far the helpers are, at a glance, drawn as the plan is. */
+function HelperCount({ helpers, over }: { helpers: Helper[]; over: boolean }) {
+  const steps: PlanStep[] = helpers.map((h) => ({ text: h.name, state: h.state === "done" ? "done" : h.state === "working" ? "doing" : "todo" }));
+  const words = planDone(steps) + " of " + helpers.length + " helpers done";
+  return (
+    <div className="space-y-1.5 px-2.5 pt-1 pb-1.5">
+      <p className="text-meta text-ink-2">{words}</p>
+      <Blocks plan={steps} over={over} label={words} />
+    </div>
+  );
+}
+
+function Member({ name, role, model, branch, line, cut = "block truncate", end, working, expanded, onClick }: {
   name: string;
   role?: string;
   model?: string;
   branch?: string;
   line: string;
+  cut?: string;
   end: React.ReactNode;
   working: boolean;
   expanded?: boolean;
@@ -63,7 +76,7 @@ function Member({ name, role, model, branch, line, end, working, expanded, onCli
           {role !== "coordinator" && <span className="shrink-0 text-xs text-ink-3">{RANK_META[inferRank(name, role)].label}</span>}
           {model && <Badge tone="quiet" className="block h-4.5 min-w-0 shrink-[3] truncate px-1.5 leading-4.5">{model}</Badge>}
         </span>
-        <span className="block truncate text-meta text-ink-2">{line}</span>
+        <span className={cut + " text-meta text-ink-2"}>{line}</span>
       </span>
       {end}
     </>
@@ -128,6 +141,7 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
           line={liveLine(run) ?? "Standing by"}
           end={run.running ? <span className="nums shrink-0 text-ink-3">{ticking(now - run.turnStartedAt)}</span> : null}
         /></div>
+        {helpers.length > 1 && <HelperCount helpers={helpers} over={!run.running} />}
         {helpers.length > 0 && <div className="card p-1.5">{helpers.map((h) => (
           <div key={h.id}>
             <Member
@@ -136,6 +150,7 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
               model={h.ran}
               working={h.state === "working"}
               line={selected === h.id ? helperStands(h) : helperLine(h)}
+              cut={selected === h.id ? undefined : lineCut(h)}
               end={<HelperEnd helper={h} now={now} />}
               expanded={selected === h.id}
               onClick={() => onSelect(selected === h.id ? null : h.id)}

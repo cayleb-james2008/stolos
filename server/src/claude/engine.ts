@@ -249,7 +249,7 @@ export class ClaudeEngine implements Engine {
     try {
       const done = await this.prompt([{ type: "text", text: "/compact" }], COMPACT_MS);
       const why = this.summing.replace(/^Error(?: during compaction)?: /, "");
-      if (why) throw new Error(/^(?:no|not enough) messages/i.test(why) ? "There is nothing to sum up yet." : "The conversation could not be summed up: " + why);
+      if (why) throw new Error(/^(?:no|not enough) messages/i.test(why) ? "There is nothing to sum up yet." : "The chat could not be summed up: " + why);
       return done;
     } finally {
       this.summing = null;

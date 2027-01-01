@@ -1,4 +1,5 @@
 // Change the model in three moves: open (click or Ctrl+'), type or arrow, Enter. Thinking is set in the same place.
+// A pick with the mouse leaves it open and gives the cursor to the message box; his next key closes it and lands there.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown } from "lucide-react";
@@ -8,7 +9,7 @@ import { effortName } from "@/lib/models";
 import { usePresence } from "@/lib/motion";
 import type { ConnectionId, ConnectionInfo } from "@/lib/types";
 import { ModelRows } from "./ModelRows.tsx";
-import { MODEL_MENU, placePicker } from "./picker-place.ts";
+import { byMouse, MODEL_MENU, placePicker, useKeyCloses } from "./picker-place.ts";
 
 export function ModelPicker({ connections, connection, model, name, effort, efforts, working, triggerClass, onOpen, onPick, onEffort, onConnect }: {
   connections: ConnectionInfo[];
@@ -59,20 +60,22 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
     toMessageBox();
   };
 
-  const pick = (row: Row, thinking = draft || effort) => {
-    close();
+  const pick = (row: Row, mouse: boolean, thinking = draft || effort) => {
+    if (mouse) toMessageBox();
+    else close();
     setRecent(remember(recent, row.key));
     onPick(row.connection, row.id, row.efforts.includes(thinking) ? thinking : undefined);
   };
 
-  /** With the mouse that was all he came for; with the keys he may go on in the menu. */
+  /** With the mouse the menu stays and his words are for the box again; with the keys he may go on in it. */
   const choose = (level: string, mouse: boolean) => {
-    if (other) return pick(other, level);
+    if (other) return pick(other, mouse, level);
     setDraft("");
     onEffort(level);
-    if (mouse) close();
+    if (mouse) toMessageBox();
     else field.current?.focus();
   };
+  useKeyCloses(menu, open);
 
   const favourite = (key: string) => {
     setFavourites(favourites.includes(key) ? favourites.filter((k) => k !== key) : [...favourites, key]);
@@ -101,7 +104,7 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
       if (current.key === now) {
         close();
         if (draft && draft !== effort) onEffort(draft);
-      } else pick(current);
+      } else pick(current, false);
     } else if (e.key.toLowerCase() === "f" && (e.ctrlKey || e.metaKey) && current) {
       e.preventDefault();
       favourite(current.key);
@@ -188,7 +191,7 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
                 spellCheck={false}
               />
             </div>
-            <ModelRows groups={groups} none={query ? "No model matches." : "No service is connected yet."} marked={current?.key} now={now} favourites={favourites} onMark={(key) => { setMarked(key); setArrowed(false); }} onPick={(row) => (row.key === now ? close() : pick(row))} onFavourite={favourite} />
+            <ModelRows groups={groups} none={query ? "No model matches." : "No service is connected yet."} marked={current?.key} now={now} favourites={favourites} onMark={(key) => { setMarked(key); setArrowed(false); }} onPick={(row, mouse) => (row.key !== now ? pick(row, mouse) : mouse ? toMessageBox() : close())} onFavourite={favourite} />
             <div className="shrink-0 space-y-1.5 border-t border-hairline px-3 py-2">
               {working && <p className="text-xs text-ink-2">From your next message.</p>}
               <div className="flex items-center justify-between gap-2">
@@ -197,7 +200,7 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
               </div>
               <div role="radiogroup" aria-label="Thinking" className="flex min-h-7 gap-1">
                 {levels.map((l) => (
-                  <button key={l} type="button" role="radio" aria-checked={l === shown} onClick={(e) => choose(l, e.detail > 0)} className={"h-7 min-w-0 flex-1 truncate rounded-chip border px-1 text-xs transition-colors duration-(--press) " + (l === shown ? "border-hairline-strong bg-track font-medium text-ink" : "border-transparent text-ink-2 hover:bg-track hover:text-ink")}>
+                  <button key={l} type="button" role="radio" aria-checked={l === shown} onClick={(e) => choose(l, byMouse(e))} className={"h-7 min-w-0 flex-1 truncate rounded-chip border px-1 text-xs transition-colors duration-(--press) " + (l === shown ? "border-hairline-strong bg-track font-medium text-ink" : "border-transparent text-ink-2 hover:bg-track hover:text-ink")}>
                     {l === "xhigh" ? "X-high" : effortName(l)}
                   </button>
                 ))}

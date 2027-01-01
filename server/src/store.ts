@@ -122,13 +122,13 @@ export class Store {
       throw Object.assign(new Error("Folder does not exist: " + abs), { status: 400 });
     }
     if (isSecretWorkspaceRoot(abs) || isSecretWorkspaceRoot(real)) {
-      throw Object.assign(new Error("Secret folders cannot be opened as a workspace"), { status: 400 });
+      throw Object.assign(new Error("Secret folders cannot be opened as a project"), { status: 400 });
     }
     const allowedRoots = [os.homedir(), os.tmpdir(), this.dir].map((r) => {
       try { return fs.realpathSync(r); } catch { return path.resolve(r); }
     });
     if (!allowedRoots.some((root) => real === root || real.startsWith(root + path.sep))) {
-      throw Object.assign(new Error("Workspace folder must be inside your home folder"), { status: 400 });
+      throw Object.assign(new Error("The project's folder must be inside your home folder"), { status: 400 });
     }
     return real;
   }

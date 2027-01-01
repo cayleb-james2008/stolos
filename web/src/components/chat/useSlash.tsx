@@ -4,7 +4,7 @@ import { arrowTo, OptionList, type Option } from "@/components/ui/OptionList";
 import { api } from "@/lib/api";
 
 const COMMANDS = [
-  { name: "compact", description: "Free up its memory." },
+  { name: "compact", description: "Sum up this chat" },
   { name: "rename", description: "Rename this run." },
 ];
 type Skill = { name: string; description: string };

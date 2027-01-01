@@ -19,11 +19,11 @@ export function Dot({ tone, label, className }: { tone: keyof typeof COLORS; lab
 }
 
 /** A plan as a row of blocks, one per step. */
-export function Blocks({ plan, over }: { plan: PlanStep[]; over: boolean }) {
+export function Blocks({ plan, over, label }: { plan: PlanStep[]; over: boolean; label?: string }) {
   const done = planDone(plan);
   const all = done === plan.length;
   return (
-    <div role="img" aria-label={done + " of " + plan.length + " steps done"} className="flex gap-0.5">
+    <div role="img" aria-label={label ?? done + " of " + plan.length + " steps done"} className="flex gap-0.5">
       {plan.map((step, i) => (
         <span
           key={i}

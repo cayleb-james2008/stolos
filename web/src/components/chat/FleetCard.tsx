@@ -4,6 +4,7 @@ import { Check, ChevronRight, CircleSlash, X } from "lucide-react";
 import { RankAvatar } from "@/components/avatar/RankAvatar";
 import { Fold } from "@/components/ui/Fold";
 import { useUi } from "@/app/ui";
+import { withoutMarks } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
 import { helperNow, helperTask } from "@/lib/run-view";
@@ -25,7 +26,15 @@ export function HelperEnd({ helper, now }: { helper: Helper; now: number }) {
   return <Icon className={"size-4 shrink-0 " + color} role="img" aria-label={word} />;
 }
 
-export const helperLine = (h: Helper): string => (h.state === "working" ? helperNow(h) : h.state === "failed" ? "Could not finish: " + helperTask(h) : helperTask(h));
+/** The first sentence of what it reported, in plain text; headings are not one. */
+const reported = (report = ""): string => {
+  const first = withoutMarks(report.replace(/^\s*#{1,6}\s.*$/gm, "")).split("\n")[0] ?? "";
+  return /^.*?[.!?](?=\s|$)/.exec(first)?.[0] ?? first;
+};
+/** What it does this moment, and once it has ended what it found, or else its task. */
+export const helperLine = (h: Helper): string => (h.state === "working" ? helperNow(h) : (h.state === "failed" ? "Could not finish: " : "") + (reported(h.report) || helperTask(h)));
+/** What it does is one line; what it found may take two. */
+export const lineCut = (h: Helper): string => (h.state === "working" ? "block truncate" : "line-clamp-2 break-words");
 /** The line of a helper that is open: how it stands. Its task is just below. */
 export const helperStands = (h: Helper): string => (h.state === "working" ? h.doing || "At work" : ENDED[h.state][2]);
 
@@ -75,7 +84,7 @@ export const FleetCard = memo(function FleetCard({ helpers, past }: { helpers: H
                 <RankAvatar name={h.name} role={h.role} working={h.state === "working"} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{crewName(h.name)}</span>
-                  <span className="block truncate text-meta text-ink-2">{helperLine(h)}</span>
+                  <span className={lineCut(h) + " text-meta text-ink-2"}>{helperLine(h)}</span>
                 </span>
                 <HelperEnd helper={h} now={now} />
               </button>

@@ -71,7 +71,7 @@ export async function sticks() {
     return grown.join("; ");
   });
 
-  await flow("a thinking level picked with the mouse closes the menu and gives him the message box", "go-usage", async (page) => {
+  await flow("a thinking level picked with the mouse gives him the message box, and his next key closes the menu", "go-usage", async (page) => {
     const menu = page.getByRole("dialog", { name: "Choose a model" });
     const open = async () => {
       await page.getByRole("button", { name: /^Model:/ }).click();
@@ -83,10 +83,11 @@ export async function sticks() {
     await wait(300);
     assert.equal(await menu.isVisible(), true, "the keyboard closed it");
     await menu.getByRole("radio").nth(1).click();
-    await menu.waitFor({ state: "hidden" });
-    await wait(100);
+    await wait(300);
+    assert.equal(await menu.isVisible(), true, "the mouse closed it");
     assert.equal(await focused(page), "Message");
     await page.keyboard.type("and check it");
+    await menu.waitFor({ state: "hidden" });
     assert.equal(await box(page).inputValue(), "and check it");
   });
 }

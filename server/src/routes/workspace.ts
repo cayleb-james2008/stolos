@@ -45,7 +45,7 @@ function resolveWorkspace(store: Store, id: string): { root: string } | { status
       if (fs.statSync(folder).isDirectory()) return { root: fs.realpathSync(folder) };
     } catch {}
   }
-  return { status: 404, error: "Workspace folder not found" };
+  return { status: 404, error: "The project's folder was not found" };
 }
 
 function isMaskedEntry(root: string, abs: string, lexicalRel: string, isDir: boolean): boolean {
@@ -66,7 +66,7 @@ function isMaskedEntry(root: string, abs: string, lexicalRel: string, isDir: boo
 function listTree(root: string, rawDir: string): [number, unknown] {
   if (rawDir.includes("\0")) return [400, { error: "Bad directory path" }];
   const abs = resolveWithin(root, rawDir || ".");
-  if (!abs) return [403, { error: "Path escapes workspace" }];
+  if (!abs) return [403, { error: "That is outside the project" }];
   const relDir = toPosix(path.relative(root, abs));
   const normDir = relDir === "." ? "" : relDir;
   if (normDir && isMaskedEntry(root, abs, rawDir, true)) {
@@ -125,7 +125,7 @@ function listTree(root: string, rawDir: string): [number, unknown] {
 function readWorkspaceFile(root: string, rawPath: string): [number, unknown] {
   if (!rawPath || rawPath.includes("\0")) return [400, { error: "Missing file path" }];
   const abs = resolveWithin(root, rawPath);
-  if (!abs) return [403, { error: "Path escapes workspace" }];
+  if (!abs) return [403, { error: "That is outside the project" }];
   const rel = toPosix(path.relative(root, abs));
   const lexicalRel = toPosix(path.relative(root, path.resolve(root, rawPath)));
   if (!rel || rel === ".") return [400, { error: "Path is a folder" }];
@@ -159,7 +159,7 @@ function readWorkspaceFile(root: string, rawPath: string): [number, unknown] {
 function gitDiff(root: string, rawPath: string): [number, unknown] | Promise<[number, unknown]> {
   if (!rawPath || rawPath.includes("\0")) return [400, { error: "Missing file path" }];
   const abs = resolveWithin(root, rawPath);
-  if (!abs) return [403, { error: "Path escapes workspace" }];
+  if (!abs) return [403, { error: "That is outside the project" }];
   const lexicalRel = toPosix(path.relative(root, path.resolve(root, rawPath)));
   if (!lexicalRel) return [400, { error: "Path is a folder" }];
   if (isMaskedEntry(root, abs, lexicalRel, false)) {
@@ -258,7 +258,7 @@ export function createWorkspaceRoutes({ store }: { runs: Runs; store: Store }) {
     const isGit = parts[3] === "git" && (parts[4] === "status" || parts[4] === "diff");
     if (!isFiles && !isGit) return false;
     if (method !== "GET") {
-      sendJson(res, 405, { error: "Workspace routes are read-only" });
+      sendJson(res, 405, { error: "These files are for looking at only" });
       return true;
     }
     const id = decodeParam(parts[2]!);

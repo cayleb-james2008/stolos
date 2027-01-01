@@ -18,7 +18,7 @@ function resolveProject(store: Store, id: string): { root: string } | { status: 
       if (fs.statSync(folder).isDirectory()) return { root: fs.realpathSync(folder) };
     } catch {}
   }
-  return { status: 404, error: "Workspace folder not found" };
+  return { status: 404, error: "The project's folder was not found" };
 }
 
 function sendFrame(res: http.ServerResponse, event: string, data: unknown): void {
@@ -51,7 +51,7 @@ export function createTerminalRoutes({ runs, store }: { runs: Runs; store: Store
       }
       const status = boxStatus();
       if (!status.ready) {
-        sendJson(res, 503, { error: "Sandboxed terminal unavailable: " + status.missing.join("; ") });
+        sendJson(res, 503, { error: "The terminal cannot start here: " + status.missing.join("; ") });
         return true;
       }
       const shell = await runs.shells.open(id, resolved.root);

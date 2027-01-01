@@ -15,7 +15,7 @@ export type StreamOptions = {
 };
 
 const WINDOWS: Record<string, string> = { five_hour: "5-hour", seven_day: "weekly", seven_day_opus: "weekly Opus", seven_day_sonnet: "weekly Sonnet" };
-const SIGNED_OUT = "Claude Code is signed out. Run `claude` in a terminal, sign in there, and send your message again.";
+const SIGNED_OUT = "Claude is signed out. Open a terminal, type claude, press Enter and sign in there. Then send your message again.";
 const SIGN_IN = new Set(["authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required"]);
 const TELL_AFTER = 3;
 
@@ -167,7 +167,7 @@ export class ClaudeStream {
   private system(msg: any): void {
     if (msg.subtype === "compact_boundary") {
       const { trigger, post_tokens } = msg.compact_metadata ?? {};
-      if (trigger === "auto") this.opts.emit({ sessionUpdate: "notice", text: "The conversation had grown long, so Claude summed it up and goes on from there.", tone: "info", summed: true });
+      if (trigger === "auto") this.opts.emit({ sessionUpdate: "notice", text: "Summed up. It goes on from here.", tone: "info", summed: true });
       this.used(post_tokens ?? 0);
     } else if (/^model_refusal/.test(msg.subtype) && msg.content) {
       this.opts.emit({ sessionUpdate: "notice", text: String(msg.content), tone: "warn" });
