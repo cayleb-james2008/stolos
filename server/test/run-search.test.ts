@@ -210,3 +210,13 @@ test("run search follows a second session when the first is capped", () => {
   assert.deepEqual(res.results.map((r) => r.sessionId), ["a", "b"]);
   assert.equal(res.truncated, true);
 });
+
+test("a chat in OpenCode is found by its name, however many runs came after it, and its words are not looked for here", () => {
+  const entries = Array.from({ length: 150 }, (_, i) => ({ session: session("s" + i, "Run " + i, 1000 + i), events: [] as FleetEvent[] }));
+  const chat = { ...session("ses_old", "The garden fence", 1), inOpenCode: true as const };
+  let read = false;
+  const store = fakeStore([...entries, { session: chat, events: [] }]);
+  const found = searchRuns({ ...store, readEvents: (id: string, ...rest: []) => ((read ||= id === "ses_old"), store.readEvents(id, ...rest)) }, "garden fence");
+  assert.deepEqual(found.results.map((r) => [r.sessionId, r.kind]), [["ses_old", "Run"]]);
+  assert.equal(read, false);
+});
