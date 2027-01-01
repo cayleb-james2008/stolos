@@ -1,5 +1,5 @@
 // A terminal's shell lives with its run: it goes on while he looks elsewhere, its server can be reached, and it
-// ends on Stop, with the run, with Stolos, when long forgotten, or to make room for a newer one.
+// ends on Stop, with the run, with Stolos, or to make room for a newer one. Being quiet ends nothing.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
@@ -36,7 +36,7 @@ async function setup() {
   const run = async () => (await post("/api/sessions", { projectId })).session.id as string;
   /** One look at a run's terminal, as the drawer holds it open. */
   const look = async (id: string) => {
-    const seen = { pid: 0, said: "", numbers: [] as number[] };
+    const seen = { pid: 0, room: false, said: "", numbers: [] as number[] };
     const req = http.request({ host: "127.0.0.1", port: ctx.port, path: `/api/sessions/${id}/terminal/stream`, headers: { host: headers.host } }, (res) => {
       let buffer = "";
       res.on("data", (chunk) => {
@@ -45,7 +45,11 @@ async function setup() {
         for (const frame of frames) {
           const event = /^event: (\S+)/m.exec(frame)?.[1];
           const data = /^data: (.+)$/m.exec(frame)?.[1];
-          if (event === "ready") seen.pid = JSON.parse(data!).pid;
+          if (event === "ready") {
+            const ready = JSON.parse(data!);
+            seen.room = Boolean(ready.room);
+            seen.pid = ready.pid;
+          }
           if (event === "output") {
             const chunk = JSON.parse(data!);
             seen.said += chunk.data;
@@ -131,27 +135,65 @@ test("deleting the run ends its shell, and so does Stolos ending", { skip }, asy
   }
 });
 
-test("at most four shells live, and one that was forgotten for long ends", { skip }, async () => {
+test("a shell nobody looks at and that prints nothing stays", { skip }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-shells-"));
   const project = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-shell-"));
-  const shells = new Shells(dir, { idleMs: 1200, sweepMs: 100 });
+  // A day of the clock goes by at once.
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const shells = new Shells(dir);
   try {
-    const nothing = { output: () => {}, exit: () => {} };
-    const watched = await shells.open("watched", project);
-    const detach = shells.attach("watched", nothing);
+    const { pid } = await shells.open("quiet", project);
+    t.mock.timers.tick(24 * 3600_000);
+    await sleep(300);
+    assert.ok(alive(pid), "a quiet shell was stopped: a dev server that prints nothing is just that");
+  } finally {
+    shells.dispose();
+    for (const made of [dir, project]) fs.rmSync(made, { recursive: true, force: true });
+  }
+});
+
+test("eight shells live at once; the longest idle one makes room, and its terminal says why", { skip }, async () => {
+  const t = await setup();
+  try {
+    const ids: string[] = [];
     const pids: number[] = [];
-    for (const id of ["one", "two", "three"]) pids.push((await shells.open(id, project)).pid);
-    // Used just now, "one" is no longer the one longest idle.
-    shells.write("one", "true\n");
-    const fifth = await shells.open("five", project);
-    await until(() => !alive(pids[1]!), "the longest idle one did not make room");
-    assert.deepEqual([watched.pid, pids[0]!, pids[2]!, fifth.pid].map(alive), [true, true, true, true]);
-    // Printing keeps one; being looked at keeps one; the others are forgotten.
-    shells.write("one", "while true; do echo tick; sleep 0.2; done\n");
-    await until(() => !alive(pids[2]!) && !alive(fifth.pid), "a forgotten shell goes on for ever");
-    assert.deepEqual([watched.pid, pids[0]!].map(alive), [true, true]);
-    detach?.();
-    await until(() => !alive(watched.pid), "looked away from and quiet, it goes on for ever");
+    for (let i = 0; i < 8; i++) {
+      ids.push(await t.run());
+      const look = await t.look(ids[i]!);
+      pids.push(look.seen.pid);
+      look.away();
+      await sleep(30);
+    }
+    assert.ok(pids.every(alive), "fewer than eight may live");
+    const ninth = await t.look(await t.run());
+    await until(() => !alive(pids[0]!), "the longest idle one did not make room");
+    assert.ok(pids.slice(1).every(alive), "more than one went");
+    assert.equal(ninth.seen.room, false);
+    ninth.away();
+    const back = await t.look(ids[0]!);
+    assert.equal(back.seen.room, true, "it came back without a word");
+    assert.notEqual(back.seen.pid, pids[0]);
+    back.away();
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("when all are looked at, the one that has to go is told why at once", { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-shells-"));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-shell-"));
+  const shells = new Shells(dir);
+  try {
+    const told: unknown[] = [];
+    for (let i = 0; i < 8; i++) {
+      await shells.open("run-" + i, project);
+      shells.attach("run-" + i, { output: () => {}, exit: (said) => told.push([i, said.room]) });
+      await sleep(5);
+    }
+    await shells.open("run-8", project);
+    assert.deepEqual(told, [[0, true]]);
+    // Told already, so not again when it is opened anew.
+    assert.equal(shells.madeRoom("run-0"), false);
   } finally {
     shells.dispose();
     for (const made of [dir, project]) fs.rmSync(made, { recursive: true, force: true });

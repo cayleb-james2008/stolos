@@ -148,6 +148,22 @@ async function terminal() {
     await cursorIn(page, "Terminal command");
   }, { expected: /EventSource|Failed to load resource/ });
 }
+async function crowded() {
+  await flow("a shell that was stopped to make room for a newer one says so, looked at or not", "fix-verified", async (page) => {
+    let connects = 0;
+    await page.route("**/terminal/stream", (r) => {
+      const frame = (event, data) => "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
+      // First it goes while he looks at it; the next one finds that it went while he did not.
+      const body = ++connects === 1 ? frame("ready", { pid: 41 }) + frame("exit", { code: null, stopped: true, room: true }) : frame("ready", { pid: 43, room: true }) + frame("exit", { code: 0 });
+      return r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body });
+    });
+    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    const log = page.getByRole("log", { name: "Terminal output" });
+    await log.getByText("Stopped to make room for a newer one.").waitFor();
+    await page.getByRole("button", { name: "Restart terminal" }).click();
+    await log.getByText(/Stopped to make room for a newer one\. A new shell started here\./).waitFor();
+  }, { expected: /EventSource|Failed to load resource/ });
+}
 async function preview() {
   await flow("the preview is never white and silent: it says that nothing answers, and offers the page by name", "fix-verified", async (page) => {
     let there = false;
@@ -249,6 +265,7 @@ export async function side() {
   await edges();
   await room();
   await terminal();
+  await crowded();
   await preview();
   await git();
   await beside();

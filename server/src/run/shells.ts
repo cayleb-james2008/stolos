@@ -1,5 +1,5 @@
 // The shells of his terminals. One lives with its run: it goes on while he looks elsewhere, and ends on Stop, with the
-// run, with Stolos, when it was long forgotten, or to make room for a newer one.
+// run, with Stolos, or to make room for a newer one. Being quiet ends nothing: a dev server often prints nothing.
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,11 +10,10 @@ import { ensurePrivateDir } from "../util.ts";
 
 /** `n` counts what a shell has printed, so that a screen that looks again takes only what it has not seen. */
 export type Chunk = { stream: "stdout" | "stderr"; data: string; n: number };
-export type Looker = { output(chunk: Chunk): void; exit(said: { code: number | null; signal: string | null; stopped?: true }): void };
+/** `room`: it was stopped to make room for a newer one. */
+export type Looker = { output(chunk: Chunk): void; exit(said: { code: number | null; signal: string | null; stopped?: true; room?: true }): void };
 
-const MOST_ALIVE = 4;
-const IDLE_MS = 30 * 60_000;
-const SWEEP_MS = 60_000;
+const MOST_ALIVE = 8;
 const KEPT_CHUNKS = 200;
 const KEPT_BYTES = 64 * 1024;
 const KILL_GRACE_MS = 250;
@@ -28,17 +27,14 @@ type Shell = {
 
 export class Shells {
   private dir: string;
-  private idleMs: number;
   private live = new Map<string, Shell>();
   private opening = new Map<string, Promise<Shell>>();
-  private sweep: NodeJS.Timeout;
+  /** Runs whose shell made room while nobody looked: they are told when they look again. */
+  private dropped = new Set<string>();
   private closed = false;
 
-  constructor(dataDir: string, { idleMs = IDLE_MS, sweepMs = SWEEP_MS } = {}) {
+  constructor(dataDir: string) {
     this.dir = path.join(dataDir, "c");
-    this.idleMs = idleMs;
-    this.sweep = setInterval(() => this.forget(), sweepMs);
-    this.sweep.unref();
     process.once("exit", this.dispose);
   }
 
@@ -127,13 +123,20 @@ export class Shells {
     return this.live.get(id)?.control ?? null;
   }
 
-  stop(id: string): boolean {
+  /** Whether this run's shell was stopped to make room and it has not been told yet. */
+  madeRoom(id: string): boolean {
+    return this.dropped.delete(id);
+  }
+
+  stop(id: string, room?: true): boolean {
+    this.dropped.delete(id);
     const coming = this.opening.delete(id);
     const shell = this.live.get(id);
     if (!shell) return coming;
     shell.proc.kill("SIGTERM");
     setTimeout(() => shell.proc.kill("SIGKILL"), KILL_GRACE_MS).unref();
-    this.end(id, shell, { code: null, signal: "SIGTERM", stopped: true });
+    if (room && !shell.lookers.size) this.dropped.add(id);
+    this.end(id, shell, { code: null, signal: "SIGTERM", stopped: true, room });
     return true;
   }
 
@@ -148,16 +151,11 @@ export class Shells {
   /** The one longest idle goes first, and one somebody looks at only when all are looked at. */
   private makeRoom(): void {
     const order = [...this.live].sort(([, a], [, b]) => Number(a.lookers.size > 0) - Number(b.lookers.size > 0) || a.used - b.used);
-    for (const [id] of order.slice(0, Math.max(0, this.live.size - MOST_ALIVE + 1))) this.stop(id);
-  }
-
-  private forget(): void {
-    for (const [id, shell] of this.live) if (!shell.lookers.size && Date.now() - shell.used > this.idleMs) this.stop(id);
+    for (const [id] of order.slice(0, Math.max(0, this.live.size - MOST_ALIVE + 1))) this.stop(id, true);
   }
 
   dispose = (): void => {
     this.closed = true;
-    clearInterval(this.sweep);
     process.off("exit", this.dispose);
     this.opening.clear();
     for (const id of [...this.live.keys()]) this.stop(id);

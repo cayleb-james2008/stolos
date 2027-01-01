@@ -16,6 +16,7 @@ const STATUS_BADGE: Record<Status, [string, "quiet" | "good" | "warn" | "bad"]> 
   error: ["Unavailable", "warn"],
 };
 
+const MADE_ROOM = "Stopped to make room for a newer one.";
 const TONE: Record<Tone, string> = { "": "", good: "text-good", bad: "text-bad", warn: "text-warn", blue: "text-accent" };
 const STREAM: Record<TermLine["stream"], string> = { stdout: "text-ink", stderr: "text-bad", input: "text-ink-2", info: "text-ink-2" };
 const WAITING: Record<Status, string> = { connecting: "Run a command in the box", ready: "Run a command in the box", stopped: "Press Start for a new shell", error: "Press Start to try again" };
@@ -51,11 +52,12 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
 
     source.addEventListener("ready", (raw) => {
       if (!active) return;
-      const { pid = null } = JSON.parse((raw as MessageEvent).data) as { pid?: number };
+      const { pid = null, room } = JSON.parse((raw as MessageEvent).data) as { pid?: number; room?: boolean };
       change(sessionId, (now) => {
         // The same shell went on meanwhile. A new one starts under what the old one said, and says so.
         if (now.pid === pid) return {};
-        return { pid, seen: 0, lines: now.lines.length ? join(now.lines, "info", "\nA new shell started here.\n") : now.lines };
+        const why = room ? "\n" + MADE_ROOM + " A new shell started here.\n" : now.lines.length ? "\nA new shell started here.\n" : "";
+        return { pid, seen: 0, lines: why ? join(now.lines, "info", why) : now.lines };
       });
       setStatus("ready");
       setProblem("");
@@ -68,8 +70,9 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
         change(sessionId, (now) => ({ seen: n, lines: join(now.lines, stream === "stderr" ? "stderr" : "stdout", data) }));
       } catch {}
     });
-    source.addEventListener("exit", () => {
+    source.addEventListener("exit", (raw) => {
       if (!active) return;
+      if ((JSON.parse((raw as MessageEvent).data) as { room?: boolean }).room) append("info", "\n" + MADE_ROOM + "\n");
       setStatus("stopped");
       source.close();
     });

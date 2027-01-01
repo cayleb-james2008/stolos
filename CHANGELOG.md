@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 - **The terminal keeps running.** Looking at another tab or another run no longer ends its shell: a server you started
   there goes on, Preview reaches it, and what it printed meanwhile is there when you come back. It ends on Stop, with
-  the run, when Stolos closes, or after 30 quiet minutes you did not look. Four can run at once.
+  the run or when Stolos closes. Eight can run at once; a ninth stops the one longest unused, and that terminal says so.
 - **Choosing is instant.** Menus stand there in full at once, and the model, the thinking level and the permission you
   pick show the moment you pick them; one the server refuses goes back and says why.
 - **Every gap beside an edge can be grabbed.** The strips cover the whole empty room between two parts of the window, so a

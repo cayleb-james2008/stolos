@@ -61,7 +61,7 @@ export function createTerminalRoutes({ runs, store }: { runs: Runs; store: Store
         connection: "keep-alive",
         "x-accel-buffering": "no",
       });
-      sendFrame(res, "ready", { pid: shell.pid, cwd: shell.cwd, boxed: true });
+      sendFrame(res, "ready", { pid: shell.pid, cwd: shell.cwd, boxed: true, room: runs.shells.madeRoom(id) });
       const ping = setInterval(() => {
         if (!res.destroyed && !res.writableEnded) res.write(": ping\n\n");
       }, 15_000);
