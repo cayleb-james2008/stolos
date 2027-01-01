@@ -9,7 +9,7 @@ import { useUi } from "@/app/ui";
 import { useFlow } from "@/app/useFlow";
 import { useFollow } from "@/app/useFollow";
 import { usePresence } from "@/lib/motion";
-import { liveLine, pendingAsks, turnChecks, WAITING } from "@/lib/run-view";
+import { liveLine, openQuestions, pendingAsks, turnChecks, WAITING } from "@/lib/run-view";
 import type { Item, RunState } from "@/lib/run-state";
 import { Agent, Answered, Notice, plainSaid, You } from "./Items.tsx";
 import { Copy } from "@/components/ui/Copy";
@@ -63,7 +63,7 @@ function Under({ items, at, models, last }: { items: Item[]; at: number; models:
 function Row({ item, run, sessionId }: { item: Exclude<Item, { kind: "agent" }>; run: RunState; sessionId: string }) {
   switch (item.kind) {
     case "you":
-      return <You item={item} />;
+      return <You item={item} sessionId={sessionId} />;
     case "work":
       return <WorkLine item={item} sessionId={sessionId} />;
     case "fleet":
@@ -107,7 +107,11 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
   const items = run.items.slice(-shown);
   const lastAnswer = items.findLast((i) => i.kind === "agent" && i.end)?.id;
   const asks = pendingAsks(run);
+  const questions = openQuestions(run);
+  const next = questions.length > 1 ? questions[0]!.id : null;
   const live = asks.length ? null : liveLine(run);
+  /** The last row that is not one he added: what the agent says above a waiting message still streams. */
+  const tail = items.findLastIndex((x) => !(x.kind === "you" && x.steer));
   // While helpers work their card is the live thing, not this line.
   const now = live === WAITING ? null : live;
   const send = useMemo(() => (run.running ? null : (text: string) => void actions.send(text, [])), [actions, run.running]);
@@ -129,14 +133,14 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
           {(hasEarlier || run.items.length > shown) && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}
           {items.map((item, i) => (
             <div key={item.id} data-row={item.kind} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "") + (item.kind === "agent" ? " group/answer" : "")}>
-              {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === items.length - 1} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} />}
+              {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === tail} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} />}
               {item.kind === "agent" && item.end && <Under items={items} at={i} models={models} last={item.id === lastAnswer} />}
             </div>
           ))}
           {/* What waits for him and what happens now stay last. New rows come out from behind them. */}
           {(asks.length > 0 || now) && (
             <div ref={foot} data-foot className="relative z-1 flex flex-col gap-4 bg-surface before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-linear-to-t before:from-surface before:to-transparent">
-              {asks.map((a) => <div key={a.id} className="enter"><AskCard ask={a} /></div>)}
+              {asks.map((a) => <div key={a.id} className="enter"><AskCard ask={a} next={a.id === next} /></div>)}
               {now && (
                 <div data-now className="enter flex items-center gap-2.5 text-meta text-ink-2">
                   <RankAvatar name="coordinator" rank="commander" working />

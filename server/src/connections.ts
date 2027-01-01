@@ -30,6 +30,8 @@ export type ConnectionInfo = {
   name: string;
   engine?: EngineKind;
   state: 'ready' | 'needs-key' | 'signed-out' | 'error';
+  /** The program it runs on is not on this computer. */
+  missing?: boolean;
   note?: string;
   models: ModelInfo[];
   usage?: QuotaMeter[];
@@ -183,6 +185,7 @@ export class Connections {
       return {
         id, name: 'ChatGPT', engine: 'fx', state: signedIn ? 'ready' : 'signed-out',
         note: signedIn ? undefined : 'Sign in to ChatGPT in fx.', models: strip(await this.#catalog(id)),
+        ...(signedIn || resolveAdapter('fx', { env: this.#env }) ? {} : { missing: true }),
       };
     }
     if (ACP_IDS.has(id)) {

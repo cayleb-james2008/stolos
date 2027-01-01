@@ -41,7 +41,7 @@ export function MemoryTab({ run, vaultPath, lessons }: { run: RunState; vaultPat
             <Line icon={Sparkle}>{plural(run.memory.skills, "skill")} to choose from</Line>
             {run.memory.indexStats && (
               <Line icon={Database}>
-                Local index: {plural(run.memory.indexStats.docs, "note")} ({run.memory.indexStats.ms} ms)
+                {plural(run.memory.indexStats.docs, "note")}
               </Line>
             )}
           </ul>

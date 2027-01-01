@@ -186,6 +186,10 @@ export class Runs {
     return this.run(id).steer(text, normalizePromptImages(rawImages));
   }
 
+  takeBack(id: string, add: string) {
+    return this.run(id).takeBack(add);
+  }
+
   cancel(id: string) {
     this.rec(id);
     return this.runs.get(id)?.cancel() ?? { ok: true };

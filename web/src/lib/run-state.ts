@@ -7,8 +7,8 @@ import { applyEvent } from "./run-events.ts";
 
 export type Item =
   /** `sent`: on the screen already, and still on its way to the server. `add` names what he added to running work,
-   *  which `waits` until the engine has taken it. */
-  | { kind: "you"; id: string; text: string; images?: PromptImage[]; steer?: boolean; sent?: boolean; add?: string; waits?: boolean }
+   *  which `waits` until the engine has taken it; `held` while it has not even left for the engine and he can take it back. */
+  | { kind: "you"; id: string; text: string; images?: PromptImage[]; steer?: boolean; sent?: boolean; add?: string; waits?: boolean; held?: boolean; takenAt?: number }
   /** `end` stands on the last words of an answer that is complete: which model gave it, and in how long. */
   | { kind: "agent"; id: string; text: string; end?: { ms: number; model?: string; connection?: string } }
   | { kind: "work"; id: string; steps: ToolState[]; startedAt: number; endedAt: number; turnId: string; pictures?: string[] }
@@ -39,6 +39,8 @@ export type RunState = {
   running: boolean;
   turnId: string;
   turnStartedAt: number;
+  /** The last thing the main agent did was write words. */
+  writing: boolean;
   /** His words for the running turn have arrived, so more words steer it. */
   heard: boolean;
   turns: number;
@@ -57,7 +59,7 @@ export type RunState = {
 export function emptyRun(): RunState {
   return {
     items: [], toolAt: {}, asks: {}, helpers: {}, checks: [], changes: {},
-    results: {}, plan: [], skills: [], memory: null, usage: null, noted: [], running: false, turnId: "", turnStartedAt: 0, heard: false, turns: 0,
+    results: {}, plan: [], skills: [], memory: null, usage: null, noted: [], running: false, turnId: "", turnStartedAt: 0, writing: false, heard: false, turns: 0,
     stopped: false, aside: null, stopping: false, configOptions: [], swarmPosts: [], intakeSpec: null, wrappedUp: false, seq: 0,
   };
 }

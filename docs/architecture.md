@@ -142,7 +142,9 @@ Stop works in every phase. While the agent works, what you type steers the same 
 over it begins the next one. Such an addition is `turn.steered` with its own `id`, and the chat says it
 still waits until `turn.taken` names it: when the engine answers that it took it in, or when the prompt
 that carries it goes out. A picture goes with it where the engine takes one in the middle of its work
-(Claude Code); otherwise it waits for the next prompt. When you press Stop, what no engine has taken goes out at once as one next
+(Claude Code); otherwise it waits for the next prompt. One that waits in Stolos itself is `turn.held`, and
+only that one can be taken back (`POST takeback`): `turn.withdrawn` removes it from the chat and from
+everything that reads what you said. When you press Stop, what no engine has taken goes out at once as one next
 message (`user.message` with `again`, the ids it stands for, `run/added.ts`); a second Stop ends that
 too. A run that is closed, a lost engine and a practice run send nothing by themselves.
 
@@ -278,7 +280,7 @@ Each event is numbered, logged and sent over `GET /api/events`. Removal events a
 | Group | Types |
 | --- | --- |
 | Runs | `session.created`, `session.updated`, `session.info`, `session.error`, `session.removed`, `project.removed` |
-| Turn | `user.message`, `turn.started`, `turn.steered`, `turn.taken`, `turn.ended`, `turn.cancelled`, `turn.resumed` |
+| Turn | `user.message`, `turn.started`, `turn.steered`, `turn.held`, `turn.withdrawn`, `turn.taken`, `turn.ended`, `turn.cancelled`, `turn.resumed` |
 | Agent | `message.delta`, `thought.delta`, `tool.call`, `tool.update`, `tool.pictures`, `plan`, `helper`, `memory`, `noted` |
 | Waiting | `ask`, `ask.done` |
 | Proof | `check`, `changes`, `result` |
@@ -299,7 +301,7 @@ POST bodies must be `application/json`.
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/git/diff`, `/terminal/stream` |
-| `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/stop` |
+| `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `takeback`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/stop` |
 
 ## Your data
 

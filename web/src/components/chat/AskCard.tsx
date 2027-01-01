@@ -12,11 +12,13 @@ import { Markdown } from "@/lib/markdown";
 import { fadeOut } from "@/lib/motion";
 import { askerName, crewName } from "@/lib/people";
 import type { AskState } from "@/lib/run-state";
+import { SKIPPED } from "@/lib/run-view";
 import { cn } from "@/lib/utils";
 
 const DELETES = /(^|[;&|\s])(rm|rmdir|shred|truncate)\s|git\s+(clean|reset\s+--hard|push\s+[^;&|]*(--force|-f\b))|\bdrop\s+(table|database)\b/i;
 
-export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) {
+/** `next`: several questions wait, and what he sends from the message box answers this one. */
+export function AskCard({ ask, compact, next }: { ask: AskState; compact?: boolean; next?: boolean }) {
   const { actions, showAsk } = useUi();
   // Below this width the panel covers the chat, so it has to carry the command itself.
   const covering = useMediaQuery("(max-width: 1099px)");
@@ -42,6 +44,8 @@ export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) 
     answered.current = true;
     if (!(await actions.answer(ask.id, choice, words))) setBusy((answered.current = false));
   };
+  const skips = ask.kind === "question" && ask.freeText;
+  const skip = () => void answer("reply", SKIPPED);
   const reply = (e: FormEvent) => {
     e.preventDefault();
     if (text.trim()) void answer("reply", text.trim());
@@ -78,14 +82,17 @@ export function AskCard({ ask, compact }: { ask: AskState; compact?: boolean }) 
         </div>
       )}
       {rows && <div className="pb-1"><OptionRows options={ask.options.map((o) => ({ title: o.label, text: o.text, pick: o.pick }))} off={busy} picked={() => false} onPick={(_, i) => void answer(ask.options[i]!.id)} /></div>}
-      <div className="flex flex-wrap gap-2 empty:hidden">
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
         {!rows && ask.options.map((o) => (
           <Button key={o.id} size={compact ? "sm" : "md"} disabled={busy} variant={o.tone === "danger" ? "danger" : o.tone === "primary" ? "primary" : "outline"} onClick={() => void answer(o.id)}>
             {o.label}
           </Button>
         ))}
+        {next && <p className="mr-auto text-meta text-ink-2">What you send answers this one</p>}
+        {skips && <Button variant="ghost" size="sm" disabled={busy} onClick={skip} className="ml-auto text-ink-3">Skip</Button>}
       </div>
-      {full && ask.freeText && (
+      {/* A question takes his words from the message box; a card that asks for his yes has its own field. */}
+      {full && ask.freeText && ask.kind !== "question" && (
         <form onSubmit={reply} className="flex gap-2">
           <input className="field" value={text} onChange={(e) => setText(e.target.value)} disabled={busy} aria-label={"Your answer to " + crewName(who)} placeholder="Or answer in your own words" />
           <Button size="md" type="submit" disabled={busy || !text.trim()}>Reply</Button>

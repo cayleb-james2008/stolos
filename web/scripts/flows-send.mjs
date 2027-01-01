@@ -41,7 +41,7 @@ export async function sending() {
     await page.route("**/o1/prompt", (route) => { answer = route; });
     const mine = page.locator('[data-row="you"]').getByText("Is it done?");
     await go(page, "Why the PDF is cut off");
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     await box(page).fill("Is it done?");
     await box(page).press("Enter");
     await mine.waitFor({ timeout: 400 });
@@ -58,7 +58,7 @@ export async function sending() {
     await page.getByRole("alert").getByText("Could not send").waitFor();
     assert.equal(await page.getByRole("button", { name: "Stop" }).count(), 1, "this run still works");
     await go(page, "Why the PDF is cut off");
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     assert.equal(await box(page).inputValue(), "Is it done?");
     assert.equal(await mine.count(), 0);
   }, { expected: /409/ });
@@ -89,7 +89,7 @@ export async function sending() {
       assert.ok(names[0] && names[0] === names[1], "the same name both times");
       await page.unroute("**/prompt");
       server.emit("turn.ended", { turnId: "t" + words.length, stopReason: "end_turn" });
-      await page.getByRole("button", { name: "Send" }).waitFor();
+      await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     }
   }, { expected: /ERR_FAILED/ });
 
@@ -149,7 +149,7 @@ export async function sending() {
     await often(page.getByRole("button", { name: "Send" }));
     assert.deepEqual([posts("/steer"), posts("/cancel")], [1, 0]);
     await page.getByRole("button", { name: "Stop" }).click();
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     assert.equal(posts("/cancel"), 1);
   });
 
@@ -159,13 +159,13 @@ export async function sending() {
     const answers = [];
     await page.route("**/steer", (route) => answers.push(route));
     await go(page, "Why the PDF is cut off");
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     await go(page, "Add CSV export to reports");
     await page.getByRole("button", { name: "Stop" }).waitFor();
     for (const words of ["Also the totals", "And in bold"]) {
       await box(page).fill(words);
       await box(page).press("Enter");
-      await row(words).getByText("Still waits").waitFor({ timeout: 400 });
+      await row(words).getByText("Waiting", { exact: true }).waitFor({ timeout: 400 });
     }
     assert.equal(await box(page).inputValue(), "");
     server.emit("turn.steered", { text: "Also the totals", id: "a1" });
@@ -175,17 +175,17 @@ export async function sending() {
     await page.waitForTimeout(200);
     assert.equal(await rows.filter({ hasText: /totals|bold/ }).count(), 2);
     server.emit("turn.taken", { ids: ["a1"] });
-    await row("Also the totals").getByText("Still waits").waitFor({ state: "detached" });
-    assert.equal(await row("And in bold").getByText("Still waits").count(), 1);
+    await row("Also the totals").getByText("Waiting", { exact: true }).waitFor({ state: "detached" });
+    assert.equal(await row("And in bold").getByText("Waiting", { exact: true }).count(), 1);
     await page.getByRole("button", { name: "Stop" }).click();
     // As the server does it: the old work has ended before what was left over starts again.
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     server.emit("user.message", { text: "And in bold", again: ["a2"] });
     server.emit("turn.started", { turnId: "t9" });
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
     await page.waitForTimeout(200);
     assert.equal(await row("And in bold").count(), 1);
-    assert.equal(await row("And in bold").getByText("Still waits").count(), 0);
+    assert.equal(await row("And in bold").getByText("Waiting", { exact: true }).count(), 0);
     await box(page).fill("One more");
     await box(page).press("Enter");
     // Bounded, so that a send that never leaves is said instead of holding up every flow after this one.
@@ -287,7 +287,7 @@ export async function sending() {
     assert.equal(await mine.count(), 1);
     assert.equal(await page.getByText(/Could not send/).count(), 0);
     server.emit("turn.ended", { turnId: "t9", stopReason: "end_turn" });
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     await box(page).fill("And the yearly one?");
     await box(page).press("Enter");
     await page.getByRole("alert").getByText("Could not send: Stolos does not answer.").waitFor();

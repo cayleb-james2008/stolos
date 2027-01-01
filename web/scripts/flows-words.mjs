@@ -118,12 +118,12 @@ export async function talking() {
 
   await flow("a half-written message he comes back to goes on at its end", "big-job", async (page) => {
     await go(page, "Why the PDF is cut off");
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     await say(page, "first half");
     await go(page, "Add CSV export to reports");
     await page.getByRole("button", { name: "Stop" }).waitFor();
     await go(page, "Why the PDF is cut off");
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     await say(page, " second half");
     assert.equal(await box(page).inputValue(), "first half second half");
     await page.reload();
@@ -283,7 +283,7 @@ export async function talking() {
     server.emit("turn.started", { turnId: "h2" });
     await stop.waitFor();
     await press(stop);
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     await page.waitForTimeout(300);
     await said("stop, later", " and the footer");
   });

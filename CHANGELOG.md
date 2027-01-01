@@ -13,7 +13,20 @@ All notable changes to this project are documented here. The format follows
   request, the earlier ones, then what is not committed yet. The run list keeps its width; the chat gives way to
   640 px, then the side to 360 px. Escape in the message box stops the work whatever is open, and after a click on a
   tab what you type goes into the message box (on Terminal, into its command line).
-
+- **Memory says how many notes there are**, without milliseconds, and a connection whose program is not installed says
+  “Not installed” instead of “Signed out”.
+- **Your own messages have Copy**, on hover or from the keyboard.
+- **No more “Thinking” while it writes** when a message of yours is waiting.
+- **The time under an answer** counts from the message it answers, not from the start of all the work.
+- **A waiting message can be taken back** while it has not left for the agent yet; its words return to the box.
+- **Questions are harder to answer by accident.** Choices look like buttons, the message box is the one place for your
+  own words (with several open, one card says it is the one they answer), and a question can be skipped.
+- **Stop stays.** While it works Stop is its own button left of Send, also with words in the box; Send never moves
+  or turns into anything else.
+- **Talking at Settings types nowhere.** It opens with the cursor in no field, and a key box is hidden as you type
+  without being a password field, so no browser offers to save the key.
+- **A click on the memory ring no longer sums up.** It opens a small card that says how full the memory is, and only
+  its button sums up.
 - **`@` finds a file.** Type it anywhere in a message and the project's files are listed by name, best match first;
   arrows, Enter or Tab put the path in, Escape or a click elsewhere closes the list. Secrets and files Git ignores
   are never listed, and an e-mail address or a package name does not open it.

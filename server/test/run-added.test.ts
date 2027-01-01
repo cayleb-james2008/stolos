@@ -136,3 +136,34 @@ test("Claude Code takes a picture in the middle of its work", { skip }, async (t
   assert.equal(f.of("turn.ended").length, 1);
   assert.equal(f.of("turn.taken").flatMap((e) => e.ids).length, 1);
 });
+
+test("what waits here can be taken back and never reaches the engine; what the engine has cannot", { skip }, async (t) => {
+  const f = await fixture(t, { flags: ["refuse-steer"] });
+  await f.runs.prompt(f.id, f.script({ do: [{ say: "working" }, { sleep: 700 }] }));
+  await f.until(() => f.of("message.delta").length, "the work");
+  await f.runs.steer(f.id, "also check the cart");
+  await f.until(() => f.of("turn.held").length, "it is held here");
+  const [{ id }] = f.of("turn.steered");
+  assert.deepEqual(f.of("turn.held").map((e) => e.id), [id]);
+  await f.runs.takeBack(f.id, id);
+  assert.deepEqual(f.of("turn.withdrawn").map((e) => e.id), [id]);
+  await assert.rejects(async () => f.runs.takeBack(f.id, id), /already gone/);
+  await f.until(ends(f, 1), "the end");
+  assert.equal(f.of("turn.ended")[0]!.unheard, undefined);
+  assert.deepEqual(f.of("turn.taken"), []);
+  await f.go("And now?");
+  assert.doesNotMatch(sent(f).join("\n"), /cart/);
+  assert.doesNotMatch(handover(run(f).log)!, /cart/);
+  assert.deepEqual(cutOff(run(f).log.filter((e: { type: string }) => e.type !== "turn.ended").slice(0, 4)), [f.of("user.message")[0]!.text]);
+});
+
+test("words the engine is taking cannot be taken back", { skip }, async (t) => {
+  const f = await fixture(t);
+  await f.runs.prompt(f.id, f.script({ do: [{ say: "working" }, { sleep: 700 }] }));
+  await f.until(() => f.of("message.delta").length, "the work");
+  await f.runs.steer(f.id, "also check the cart");
+  await f.until(() => f.notes("steer").length, "his words at fx");
+  assert.deepEqual(f.of("turn.held"), []);
+  await assert.rejects(async () => f.runs.takeBack(f.id, f.of("turn.steered")[0]!.id), /already gone/);
+  await f.until(ends(f, 1), "the end");
+});

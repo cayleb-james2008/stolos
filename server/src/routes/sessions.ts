@@ -69,6 +69,9 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
         }
       case "cancel":
         return ok(runs.cancel(id));
+      case "takeback":
+        if (typeof body.id !== "string") return bad("Missing id");
+        return ok(runs.takeBack(id, body.id));
       case "answer":
         if (typeof body.id !== "string" || typeof body.choice !== "string") return bad("Missing id or choice");
         return ok(runs.answer(id, body.id, body.choice, text(body.text)));

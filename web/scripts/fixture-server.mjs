@@ -170,6 +170,7 @@ export function fixtureServer() {
       emit("turn.steered", { text: body.text, id: added, images: body.images }, id);
       emit("turn.taken", { ids: [added] }, id);
     }
+    if (action === "takeback") emit("turn.withdrawn", { id: body.id }, id);
     if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" }, id);
     // As the real one: it answers when the check is over.
     if (action === "check") {

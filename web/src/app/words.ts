@@ -31,6 +31,8 @@ function onKey(e: KeyboardEvent, clicked: boolean): void {
     if (!open.length) toMessageBox();
     return;
   }
+  // Settings takes no words he did not click into place: dictation must not land in a key box.
+  if (open[0]?.hasAttribute("data-plain")) return;
   // The key that is down goes wherever the keyboard is put now.
   const field = open[0]?.querySelector<HTMLInputElement>(FIELD);
   if (field) return field.focus();

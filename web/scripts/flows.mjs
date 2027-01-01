@@ -8,6 +8,8 @@ import { sending } from "./flows-send.mjs";
 import { starting } from "./flows-start.mjs";
 import { talking } from "./flows-words.mjs";
 import { atFiles } from "./flows-at.mjs";
+import { asking } from "./flows-ask.mjs";
+import { chat } from "./flows-chat.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
 import { screen } from "./flows-screen.mjs";
 import { side } from "./flows-side.mjs";
@@ -22,6 +24,8 @@ try {
   await starting();
   await talking();
   await atFiles();
+  await asking();
+  await chat();
   await screen();
   await side();
   await sideTools();
@@ -41,7 +45,7 @@ try {
     await page.getByText("Use March as the example").first().waitFor();
     assert.equal(sent(calls, "/steer").text, "Use March as the example");
     await page.getByRole("button", { name: "Stop" }).click();
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     assert.ok(calls.some(([p]) => p.endsWith("/cancel")));
   });
 

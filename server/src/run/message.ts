@@ -4,7 +4,7 @@ import { commandFile } from "../commands.ts";
 import { preloadPromptFiles } from "../preload.ts";
 import type { PromptImage, SessionRec } from "../types.ts";
 import type { Agent } from "./agent.ts";
-import { alongWith, unheardIn } from "./heard.ts";
+import { alongWith, once, unheardIn } from "./heard.ts";
 import { splitRequest } from "./crew.ts";
 import { takeCompacted } from "./session.ts";
 import { asksAboutProject, learnedPart, LOOK_FIRST, REMINDER } from "./prompt.ts";
@@ -51,7 +51,7 @@ function orderLine(shared: Shared, rec: SessionRec, project: string, message: st
   } catch {
     log = [];
   }
-  const seen = log.filter((e) => e.type === "user.message" || e.type === "turn.steered");
+  const seen = once(log).filter((e) => e.type === "user.message" || e.type === "turn.steered");
   const current = message.trim();
   for (let i = seen.length - 1; i >= 0; i--) {
     if (seen[i]!.type === "user.message" && String(seen[i]!.data.text ?? "").trim() === current) {

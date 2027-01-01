@@ -41,6 +41,19 @@ export class Additions {
 
   queue(text: string, id?: string, images: PromptImage[] = []): void {
     this.queued.push({ text, id, images });
+    // It is still here, not with an engine: he may take it back.
+    if (id && this.open.has(id)) this.emit("turn.held", { turnId: this.turnId, id });
+  }
+
+  /** He takes one back: only what waits here, never what an engine has. Null when it is gone. */
+  takeBack(id: string): Word | null {
+    const at = this.queued.findIndex((one) => one.id === id);
+    const word = this.open.get(id);
+    if (at < 0 || !word) return null;
+    this.queued.splice(at, 1);
+    this.open.delete(id);
+    this.emit("turn.withdrawn", { turnId: this.turnId, id });
+    return word;
   }
 
   /** The words that go out with the next prompt. */

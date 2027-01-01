@@ -42,10 +42,6 @@
   .pill { transition: translate var(--travel) var(--glide); }
   .pills:has(:focus-visible) > .pill { transition: none; }
 
-  /* One button, two jobs: the arrow gives way to the square. */
-  .turn > * { transition: opacity var(--press) var(--ease), scale var(--press) var(--ease); }
-  .turn > [data-off] { scale: 0.6; }
-
   @starting-style {
     dialog.sheet[open], dialog.sheet[open]::backdrop { opacity: 0; }
     dialog.sheet[open] { translate: 0 6px; }

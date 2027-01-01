@@ -251,6 +251,8 @@ export type ConnectionInfo = {
   id: ConnectionId;
   name: string;
   state: "ready" | "needs-key" | "signed-out" | "error";
+  /** The program it runs on is not on this computer. */
+  missing?: boolean;
   note?: string;
   models: ModelInfo[];
   usage?: QuotaMeter[];
