@@ -203,7 +203,7 @@ export class Run extends Session {
     const left = leftOver(this.log, unheard, outcome.stopReason === "refusal" && this.delivery.refused?.words !== false);
     // After Stop or a failure he writes again anyway; here he would wait for something nobody does.
     if (left.unheard && outcome.stopReason === "end_turn") this.emit("notice", { text: LATE, tone: "warn" });
-    this.emit("turn.ended", { turnId: turn.id, ...outcome, ...left });
+    this.emit("turn.ended", { turnId: turn.id, ...outcome, ...left, model: this.rec().model, connection: this.rec().connection });
     fireHook(() => this.shared.hooks.afterTurn({ sessionId: this.id, turnId: turn.id, project: this.agent.project().path, prompt: turn.words[0] ?? "", rec: this.rec() }, outcome));
     this.turn = null;
     this.move("closing");

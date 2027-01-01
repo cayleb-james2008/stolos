@@ -254,7 +254,7 @@ export default function App() {
                     <StartHello target={startTarget.target} current={project} projects={state.projects} onPick={(p) => startTarget.pick({ name: p.name, path: p.path })} onAdd={() => { setSheet(null); setAdding(true); }} />
                   </div>
                 ) : (
-                  <Chat key={session.id} sessionId={session.id} run={run} hasEarlier={hasEarlier} loadEarlier={loadEarlier} />
+                  <Chat key={session.id} sessionId={session.id} run={run} models={connections.connections} hasEarlier={hasEarlier} loadEarlier={loadEarlier} />
                 )}
                 <div ref={dock} className={cn("relative z-1 mx-auto w-full max-w-190 shrink-0 px-3 pb-3 sm:px-5", !empty && "sm:pb-5")}>
                   {errorNote}

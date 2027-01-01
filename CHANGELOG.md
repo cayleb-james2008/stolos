@@ -44,6 +44,8 @@ All notable changes to this project are documented here. The format follows
   card. A card that asks for your yes takes no words; what you send then is added to the work as before.
 - **A second run in the same folder starts at once.** The "is working in this folder" card and the wait are
   gone; the chat says in one line which run works there too, and that the result can include its changes.
+- **Copy an answer or a block of code with one press.** Beside the answer's button it says quietly which model
+  gave it, and in how long.
 - **You see what finished while you were away.** Its run has a dot in the list until you open it, also after a
   reload, and a run with words you typed and did not send has a small pencil.
 - **You can add a picture while it works.** Claude Code takes it in the middle; with other engines it says

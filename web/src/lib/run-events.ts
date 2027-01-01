@@ -77,6 +77,17 @@ function putHelper(s: RunState, h: Helper): void {
   s.items[at] = { ...item, helpers: known ? item.helpers.map((x) => (x.id === h.id ? h : x)) : [...item.helpers, h] };
 }
 
+/** The last words of the answer that just ended get its model and time. */
+function answered(s: RunState, at: number, d: any): void {
+  for (let i = s.items.length - 1; i >= 0; i--) {
+    const item = s.items[i]!;
+    if (item.kind === "you" && !item.steer) return;
+    if (item.kind !== "agent") continue;
+    s.items[i] = { ...item, end: { ms: s.turnStartedAt ? at - s.turnStartedAt : 0, ...(d.model ? { model: String(d.model), connection: String(d.connection ?? "") } : {}) } };
+    return;
+  }
+}
+
 /** The turn is over: nothing may still look busy or waiting. */
 function closeTurn(s: RunState, at: number): void {
   s.running = false;
@@ -130,6 +141,7 @@ const handlers: Record<string, Handler> = {
   },
   "turn.ended": (s, ev, d) => {
     closeTurn(s, ev.at);
+    answered(s, ev.at, d);
     if (d.stopReason === "cancelled") s.stopped = true;
     const why = d.error ?? (d.stopReason === "connection_lost" ? "The engine stopped before the request was finished." : "");
     if (!why) return;
