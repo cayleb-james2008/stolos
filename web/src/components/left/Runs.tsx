@@ -32,6 +32,15 @@ function RunMark({ status, unseen, left, updatedAt }: Pick<SessionRec, "status" 
   return unseen ? <Dot tone="good" label="Finished" /> : null;
 }
 
+/** In the place of the time, while it stands still for him or ended without being done. */
+function inWords({ status, left, updatedAt }: Pick<SessionRec, "status" | "left" | "updatedAt">): [string, string] | null {
+  if (status === "attention") return ["needs you", "text-warn"];
+  if (status === "running") return null;
+  const why = status === "error" ? STANDS.failed : left && Date.now() - updatedAt < LEFT_MS ? left : "";
+  if (!why) return null;
+  return why === STANDS.check ? ["check fails", "text-bad"] : why === STANDS.failed ? ["error", "text-bad"] : [why, "text-ink-2"];
+}
+
 /** What a folded group shows: the most urgent state inside it. It asks him, then works, then is over and not seen. */
 function FoldedMark({ runs, openId }: { runs: SessionRec[]; openId: string | null }) {
   const over = runs.filter((r) => r.unseen && r.id !== openId);
@@ -51,16 +60,17 @@ function RunRow({ run, open, unsent, now, onOpen, onEdit }: { run: SessionRec; o
   const { actions } = useUi();
   const title = runTitle(run.title);
   const free = useFreeing(run.id);
+  const words = inWords(run);
   return (
     <li data-id={run.id} className={cn("row group relative gap-0", open && "bg-surface shadow-sheet hover:bg-surface")}>
-      <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className={cn("flex h-8 min-w-0 flex-1 items-center rounded-control pl-2 text-left pointer-coarse:h-11", free ? "pr-28 pointer-coarse:pr-38" : "pr-10 pointer-coarse:pr-21")}>
+      <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className={cn("flex h-8 min-w-0 flex-1 items-center rounded-control pl-2 text-left pointer-coarse:h-11", free ? "pr-28 pointer-coarse:pr-38" : words ? "pr-22 pointer-coarse:pr-32" : "pr-10 pointer-coarse:pr-21")}>
         <span className="grid w-6 shrink-0 place-items-start"><RunMark {...run} unseen={run.unseen && !open} /></span>
         <span className={cn("min-w-0 flex-1 truncate", open ? "text-ink" : "text-ink-2", run.unseen && !open && "font-medium text-ink")}>{title}</span>
         {unsent && <Pencil role="img" aria-label="Not sent yet" className="ml-1.5 size-3.5 shrink-0 text-icon" />}
       </button>
       {free
         ? <span role="status" className="pointer-events-none absolute right-9 text-xs text-ink-2 pointer-coarse:right-12">{free === "busy" ? "Summing up…" : "Summed up"}</span>
-        : <span aria-hidden="true" className="pointer-events-none absolute right-2.5 text-xs text-ink-3 tabular-nums group-focus-within:opacity-0 pointer-coarse:right-12 pointer-fine:group-hover:opacity-0">{timeAgo(run.updatedAt, now)}</span>}
+        : <span aria-hidden="true" className={cn("pointer-events-none absolute right-2.5 text-xs tabular-nums group-focus-within:opacity-0 pointer-coarse:right-12 pointer-fine:group-hover:opacity-0", words?.[1] ?? "text-ink-3")}>{words?.[0] ?? timeAgo(run.updatedAt, now)}</span>}
       <span className="absolute right-0">
         <Menu below label={"Options for " + title} triggerClass={MORE} trigger={<Ellipsis className="size-4" aria-hidden="true" />}>
           {(close) => (

@@ -5,15 +5,20 @@ import { leftOf } from "../src/run/left.ts";
 import { bad, fixture, good, goodEdit, skip } from "./run-harness.ts";
 
 test("how a turn ended, in the words that chats of OpenCode use", () => {
-  const log = (...results: [string, string, object?][]) => results.map(([turnId, word, undo], i) => ({ seq: i, at: i, sessionId: "s", type: "result", data: { turnId, word, undo } }));
-  const left = (...results: [string, string, object?][]) => leftOf(log(...results), "end_turn");
+  type Turn = [turnId: string, word: string, more?: { undo?: object; check?: string }];
+  const log = (...turns: Turn[]) => turns.flatMap(([turnId, word, { undo, check } = {}], i) => [
+    ...(check ? [{ seq: 2 * i, at: 2 * i, sessionId: "s", type: "check", data: { turnId, command: check, when: "after", state: "x" } }] : []),
+    { seq: 2 * i + 1, at: 2 * i + 1, sessionId: "s", type: "result", data: { turnId, word, undo } },
+  ]);
+  const left = (...turns: Turn[]) => leftOf(log(...turns), "end_turn");
   assert.deepEqual(["VERIFIED", "ANSWERED", "UNCHECKED", "FAILED", "CHECK_FAILED"].map((word) => left(["a", word])), [undefined, undefined, undefined, "a check fails", "a check fails"]);
   assert.equal(left(["a", "FAILED"], ["b", "ANSWERED"]), "a check fails", "the next request did not mend it");
   assert.equal(left(["a", "FAILED"], ["b", "VERIFIED"]), undefined);
-  assert.equal(left(["a", "FAILED"], ["a", "FAILED", { ready: false, done: {} }]), undefined, "what failed is undone");
+  assert.equal(left(["a", "FAILED", { check: "npm test" }], ["b", "VERIFIED", { check: "npm run lint" }]), "a check fails", "nor did another check that passed");
+  assert.equal(left(["a", "FAILED", { check: "npm test" }], ["b", "VERIFIED", { check: "npm run test" }]), undefined);
+  assert.equal(left(["a", "FAILED"], ["a", "FAILED", { undo: { ready: false, done: {} } }]), undefined, "what failed is undone");
   assert.deepEqual(["cancelled", "error", "connection_lost"].map((why) => leftOf([], why)), ["stopped", "stopped with an error", "stopped with an error"]);
 });
-
 test("a check that fails and a Stop stay with the run, and go with the next work or a check that passes", { skip }, async (t) => {
   const f = await fixture(t);
   const left = () => f.store.getSession(f.id)!.left;

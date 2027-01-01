@@ -22,7 +22,7 @@ breaks, two writers, a restart in the middle of an answer.
   no snapshot, no Undo and no result line in such a chat, and the screen does not offer them. “Ask first” is the one thing
   Stolos adds there: two rules of that chat, in front of anything he forbade, and never one that allows more.
 - **A panel in OpenCode, as a plugin.** `opencode/` shows there what Stolos shows here: what he asked for, who works on
-  it, the last check. It reads and never writes.
+  it, the last check. It reads, and writes one thing: that he has seen a chat he opened.
 
 ## Consequences
 

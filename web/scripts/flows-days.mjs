@@ -12,23 +12,42 @@ const answers = (calls) => calls.filter(([p]) => p.endsWith("/answer")).map(([, 
 const steers = (calls) => calls.filter(([p]) => p.endsWith("/steer")).map(([, body]) => body.text);
 
 async function saying() {
-  await flow("a yes in his own words is a yes, and what leaves a doubt answers nothing", "fix-verified", async (page, calls) => {
+  await flow("a yes in his own words is a yes, one with more in it is read before the step runs, and a doubt answers nothing", "fix-verified", async (page, calls) => {
     working("y1");
     card("c1");
     const field = page.getByRole("textbox", { name: /^Your answer to/ });
-    await field.fill("yes go ahead, that is fine with me");
-    await field.press("Enter");
-    await page.getByText("You said yes to: npm test").waitFor();
+    const say = async (words) => {
+      await field.fill(words);
+      await field.press("Enter");
+    };
+    await say("yes go ahead, that is fine with me");
+    await page.getByText("You said yes to: running a check").waitFor();
     assert.deepEqual(answers(calls), [{ id: "c1", choice: "yes" }]);
-    card("c2", { command: "npm run build" });
-    await field.fill("yes but not in that folder");
-    await field.press("Enter");
+    card("c2");
+    await say("yes but not in that folder");
+    await page.getByText("You answered “yes but not in that folder” to: running a check").waitFor();
+    assert.deepEqual(answers(calls).at(-1), { id: "c2", choice: "reply", text: "yes but not in that folder" });
+    card("c3");
+    await say("not sure");
     await page.getByRole("alert").getByText("Is that a yes or a no?").waitFor();
-    assert.equal(answers(calls).length, 1, "nothing was answered");
+    assert.deepEqual([answers(calls).length, steers(calls)], [2, []], "nothing was answered");
+    await page.getByRole("button", { name: "No", exact: true }).click();
+    await page.getByText("You said no to: running a check. “not sure”").waitFor();
+    assert.deepEqual(answers(calls).at(-1), { id: "c3", choice: "no", text: "not sure" });
+    // With a yes, by button or in words, the rest of what he said goes along as it stands.
+    card("c4");
+    await say("yeah and then push it");
+    await page.getByText("yeah and then push it", { exact: true }).waitFor();
+    card("c5");
+    await field.fill("only the first ten");
     await page.getByRole("button", { name: "Yes", exact: true }).click();
-    await page.getByText("You said yes to: npm run build").waitFor();
-    await page.waitForTimeout(200);
-    assert.deepEqual([answers(calls).at(-1), steers(calls)], [{ id: "c2", choice: "yes" }, ["yes but not in that folder"]], "his words go along");
+    await page.getByText("only the first ten", { exact: true }).waitFor();
+    assert.deepEqual([answers(calls).slice(3), steers(calls)], [[{ id: "c4", choice: "yes" }, { id: "c5", choice: "yes" }], ["yeah and then push it", "only the first ten"]]);
+    // Neither a yes nor a no: the agent hears it, and the step waits.
+    card("c6");
+    await say("what does that do");
+    await page.getByText("You answered “what does that do” to: running a check").waitFor();
+    assert.deepEqual(answers(calls).at(-1), { id: "c6", choice: "reply", text: "what does that do" });
   });
 
   await flow("the message box answers what waits for his yes, and says what a message waits for", "fix-verified", async (page, calls) => {
@@ -37,16 +56,16 @@ async function saying() {
     await page.getByPlaceholder("Yes, no, or something to add").waitFor();
     // What came up this moment is not what he is answering.
     await page.waitForTimeout(1700);
-    await box(page).fill("yeah sure, do it");
+    await box(page).fill("yeah sure man go ahead and look at it");
     await box(page).press("Enter");
-    await page.getByText("You said yes to: npm test").waitFor();
-    assert.deepEqual(answers(calls), [{ id: "c1", choice: "yes" }]);
+    await page.getByText("You said yes to: running a check").waitFor();
+    assert.deepEqual([answers(calls), steers(calls)], [[{ id: "c1", choice: "yes" }], []], "he said no more than yes");
     card("c2", { command: "rm -rf dist" });
     await page.waitForTimeout(1700);
     await box(page).fill("no, leave that folder alone");
     await box(page).press("Enter");
-    await page.getByText("You said no to: rm -rf dist. “no, leave that folder alone”").waitFor();
-    assert.deepEqual(answers(calls).at(-1), { id: "c2", choice: "reply", text: "no, leave that folder alone" });
+    await page.getByText("You said no to: deleting files. “no, leave that folder alone”").waitFor();
+    assert.deepEqual(answers(calls).at(-1), { id: "c2", choice: "no", text: "no, leave that folder alone" });
     server.emit("tool.update", { tool: { toolCallId: "y2c", status: "failed" } });
     server.emit("turn.ended", { turnId: "y2", stopReason: "end_turn" });
     await page.getByRole("button", { name: /^You said no once/ }).click();
@@ -64,7 +83,6 @@ async function saying() {
     assert.equal(answers(calls).length, 2, "a message is no answer");
   });
 }
-
 async function standing() {
   await flow("a run that is not finished is never green, and says why", "fix-verified", async (page) => {
     const list = page.getByRole("navigation");

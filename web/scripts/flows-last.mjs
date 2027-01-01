@@ -96,7 +96,7 @@ async function cursor() {
     await command.click();
     await page.keyboard.type("ls");
     assert.equal(await command.inputValue(), "ls", "a click into the field gives it the cursor");
-    // On a narrow window the side lies over the chat: it makes way, and his words are in the box.
+    // On a narrow window the side lies over the chat. What he types at the terminal is a command, and stays there.
     await command.fill("");
     await box(page).fill("");
     await page.setViewportSize({ width: 700, height: 800 });
@@ -104,6 +104,11 @@ async function cursor() {
     const sheet = page.getByRole("dialog", { name: "Side panel" });
     await sheet.getByRole("tab", { name: /^Terminal/ }).click();
     await page.getByText("Ready", { exact: true }).waitFor();
+    await page.keyboard.type("ls");
+    assert.deepEqual([await sheet.isVisible(), await command.inputValue(), await box(page).inputValue()], [true, "ls", ""]);
+    await command.fill("");
+    // The other tabs make way, and his words are in the box.
+    await sheet.getByRole("tab", { name: /^Memory/ }).click();
     await page.keyboard.type("run the tests");
     await sheet.waitFor({ state: "hidden" });
     assert.equal(await box(page).inputValue(), "run the tests");

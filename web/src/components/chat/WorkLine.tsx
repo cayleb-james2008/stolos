@@ -25,7 +25,7 @@ function Step({ tool }: { tool: ToolState }) {
       <Icon className="size-4 shrink-0 text-icon" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">{stepWords(tool, tool.status !== "completed" && !failed)}</span>
       {failed && <span className="shrink-0 text-bad">Failed</span>}
-      {no && <span className="shrink-0">You said no</span>}
+      {no && <span className="shrink-0">{tool.refused === "no" ? "You said no" : "Has not run"}</span>}
       {more && <ChevronRight className={cn("size-3.5 shrink-0 text-icon transition-transform duration-(--press)", open && "rotate-90")} aria-hidden="true" />}
     </>
   );

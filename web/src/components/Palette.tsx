@@ -12,7 +12,7 @@ import { searchWords } from "../../../shared/search-text.ts";
 /** `note` is the key that does the same. */
 export type Command = { id: string; icon?: LucideIcon; label: string; note?: string; run: () => void };
 type Entry = Command & Option & { group: "Actions" | "Projects" | "Runs" | "Said in runs" };
-type Hit = { sessionId: string; sessionTitle: string; seq: number; kind: string; snippet: string; message?: string };
+type Hit = { sessionId: string; sessionTitle: string; seq: number; kind: string; snippet: string; at?: number; message?: string };
 
 // Reasoning is never shown on this screen, so it is not offered as a match either.
 const WHO: Record<string, string> = { Fleet: "Stolos", You: "You", Steer: "You", Proof: "Result", Plan: "Plan", Tool: "Step", Notice: "Notice" };
@@ -20,6 +20,12 @@ const WHO: Record<string, string> = { Fleet: "Stolos", You: "You", Steer: "You",
 /** Where a hit stands in its run. Steps, plans and results have no row with these words in it. */
 const placeOf = (h: Hit, text: string): Omit<Find, "run"> | undefined =>
   h.message ? { message: h.message, text } : WHO[h.kind] === "You" ? { seq: h.seq, text } : h.kind === "Fleet" || h.kind === "Notice" ? { text } : undefined;
+
+/** Who said it, in which run and when. A run named by these very words is not named again. */
+function whereSaid(h: Hit): string {
+  const name = runTitle(h.sessionTitle), begins = name.replace(/…$/, "").slice(0, 40).toLowerCase();
+  return [WHO[h.kind]!, h.snippet.toLowerCase().startsWith(begins) ? "" : name, h.at ? timeAgo(h.at) : ""].filter(Boolean).join(" · ");
+}
 
 /** What was said in runs, asked of the server a moment after he stops typing. `waiting` until it has answered. */
 function useSaid(query: string): { hits: Hit[]; waiting: boolean } {
@@ -76,7 +82,7 @@ function Search({ sessions, projects, commands, onRun, onProject, onNewRun, onCl
     }),
     ...said
       .filter((h) => byId.has(h.sessionId))
-      .map((h) => ({ id: "said-" + h.sessionId + "-" + h.seq, group: "Said in runs" as const, label: h.snippet, note: WHO[h.kind] + " · " + runTitle(h.sessionTitle), run: () => onRun(h.sessionId, placeOf(h, query)) })),
+      .map((h) => ({ id: "said-" + h.sessionId + "-" + h.seq, group: "Said in runs" as const, label: h.snippet, found: query, under: whereSaid(h), run: () => onRun(h.sessionId, placeOf(h, query)) })),
   ];
   const picked = Math.min(at, Math.max(0, entries.length - 1));
 

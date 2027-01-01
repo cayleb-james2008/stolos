@@ -13,7 +13,7 @@ import { MemoryTab, type Lessons } from "./MemoryTab.tsx";
 import { SideButton } from "./SideButton.tsx";
 import { SideTabs } from "./SideTabs.tsx";
 
-export function Panel({ sessionId, inOpenCode, run, more, tab, onTab, helper, onHelper, onClose, previewBase, vaultPath, lessons }: {
+export function Panel({ sessionId, inOpenCode, run, more, tab, onTab, helper, onHelper, onClose, previewBase, lessons }: {
   /** Null before there is a run. */
   sessionId: string | null;
   inOpenCode: boolean;
@@ -26,7 +26,6 @@ export function Panel({ sessionId, inOpenCode, run, more, tab, onTab, helper, on
   onHelper: (id: string | null) => void;
   onClose: () => void;
   previewBase: string | null;
-  vaultPath: string;
   lessons: Lessons | null;
 }) {
   const asks = pendingAsks(run).length;
@@ -52,7 +51,7 @@ export function Panel({ sessionId, inOpenCode, run, more, tab, onTab, helper, on
       >
         {tab === "fleet" && <FleetTab run={run} more={more} sessionId={sessionId} selected={helper} onSelect={onHelper} />}
         {tab === "changes" && <ChangesTab run={run} sessionId={sessionId} />}
-        {tab === "memory" && <MemoryTab run={run} vaultPath={vaultPath} lessons={lessons} elsewhere={inOpenCode} />}
+        {tab === "memory" && <MemoryTab run={run} lessons={lessons} elsewhere={inOpenCode} />}
         {sheet && !sessionId && <p className="p-4 text-meta text-ink-2">This opens with a run.</p>}
         {tab === "files" && sessionId && <FileDrawer sessionId={sessionId} />}
         {tab === "preview" && sessionId && <PreviewDrawer sessionId={sessionId} run={run} previewBase={previewBase} />}

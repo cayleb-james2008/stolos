@@ -214,6 +214,7 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
           onChange={(e) => change(sessionId, () => ({ cmd: e.target.value }))}
           onKeyDown={onKeyDown}
           aria-label="Terminal command"
+          data-words
           placeholder={WAITING[status]}
           spellCheck={false}
           autoCapitalize="off"

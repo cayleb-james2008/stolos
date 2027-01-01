@@ -96,7 +96,14 @@ export class Run extends Session {
 
   private async permission(params: unknown): Promise<unknown> {
     if (!this.turn || this.turn.signal.aborted) return { outcome: { outcome: "cancelled" } };
-    return askPermission(params, this.asks, this.cardsNow(), this.agent.project().path, this.grant, (words) => void this.steer(words).catch(() => {}));
+    return askPermission(params, this.asks, this.cardsNow(), this.agent.project().path, this.grant, (words) => this.tell(words));
+  }
+
+  /** What he answered at a card, for the agent only: the chat has a line about it. */
+  private tell(words: string): void {
+    const engine = this.agent.engine;
+    if (engine?.alive && engine.steering) void engine.steer(words, this.shared.steerTimeoutMs ?? 0).catch(() => {});
+    else void this.steer(words).catch(() => {});
   }
 
   // ---- the turn ----

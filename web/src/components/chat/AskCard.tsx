@@ -7,6 +7,7 @@ import { OptionRows } from "@/components/pieces/Choices";
 import { Button, oneClick } from "@/components/ui/Button";
 import { DiffView } from "@/components/DiffView";
 import { useUi } from "@/app/ui";
+import { SIDE_COVERS } from "@/app/useSide";
 import { toMessageBox, useMediaQuery } from "@/lib/hooks";
 import { Markdown } from "@/lib/markdown";
 import { fadeOut } from "@/lib/motion";
@@ -21,7 +22,7 @@ const DELETES = /(^|[;&|\s])(rm|rmdir|shred|truncate)\s|git\s+(clean|reset\s+--h
 export function AskCard({ ask, compact, next }: { ask: AskState; compact?: boolean; next?: boolean }) {
   const { actions, showAsk } = useUi();
   // Below this width the panel covers the chat, so it has to carry the command itself.
-  const covering = useMediaQuery("(max-width: 1099px)");
+  const covering = useMediaQuery(SIDE_COVERS);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   /** His words could be a yes and could be a no. */
@@ -78,8 +79,9 @@ export function AskCard({ ask, compact, next }: { ask: AskState; compact?: boole
         </p>
       )}
       {/* Only a question may draw: next to a command to approve, its reason is words and nothing else. */}
-      {full && ask.detail && (ask.kind === "question" ? <div className="small-md"><Markdown text={ask.detail} /></div> : <p className="break-words text-ink-2">{ask.detail}</p>)}
+      {(full || ask.command) && ask.detail && (ask.kind === "question" ? <div className="small-md"><Markdown text={ask.detail} /></div> : <p className="break-words text-ink-2">{ask.detail}</p>)}
       {ask.command && (full || covering) && <pre className="code">{ask.command}</pre>}
+      {ask.diff && !full && !covering && <p className="font-mono text-xs break-all text-ink-2">{ask.diff.path}</p>}
       {ask.diff && (full || covering) && (
         <div className="space-y-1.5">
           <p className="font-mono text-xs break-all text-ink-2">{ask.diff.path}</p>

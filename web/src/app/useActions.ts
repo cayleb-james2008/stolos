@@ -6,6 +6,7 @@ import { toMessageBox } from "@/lib/hooks";
 import { freeing } from "@/lib/freeing";
 import type { AskState } from "@/lib/run-state";
 import { meant, spoken } from "../../../opencode/gui/spoken.ts";
+import { saysYes } from "../../../opencode/gui/words.ts";
 import type { AppState, ConfigOption, ConnectionId, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 
 type Deps = {
@@ -79,11 +80,13 @@ export function useActions({ openId, running, asked, open, putSession, setState,
     };
 
     /** His own words at a card, as the button they mean. "unsure": they could be a yes and could be a no, so nothing was
-     *  answered. With a yes, what he wants besides goes out as his next words. */
+     *  answered. With a yes, all he said goes out as his next words when it says more than that. At a question his yes
+     *  counts at once, whatever he adds: there is no step to hold back. */
     const reply = async (ask: AskState, words: string): Promise<boolean | "unsure"> => {
-      const how = meant(ask.options, words);
+      let how = meant(ask.options, words);
       if (how === "unsure") return how;
       if (how === "other") return answer(ask.id, "reply", words);
+      if (ask.kind === "question" && how.choice === "reply" && saysYes(words)) how = { choice: "yes", more: words };
       const heard = await answer(ask.id, how.choice, how.text);
       if (heard && how.more && openId) void deliver(openId, how.more, [], true);
       return heard;
@@ -92,7 +95,7 @@ export function useActions({ openId, running, asked, open, putSession, setState,
     const press = async (ask: AskState, choice: string, words: string): Promise<boolean> => {
       const clean = words.trim(), { says, more } = spoken(clean);
       if (!clean || ask.kind === "question") return answer(ask.id, choice);
-      if (!YES.has(choice)) return says === "no" && !more ? answer(ask.id, choice) : answer(ask.id, "reply", clean);
+      if (!YES.has(choice)) return answer(ask.id, choice, says === "no" && !more ? undefined : clean);
       const heard = await answer(ask.id, choice);
       const besides = more ?? (["yes", "always", "no"].includes(says) ? "" : clean);
       if (heard && besides && openId) void deliver(openId, besides, [], true);
@@ -107,7 +110,7 @@ export function useActions({ openId, running, asked, open, putSession, setState,
         return { id: question.id, work: () => (plain && typeof meant(question.options, clean) === "object" ? reply(question, clean) : answer(question.id, "reply", clean)) };
       }
       const card = asked.current.approvals.find(free);
-      if (!card || Date.now() - (card.at ?? 0) < SEEN_MS || typeof meant(card.options, clean) === "string") return null;
+      if (!card || Date.now() - (card.at ?? 0) < SEEN_MS || spoken(clean).late || typeof meant(card.options, clean) === "string") return null;
       return { id: card.id, work: () => reply(card, clean) };
     };
 

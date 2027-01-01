@@ -8,6 +8,11 @@ import { toMessageBox, useStored } from "@/lib/hooks";
 import { usePresence } from "@/lib/motion";
 import type { SideTab } from "@/lib/types";
 
+/** Where the side at its least no longer fits beside a chat of 420 px, it lies over the chat. */
+export const SIDE_COVERS = "(max-width: 799px)";
+/** Where the run list no longer fits beside the two, it gives way while the side shows. */
+export const LIST_YIELDS = "(max-width: 1261px)";
+
 /** What he uses like a tool: picking one of these keeps the side open. */
 const TOOLS: SideTab[] = ["files", "preview", "terminal"];
 

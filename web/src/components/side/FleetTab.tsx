@@ -12,7 +12,7 @@ import { Blocks, Chase } from "@/components/ui/Mark";
 import { timeAgo } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
-import { crewOrder, liveLine, pendingAsks, planDone, WAITING, workedFor, workingHelpers } from "@/lib/run-view";
+import { crewOrder, failsStill, liveLine, pendingAsks, planDone, WAITING, workedFor, workingHelpers } from "@/lib/run-view";
 import { ticking } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
 import type { Helper, LastCheck, PlanStep, SwarmPost } from "@/lib/types";
@@ -56,16 +56,16 @@ function PlanCard({ run }: { run: RunState }) {
 
 const WENT = { passed: ["Passed", "text-good"], failed: ["Failed", "text-bad"], ran: ["Ran", "text-ink-2"] } as const;
 
-/** What a chat in OpenCode last tried, as the panel there shows it. */
-function CheckCard({ check }: { check: LastCheck }) {
-  const [word, color] = WENT[check.verdict] ?? WENT.ran;
+/** A check of a chat in OpenCode, as the panel there shows it: the last one, and one that failed before and was not run again. */
+function CheckCard({ check, title = "Last check" }: { check: LastCheck; title?: string }) {
+  const [went, color] = WENT[check.verdict] ?? WENT.ran, word = title === "Last check" ? went : "";
   return (
-    <section aria-label="Last check" className="card space-y-1 p-4">
+    <section aria-label={title} className="card space-y-1 p-4">
       <div className="flex items-baseline gap-3">
-        <h3 className="min-w-0 flex-1 font-medium">Last check</h3>
-        <span className={"shrink-0 font-medium " + color}>{word}</span>
+        <h3 className="min-w-0 flex-1 font-medium">{title}</h3>
+        {word && <span className={"shrink-0 font-medium " + color}>{word}</span>}
       </div>
-      {check.detail && <p className="line-clamp-2 text-meta break-words text-ink-2">{check.detail}</p>}
+      {check.detail && <p className={cn("line-clamp-2 text-meta break-words", word ? "text-ink-2" : color)}>{check.detail}</p>}
       <p className="truncate font-mono text-xs text-ink-3" title={check.command}>{check.command}</p>
     </section>
   );
@@ -103,11 +103,11 @@ function Member({ name, role, model, branch, line, cut = "block truncate", end, 
     <>
       <RankAvatar name={name} role={role} working={working} />
       <span className="min-w-0 flex-1">
-        {/* One line, whatever the names are: the model's is the first to be cut. */}
+        {/* One line, whatever the names are. Where the side is narrow the name has it alone: the rest is one click away. */}
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate font-medium">{crewName(name)}</span>
-          {role !== "coordinator" && <span className="shrink-0 text-xs text-ink-3">{RANK_META[inferRank(name, role)].label}</span>}
-          {model && <Badge tone="quiet" className="block h-4.5 min-w-0 shrink-[3] truncate px-1.5 leading-4.5">{model}</Badge>}
+          {role !== "coordinator" && <span className="shrink-0 text-xs text-ink-3 @max-[26rem]:hidden">{RANK_META[inferRank(name, role)].label}</span>}
+          {model && <Badge tone="quiet" className="block h-4.5 min-w-0 shrink-[3] truncate px-1.5 leading-4.5 @max-[26rem]:hidden">{model}</Badge>}
         </span>
         <span className={cut + " text-meta text-ink-2"}>{line}</span>
       </span>
@@ -163,7 +163,7 @@ export function FleetTab({ run, more, sessionId, selected, onSelect }: { run: Ru
   const helpers = crewOrder(run);
   if (!run.running && !run.items.length && !run.swarmPosts.length) return <Nobody />;
   return (
-    <div className="space-y-3">
+    <div className="@container space-y-3">
       {asks.map((a) => <AskCard key={a.id} ask={a} compact />)}
       {!run.asked && <AskedCard run={run} more={more} />}
       {run.plan.length > 0 && <PlanCard run={run} />}
@@ -194,6 +194,7 @@ export function FleetTab({ run, more, sessionId, selected, onSelect }: { run: Ru
           </div>
         ))}</div>}
       </section>
+      {failsStill(run).map((check) => <CheckCard key={check.command} check={check} title="A check still fails" />)}
       {run.lastCheck && <CheckCard check={run.lastCheck} />}
       {run.swarmPosts.length > 0 && <SwarmBoardCard posts={run.swarmPosts} />}
       {!run.running && !helpers.length && !run.swarmPosts.length && (

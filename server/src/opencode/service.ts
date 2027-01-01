@@ -15,7 +15,7 @@ const HEARD = [
   "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
   "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.cancelled", "session.step.started", "session.step.ended", "session.step.failed",
   "session.text.started", "session.text.delta", "session.text.ended",
-  "session.tool.input.started", "session.tool.called", "session.tool.progress", "session.tool.success", "session.tool.failed", "session.compaction.ended", "session.compaction.failed", "session.permissions",
+  "session.tool.input.started", "session.tool.called", "session.tool.progress", "session.tool.success", "session.tool.failed", "session.compaction.started", "session.compaction.ended", "session.compaction.failed", "session.permissions",
   "session.revert.staged", "session.revert.cleared", "session.revert.committed", "session.retry.scheduled",
   "permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled", "model.updated", "provider.updated",
 ];

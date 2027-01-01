@@ -136,7 +136,7 @@ export function Composer({ session, folder = null, running, helping, waits, opti
         placeholder={waits === "answer" ? "Your answer" : waits === "yes" ? "Yes, no, or something to add" : running ? "Add something while it works" : "Say what you want done"}
         className="block max-h-56 min-h-12 w-full resize-none bg-transparent px-3 pt-3 pb-2 text-[15px] leading-6 outline-none [field-sizing:content] pointer-coarse:text-base"
       />
-      <div className="flex items-center gap-0.5">
+      <div className="@container flex items-center gap-0.5">
         <input ref={file} type="file" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <Button variant="ghost" size="icon" aria-label="Add a picture" onClick={() => file.current?.click()}>
           <Paperclip className="size-4" aria-hidden="true" />
@@ -151,7 +151,7 @@ export function Composer({ session, folder = null, running, helping, waits, opti
         {helping && !running && (
           <Button variant="outline" aria-label="Stop the helpers" {...oneClick} onClick={() => void actions.stopHelpers()} className="rounded-card">
             <Square className="size-3 fill-current" aria-hidden="true" />
-            Stop the helpers
+            <span>Stop<span className="@max-[30rem]:hidden"> the helpers</span></span>
           </Button>
         )}
         <Button

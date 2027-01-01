@@ -1,5 +1,5 @@
-// What was learned, what this run wrote down and loaded, the skills it read, and where the notes are.
-import { Database, FileText, FolderClosed, Sparkle, type LucideIcon } from "lucide-react";
+// What was learned, what this run wrote down and loaded, and the skills it read.
+import { Database, FileText, Sparkle, type LucideIcon } from "lucide-react";
 import { plural } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
 import type { Learned } from "@/lib/types";
@@ -22,7 +22,7 @@ const Line = ({ icon: Icon, children }: { icon: LucideIcon; children: React.Reac
 export type Lessons = { learned: Learned; projectId: string | null; sessions: Set<string>; onOpenRun: (id: string) => void };
 
 /** `elsewhere`: another app loads this run's rules and notes, and does not say which. */
-export function MemoryTab({ run, vaultPath, lessons, elsewhere }: { run: RunState; vaultPath: string; lessons: Lessons | null; elsewhere: boolean }) {
+export function MemoryTab({ run, lessons, elsewhere }: { run: RunState; lessons: Lessons | null; elsewhere: boolean }) {
   return (
     <div className="space-y-3">
       {lessons && <LearnedCard {...lessons} />}
@@ -55,10 +55,7 @@ export function MemoryTab({ run, vaultPath, lessons, elsewhere }: { run: RunStat
           <ul className="space-y-2">{run.skills.map((s) => <Line key={s} icon={Sparkle}>{s}</Line>)}</ul>
         </Card>
       )}
-      <p className="flex items-start gap-2 px-2 text-meta text-ink-3">
-        <FolderClosed className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
-        <span className="min-w-0 break-all">Notes live in {vaultPath}</span>
-      </p>
+      {elsewhere && !run.noted.length && !run.skills.length && <p className="px-2 pt-2 text-ink-2">Nothing was written down in this run yet.</p>}
     </div>
   );
 }

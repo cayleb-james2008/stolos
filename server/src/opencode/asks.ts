@@ -2,7 +2,8 @@
 import { SKIPPED } from "../../../shared/skipped.ts";
 import type { AskCard, AskOption } from "../run/asks.ts";
 import { spoken } from "../../../opencode/gui/spoken.ts";
-import { REFUSED } from "../../../opencode/gui/words.ts";
+import { wouldDo } from "../../../opencode/gui/may.ts";
+import { toAgent } from "../../../opencode/gui/words.ts";
 import type { DiffPreview } from "./shapes.ts";
 import { clip, diffOf, filesIn } from "./steps.ts";
 
@@ -30,16 +31,19 @@ function change(metadata: unknown): DiffPreview | undefined {
 
 export const askId = (w: Waiting): string => (w.kind === "form" ? w.raw.id + ":" + (field(w)?.key ?? "") : w.raw.id);
 
+/** What he says yes or no to: the same step asked for again is the same here. */
+export const stepOf = ({ action, resources, metadata }: any): string => JSON.stringify([action, resources, metadata?.command, filesIn(metadata).map((f) => [f.file, f.patch])]);
+
 /** `by`: the helper that asks, if it is one. Its question outlasts the answer that sent it out. */
 export function cardOf(w: Waiting, by?: string): AskCard & { background?: true } {
   const from = by ?? "coordinator", background = by ? { background: true as const } : {};
   if (w.kind === "permission") {
     const { action, resources = [], metadata, message, save } = w.raw;
     const command = ["shell", "bash"].includes(action) ? String(metadata?.command ?? resources.join("\n")) : "";
-    const diff = change(metadata), detail = clip([...(diff ? [] : resources), message].filter(Boolean).join("\n"), 2_000);
+    const diff = change(metadata), words = wouldDo(command), detail = clip([...(diff ? [] : resources), message].filter(Boolean).join("\n"), 2_000);
     return {
-      kind: command ? "command" : "edit", from, title: MAY[action] ?? "May it use “" + String(action).replace(/[_-]+/g, " ") + "”?",
-      ...(command ? { command: clip(command, 4_000) } : { ...(detail ? { detail } : {}), ...(diff ? { diff } : {}) }),
+      kind: command ? "command" : "edit", from, title: words ? "May it do this?" : MAY[action] ?? "May it use “" + String(action).replace(/[_-]+/g, " ") + "”?",
+      ...(command ? { command: clip(command, 4_000), ...(words ? { detail: words } : {}) } : { ...(detail ? { detail } : {}), ...(diff ? { diff } : {}) }),
       options: [
         { id: "once", label: "Yes", tone: "primary" },
         ...(save?.length ? [{ id: "always", label: "Always", tone: "plain" } as AskOption] : []),
@@ -79,9 +83,9 @@ function meant(f: any, text: string): unknown {
 export function answered(w: Waiting, choice: string, text?: string): { where: string; body?: unknown; closes?: true } | null {
   const form = "/" + w.kind + "/" + encodeURIComponent(w.raw.id), at = form + "/reply";
   if (w.kind === "permission") {
-    if (choice === "reply") return { where: at, body: { decision: "reject", message: REFUSED + (text ?? "") } };
+    if (choice === "reply") return { where: at, body: { decision: "reject", message: toAgent(text ?? "", false) } };
     if (!["once", "always", "reject"].includes(choice)) throw bad("Unknown choice");
-    return { where: at, body: { decision: choice } };
+    return { where: at, body: { decision: choice, ...(choice === "reject" && text ? { message: toAgent(text, true) } : {}) } };
   }
   const f = field(w);
   if (!f) return { where: at, body: { answer: w.answers } };

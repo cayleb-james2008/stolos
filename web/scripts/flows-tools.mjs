@@ -169,7 +169,7 @@ async function preview() {
 async function git() {
   await flow("Changes holds Git: the last request, then each earlier one, then what Git has not saved, with long lists folded", "fix-verified", async (page) => {
     const many = Array.from({ length: 11 }, (_, i) => ({ path: "src/part" + i + ".ts", code: " M", status: "modified", staged: false, masked: false }));
-    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "main", ahead: 0, behind: 0, files: [{ path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false }, { path: ".env", code: "??", status: "untracked", staged: false, masked: true }, ...many] } }));
+    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "totals", ahead: 2, behind: 0, files: [{ path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false }, { path: ".env", code: "??", status: "untracked", staged: false, masked: true }, ...many] } }));
     await page.route("**/git/diff*", (r) => r.fulfill({ json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "@@ -1 +1 @@" }, { t: "del", text: "const day = 0;" }, { t: "add", text: "const day = 1;" }] } }));
     // A second request, so that the first one is an earlier one. A run from before every run worked in the project
     // folder still has a hidden copy in its history.
@@ -179,10 +179,11 @@ async function git() {
     server.emit("turn.ended", { turnId: "g2", stopReason: "end_turn" });
     await tool(page, "Changes");
     const here = page.getByRole("tabpanel", { name: /^Changes/ });
-    await here.getByRole("region", { name: "Not saved in Git yet" }).getByText("main", { exact: true }).waitFor();
+    await here.getByRole("region", { name: "Not saved as a version yet" }).getByText("totals", { exact: true }).waitFor();
+    await here.getByText("2 saved versions are not on GitHub yet").waitFor();
     await here.getByRole("region", { name: "Changes by request" }).getByRole("button", { name: /Sunday.*\d files?/i }).waitFor();
-    assert.deepEqual(await here.getByRole("heading").allInnerTexts(), ["What each request changed", "Not saved in Git yet"]);
-    const open = here.getByRole("region", { name: "Not saved in Git yet" });
+    assert.deepEqual(await here.getByRole("heading").allInnerTexts(), ["What each request changed", "Not saved as a version yet"]);
+    const open = here.getByRole("region", { name: "Not saved as a version yet" });
     assert.equal(await open.getByRole("listitem").count(), 8);
     await open.getByRole("button", { name: "Show all 13 files" }).click();
     assert.equal(await open.getByRole("listitem").count(), 13);

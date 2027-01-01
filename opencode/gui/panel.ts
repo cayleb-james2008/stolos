@@ -1,6 +1,8 @@
 // The side panel: what was asked and how it stands, who is working, what was last checked.
 import ui from "@opencode/ui"
-import { lasted, type Check } from "./parse"
+import { counted } from "./asked"
+import type { Check } from "./checks"
+import { lasted } from "./parse"
 import { STANDS, type Stands } from "./words"
 import type { Chat, Data } from "./data"
 
@@ -28,6 +30,14 @@ const VERDICT: Record<Check["verdict"], [string, string]> = {
   ran: ["Ran", "text-weak"],
 }
 const WRONG = new Set<Stands>(["failed", "check"])
+
+const checked = (title: string, check: Check, verdict = VERDICT[check.verdict][0]) =>
+  ui.col({ w: "full", gap: 4 }, [
+    heading(title),
+    ui.text(verdict, { size: 13, weight: "medium", color: VERDICT[check.verdict][1] as any }),
+    check.detail && check.detail !== verdict ? ui.text(check.detail, { size: 12, wrap: true, maxLines: 2, w: "full" }) : null,
+    ui.text(check.command, { size: 11, mono: true, color: "text-weak", truncate: true, w: "full" }),
+  ])
 
 type Line = { text: string; done: boolean; note?: string; bad?: boolean }
 
@@ -94,7 +104,7 @@ export function panelView(ctx: any, data: Data) {
         ...wishes(chat),
         chat.page
           ? list("What you asked for", boxes, ticked)
-          : list("What you asked for", asked, chat.more ? "" : `${asked.filter((a) => a.done).length} of ${asked.length} done`),
+          : list("What you asked for", asked, chat.more ? "" : counted(chat.asked)),
         chat.page ? null : list("Steps", boxes, ticked),
         chat.helpers.length
           ? ui.col({ w: "full", gap: 4 }, [
@@ -114,14 +124,8 @@ export function panelView(ctx: any, data: Data) {
               ),
             ])
           : null,
-        chat.check
-          ? ui.col({ w: "full", gap: 4 }, [
-              heading("Last check"),
-              ui.text(VERDICT[chat.check.verdict][0], { size: 13, weight: "medium", color: VERDICT[chat.check.verdict][1] as any }),
-              chat.check.detail ? ui.text(chat.check.detail, { size: 12, wrap: true, maxLines: 2, w: "full" }) : null,
-              ui.text(chat.check.command, { size: 11, mono: true, color: "text-weak", truncate: true, w: "full" }),
-            ])
-          : null,
+        ...chat.fails.map((check) => checked("A check still fails", check, check.detail || "Failed")),
+        chat.check ? checked("Last check", chat.check) : null,
         there,
       ])
     })

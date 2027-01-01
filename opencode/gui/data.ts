@@ -1,21 +1,26 @@
 // Keeps what the screens show, from OpenCode's own server. Looks again only after a server event or a
 // change of screen, never more than once every two seconds, and not at all while neither shows.
-import { askedFor, type Asked, type End, type Said, type Tested } from "./asked"
+import { askedFor, type Asked, type End, type Said } from "./asked"
+import { checksIn, lastCheck, stillFailing, type Check, type Ran } from "./checks"
 import { createEnds } from "./ends"
-import { changedLines, checksIn, doing, lastCheck, LEFT_MS, line, newestRequest, noesIn, ticksFromMessages, ticksFromRunPage, withRuns, type Check, type Home, type Row, type Run, type Tick } from "./parse"
+import { changedLines, doing, LEFT_MS, line, newestRequest, noesIn, noLines, ticksFromMessages, ticksFromRunPage, withRuns, type Home, type Noes, type Row, type Run, type Tick } from "./parse"
 import { createTold, TOLD } from "./told"
+import { STANDS } from "./words"
 
 export type Helper = { id: string; title: string; since: number; doing: string }
 /** A file that is to change, and the lines that would. */
 type Wish = { file: string; lines: string[] }
 /** `page`: the ticks are the boxes of its run page, else the steps its agent wrote down. `more`: he asked for more than is listed.
- *  `last`: the first message of the newest answer, which is how the app calls all of it. */
-export type Chat = { ticks: Tick[]; page: boolean; asked: Asked[]; more: boolean; helpers: Helper[]; check: Check | null; wants: Wish[]; works: boolean; last: string }
+ *  `fails`: checks that still fail, beside the last one. `last`: the first message of the newest answer, which is how the app
+ *  calls all of it. */
+export type Chat = { ticks: Tick[]; page: boolean; asked: Asked[]; more: boolean; helpers: Helper[]; check: Check | null; fails: Check[]; noes: Noes[]; wants: Wish[]; works: boolean; last: string }
 
 const GAP_MS = 2000
 const NO_NAME = "Untitled session"
 /** Stolos's own runs give no sign here, so it is asked this often, in seconds, while the start screen shows. */
 const ASK_S = 15
+/** So long after he opened it a chat counts as seen, in seconds. */
+const SEEN_S = 1
 /** So many lines of a change are shown. */
 const WISH_LINES = 12
 const EVENTS = ["session.execution.", "session.created", "session.deleted", "session.renamed", "session.viewed",
@@ -48,7 +53,7 @@ export function createData(ctx: any) {
   const ends = createEnds({ messages, page: runPage })
   const told = createTold(get)
   /** What is known of each chat's requests; how the newest one stands changes without a word in it. */
-  const heard = new Map<string, { said: Said[]; ends: End[]; noes: number[]; checks: Tested[] }>()
+  const heard = new Map<string, { said: Said[]; ends: End[]; noes: number[]; lines: Noes[]; checks: Ran[] }>()
 
   async function doingNow(id: string): Promise<string> {
     if (dirty.delete(id) || !lines.has(id)) lines.set(id, doing(await messages(id, 3)))
@@ -99,7 +104,7 @@ export function createData(ctx: any) {
     for (const id of busy) {
       const root = await rootOf(id)
       const asks = await asksYou(id), why = asks.why
-      const row = { id: why ? id : root.id, title: await nameOf(root), at: (await session(id)).time.created, note: why }
+      const row: Row = { id: why ? id : root.id, title: await nameOf(root), at: (await session(id)).time.created, note: why, ...(why && id !== root.id ? { root: root.id } : {}) }
       if (why) {
         asking.set(id, asks)
         waiting.set(root.id, row)
@@ -114,9 +119,9 @@ export function createData(ctx: any) {
       const at = s.time.idle, unread = !s.time.viewed || s.time.viewed < at, row = { id: s.id, title: await nameOf(s), at }
       if (s.outcome === "failed" && unread && at >= midnight) return void waiting.set(s.id, { ...row, note: "stopped with an error" })
       // One he never looked at, stopped by a program, is that program's.
-      const why = at >= since && (s.outcome === "succeeded" || s.time.viewed) ? await ends(s).sure : ""
+      const end = at >= since && (s.outcome === "succeeded" || s.time.viewed) ? ends(s) : null, why = end ? await end.sure : ""
       if (why) left.push({ ...row, note: why })
-      else if (s.outcome === "succeeded" && at >= midnight) done.push({ ...row, note: unread ? "new" : "" })
+      else if (s.outcome === "succeeded" && at >= midnight) done.push({ ...row, note: unread ? "new" : end?.no ? STANDS.no : "" })
     }))
     home = {
       working: [...working.values()].sort((a, b) => b.at - a.at),
@@ -163,16 +168,18 @@ export function createData(ctx: any) {
       // Only the newest messages are read again. What was seen in older ones still holds.
       const known = heard.get(id), from = Number(recent.at(-1)?.time?.created) || 0
       const noes = [...noesIn(recent), ...(known?.noes ?? []).filter((at) => at < from)], checks = [...checksIn(recent), ...(known?.checks ?? []).filter((c) => c.at < from)]
-      heard.set(id, { ...(await told.of(id, recent)), noes, checks })
+      const here = new Set(recent.map((m) => m.id)), lines = [...noLines(recent), ...(known?.lines ?? []).filter((l) => !l.ids.some((one) => here.has(one)))]
+      heard.set(id, { ...(await told.of(id, recent)), noes, lines, checks })
       page = fromPage!.length > 0
       ticks = page ? fromPage! : ticksFromMessages(recent)
       check = lastCheck(recent) ?? check
       last = newestRequest(recent).findLast((m) => m.type === "assistant")?.id ?? ""
     }
-    const works = busy.includes(id), { said, ends: over, noes, checks } = heard.get(id)!
+    const works = busy.includes(id), { said, ends: over, noes, lines, checks } = heard.get(id)!
     const asks = [id, ...helpers.map((h) => h.id)].flatMap((one) => asking.get(one) ?? [])
     chats.set(id, {
-      page, ticks, check, last, works,
+      page, ticks, check, last, works, noes: lines,
+      fails: stillFailing(checks, over, check),
       asked: page ? [] : askedFor(said, over, { works: works || helpers.length > 0, waits: asks.length > 0, checks, noes }),
       more: said.length >= TOLD,
       helpers: helpers.sort((a, b) => a.since - b.since),
@@ -250,8 +257,19 @@ export function createData(ctx: any) {
     refresh()
     task.spawn(() => askStolos().catch(() => {}))
   }
+  /** The app itself calls a chat seen only once the mouse or a key moves in it, and until then it says "new" here. */
+  async function seen(id: string) {
+    const { idle = 0, viewed = 0 } = (await get(`/api/session/${id}`))?.time ?? {}
+    if (idle > viewed && screen().sessionId === id) await Server.RequestAsync("POST", `/api/session/${id}/view`, { idle })
+  }
   Server.Connected.Connect(look)
-  App.RouteChanged.Connect(look)
+  App.RouteChanged.Connect(() => {
+    const id = screen().sessionId
+    // He comes to the start screen to look: no waiting for the next time.
+    if (!id) last = 0
+    look()
+    if (id) task.delay(SEEN_S, () => task.spawn(() => seen(id).catch(() => {})))
+  })
   look()
   keepAsking()
 

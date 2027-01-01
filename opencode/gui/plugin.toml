@@ -4,8 +4,9 @@ version = "0.3.0"
 contract = "1.22"
 entry = "init.ts"
 description = "What you asked for, who is working on it, and what was last checked"
-# server-rpc: asks its own server half for this chat's run page and for Stolos's own runs, and to open Stolos.
-capabilities = ["server-rpc"]
+# server-write: marks a chat he has opened as seen. It holds server-rpc too: its own server half gives this chat's run page
+# and Stolos's own runs, and opens Stolos.
+capabilities = ["server-write"]
 
 [[stores]]
 name = "sized"

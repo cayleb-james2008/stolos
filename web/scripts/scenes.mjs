@@ -161,7 +161,7 @@ export const SCENES = [
       json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "line 3" }, { t: "ctx", text: "export function weekOf(day: Date) {" }, { t: "del", text: "  return day.getDay();" }, { t: "add", text: "  return (day.getDay() + 6) % 7;" }] },
     }));
     await page.keyboard.press("Control+Shift+G");
-    const row = page.getByRole("region", { name: "Not saved in Git yet" }).getByRole("button", { name: /src\/dates\.ts/ });
+    const row = page.getByRole("region", { name: "Not saved as a version yet" }).getByRole("button", { name: /src\/dates\.ts/ });
     await row.waitFor();
     await row.click();
     await page.getByText("% 7;").waitFor();

@@ -15,7 +15,7 @@ test("run_outside waits for his yes, runs once, and the same command needs a sec
   const f = await fixture(t);
   const file = path.join(f.root, "outside.txt");
   const command = `echo ran >> ${file}; echo said-hi`;
-  await f.runs.prompt(f.id, f.script({ do: [outside(command), outside(command), outside(command)] }));
+  await f.runs.prompt(f.id, f.script({ do: [outside(command), outside(command), outside(command), outside(command), outside(command), outside(command)] }));
   const first = await card(f, 0);
   assert.equal(first.kind, "outside");
   assert.equal(first.command, command);
@@ -30,13 +30,19 @@ test("run_outside waits for his yes, runs once, and the same command needs a sec
   const third = await card(f, 2);
   assert.throws(() => f.runs.answer(f.id, third.id, "all"), /Unknown choice/);
   f.runs.answer(f.id, third.id, "reply", "use the other server");
+  f.runs.answer(f.id, (await card(f, 3)).id, "reply", "yes but only once");
+  const last = await card(f, 4);
+  assert.equal(lines(file), 2, "the same command right after it ran without a question, and the next one asks");
+  f.runs.answer(f.id, last.id, "no");
   await f.until(() => f.of("turn.ended").length, "end");
-  assert.equal(lines(file), 1);
+  assert.equal(lines(file), 2);
   const answers = f.notes("door").map((n) => n.answer);
   assert.match(answers[0], /Exit code 0[\s\S]*said-hi/);
   assert.equal(answers[1], "He said no. Do not try another way.");
-  assert.match(answers[2], /did not run.*use the other server/);
-  assert.match(f.of("result")[0].line, /1 command you approved ran outside the box/);
+  assert.match(answers[2], /neither yes nor no: .*use the other server/);
+  assert.match(answers[3], /answered: .*yes but only once.*has not run yet/);
+  assert.match(answers[4], /Exit code 0/);
+  assert.match(f.of("result")[0].line, /2 commands you approved ran outside the box/);
 });
 
 test("a wrong token is refused from inside the box", { skip }, async (t) => {

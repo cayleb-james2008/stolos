@@ -112,10 +112,15 @@ With OpenCode on this computer, a chat there and a run here are one thing on two
 - `open.ts` and `talk.ts` turn the messages of an open chat into the events every run has, so one screen draws both: letters
   as they are written, steps and diffs (`steps.ts`), helpers (`crew.ts`), questions and permissions, also a helper's (`asks.ts`,
   `waits.ts`). Older requests are read when you scroll up. The Fleet tab shows the boxes of the run page that names the chat and
-  the last check; what counts as either is read with the plugin's own `gui/parse.ts`, so both screens say the same.
+  the last check.
 - `chats.ts` passes on what you do: words and pictures, taking back, stop, answers, name, model, what you have seen, removing.
   OpenCode hears of a new run with its first words, so it gets no empty chats. “Ask first” is two permission rules of that chat
   (`rules.ts`), which its helpers inherit. `words.ts` finds a chat by what you said in it, read when you search.
+- `opencode/gui/` holds what both screens have to say alike, because the plugin may only use files of its own folder: how each
+  request stands (`asked.ts`), which checks still fail (`checks.ts`), why a chat is not finished (`ends.ts`), what a command
+  would do (`may.ts`), and what you mean by words of your own at a step (`spoken.ts`). A plain yes runs it. With “yes, but …”
+  OpenCode gets a no that holds your words for the agent (`words.ts`), and when the agent asks for the same step again, Stolos
+  says yes to it once (`waits.ts`).
 
 When the line breaks or OpenCode starts again, everything is read anew and an open chat is loaded again (`run.reload`). With
 OpenCode closed the list stays; opening a chat or sending runs `opencode service start`, in a systemd scope of its own so

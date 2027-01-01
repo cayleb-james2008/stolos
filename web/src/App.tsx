@@ -10,7 +10,7 @@ import { useRun } from "@/app/useRun";
 import { useActions } from "@/app/useActions";
 import type { Find } from "@/app/useFind";
 import { toAsk, toWords } from "@/app/on-screen";
-import { useSide } from "@/app/useSide";
+import { LIST_YIELDS, SIDE_COVERS, useSide } from "@/app/useSide";
 import { useConnections } from "@/app/useConnections";
 import { useStart } from "@/app/useStart";
 import { useStartTarget } from "@/app/useStartTarget";
@@ -71,14 +71,16 @@ export default function App() {
   const { theme, setTheme } = useTheme();
   const phone = useMediaQuery("(max-width: 759px)");
   const [listHidden, setListHidden] = useStored("stolos.runs-hidden", false);
-  // Where the side at its least no longer fits beside a 640 px chat, it lies over the chat.
-  const narrow = useMediaQuery(listHidden ? "(max-width: 1013px)" : "(max-width: 1261px)");
+  const narrow = useMediaQuery(SIDE_COVERS), yields = useMediaQuery(LIST_YIELDS);
   const asks = pendingAsks(run).length;
   const empty = !run.items.length && !run.running && !asks;
   const crew = run.plan.length > 0 || Object.keys(run.helpers).length > 0;
   const side = useSide({ openId, crew, empty, narrow });
   const { sheet, setSheet } = side;
-  const toggleList = () => (phone ? setSheet(sheet === "runs" ? null : "runs") : setListHidden(!listHidden));
+  /** No room for the run list: its button brings it over the chat. */
+  const listAway = phone || (yields && !narrow && side.shown);
+  const noList = listAway || listHidden;
+  const toggleList = () => (listAway ? setSheet(sheet === "runs" ? null : "runs") : setListHidden(!listHidden));
   const [lastOpen, setLastOpen] = useStored<string | null>("stolos.run", null);
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -202,7 +204,7 @@ export default function App() {
     settings: ui.openSettings,
     setTheme,
     panel: { shown: side.shown, toggle: side.toggle },
-    runList: { shown: phone ? sheet === "runs" : !listHidden, toggle: toggleList },
+    runList: { shown: listAway ? sheet === "runs" : !listHidden, toggle: toggleList },
     move: moves.move,
     stop: run.running ? () => void actions.stop() : null,
     // After the list he picked this from has gone.
@@ -220,7 +222,6 @@ export default function App() {
       onHelper={side.setHelper}
       onClose={side.toggle}
       previewBase={files}
-      vaultPath={state.settings.vaultPath.replace(state.home ?? "\0", "~")}
       lessons={state.learned ? { learned: state.learned, projectId, sessions: new Set(state.sessions.map((s) => s.id)), onOpenRun: openRun } : null}
     />
   );
@@ -236,14 +237,14 @@ export default function App() {
     <UiContext.Provider value={ui}>
       <PieceContext.Provider value={pieces}>
         <div className="app-row flex h-full">
-          {!phone && !listHidden && (
+          {!noList && (
             <div className="column-left">
               {left}
               <ResizeHandle name="left" label="Resize the run list" edge="right" min={200} max={440} />
             </div>
           )}
-          <main className={cn("flex flex-col bg-surface", phone ? "min-w-0 flex-1" : "chat-column my-2 mr-2 overflow-clip rounded-sheet shadow-sheet", !phone && listHidden && "ml-2")}>
-            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} run={run} narrow={phone} runsAway={phone || listHidden} sideShown={side.shown && !narrow} onMenu={toggleList} onSide={side.toggle} />
+          <main className={cn("flex flex-col bg-surface", phone ? "min-w-0 flex-1" : "chat-column my-2 mr-2 overflow-clip rounded-sheet shadow-sheet", !phone && noList && "ml-2")}>
+            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} run={run} narrow={phone} runsAway={noList} sideShown={side.shown && !narrow} onMenu={toggleList} onSide={side.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
               <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />
@@ -273,7 +274,7 @@ export default function App() {
             </div>
           )}
         </div>
-        <Dialog open={phone && sheet === "runs"} onClose={() => setSheet(null)} label="Projects and runs" side="left" width={300}>{left}</Dialog>
+        <Dialog open={listAway && sheet === "runs"} onClose={() => setSheet(null)} label="Projects and runs" side="left" width={300}>{left}</Dialog>
         <Dialog open={narrow && sheet === "side"} onClose={() => setSheet(null)} label="Side panel" side="right" width={480} resize={SIDE_SHEET}>{panel}</Dialog>
         <Palette
           open={searching}

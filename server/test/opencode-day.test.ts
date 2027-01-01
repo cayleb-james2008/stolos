@@ -111,6 +111,9 @@ test("summing up is done when OpenCode says so, and when it fails both say that"
   await api("GET", "sessions/ses_sum");
   assert.equal((await api("POST", "sessions/ses_sum/compact", {})).status, 200);
   await until("said", () => of("ses_sum", "notice").some((e) => e.data.summed));
+  const lines = of("ses_sum", "notice");
+  assert.deepEqual(lines.map((e) => e.data.text), ["Summing up the chat so it can go on.", "The chat so far was summed up, so there is room again."]);
+  assert.equal(lines[0]!.data.about, lines[1]!.data.about, "the second line takes the place of the first");
   oc.sums = "failed";
   const no = await api("POST", "sessions/ses_sum/compact", {});
   assert.deepEqual([no.status, no.failed], [200, "Compaction produced no summary"]);

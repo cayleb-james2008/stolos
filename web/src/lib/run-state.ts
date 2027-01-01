@@ -3,7 +3,8 @@
 import type {
   Ask, AskDone, Changes, Check, ConfigOption, FleetEvent, Helper, IntakeSpec, LastCheck, Memory, Noted, PlanStep, PromptImage, Result, SwarmPost, ToolState,
 } from "./types.ts";
-import type { End, Tested } from "../../../opencode/gui/asked.ts";
+import type { End } from "../../../opencode/gui/asked.ts";
+import type { Ran } from "../../../opencode/gui/checks.ts";
 import { applyEvent } from "./run-events.ts";
 
 export type Item =
@@ -51,8 +52,8 @@ export type RunState = {
   /** When work ended and how, the newest first, and when he said no to a step. */
   ends: End[];
   noes: number[];
-  /** When checks of a chat in OpenCode ran, and whether they failed. */
-  tested: Tested[];
+  /** The checks that ran in a chat of OpenCode and said how it went. */
+  tested: Ran[];
   /** When the work stood still because it needed his answer. The last one has no end yet while it does. */
   waits: { from: number; to?: number }[];
   /** The last thing the main agent did was write words. */

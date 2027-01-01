@@ -3,17 +3,17 @@ import assert from "node:assert/strict";
 import { box, flow, focused, go, panel, server, tool } from "./flow-kit.mjs";
 
 const TABS = ["Fleet", "Changes", "Files", "Preview", "Terminal", "Memory"];
-const quiet = /EventSource|Failed to load resource/;
-const aside = (page) => page.getByRole("complementary", { name: "Side panel" });
+export const quiet = /EventSource|Failed to load resource/;
+export const aside = (page) => page.getByRole("complementary", { name: "Side panel" });
 const tab = (page, name) => aside(page).getByRole("tab", { name: new RegExp("^" + name) });
-const button = (within) => within.getByRole("button", { name: /(Show|Hide) the side panel/ });
+export const button = (within) => within.getByRole("button", { name: /(Show|Hide) the side panel/ });
 const at = async (part) => Object.values(await part.boundingBox()).map(Math.round);
 const places = (page) => Promise.all(TABS.map((name) => at(tab(page, name))));
 const chosen = async (page) => (await aside(page).getByRole("tablist", { name: "Side panel" }).getByRole("tab", { selected: true }).innerText()).replace(/[\s\d]+$/, "");
-const wide = async (part) => Math.round((await part.boundingBox()).width);
+export const wide = async (part) => Math.round((await part.boundingBox()).width);
 const widths = async (page) => ({ list: await wide(page.locator(".column-left")), chat: await wide(page.getByRole("main")), side: (await page.locator(".beside").count()) ? await wide(page.locator(".beside")) : 0 });
-const settle = (page) => page.waitForTimeout(400);
-const fresh = async (page, width, height = 900) => {
+export const settle = (page) => page.waitForTimeout(400);
+export const fresh = async (page, width, height = 900) => {
   await page.setViewportSize({ width, height });
   await page.evaluate(() => localStorage.clear());
   await page.reload();
@@ -31,7 +31,7 @@ async function drag(page, name, by) {
 
 async function corner() {
   await flow("one button in the top right corner opens the side and, at the same place, closes it", "fix-verified", async (page) => {
-    for (const width of [1700, 1350, 1147, 400]) {
+    for (const width of [1700, 1350, 1146, 790, 400]) {
       await fresh(page, width);
       const shut = await at(button(page));
       assert.ok(shut[0] + shut[2] >= width - 24 && shut[1] < 40, width + ": not in the corner " + shut);
@@ -39,7 +39,7 @@ async function corner() {
       await press();
       await settle(page);
       assert.deepEqual(await at(button(aside(page))), shut, width + ": the button moved");
-      if (width > 1261) assert.equal(await button(page).count(), 1, width + ": two buttons");
+      if (width >= 800) assert.equal(await button(page).count(), 1, width + ": two buttons");
       await press();
       await aside(page).waitFor({ state: "hidden" });
     }
@@ -177,7 +177,7 @@ async function escape() {
       assert.equal(await chosen(page), name);
     }
     // Only where the side lies over the chat does Escape close it.
-    await fresh(page, 1100);
+    await fresh(page, 790);
     await button(page).click();
     await aside(page).waitFor();
     await page.keyboard.press("Escape");

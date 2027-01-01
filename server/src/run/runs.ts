@@ -89,7 +89,7 @@ export class Runs {
   }
 
   core() { return coreState(); }
-  state() { return screenState({ store: this.store, fx: this.fx() }); }
+  state() { return screenState({ store: this.store, fx: this.fx(), starts: this.chats?.takesNew ? this.chats.start.now() : undefined }); }
 
   private rec(id: string): SessionRec {
     const rec = this.store.getSession(id);

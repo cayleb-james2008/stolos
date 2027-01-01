@@ -27,7 +27,8 @@
   ::placeholder { color: var(--ink-3); }
   ::selection { background: var(--accent-soft); }
   /* What he looked for, when Search or a list brought him to it. */
-  ::highlight(found) { background-color: var(--warn-line); }
+  ::highlight(found), mark { color: inherit; background-color: var(--warn-line); }
+  mark { border-radius: 2px; }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
   .lucide { stroke-width: 1.5; }

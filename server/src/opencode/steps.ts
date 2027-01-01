@@ -1,6 +1,6 @@
 // One step of an agent in OpenCode, in the shape Stolos draws steps in.
 import { inWords } from "../../../opencode/gui/commands.ts";
-import { saidNo } from "../../../opencode/gui/words.ts";
+import { hisAnswer } from "../../../opencode/gui/words.ts";
 import type { DiffPreview, FileStatus, ToolState } from "./shapes.ts";
 
 const KINDS: Record<string, string> = {
@@ -58,11 +58,21 @@ export const filesIn = (metadata: unknown): FileStatus[] => {
 };
 export const filesOf = (part: any): FileStatus[] => filesIn(part?.state?.metadata);
 
-/** He said no to this step: it did not fail, and what stands there is his reason. */
+/** What several steps did to the same files, as one change of each. */
+export function joined(files: FileStatus[]): FileStatus[] {
+  const all = new Map<string, FileStatus>();
+  for (const f of files) {
+    const had = all.get(f.file);
+    all.set(f.file, had ? { ...f, status: f.status === "deleted" ? f.status : had.status, additions: (had.additions ?? 0) + (f.additions ?? 0), deletions: (had.deletions ?? 0) + (f.deletions ?? 0), patch: had.patch + "\n" + f.patch } : f);
+  }
+  return [...all.values()];
+}
+
+/** He said no to this step, or something else first: it did not fail, and what stands there are his words. */
 function declined(step: ToolState | undefined, said: any[]): boolean {
-  const no = step?.status === "failed" ? saidNo(said.map((c) => c.text).join("\n")) : null;
-  if (no !== null) Object.assign(step!, { refused: true, content: no ? [{ type: "text", text: no }] : [] });
-  return no !== null;
+  const his = step?.status === "failed" ? hisAnswer(said.map((c) => c.text).join("\n")) : null;
+  if (his) Object.assign(step!, { refused: his.no ? "no" : "words", content: his.words ? [{ type: "text", text: his.words }] : [] });
+  return Boolean(his);
 }
 
 function one(id: string, name: string, raw: unknown, status: unknown, content: unknown[], diff: FileStatus | undefined): ToolState | null {
@@ -91,9 +101,12 @@ export function stepsOf(part: any): ToolState[] {
   const inner = obj(state.metadata).toolCalls;
   if (name === "execute" && Array.isArray(inner) && inner.length) {
     const edits = [...files];
+    let first = true;
     const steps = inner.flatMap((call, i) => {
       const at = edits.findIndex((f) => pathIn(obj(call?.input)).endsWith(f.file));
-      const step = one(part.id + "." + i, String(call?.tool ?? ""), call?.input, call?.status, [], at >= 0 ? edits.splice(at, 1)[0] : undefined);
+      // The first takes the place of the script itself, which is shown until it is known what it does.
+      const step = one(part.id + (first ? "" : "." + i), String(call?.tool ?? ""), call?.input, call?.status, [], at >= 0 ? edits.splice(at, 1)[0] : undefined);
+      first &&= !step;
       return step ? [step] : [];
     });
     if (declined(steps.findLast((s) => s.status === "failed"), said)) return steps;
@@ -112,8 +125,8 @@ const base = (p: string): string => p.replace(/\/+$/, "").split("/").pop() || p;
 /** One step in a few words, for a helper's row and its own list. */
 export function lineOf(step: ToolState, now: boolean): string {
   if (step.refused) {
-    const { refused: _, ...asked } = step;
-    return "You said no to: " + lineOf(asked, true).replace(/^./, (c) => c.toLowerCase());
+    const { refused, ...asked } = step;
+    return (refused === "no" ? "You said no to: " : "Has not run yet: ") + lineOf(asked, true).replace(/^./, (c) => c.toLowerCase());
   }
   const input = obj(step.rawInput);
   const file = base(String(input.path ?? ""));

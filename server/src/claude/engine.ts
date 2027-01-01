@@ -134,8 +134,9 @@ export class ClaudeEngine implements Engine {
     const answer = await this.opts.onPermission({
       toolCall: callUpdate({ id, tool, input }, this.opts.cwd),
       options: [{ optionId: "yes", kind: "allow_once" }, { optionId: "no", kind: "reject_once" }],
+      takesWords: true,
     });
-    return answer?.outcome?.optionId === "yes" ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "The user said no." };
+    return answer?.outcome?.optionId === "yes" ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: answer?.words ?? "The user said no." };
   }
 
   // ---- what it reports ----

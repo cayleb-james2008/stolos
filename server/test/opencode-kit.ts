@@ -221,7 +221,10 @@ export class FakeOpenCode {
       this.onPrompt(id, body.text);
     } else if (what === "interrupt") await (url.searchParams.get("resume") === "true" ? this.stops(id) : this.rests(id, "interrupted"));
     else if (what === "compact") {
-      this.keep(id, { type: "compaction", status: this.sums, reason: "manual", ...(this.sums === "failed" ? { error: { message: "Compaction produced no summary" } } : { summary: "s" }) });
+      const m = this.keep(id, { type: "compaction", status: "running", reason: "manual" });
+      this.tell("session.compaction.started", { sessionID: id });
+      await new Promise((go) => setTimeout(go, 400));
+      Object.assign(m, { status: this.sums }, this.sums === "failed" ? { error: { message: "Compaction produced no summary" } } : { summary: "s" });
       this.tell("session.compaction." + (this.sums === "failed" ? "failed" : "ended"), { sessionID: id, ...(this.sums === "failed" ? { error: { message: "Compaction produced no summary" } } : {}) });
     }
     else if (what === "model") (chat.rec.model = body.model, this.tell("session.model.selected", { sessionID: id }));

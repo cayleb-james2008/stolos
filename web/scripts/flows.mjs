@@ -13,6 +13,7 @@ import { chat } from "./flows-chat.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
 import { screen } from "./flows-screen.mjs";
 import { side } from "./flows-side.mjs";
+import { half } from "./flows-half.mjs";
 import { sideTools } from "./flows-tools.mjs";
 import { menus } from "./flows-menus.mjs";
 import { drags } from "./flows-drag.mjs";
@@ -33,6 +34,7 @@ try {
   await chat();
   await screen();
   await side();
+  await half();
   await sideTools();
   await menus();
   await drags();

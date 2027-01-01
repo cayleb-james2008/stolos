@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { both, DAY, pause, until, type FakeOpenCode } from "./opencode-kit.ts";
+import { toAgent } from "../../opencode/gui/words.ts";
 
 const patch = "Index: a.md\n===\n--- a.md\n+++ a.md\n@@ -1,2 +1,2 @@\n # A\n-old\n+new\n";
 const files = [{ file: "a.md", patch, status: "modified", additions: 1, deletions: 1 }];
@@ -62,16 +63,16 @@ test("the change it wants to make is on the card, and his no with a reason is no
   oc.asks("ses_no", "permission", { action: "edit", resources: ["a.md"], metadata: { files } });
   const ask = await until("it asks", () => of("ses_no", "ask")[0]), diff = ask.data.diff as any;
   assert.deepEqual([ask.data.title, ask.data.detail, diff.path, diff.lines.filter((l: any) => l.t !== "hunk").map((l: any) => l.t + " " + l.text)], ["May it change this?", undefined, "a.md", ["ctx # A", "del old", "add new"]]);
-  await api("POST", "sessions/ses_no/answer", { id: ask.data.id, choice: "reply", text: "use the other page" });
+  await api("POST", "sessions/ses_no/answer", { id: ask.data.id, choice: "reply", text: "no, use the other page" });
   const said = oc.got.at(-1)!.body;
-  assert.deepEqual(said, { decision: "reject", message: "I said no to this. use the other page" });
+  assert.deepEqual(said, { decision: "reject", message: toAgent("no, use the other page", true) });
   const step = (id: string, state: object) => {
     const m = oc.keep("ses_no", { type: "assistant", content: [{ type: "tool", id, name: "edit", state: { status: "error", input: { path: "/x/a.md" }, ...state }, time: { created: Date.now(), completed: Date.now() } }], finish: "tool-calls" });
     oc.tell("session.tool.failed", { sessionID: "ses_no", assistantMessageID: m.id });
     return until("the step", () => of("ses_no", "tool.call").find((e) => (e.data.tool as any).toolCallId === id)).then((e) => e.data.tool as any);
   };
   const no = await step("call_no", { error: { message: said.message } });
-  assert.deepEqual([no.refused, no.content], [true, [{ type: "text", text: "use the other page" }]]);
+  assert.deepEqual([no.refused, no.content], ["no", [{ type: "text", text: "no, use the other page" }]]);
   const broke = await step("call_broke", { error: { message: "a.md is not there" } });
   assert.deepEqual([broke.refused, broke.status], [undefined, "failed"]);
 });
@@ -122,4 +123,73 @@ test("a place found by his words names the message, and begins shortly before th
   const { api, oc } = await both(t, (oc, folder) => void oc.chat(folder("garden"), { id: "ses_find", asked: long }));
   const [hit] = (await api("GET", "search/runs?q=dark%20green")).results.filter((r: any) => r.sessionId === "ses_find");
   assert.deepEqual([hit.message, hit.snippet], [oc.chats.get("ses_find")!.messages[0].id, "…paint the gate a dark green"]);
+});
+
+test("a yes with something to it: the agent reads it first, and the same step then runs without a second question", async (t) => {
+  const { api, oc, of, row } = await both(t, one("ses_but"));
+  await api("GET", "sessions/ses_but");
+  oc.says("ses_but", "Tidy the page");
+  const wants = (command: string) => oc.asks("ses_but", "permission", { action: "shell", resources: [command], metadata: { command, tool: { id: "call_" + oc.got.length } } });
+  const answers = () => oc.got.filter((g) => g.at.includes("/permission/")).map((g) => g.body as any);
+  const cards = () => of("ses_but", "ask");
+  const say = (text: string) => api("POST", "sessions/ses_but/answer", { id: cards().at(-1)!.data.id, choice: "reply", text });
+  wants("ls pages");
+  await until("it asks", () => cards().length === 1);
+  assert.deepEqual([cards()[0]!.data.title, cards()[0]!.data.detail, cards()[0]!.data.command], ["May it do this?", "Looking at the files", "ls pages"]);
+  await say("yes go ahead but leave the picture as it is");
+  const [told] = answers();
+  assert.equal(told.decision, "reject");
+  assert.match(told.message, /answered: "yes go ahead but leave the picture as it is"\. It has not run yet/);
+  assert.deepEqual(of("ses_but", "ask.done").map((e) => [e.data.choice, e.data.text]), [["reply", "yes go ahead but leave the picture as it is"]]);
+  // The agent has read it and does the same again.
+  wants("ls pages");
+  await until("it goes through", () => answers().length === 2);
+  assert.deepEqual([answers()[1], cards().length], [{ decision: "once" }, 1]);
+  await until("it works on, and does not wait for him", () => row("ses_but")!.status === "running");
+  // His yes was for one time, and for that step only.
+  wants("ls pages");
+  await until("it asks again", () => cards().length === 2);
+  await say("yes but only the first ten");
+  wants("rm -r pages");
+  await until("another step asks", () => cards().length === 3);
+  await say("what does that do");
+  assert.match(answers().at(-1).message, /neither yes nor no: "what does that do"/);
+  wants("rm -r pages");
+  await until("and asks again", () => cards().length === 4);
+  await api("POST", "sessions/ses_but/answer", { id: cards().at(-1)!.data.id, choice: "reject", text: "the other folder" });
+  assert.deepEqual(answers().at(-1), { decision: "reject", message: toAgent("the other folder", true) });
+});
+
+test("what the whole run changed has the changes of all its requests, in a folder without Git too", async (t) => {
+  const { api, oc, of } = await both(t, one("ses_all"));
+  await api("GET", "sessions/ses_all");
+  for (const line of ["one", "two"]) {
+    const patch = "Index: a.md\n===\n--- a.md\n+++ a.md\n@@ -1 +1 @@\n-old\n+" + line + "\n";
+    oc.says("ses_all", "Write " + line);
+    await oc.writes("ses_all", "", [{ name: "edit", input: { path: "a.md" }, metadata: { files: [{ file: "a.md", patch, status: "modified", additions: 1, deletions: 1 }] } }]);
+    await oc.writes("ses_all", "Written.");
+    await oc.rests("ses_all");
+  }
+  await until("both ended", () => of("ses_all", "turn.ended").length === 2);
+  const { files } = await api("GET", "sessions/ses_all/changes?turn=all");
+  assert.deepEqual(files.map((f: any) => [f.path, f.added, f.removed]), [["a.md", 2, 2]]);
+  const diff = await api("GET", "sessions/ses_all/diff?turn=all&path=a.md");
+  assert.deepEqual(diff.lines.filter((l: any) => l.t === "add").map((l: any) => l.text), ["one", "two"]);
+});
+
+test("a run not yet begun names the model it will begin with, also after the chat he used last is gone", async (t) => {
+  const { api, oc, store } = await both(t, (oc, folder) => {
+    const now = Date.now(), use = (id: string, model: string, at: number) => oc.chat(folder("garden"), { id, asked: "x", model: { providerID: "p", id: model }, time: { updated: at, busy: at, idle: at, viewed: at } });
+    use("ses_new", "big", now - 1_000);
+    use("ses_old", "small", now - 60_000);
+  });
+  const named = async () => (await api("GET", "state")).settings.model?.model;
+  for (const id of ["ses_old", "ses_new"]) await api("POST", "sessions/" + id + "/show", {});
+  const begun = async () => (await api("POST", "sessions", { projectId: store.listProjects()[0]!.id })).session.model;
+  assert.match(await named(), /big$/);
+  assert.equal(await named(), await begun());
+  await api("POST", "sessions/ses_new/remove", {});
+  await until("the other one", async () => /small$/.test((await named()) ?? ""));
+  assert.equal(await named(), await begun());
+  void oc;
 });

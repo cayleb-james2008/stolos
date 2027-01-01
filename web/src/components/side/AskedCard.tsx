@@ -7,6 +7,7 @@ import { useUi } from "@/app/ui";
 import { askedOf } from "@/lib/run-view";
 import type { RunState } from "@/lib/run-state";
 import { cn } from "@/lib/utils";
+import { counted } from "../../../../opencode/gui/asked.ts";
 import { STANDS, type Stands } from "../../../../opencode/gui/words.ts";
 
 const AT_FIRST = 6;
@@ -30,7 +31,7 @@ export function AskedCard({ run, more }: { run: RunState; more: boolean }) {
     <section aria-label="What you asked for" className="card pb-1.5">
       <div className="flex items-baseline gap-3 px-4 pt-3.5 pb-1">
         <h3 className="min-w-0 flex-1 font-medium">What you asked for</h3>
-        {!more && <span className="nums shrink-0 text-ink-3">{asked.filter((a) => a.stands === "done").length} of {asked.length} done</span>}
+        {!more && <span className="nums shrink-0 text-ink-3">{counted(asked)}</span>}
       </div>
       <ul className="px-1.5">
         {asked.slice(0, all ? undefined : AT_FIRST).map((a) => (

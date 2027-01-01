@@ -1,11 +1,14 @@
 // The panel inside OpenCode: what its plain functions make of a run page, of messages and of Stolos's own runs.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askedFor } from "../../opencode/gui/asked.ts";
-import { inWords } from "../../opencode/gui/commands.ts";
-import { changedLines, checksIn, doing, lastCheck, lasted, newestRequest, noesIn, runPageSession, runsOf, ticksFromMessages, ticksFromRunPage, unfinished, withRuns } from "../../opencode/gui/parse.ts";
+import { askedFor, counted } from "../../opencode/gui/asked.ts";
+import { checksIn, failing, lastCheck, stillFailing, type Ran } from "../../opencode/gui/checks.ts";
+import { covers, inWords } from "../../opencode/gui/commands.ts";
+import { changedLines, doing, lasted, newestRequest, noesIn, noLines, runPageSession, runsOf, ticksFromMessages, ticksFromRunPage, unfinished, withRuns } from "../../opencode/gui/parse.ts";
+import { thisStep, wouldDo } from "../../opencode/gui/may.ts";
+import { inPlace } from "../../opencode/gui/still.ts";
 import { keepUnsent } from "../../opencode/gui/unsent.ts";
-import { sayWrong } from "../../opencode/gui/words.ts";
+import { sayWrong, toAgent } from "../../opencode/gui/words.ts";
 
 test("only runs that are not in OpenCode come from Stolos, each in the list it belongs to", () => {
   const now = Date.now(), midnight = now - 10_000;
@@ -19,7 +22,7 @@ test("only runs that are not in OpenCode come from Stolos, each in the list it b
   const here = { id: "x", title: "Here", at: now - 1000, note: "" };
   const home = withRuns({ working: [], waiting: [], left: [], done: [here] }, runs, midnight);
   assert.deepEqual([home.working, home.waiting, home.left, home.done].map((rows) => rows.map((r) => r.title)), [["Works"], ["Asks", "Broke"], ["Fails"], ["Ready", "Here"]]);
-  assert.deepEqual([home.done[0]!.stolos, home.done[0]!.note, home.left[0]!.note, home.done[1]], [true, "new, only in Stolos", "a check fails, only in Stolos", here]);
+  assert.deepEqual([home.done[0]!.stolos, home.done[0]!.note, home.left[0]!.note, home.done[1]], [true, "new, opens in Stolos", "a check fails, opens in Stolos", here]);
   assert.deepEqual(runsOf(null), []);
 });
 
@@ -66,17 +69,49 @@ test("a command is told in words, by what it is for", () => {
   assert.equal(doing([{ type: "assistant", content: [{ type: "tool", name: "shell", state: { input: { command: "cd \"/home/x/my shop\" && npm test" } } }] }]), "Running a check");
 });
 
-test("what is not done is said in a few words, and a check that failed counts until one passes", () => {
-  const ran = (exit: number) => ({ type: "assistant", time: { created: exit }, content: [{ type: "tool", name: "shell", state: { status: "completed", input: { command: "npm test" }, metadata: { exit }, content: [] } }] });
+test("before he says yes every step of a command is named, what deletes or overwrites first, or nothing is", () => {
+  const says: [string, string][] = [
+    ["npm test", "Running a check"], ["cd x && ls -la", "Looking at the files"], ["git add -A && git commit -m x && git push", "Saving it in Git and sending it to GitHub"],
+    ["ls; rm -rf x", "Deleting files and looking at the files"], ["npm test && rm -rf dist && mkdir dist", "Deleting files, running a check and making files or folders"], ["find . -name x -delete", "Deleting files"],
+    ["for f in *.tmp; do rm $f; done", "Deleting files"], ["git reset --hard HEAD~1", "Throwing away changes"], ["git checkout -- a.ts", "Throwing away changes"], ["git checkout main", "Working in Git"],
+    ["git push --mirror", "Overwriting what is on GitHub"], ["gh repo delete x --yes", "Deleting something on GitHub"], ["systemctl --user restart x", "Starting or stopping a service"], ["systemctl status x", "Looking at what runs here"],
+    ["curl https://x.y", "Asking a web address"], ["curl -X POST https://x.y", "Sending something to a web address"], ["echo hi > a.txt", "Writing a file"], ["cat > a.py <<'EOF'\nrm -rf x\nEOF", "Writing a file"],
+    ["cat a.txt > b.txt", "Writing a file"], ["sort a.txt > b.txt", "Reading files and writing a file"], ["npm test 2>&1 | tail -5", "Running a check and reading files"], ["ls 2>/dev/null", "Looking at the files"], ["grep 'a > b' x", "Searching the files"],
+    ["npm test && ./deploy-it", "Running a check and running a script"],
+  ];
+  for (const [command, words] of says) assert.equal(wouldDo(command), words, command);
+  // What cannot be told is not guessed at: the command stands there by itself.
+  for (const command of ["sudo rm -rf /", "ls | xargs rm", "ls $(rm x)", "ls `rm x`", "find . -exec rm {} +", "psql -c 'drop table x'", "docker compose up", "eval x", "ssh host ls", "ls; whatever"]) assert.equal(wouldDo(command), "", command);
+  assert.deepEqual([thisStep("rm -rf x"), thisStep("sudo  make\nit"), thisStep("x ".repeat(90)).length], ["deleting files", "sudo make it", 80]);
+});
+
+test("what is not done is said in a few words, and a check that failed counts until it passes", () => {
+  const ran = (exit: number, at = exit, command = "npm test") => ({ type: "assistant", time: { created: at }, content: [{ type: "tool", name: "shell", state: { status: "completed", input: { command }, metadata: { exit }, content: [] } }] });
   const idle = { type: "idle" }, said = (text: string) => ({ type: "user", text });
   // Newest first. What he added while it worked is part of the request.
   const chat = [idle, said("and blue"), ran(1), said("Paint it"), { type: "system" }, idle, ran(0), said("Look")];
   assert.deepEqual(newestRequest(chat), chat.slice(0, 4));
-  assert.equal(unfinished("succeeded", lastCheck([idle, said("Thanks"), ...chat]), []), "a check fails");
-  assert.equal(unfinished("succeeded", lastCheck([ran(0), ...chat]), []), "");
-  assert.deepEqual(checksIn(chat), [{ at: 1, failed: true }, { at: 0, failed: false }]);
-  assert.equal(unfinished("succeeded", null, [{ text: "a", done: true }, { text: "b", done: false }]), "1 of 2 done");
-  assert.deepEqual([unfinished("failed", null, []), unfinished("interrupted", null, []), unfinished("succeeded", null, [{ text: "a", done: true }])], ["stopped with an error", "stopped", ""]);
+  assert.deepEqual(checksIn(chat), [{ command: "npm test", verdict: "failed", detail: "", at: 1 }, { command: "npm test", verdict: "passed", detail: "", at: 0 }]);
+  assert.equal(unfinished("succeeded", true, []), "a check fails");
+  assert.equal(unfinished("succeeded", false, [{ text: "a", done: true }, { text: "b", done: false }]), "1 of 2 done");
+  assert.deepEqual([unfinished("failed", false, []), unfinished("interrupted", true, []), unfinished("succeeded", false, [{ text: "a", done: true }])], ["stopped with an error", "stopped", ""]);
+});
+
+test("a check that failed is right again when it passes, or the whole of it does, and not when another one passes", () => {
+  const same: [string, string][] = [["npm test", "npm run -s test"], ["npm test", "npm run test:unit"], ["check.sh --fast", "./check.sh"], ["npx vitest run", "vitest run a.test.ts"], ["pytest", "python3 -m pytest tests/a.py"], ["node --test", "node --test tests/a.test.ts"], ["node --test tests/*.test.ts", "node --test tests/a.test.ts"], ["cargo test", "cargo test --release"]];
+  const other: [string, string][] = [["check.sh", "check-broken.sh"], ["npm run lint", "npm test"], ["npm run test:unit", "npm test"], ["node --test tests/b.test.ts", "node --test tests/a.test.ts"], ["cargo check", "cargo test"], ["tsc --noEmit", "npm test"]];
+  for (const [now, before] of same) assert.ok(covers(now, before), now + " after " + before);
+  for (const [now, before] of other) assert.ok(!covers(now, before), now + " after " + before);
+
+  const ran = (at: number, command: string, verdict: Ran["verdict"]): Ran => ({ at, command, verdict, detail: "" });
+  const broken = ran(10, "check-broken.sh", "failed"), rests = [{ at: 20 }, { at: 40 }], left = (...all: Ran[]) => failing(all, rests).map((c) => c.command);
+  assert.deepEqual(left(broken), ["check-broken.sh"]);
+  assert.deepEqual(left(broken, ran(30, "check.sh", "passed")), ["check-broken.sh"], "another one that passes later says nothing of it");
+  assert.deepEqual(left(broken, ran(30, "check-broken.sh", "passed")), []);
+  const twice = [broken, ran(30, "check-broken.sh", "failed")];
+  assert.deepEqual([left(...twice).length, stillFailing(twice, rests, null).length, stillFailing(twice, rests, twice[1]!).length], [2, 1, 0], "both requests are not done, and it is shown once: as the last check, or beside another");
+  assert.deepEqual(left(ran(10, "npm test", "failed"), ran(15, "npm run build", "passed")), [], "before it rests the last check counts: an agent tries until it is right");
+  assert.deepEqual(left(ran(10, "npm test", "failed"), ran(15, "npm test", "ran")), ["npm test"], "one that does not say how it went clears nothing");
 });
 
 test("what he asked for, and how each of it stands", () => {
@@ -85,14 +120,45 @@ test("what he asked for, and how each of it stands", () => {
   const stands = (now: object) => askedFor(said, ends, { works: false, waits: false, checks: [], noes: [], ...now }).map((a) => [a.text, a.stands]);
   assert.deepEqual(stands({}), [["Now the gate", "done"], ["and make it blue", "done"], ["Paint the fence", "done"], ["Tidy up", "stopped"], ["Look around", "failed"]], "a yes is no request, and what he added went with the work it was added to");
   assert.deepEqual([stands({ works: true })[0]![1], stands({ works: true, waits: true })[0]![1], stands({ noes: [62] })[0]![1]], ["working", "waits", "no"]);
-  const fails = { at: 35, failed: true };
+  assert.deepEqual([["done", "no"], ["no"], ["done", "check", "no"]].map((all) => counted(all.map((s) => ({ stands: s as "no" })))), ["1 of 1 done", "", "1 of 2 done"], "his no is neither done nor left");
+  const ran = (at: number, command: string, verdict: string) => ({ at, command, verdict, detail: "" }), fails = ran(35, "check-broken.sh", "failed");
   assert.deepEqual(stands({ checks: [fails] }).map((a) => a[1]), ["done", "check", "check", "stopped", "failed"], "the next request does not make it done");
-  assert.deepEqual(stands({ checks: [fails, { at: 62, failed: false }] }).map((a) => a[1]), ["done", "done", "done", "stopped", "failed"], "a later check that passes does");
+  assert.deepEqual(stands({ checks: [fails, ran(62, "check.sh", "passed")] }).map((a) => a[1]), ["done", "check", "check", "stopped", "failed"], "nor does another check that passes");
+  assert.deepEqual(stands({ checks: [fails, ran(62, "check-broken.sh", "passed")] }).map((a) => a[1]), ["done", "done", "done", "stopped", "failed"], "the same one that passes later does");
 });
 
+test("what was stopped or broke off and was taken up again stands as the newer work does", () => {
+  const stands = (again: string, outcome: string, now: object = {}) =>
+    askedFor([{ id: "b", text: again, at: 30 }, { id: "a", text: "Paint the fence", at: 10 }], outcome ? [{ at: 40, outcome }, { at: 20, outcome: "interrupted" }] : [{ at: 20, outcome: "interrupted" }], { works: false, waits: false, checks: [], noes: [], ...now }).map((a) => a.stands);
+  for (const text of ["go on after all, and make it blue", "pick it back up please", "try that again but slower", "finish the fence first", "keep going with the left side"]) assert.deepEqual(stands(text, "succeeded"), ["done", "done"], text);
+  assert.deepEqual(stands("Continue with the other half", "", { works: true }), ["working", "working"]);
+  assert.deepEqual(stands("Paint the gate", "succeeded"), ["done", "stopped"], "something else does not take it up");
+});
+
+test("under an answer stands what he said no to in it", () => {
+  const no = (message: string, name: string, input: object, id: string) => ({ type: "assistant", id, content: [{ type: "tool", name, state: { status: "error", input, error: { message } } }] });
+  const said = (text: string) => ({ type: "user", text }), idle = { type: "idle" };
+  const chat = [idle, { type: "assistant", id: "m4", content: [{ type: "text", text: "Fine." }] }, no(toAgent("the other page please", true), "edit", { path: "/x/a.md" }, "m3"), said("Change it"), idle, no("Permission.DeclinedError", "shell", { command: "npm test" }, "m1"), said("Look")];
+  assert.deepEqual(noLines(chat), [{ ids: ["m1"], lines: ["You said no to: running a check"] }, { ids: ["m3", "m4"], lines: ["You said no to: editing a.md. “the other page please”"] }]);
+  const script = { type: "assistant", id: "m1", content: [{ type: "tool", name: "execute", state: { status: "error", error: { message: "Error: Permission.DeclinedError\n    at <program>:1:1" }, metadata: { toolCalls: [{ tool: "read", status: "completed", input: { path: "b.md" } }, { tool: "edit", status: "error", input: { path: "a.md" } }] } } }] };
+  assert.deepEqual(noLines([script]), [{ ids: ["m1"], lines: ["You said no to: editing a.md"] }]);
+  assert.deepEqual(noLines([no(toAgent("yes but keep the title", false), "edit", { path: "a.md" }, "m1"), no("it broke", "edit", {}, "m2")]), []);
+});
+
+test("while he looks at the start screen no row moves: one that ended says so where it stands", () => {
+  const row = (id: string, more: object = {}) => ({ id, title: id, at: 1, note: "", ...more });
+  const home = (waiting: object[], working: object[], left: object[], done: object[]) => ({ waiting, working, left, done }) as never;
+  const ids = (places: ReturnType<typeof inPlace>) => Object.values(places).map((rows) => rows.map((r) => r.id + ">" + r.list).join(" "));
+  const came = inPlace(null, home([], [row("a"), row("b")], [], [row("c")]));
+  assert.deepEqual(ids(came), ["", "a>working b>working", "", "c>done"]);
+  // "a" is done, a helper of "b" asks him, "d" is new, "c" was removed.
+  const later = inPlace(came, home([row("h", { root: "b", note: "needs your OK" })], [row("d")], [], [row("a", { note: "new" })]));
+  assert.deepEqual(ids(later), ["", "a>done h>waiting d>working", "", ""]);
+  assert.deepEqual(ids(inPlace(null, home([row("h", { root: "b" })], [row("d")], [], [row("a")]))), ["h>waiting", "d>working", "", "a>done"], "the next time he comes they are in their lists");
+});
 test("his no is no failed check, and is known by what the step gave back; one that waits or still runs is no last check", () => {
   const step = (text: string) => ({ type: "assistant", content: [{ type: "tool", name: "shell", state: { status: "error", input: { command: "npm test" }, error: { message: text } }, time: { completed: 7 } }] });
-  for (const no of ["Error: I said no to this. not now\n    at <program>:1:17", "Permission.DeclinedError"]) assert.deepEqual([noesIn([step(no)]), lastCheck([step(no)])], [[7], null], no);
+  for (const no of ["Error: " + toAgent("not now", true) + "\n    at <program>:1:17", "Permission.DeclinedError"]) assert.deepEqual([noesIn([step(no)]), lastCheck([step(no)])], [[7], null], no);
   assert.deepEqual([noesIn([step("it broke")]), lastCheck([step("it broke")])!.verdict], [[], "failed"]);
   const runs = { type: "assistant", content: [{ type: "tool", name: "shell", state: { status: "running", input: { command: "npm test" } } }] };
   assert.deepEqual([lastCheck([runs]), lastCheck([runs, step("it broke")])!.verdict], [null, "failed"]);

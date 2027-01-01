@@ -14,6 +14,7 @@ import { OpenChats } from "./open.ts";
 import { asksFirst } from "./rules.ts";
 import { AWAY, type OcEvent, type OpenCodeService } from "./service.ts";
 import { modelKey } from "./shapes.ts";
+import { StartModel } from "./start-model.ts";
 import { oneLine } from "./steps.ts";
 import type { Talk } from "./talk.ts";
 import { Tops } from "./tops.ts";
@@ -42,6 +43,7 @@ export class ChatList {
   protected events: Events;
   protected service: OpenCodeService;
   protected offer: Models;
+  readonly start: StartModel;
   protected waits: Waits;
   protected words: Words;
   protected tops: Tops;
@@ -66,6 +68,7 @@ export class ChatList {
     this.service = service;
     this.folders = new ChatFolders(store);
     this.offer = new Models(service);
+    this.start = new StartModel(store, (id) => this.opened.has(id), () => this.offer.usual);
     this.words = new Words(service);
     this.tops = new Tops(service, (id) => this.working.has(id));
     const page = createPages(() => path.join(resolveVaultPath(store.state.settings?.vaultPath).path, "runs"));
@@ -197,6 +200,7 @@ export class ChatList {
     this.store.putSession(session);
     if (tell && this.store.state.projects.length !== known) this.events.broadcast("state.changed", {});
     if (tell) this.events.broadcast("session.updated", { session }, rec.id);
+    if (tell && this.start.moved()) this.events.broadcast("state.changed", {});
     return true;
   }
 
@@ -267,6 +271,7 @@ export class ChatList {
     if (forGood) this.store.removeSession(id);
     else this.store.dropSession(id);
     this.events.broadcast("session.removed", { id }, id);
+    if (this.start.moved()) this.events.broadcast("state.changed", {});
   }
 
   /** Takes its row off the list. The chat stays in OpenCode. */
@@ -285,11 +290,6 @@ export class ChatList {
     return talk;
   }
 
-  /** The models of the chats he used last, newest first. */
-  protected used(): { model: string; effort?: string }[] {
-    return this.store.listSessions().filter((s) => s.inOpenCode && s.turns && s.model && this.opened.has(s.id)).map((s) => ({ model: s.model!, ...(s.effort ? { effort: s.effort } : {}) }));
-  }
-
   /** It offers other models than before. It says so once for every folder it opens, so a few of these are one. */
   private offers(): void {
     clearTimeout(this.offering);
@@ -299,7 +299,7 @@ export class ChatList {
 
   /** What the picker offers while OpenCode answers, else null. */
   async models(): Promise<Model[] | null> {
-    const list = await this.offer.list(this.used().map((u) => u.model));
+    const list = await this.offer.list(this.start.used().map((u) => u.model));
     return this.here ? list : null;
   }
 }

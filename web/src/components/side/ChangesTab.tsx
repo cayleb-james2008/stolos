@@ -65,14 +65,14 @@ function CheckRow({ check }: { check: CheckRun }) {
 export function ChangesTab({ run, sessionId }: { run: RunState; sessionId: string | null }) {
   const { showDiff } = useUi();
   const files = run.changes[run.turnId]?.files ?? [];
-  // Each earlier request that changed files, under his own words for it.
+  // Each request that changed files, under his own words for it.
   const asked = new Map<string, string>();
   let last = "A request";
   for (const item of run.items) {
     if (item.kind === "you") last = item.text || last;
     else if ("turnId" in item && !asked.has(item.turnId)) asked.set(item.turnId, last);
   }
-  const earlier = Object.values(run.changes).filter((c) => c.turnId !== run.turnId && c.files.length > 0).reverse();
+  const each = Object.values(run.changes).filter((c) => c.files.length > 0).reverse();
   const nothing = run.results[run.turnId]?.old
     ? "This run is from before version 0.11. Its changes are not listed here."
     : "Your last request changed no files.";
@@ -82,7 +82,7 @@ export function ChangesTab({ run, sessionId }: { run: RunState; sessionId: strin
     <div className="space-y-3">
       {files.length > 0 ? (
         <section aria-label="Changes" className="card pb-1.5">
-          <Heading note={plural(files.length, "file")}>Files</Heading>
+          <Heading note={plural(files.length, "file")}>Changed by your last request</Heading>
           <ul className="px-1.5">{files.map((f) => <li key={f.path}><FileRow file={f} onClick={() => showDiff(run.turnId, f.path)} /></li>)}</ul>
         </section>
       ) : (
@@ -94,11 +94,11 @@ export function ChangesTab({ run, sessionId }: { run: RunState; sessionId: strin
           <div className="px-1.5">{checks.map((c) => <CheckRow key={c.id} check={c} />)}</div>
         </section>
       )}
-      {earlier.length > 0 && (
+      {each.some((c) => c.turnId !== run.turnId) && (
         <section aria-label="Changes by request" className="card pb-1.5">
           <Heading>What each request changed</Heading>
           <ul className="px-1.5">
-            {earlier.slice(0, 5).map((c) => (
+            {each.slice(0, 6).map((c) => (
               <li key={c.turnId}>
                 <button type="button" onClick={() => showDiff(c.turnId)} className="row min-h-8 px-2.5 text-meta">
                   <span className="min-w-0 flex-1 truncate">{asked.get(c.turnId) ?? "A request"}</span>

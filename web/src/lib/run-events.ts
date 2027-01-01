@@ -4,7 +4,7 @@ import { drop, push, saidHandlers, type Handler } from "./run-said.ts";
 import type { Ask, FleetEvent, Helper, ToolState } from "./types.ts";
 import { applyTool } from "./run-tool.ts";
 import { stepKind } from "./tool-text.ts";
-import { isNo, rightLine, waitedIn } from "./run-view.ts";
+import { heldBack, isNo, rightLine, waitedIn } from "./run-view.ts";
 import { applyOldGate, oldPlan } from "./run-old.ts";
 
 function lastIndex(items: Item[], id: string): number {
@@ -62,14 +62,14 @@ function goesOn(s: RunState, at: number): void {
   s.waits = s.waits.map((w) => (w.to ? w : { ...w, to: at }));
 }
 
-/** He said no to what this card asks for, so that step does not run. */
-function refuse(s: RunState, ask: Ask, at: number): void {
-  s.noes = [...s.noes, at];
+/** What this card asks for does not run: he said `no`, or something else first. */
+function holdBack(s: RunState, ask: Ask, at: number, no: boolean): void {
+  if (no) s.noes = [...s.noes, at];
   const i = s.items.findLastIndex((x) => x.kind === "work" && x.turnId === s.turnId);
   const item = s.items[i];
   if (item?.kind !== "work") return;
   const open = item.steps.findLastIndex((t) => t.status !== "completed" && t.status !== "failed" && (stepKind(t) === "command") === Boolean(ask.command));
-  if (open >= 0) s.items[i] = { ...item, steps: item.steps.map((t, n) => (n === open ? { ...t, refused: true } : t)) };
+  if (open >= 0) s.items[i] = { ...item, steps: item.steps.map((t, n) => (n === open ? { ...t, refused: no ? "no" : "words" } : t)) };
 }
 
 /** The turn is over: nothing may still look busy or waiting. */
@@ -198,7 +198,8 @@ const handlers: Record<string, Handler> = {
 
   "last.check": (s, ev, d) => {
     s.lastCheck = { command: String(d.command ?? ""), verdict: d.verdict, detail: String(d.detail ?? "") };
-    if (d.verdict === "passed" || d.verdict === "failed") s.tested = [...s.tested, { at: ev.at, failed: d.verdict === "failed" }];
+    // Of one message the last one counts.
+    if (d.verdict === "passed" || d.verdict === "failed") s.tested = [...s.tested.filter((c) => c.at !== ev.at), { ...s.lastCheck, at: ev.at }];
   },
 
   ask: (s, ev, d) => {
@@ -212,7 +213,7 @@ const handlers: Record<string, Handler> = {
     if (!ask || ask.done) return;
     s.asks[d.id] = { ...ask, done: { choice: d.choice ?? null, text: d.text, by: d.by } };
     if (!Object.values(s.asks).some((a) => !a.done && !a.background)) goesOn(s, ev.at);
-    if (isNo(s.asks[d.id])) refuse(s, ask, ev.at);
+    if (heldBack(s.asks[d.id])) holdBack(s, ask, ev.at, isNo(s.asks[d.id]));
     push(s, { kind: "answered", id: "a" + ev.seq, askId: d.id });
   },
 

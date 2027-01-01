@@ -41,7 +41,7 @@ export function outputOf(tool: ToolState): string {
 }
 
 const WANTED: Record<string, string> = { Running: "run", Editing: "change", Deleting: "delete", Moving: "move", Reading: "read" };
-/** He said no to it. One that ran after all was asked about again. */
+/** It did not run for what he said. One that ran after all was asked about again. */
 export const refused = (tool: ToolState): boolean => Boolean(tool.refused) && tool.status !== "completed";
 
 export type StepKind = "read" | "search" | "change" | "command" | "web" | "other";
@@ -71,7 +71,7 @@ const oneLine = (s: string): string => clip(s.replace(/\s+/g, " ").trim());
 
 /** The words for one step, as it happens ("Running npm test") or afterwards ("Ran npm test"). */
 export function stepWords(tool: ToolState, now: boolean): string {
-  if (refused(tool)) return stepWords({ ...tool, refused: false }, true).replace(/^(Running|Editing|Deleting|Moving|Reading)/, (word) => "Wanted to " + WANTED[word]);
+  if (refused(tool)) return stepWords({ ...tool, refused: undefined }, true).replace(/^(Running|Editing|Deleting|Moving|Reading)/, (word) => "Wanted to " + WANTED[word]);
   const path = pathOf(tool);
   const file = path ? baseName(path) : "";
   switch (stepKind(tool)) {
@@ -120,7 +120,7 @@ export function workSummary(steps: ToolState[], ms: number, over = true): string
   let commands = 0, searches = 0, web = 0, other = 0, noes = 0;
   for (const t of steps) {
     const kind = stepKind(t);
-    if (refused(t)) noes++;
+    if (refused(t)) noes += Number(t.refused === "no");
     else if (kind === "read") read.add(pathOf(t) || t.toolCallId);
     else if (kind === "change") {
       // Not while it waits for his yes, and not after a no.

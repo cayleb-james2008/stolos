@@ -1,9 +1,10 @@
 // One chat of OpenCode as the events Stolos draws. It remembers what it has sent of each message, so loading a chat and
 // following it live are the same: hand it messages, and what is new goes out.
-import { lastCheck, type Tick } from "../../../opencode/gui/parse.ts";
+import { lastCheck } from "../../../opencode/gui/checks.ts";
+import type { Tick } from "../../../opencode/gui/parse.ts";
 import type { FileStatus, FleetEvent, Helper } from "./shapes.ts";
 import { modelKey } from "./shapes.ts";
-import { filesOf, stepsOf } from "./steps.ts";
+import { filesOf, joined, stepsOf } from "./steps.ts";
 
 type Turn = { id: string; at: number; files: Map<string, FileStatus>; said?: string; steps: Map<string, FileStatus[]> };
 /** What has gone out of one message: letters by piece of text, and how each step stood. `turn` is the request it came in,
@@ -21,6 +22,7 @@ function said(m: any): { text: string; images?: unknown[]; files?: string[] } {
   return { text: String(m.metadata?.displayText ?? m.text ?? ""), ...(images.length ? { images } : {}), ...(others.length ? { files: others } : {}) };
 }
 
+const NOTHING = /nothing to compact/i;
 const unsummed = (why: unknown): string => "The chat could not be summed up" + (typeof why !== "string" || !why ? "." : /no summary|required template/i.test(why) ? ": its model gave no usable summary. Nothing in it has changed." : ": " + why);
 
 export class Talk {
@@ -39,6 +41,8 @@ export class Talk {
   private turn: Turn | null = null;
   /** When its last answer was complete, while nothing has come after it. */
   private answered = 0;
+  /** The end of the last work went out already; OpenCode writes it down a moment later. */
+  private told = false;
   private model = "";
   /** Room for how much its model can hold, once known. */
   size = 0;
@@ -82,6 +86,7 @@ export class Talk {
   private begin(id: string, at: number): void {
     if (this.turn) return;
     this.answered = 0;
+    this.told = false;
     this.turn = { id, at: this.since || at, files: new Map(), steps: new Map() };
     this.turns.push(this.turn);
     this.emit("turn.started", { turnId: id }, this.since || at);
@@ -97,11 +102,9 @@ export class Talk {
     const turn = this.turn;
     if (!turn) return;
     this.turn = null;
+    this.told = true;
     this.letters.clear();
-    for (const f of [...turn.steps.values()].flat()) {
-      const had = turn.files.get(f.file);
-      turn.files.set(f.file, had ? { ...f, status: had.status, additions: (had.additions ?? 0) + (f.additions ?? 0), deletions: (had.deletions ?? 0) + (f.deletions ?? 0), patch: had.patch + "\n" + f.patch } : f);
-    }
+    turn.files = new Map(joined([...turn.files.values(), ...[...turn.steps.values()].flat()]).map((f) => [f.file, f]));
     if (turn.files.size) this.changed(turn.id, [...turn.files.values()], at);
     if (stopReason === "cancelled") this.emit("notice", { text: "Stopped", tone: "info" }, at);
     const going = [...this.helpers.values()].filter((h) => h.state === "working").length;
@@ -123,9 +126,13 @@ export class Talk {
     if (!before) this.known.set(m.id, known);
     if (m.type === "assistant") return this.answer(m, known, at, !before);
     if (m.type === "compaction") {
-      if (known.over || m.status === "running") return;
+      if (known.over || (before && m.status === "running")) return;
+      // It takes a while, so the chat says that it began. The line about how it went takes the place of that one.
+      const line = (text: string, more: object) => this.emit("notice", { text, tone: "info", about: m.id, ...more }, at);
+      if (m.status === "running") return line("Summing up the chat so it can go on.", {});
       known.over = true;
-      return this.emit("notice", m.status === "completed" ? { text: "The chat so far was summed up, so there is room again.", tone: "info", summed: true } : { text: unsummed(m.error?.message), tone: "error" }, at);
+      if (m.status === "completed") return line("The chat so far was summed up, so there is room again.", { summed: true });
+      return NOTHING.test(m.error?.message) ? line("There is nothing to sum up yet.", {}) : line(unsummed(m.error?.message), { tone: "error" });
     }
     if (before) return;
     if (m.type === "user") {
@@ -142,7 +149,10 @@ export class Talk {
       this.emit("turn.taken", { ids: [m.id] }, at);
     } else if (m.type === "idle") {
       const why = m.outcome === "interrupted" ? "cancelled" : m.outcome === "failed" ? "error" : "end_turn";
+      // Stopped before it said a word: his helpers came back, or were stopped with it. Read back later it still was stopped.
+      if (!this.turn && !this.told && why !== "end_turn" && this.turns.length) this.begin(m.id, at);
       this.end(at, why, m.error?.message ?? (why === "error" ? "The model stopped with an error." : undefined));
+      this.told = false;
     } else if (m.type === "shell" && m.command) this.emit("notice", { text: "You ran: " + String(m.command).slice(0, 300), tone: "info" }, at);
   }
 

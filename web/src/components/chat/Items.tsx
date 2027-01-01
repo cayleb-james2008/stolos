@@ -6,7 +6,8 @@ import { Copy } from "@/components/ui/Copy";
 import { useUi } from "@/app/ui";
 import { Markdown } from "@/lib/markdown";
 import type { AskState, Item } from "@/lib/run-state";
-import { isNo } from "@/lib/run-view";
+import { heldBack, isNo } from "@/lib/run-view";
+import { thisStep } from "../../../../opencode/gui/may.ts";
 import { SKIPPED } from "../../../../shared/skipped.ts";
 
 type Mine = Extract<Item, { kind: "you" }>;
@@ -77,15 +78,20 @@ const oneLine = (text: string, max = 80): string => {
   return line.length > max ? line.slice(0, max - 1) + "…" : line;
 };
 /** What he said yes or no to. */
-const about = (ask: AskState): string => (ask.command ? oneLine(ask.command) : ask.diff ? "changing " + ask.diff.path : ask.title);
+const about = (ask: AskState): string => (ask.command ? thisStep(ask.command) : ask.diff ? "editing " + ask.diff.path : ask.title);
 
 export const Answered = memo(function Answered({ ask }: { ask: AskState }) {
   const done = ask.done!;
   if (ask.kind !== "question" && done.by === "you" && done.choice) {
+    const no = isNo(ask), words = done.text && "“" + done.text + "”";
     return (
       <p className="flex items-start gap-2 text-meta text-ink-2">
         <Reply className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
-        <span className="min-w-0 break-words">You said <span className="font-medium text-ink">{isNo(ask) ? "no" : done.choice === "always" || done.choice === "all" ? "always yes" : "yes"}</span> to: {about(ask)}{done.text && ". “" + done.text + "”"}</span>
+        <span className="min-w-0 break-words">
+          {heldBack(ask) && !no
+            ? <>You answered <span className="font-medium text-ink">{words}</span> to: {about(ask)}</>
+            : <>You said <span className="font-medium text-ink">{no ? "no" : done.choice === "always" || done.choice === "all" ? "always yes" : "yes"}</span> to: {about(ask)}{words && ". " + words}</>}
+        </span>
       </p>
     );
   }

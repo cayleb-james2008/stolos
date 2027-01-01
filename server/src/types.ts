@@ -125,8 +125,8 @@ export type ToolState = {
   locations?: unknown[];
   diff?: DiffPreview | null;
   meta?: Record<string, unknown>;
-  /** It did not run because he said no. */
-  refused?: true;
+  /** It did not run, for he said no, or something else first. */
+  refused?: "no" | "words";
 };
 
 export type FleetEvent = {

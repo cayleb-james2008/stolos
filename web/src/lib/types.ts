@@ -145,8 +145,8 @@ export type ToolState = {
   content?: unknown[];
   locations?: unknown[];
   diff?: DiffPreview | null;
-  /** It did not run because he said no. */
-  refused?: boolean;
+  /** It did not run, for he said no, or something else first. */
+  refused?: "no" | "words";
 };
 
 export type PlanStep = { text: string; state: "todo" | "doing" | "done" };

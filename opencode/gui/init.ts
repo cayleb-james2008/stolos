@@ -1,10 +1,10 @@
 // Stolos inside OpenCode: a side panel, short lists on the start screen, one quiet line above the message box while a
-// chat with a run page works, and the button "Say what is wrong" under the newest answer.
+// chat with a run page works, and under an answer what he said no to and the button "Say what is wrong".
 import plugin from "@opencode/plugin"
 import { createData } from "./data"
 import { homeView } from "./home"
 import { panelView, steady } from "./panel"
-import { stripView, wrongView } from "./extras"
+import { answerView, stripView } from "./extras"
 import { keepUnsent } from "./unsent"
 
 /** So many runs of Stolos can be found from here. */
@@ -48,7 +48,7 @@ export default plugin.defineWindow((ctx: any) => {
     },
   })
 
-  // A run that another service does is in Stolos only. Ctrl+P finds it by its name all the same.
+  // A run that another service does opens in Stolos. Ctrl+P finds it by its name all the same.
   const known = new Set<string>()
   data.changed.Connect(() => {
     for (const run of data.runs().slice(0, FINDS)) {
@@ -70,5 +70,5 @@ export default plugin.defineWindow((ctx: any) => {
       return strip(view, props)
     },
   })
-  ctx.AddSlot({ id: "not-right", at: "session.message.footer", render: steady("button", wrongView(ctx, data)) })
+  ctx.AddSlot({ id: "answer", at: "session.message.footer", render: steady("answer", answerView(ctx, data)) })
 })

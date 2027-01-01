@@ -3,6 +3,7 @@ import { ticksFromRunPage } from "../../../opencode/gui/parse.ts";
 import { Crew } from "./crew.ts";
 import { Talk } from "./talk.ts";
 import type { FileStatus, FleetEvent } from "./shapes.ts";
+import { joined } from "./steps.ts";
 import type { OpenCodeService } from "./service.ts";
 
 const HOT = 6;
@@ -245,6 +246,7 @@ export class OpenChats {
     const turns = (await this.open(id)).turns;
     if (turn !== "all") return [...(turns.find((t) => t.id === turn)?.files.values() ?? [])];
     const whole = turns.length ? await this.diff(id, turns[0]!.id, turns.at(-1)!.id).catch(() => []) : [];
-    return whole.length ? whole : [...new Map(turns.flatMap((t) => [...t.files])).values()];
+    // A folder without Git has no account of its own.
+    return whole.length ? whole : joined(turns.flatMap((t) => [...t.files.values()]));
   }
 }

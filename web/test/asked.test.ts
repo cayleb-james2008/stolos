@@ -48,8 +48,12 @@ test("a step he said no to did not fail and did not run, and the request says so
   const yes = no("once"), work = yes.items.find((i) => i.kind === "work");
   assert.equal(work?.kind === "work" && stepWords(work.steps[1]!, false), "Ran npm test");
   // Read back later the server says it.
-  const old = reduceEvents([...said("Look", 100), ev("tool.call", { tool: { ...step("b", "failed", "npm test").tool, refused: true } }, 120), ended(300)]);
-  assert.equal(askedOf(old)[0]!.stands, "no");
+  const old = (refused: string) => askedOf(reduceEvents([...said("Look", 100), ev("tool.call", { tool: { ...step("b", "failed", "npm test").tool, refused } }, 120), ended(300)]))[0]!.stands;
+  assert.deepEqual([old("no"), old("words")], ["no", "done"]);
+  // A yes with something for the agent to read first is no no, and the step did not run either.
+  const held = no("reply", "yes but slowly"), steps = held.items.find((i) => i.kind === "work");
+  assert.ok(steps?.kind === "work");
+  assert.deepEqual([stepWords(steps.steps[1]!, false), workSummary(steps.steps, 0), askedOf(held)[0]!.stands], ["Wanted to run npm test", "Ran 1 command", "done"]);
 });
 
 test("the time it waited for him is not time it worked", () => {

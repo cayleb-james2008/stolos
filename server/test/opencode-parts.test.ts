@@ -7,6 +7,7 @@ import { chatId, modelKey, modelOf } from "../src/opencode/shapes.ts";
 import { lineOf, patchLines, stepsOf } from "../src/opencode/steps.ts";
 import { Talk } from "../src/opencode/talk.ts";
 import { FakeOpenCode } from "./opencode-kit.ts";
+import { toAgent } from "../../opencode/gui/words.ts";
 
 const patch = "Index: a.md\n===\n--- a.md\n+++ a.md\n@@ -1,2 +1,2 @@\n # A\n-old\n+new\n\\ No newline at end of file\n";
 
@@ -24,7 +25,7 @@ test("a script of an agent is the steps it took, and what it changed stands with
       },
     },
   });
-  assert.deepEqual(steps.map((s) => [s.toolCallId, s.kind, s.status]), [["c1.0", "execute", "completed"], ["c1.2", "edit", "completed"], ["c1.3", undefined, "failed"]]);
+  assert.deepEqual(steps.map((s) => [s.toolCallId, s.kind, s.status]), [["c1", "execute", "completed"], ["c1.2", "edit", "completed"], ["c1.3", undefined, "failed"]]);
   assert.deepEqual(steps[1]!.diff!.lines, [{ t: "hunk", text: "@@ -1,2 +1,2 @@" }, { t: "ctx", text: "# A" }, { t: "del", text: "old" }, { t: "add", text: "new" }]);
   assert.equal(steps[2]!.title, "Chrome devtools: take snapshot");
   assert.deepEqual(steps.at(-1)!.content, [{ type: "text", text: "all good" }]);
@@ -57,6 +58,21 @@ test("letters are written once, whether they come one by one or are read back", 
   assert.equal(sent.join("|"), "One |two.| Three.|Next.");
 });
 
+test("work that was stopped before it said a word was stopped, read back later too, and it is said once", () => {
+  const sorts: string[] = [];
+  const talk = new Talk("ses", 0);
+  talk.live((ev) => ["turn.started", "turn.ended", "notice"].includes(ev.type) && sorts.push(ev.type === "turn.ended" ? String(ev.data.stopReason) : ev.type));
+  const idle = (id: string, outcome: string, at: number) => ({ id, type: "idle", outcome, time: { created: at } });
+  const answer = { id: "a1", type: "assistant", time: { created: 2, completed: 3 }, finish: "stop", content: [{ type: "text", text: "Two helpers are on it." }] };
+  talk.take([idle("i0", "interrupted", 0), { id: "u1", type: "user", text: "get help", time: { created: 1 } }, answer, idle("i1", "succeeded", 4), idle("i2", "interrupted", 5)]);
+  assert.deepEqual(sorts.splice(0), ["turn.started", "end_turn", "turn.started", "notice", "cancelled"]);
+  // Followed live, its end is heard of before it is written down.
+  talk.goes({ id: "s1", type: "synthetic", time: { created: 6 } });
+  talk.end(7, "cancelled");
+  talk.take([idle("i3", "interrupted", 8), idle("i4", "succeeded", 9)]);
+  assert.deepEqual(sorts, ["turn.started", "notice", "cancelled"]);
+});
+
 test("an open form goes through its questions, leaves out what does not fit, and takes his own words", () => {
   const raw = { id: "f", title: "T", fields: [
     { key: "a", type: "string", title: "A?", custom: false, options: [{ value: "x", label: "The X" }, { value: "y", label: "The Y" }] },
@@ -71,7 +87,12 @@ test("an open form goes through its questions, leaves out what does not fit, and
   assert.deepEqual(answered(w, "reply", "one, and more"), { where: "/form/f/reply", body: { answer: { a: "x", c: ["1", "and more"] } } });
   const may: Waiting = { kind: "permission", raw: { id: "p", action: "webfetch", resources: ["https://x"], save: ["https://x"] }, answers: {} };
   assert.deepEqual([cardOf(may).title, cardOf(may).options.map((o) => o.id)], ["May it open this page?", ["once", "always", "reject"]]);
-  assert.deepEqual(answered(may, "reply", "use the other page"), { where: "/permission/p/reply", body: { decision: "reject", message: "I said no to this. use the other page" } });
+  const told = (choice: string, text: string) => (answered(may, choice, text) as any).body;
+  assert.deepEqual([told("reply", "no, the other page"), told("reject", "the other page")], ["no, the other page", "the other page"].map((words) => ({ decision: "reject", message: toAgent(words, true) })));
+  for (const [text, start] of [["yes but the other page", /answered: "yes but the other page"/], ["the other page", /answered neither yes nor no: "the other page"/]] as const) {
+    assert.equal(told("reply", text).decision, "reject");
+    assert.match(told("reply", text).message, start);
+  }
 });
 
 test("the picker shows the models he used last first, by name, and only ones that talk", async () => {

@@ -23,7 +23,7 @@ export class Chats extends ChatList {
 
   /** A run he has not written in yet. OpenCode hears of it with his first words, so it gets no empty chats. */
   blank(projectId: string) {
-    const picked: { model?: string; effort?: string } = this.used()[0] ?? this.store.state.settings?.model ?? { model: this.offer.usual };
+    const picked = this.start.now();
     const now = Date.now();
     const session = this.store.addSession({
       id: chatId(now), projectId, fxSessionId: null, title: "Untitled run", createdAt: now, updatedAt: now, status: "idle", mode: "auto", turns: 0,
@@ -74,6 +74,7 @@ export class Chats extends ChatList {
     const { effort: _, next: __, provider: ___, ...kept } = session;
     const now = this.store.putSession({ ...kept, engine: "opencode", connection: "opencode", inOpenCode: true, ...(session.turns ? {} : { mine: true }), model: choice.model, ...(effort ? { effort } : {}) });
     this.store.setDefaultModel({ connection: "opencode", model: choice.model, ...(effort ? { effort } : {}) });
+    this.start.pick({ model: choice.model, effort });
     this.events.broadcast("session.updated", { session: now }, id);
     return { session: now };
   }

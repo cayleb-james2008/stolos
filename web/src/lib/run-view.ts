@@ -1,6 +1,8 @@
 // Questions the components ask of a run. All answers come from recorded events.
 import { askedFor, type Asked } from "../../../opencode/gui/asked.ts";
+import { stillFailing, type Ran } from "../../../opencode/gui/checks.ts";
 import { inWords } from "../../../opencode/gui/commands.ts";
+import { spoken } from "../../../opencode/gui/spoken.ts";
 import { checkFailed } from "../../../shared/check-words.ts";
 import type { AskState, RunState } from "./run-state.ts";
 import type { Check, Helper, PlanStep, Result, Rule, Word } from "./types.ts";
@@ -12,7 +14,9 @@ export const openQuestions = (s: RunState): AskState[] => pendingAsks(s).filter(
 /** What waits for his yes, the oldest first. */
 export const approvals = (s: RunState): AskState[] => pendingAsks(s).filter((a) => a.kind !== "question");
 /** He was asked for a yes, and it was a no: by the button, or by words that say so. */
-export const isNo = ({ kind, done }: AskState): boolean => kind !== "question" && done?.by === "you" && ["no", "reject", "reply"].includes(done.choice ?? "");
+export const isNo = ({ kind, done }: AskState): boolean => kind !== "question" && done?.by === "you" && (["no", "reject"].includes(done.choice ?? "") || (done.choice === "reply" && spoken(done.text ?? "").says === "no"));
+/** His answer went to the agent in place of the step. */
+export const heldBack = (ask: AskState): boolean => isNo(ask) || (ask.kind !== "question" && ask.done?.by === "you" && ask.done.choice === "reply");
 
 /** How much of this time the work stood still because it needed his answer. */
 export const waitedIn = (waits: RunState["waits"], from: number, to: number): number =>
@@ -24,9 +28,15 @@ export const workedFor = (s: RunState, now: number): number => now - s.turnStart
 /** What he asked for here, newest first, and how each of it stands. The panel in OpenCode says the same. */
 export function askedOf(s: RunState): Asked[] {
   const said = s.items.flatMap((i) => (i.kind === "you" && i.text.trim() ? [{ id: i.id, text: i.text, at: i.at ?? 0 }] : [])).reverse();
-  const results = Object.values(s.results).flatMap((r) => { const failed = checkFailed(r); return failed === undefined ? [] : [{ at: r.at, failed }]; });
+  const results = Object.values(s.results).flatMap((r): Ran[] => {
+    const failed = checkFailed(r);
+    return failed === undefined ? [] : [{ at: r.at, command: turnChecks(s, r.turnId).after?.command ?? "", verdict: failed ? "failed" : "passed", detail: "" }];
+  });
   return askedFor(said, s.ends, { works: s.running || workingHelpers(s).length > 0, waits: pendingAsks(s).length > 0, checks: [...s.tested, ...results], noes: s.noes });
 }
+
+/** Checks that still fail, beside the last one that ran. */
+export const failsStill = (s: RunState): Ran[] => stillFailing(s.tested, s.ends, s.lastCheck);
 
 export const helperList = (s: RunState): Helper[] => Object.values(s.helpers);
 export const workingHelpers = (s: RunState): Helper[] => helperList(s).filter((h) => h.state === "working");

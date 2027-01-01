@@ -199,7 +199,8 @@ test("names, models, what was seen and what is gone are the same on both sides",
   oc.tell("session.deleted", { sessionID: "ses_two" });
   await until("gone", () => !store.listSessions().length);
   // A new run takes the model he used last, and one without a project goes to his home folder.
-  oc.chat(folder("garden"), { id: "ses_three", asked: "x", model: { providerID: "plan", id: "big", variant: "low" } });
+  const later = Date.now() + 1_000;
+  oc.chat(folder("garden"), { id: "ses_three", asked: "x", model: { providerID: "plan", id: "big", variant: "low" }, time: { busy: later, idle: later, viewed: later } });
   await api("POST", "sessions/ses_three/show", {});
   const { session } = await api("POST", "sessions", {});
   assert.deepEqual([session.model, session.effort], ["plan/big", "low"]);

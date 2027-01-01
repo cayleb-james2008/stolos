@@ -35,21 +35,15 @@ export function NoRunView({
   onError: (text: string) => void;
   errorNote: ReactNode;
 }) {
-  const [pending, setPending] = useState<PendingChoice>(() => (
-    defaultModel ? { connection: defaultModel.connection, model: defaultModel.model, effort: defaultModel.effort } : {}
-  ));
-  const [pickedChoice, setPickedChoice] = useState(false);
+  // What a new run would take, until he picks something else here.
+  const [picked, setPicked] = useState<PendingChoice | null>(null);
+  const pending: PendingChoice = picked ?? defaultModel ?? {};
 
   const startTarget = useStartTarget({
     sessionId: FRESH,
     enabled: !opening,
     current: project ? { name: project.name, path: project.path } : null,
   });
-
-  const handlePending = (next: PendingChoice) => {
-    setPickedChoice(true);
-    setPending(next);
-  };
 
   // The folder is asked for before there is a run, so that it starts in the right one.
   const sendFresh = async (text: string, images: PromptImage[]): Promise<boolean> => {
@@ -67,7 +61,7 @@ export function NoRunView({
       }
       const r = await api<{ session: SessionRec }>("/api/sessions", projectId ? { projectId } : {});
       let session = r.session;
-      if (pickedChoice) {
+      if (picked) {
         if (pending.connection && pending.model) {
           await api(sessionUrl(session.id, "model"), {
             connection: pending.connection,
@@ -109,7 +103,7 @@ export function NoRunView({
             options={[]}
             connections={connections}
             pending={pending}
-            onPending={handlePending}
+            onPending={setPicked}
             onError={onError}
             onSend={sendFresh}
           />

@@ -17,29 +17,44 @@ function windowAt(flat: string, idx: number): string {
   return (start > 0 ? "…" : "") + flat.slice(start, start + LONG) + (start + LONG < flat.length ? "…" : "");
 }
 
-function nearest(text: string, word: string, at: number): number {
-  const before = text.lastIndexOf(word, at), after = text.indexOf(word, at);
-  return before < 0 || (after >= 0 && after - at < at - before) ? after : before;
+/** So many places of each word are compared. */
+const PLACES = 200;
+
+/** Where the window begins that holds most of these words. */
+function densest(text: string, words: string[]): number {
+  const places = words.flatMap((word, nth) => {
+    const found: { at: number; nth: number }[] = [];
+    for (let at = text.indexOf(word); at >= 0 && found.length < PLACES; at = text.indexOf(word, at + 1)) found.push({ at, nth });
+    return found;
+  }).sort((a, b) => a.at - b.at);
+  let best = { from: 0, many: 0 };
+  for (let i = 0; i < places.length && best.many < words.length; i++) {
+    const from = places[i]!.at, here = new Set<number>();
+    for (let j = i; j < places.length && places[j]!.at < from + LONG - LEAD; j++) here.add(places[j]!.nth);
+    if (here.size > best.many) best = { from, many: here.size };
+  }
+  return best.from;
 }
 
-/** So many places are compared for where the words stand closest together. */
-const PLACES = 50;
+/** A text in pieces, with `on` for what he searched for: as he typed it, else each of its words. */
+export function marked(text: string, query: string): { text: string; on: boolean }[] {
+  const low = text.toLowerCase(), needle = query.trim().toLowerCase();
+  const words = needle && low.includes(needle) ? [needle] : searchWords(query).sort((a, b) => b.length - a.length);
+  if (!words.length) return [{ text, on: false }];
+  const all = new RegExp("(" + words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "i");
+  return text.split(all).map((piece, i) => ({ text: piece, on: i % 2 === 1 })).filter((piece) => piece.text);
+}
 
 export type Found = { snippet: string; /** All the words are there, but not as he typed them. */ apart?: true };
 
 /** Looks for a query in flattened texts: as he typed it, else for a text that has all its words. He remembers what was
  *  said, seldom its order and never its commas. */
 export function searcher(query: string): (flat: string) => Found | null {
-  const needle = query.toLowerCase(), words = searchWords(query).sort((a, b) => b.length - a.length), [rare] = words;
+  const needle = query.toLowerCase(), words = searchWords(query);
   return (flat) => {
     const text = flat.toLowerCase(), idx = text.indexOf(needle);
     if (idx >= 0) return flat ? { snippet: windowAt(flat, idx) } : null;
     if (words.length < 2 || !words.every((word) => text.includes(word))) return null;
-    let best = { from: 0, span: Infinity };
-    for (let at = text.indexOf(rare!), n = 0; at >= 0 && n < PLACES; at = text.indexOf(rare!, at + 1), n++) {
-      const places = words.map((word) => nearest(text, word, at)), from = Math.min(...places), span = Math.max(...places) - from;
-      if (span < best.span) best = { from, span };
-    }
-    return { snippet: windowAt(flat, best.from), apart: true };
+    return { snippet: windowAt(flat, densest(text, words)), apart: true };
   };
 }
