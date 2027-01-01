@@ -176,9 +176,11 @@ export async function sending() {
     await row("Also the totals").getByText("Still waits").waitFor({ state: "detached" });
     assert.equal(await row("And in bold").getByText("Still waits").count(), 1);
     await page.getByRole("button", { name: "Stop" }).click();
+    // As the server does it: the old work has ended before what was left over starts again.
+    await page.getByRole("button", { name: "Send" }).waitFor();
     server.emit("user.message", { text: "And in bold", again: ["a2"] });
     server.emit("turn.started", { turnId: "t9" });
-    await page.getByRole("button", { name: "Stop" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
     await page.waitForTimeout(200);
     assert.equal(await row("And in bold").count(), 1);
     assert.equal(await row("And in bold").getByText("Still waits").count(), 0);
