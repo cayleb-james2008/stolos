@@ -18,7 +18,7 @@ const wishes = (chat: Chat) =>
 
 export function panelView(ctx: any, data: Data) {
   const Tabs = ctx.GetService("Tabs")
-  const soldier = createSoldiers(ctx), pictures = createPictures(ctx)
+  const soldier = createSoldiers(ctx), pictures = createPictures(ctx, () => data.changed.Fire())
   const open = (sessionId: string) => Tabs.Open({ sessionId, focus: true })
   let all = false
   const turn = () => {

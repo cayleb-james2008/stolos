@@ -2,17 +2,13 @@
 import { SKIPPED } from "../../../shared/skipped.ts";
 import type { AskCard, AskOption } from "../run/asks.ts";
 import { spoken } from "../../../opencode/gui/spoken.ts";
-import { wouldDo } from "../../../opencode/gui/may.ts";
+import { commandOf, mayIt, wouldDo } from "../../../opencode/gui/may.ts";
 import { toAgent } from "../../../opencode/gui/words.ts";
 import type { DiffPreview } from "./shapes.ts";
 import { clip, diffOf, filesIn } from "./steps.ts";
 
 export type Waiting = { kind: "permission" | "form"; raw: any; answers: Record<string, unknown> };
 
-const MAY: Record<string, string> = {
-  shell: "May it run this?", bash: "May it run this?", edit: "May it change this?", write: "May it write this?",
-  external_directory: "May it work outside the project?", webfetch: "May it open this page?", read: "May it read this?",
-};
 const bad = (message: string) => Object.assign(new Error(message), { status: 400 });
 
 /** The question of a form that is next. Some only count after a certain answer to an earlier one. */
@@ -39,10 +35,10 @@ export function cardOf(w: Waiting, by?: string): AskCard & { background?: true }
   const from = by ?? "coordinator", background = by ? { background: true as const } : {};
   if (w.kind === "permission") {
     const { action, resources = [], metadata, message, save } = w.raw;
-    const command = ["shell", "bash"].includes(action) ? String(metadata?.command ?? resources.join("\n")) : "";
+    const command = commandOf(w.raw);
     const diff = change(metadata), words = wouldDo(command), detail = clip([...(diff ? [] : resources), message].filter(Boolean).join("\n"), 2_000);
     return {
-      kind: command ? "command" : "edit", from, title: words ? "May it do this?" : MAY[action] ?? "May it use “" + String(action).replace(/[_-]+/g, " ") + "”?",
+      kind: command ? "command" : "edit", from, title: mayIt(action, words),
       ...(command ? { command: clip(command, 4_000), ...(words ? { detail: words } : {}) } : { ...(detail ? { detail } : {}), ...(diff ? { diff } : {}) }),
       options: [
         { id: "once", label: "Yes", tone: "primary" },

@@ -2,9 +2,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { goesAlong } from "../../opencode/gui/along.ts";
+import { asksHim } from "../../opencode/gui/may.ts";
 import { chatName, firstText, isPoorName } from "../../opencode/gui/names.ts";
 import { createRecent } from "../../opencode/gui/recent.ts";
-import { firstWords, moment, openTicks, pictureName, picturesIn, plansOf, saidLast, shortTick, standing } from "../../opencode/gui/side.ts";
+import { firstWords, moment, openTicks, pictureName, picturesIn, plansOf, saidLast, shortTick, standing, titleOf, took } from "../../opencode/gui/side.ts";
 import { soldierPixels } from "../../opencode/gui/soldiers.ts";
 import { OpenChats } from "../src/opencode/open.ts";
 import { Talk } from "../src/opencode/talk.ts";
@@ -92,10 +93,24 @@ test("how a chat stands: since he asked, or when it was over", () => {
   const user = { id: "u", type: "user", text: "Do it", time: { created: 100 } };
   const said = answer("a", [{ type: "text", text: "Both pages are mended." }], 150);
   const session = { outcome: "succeeded", time: { busy: 100, idle: 400 } };
-  assert.deepEqual(standing(session, [said, user], { works: false, waits: false }), { how: "done", from: 100, to: 400, said: "Both pages are mended." });
+  assert.deepEqual(standing(session, [said, user], { works: false, waits: false }), { how: "done", from: 100, to: 400, said: "Both pages are mended.", waited: 0 });
   assert.equal(standing({ ...session, outcome: "interrupted" }, [said, user], { works: false, waits: false }).how, "stopped");
   assert.equal(standing(session, [said, user], { works: true, waits: true }).how, "waits");
   assert.equal(standing({ time: {} }, [], { works: false, waits: false }).how, "new");
+  const asked = answer("q", [{ type: "tool", name: "question", time: { created: 120, ran: 130, completed: 330 } }], 120);
+  assert.equal(standing(session, [said, asked, user], { works: false, waits: false }).waited, 200, "his time, not its");
+  assert.deepEqual([titleOf("done", false), titleOf("done", true), titleOf("works", true)], ["Finished", "Ended", "Working"], "steps of its plan are still open");
+  assert.deepEqual([0, 120, 5_200, 59_700, 118_600, 1_500_000, 3_700_000].map(took), ["", "took 1 s", "took 5 s", "took 1 min", "took 2 min", "took 25 min", "took 1 h 1 min"]);
+});
+
+test("what waits for him is said, not that something does", () => {
+  const form = { title: "Questions", fields: [{ key: "a", description: "Which colour should it be?" }, { key: "b", description: "And how big?" }] };
+  assert.equal(asksHim([], [form]), "Which colour should it be?");
+  assert.equal(asksHim(null, null), "");
+  assert.equal(asksHim([{ action: "shell", metadata: { command: "rm -rf old" } }], []), "May it do this? Deleting files");
+  assert.equal(asksHim([{ action: "bash", resources: ["./own-tool $(x)"] }], []), "May it run this? ./own-tool $(x)");
+  assert.equal(asksHim([{ action: "edit", metadata: { files: [{ file: "/home/x/shop/shop.css" }] } }], []), "May it change this? shop.css");
+  assert.equal(asksHim([{ action: "external_directory", resources: ["/var/log"] }], []), "May it work outside the project? /var/log");
 });
 
 test("of each plan the window that is closest to its end, the fullest plan first", () => {

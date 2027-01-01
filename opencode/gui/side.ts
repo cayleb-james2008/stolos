@@ -1,6 +1,6 @@
 // What the side of a chat says, as plain functions: how the chat stands, what its agent said last, the pictures it made, and
 // what is still to do. Stolos and the panel in OpenCode both use them, so they say the same.
-import { line, newestRequest, plain, type Tick } from "./parse.ts"
+import { lasted, line, newestRequest, plain, type Tick } from "./parse.ts"
 
 /** The first thing a text says, as one plain line: for a row, not for reading. */
 export function firstWords(text: string, max = 180): string {
@@ -59,19 +59,27 @@ export const openTicks = (ticks: Tick[]): { text: string; full: string }[] =>
   ticks.filter((t) => !t.done).map((t) => ({ text: shortTick(t.text), full: t.text }))
 
 /** How a chat stands. `from`: when he asked for what it does now; `to`: when that was over. */
-export type Standing = { how: "works" | "waits" | "done" | "stopped" | "failed" | "new"; from: number; to: number; said: string }
+export type Standing = { how: "works" | "waits" | "done" | "stopped" | "failed" | "new"; from: number; to: number; said: string; waited: number }
+/** So long a question of its stood open. That time is his, not its. */
+const waitedIn = (messages: any[]): number =>
+  messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).reduce((ms, p) => (p.type === "tool" && p.name === "question" && p.time?.completed ? ms + p.time.completed - (p.time.ran ?? p.time.created) : ms), 0)
 export function standing(session: any, messages: any[], now: { works: boolean; waits: boolean }): Standing {
   const request = newestRequest(messages), first = request.at(-1)
   const from = Number(first?.type === "user" ? first.time?.created : session?.time?.busy) || 0
   const to = Number(session?.time?.idle) || 0
   const how = now.waits ? "waits" : now.works ? "works" : !to ? "new" : session.outcome === "interrupted" ? "stopped" : session.outcome === "failed" ? "failed" : "done"
-  return { how, from, to, said: saidLast(request) }
+  return { how, from, to, said: saidLast(request), waited: waitedIn(request) }
 }
 
 /** All of a line that may be cut, for pointing at it. A short one stands there whole already. */
 export const ifCut = (words: string): string | undefined => (words.length > 44 ? words : undefined)
 
 export const TITLES: Record<Standing["how"], string> = { works: "Working", waits: "Waits for you", done: "Finished", stopped: "Stopped", failed: "Stopped with an error", new: "Ready" }
+/** What stands over it. With steps of its plan still open its answer is over, but the work is not finished. */
+export const titleOf = (how: Standing["how"], open: boolean): string => (how === "done" && open ? "Ended" : TITLES[how])
+/** "took 25 min": from his words to its last ones, without the time it waited for him. */
+export const took = (ms: number): string =>
+  ms <= 0 ? "" : "took " + (ms < 59_500 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : lasted(ms))
 
 const two = (n: number): string => String(n).padStart(2, "0")
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]

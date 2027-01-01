@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyEvents, emptyRun, reduceEvents } from "../src/lib/run-state.ts";
 import { goal, helperNow, helperTask, liveLine, pendingAsks, statusWord, turnChecks, workingHelpers } from "../src/lib/run-view.ts";
-import { changedSoFar } from "../src/lib/side-view.ts";
+import { changedSoFar, standsNow } from "../src/lib/side-view.ts";
 import { duration, stepWords, workSummary } from "../src/lib/tool-text.ts";
 import type { FleetEvent } from "../src/lib/types.ts";
 
@@ -34,6 +34,19 @@ test("tool calls between two answers make one work line", () => {
   assert.equal(liveLine(s), "Running a check");
   assert.equal(statusWord(s), "Working");
   assert.equal(goal(s), "Fix the date bug");
+});
+
+test("the side counts from his words to the last ones, without the time it waited for him, and an open plan is not finished", () => {
+  const s = reduceEvents([
+    ev("turn.started", { turnId: "t1" }, 1_000), ev("user.message", { text: "Mend both pages" }, 1_000),
+    ev("message.delta", { role: "agent", messageId: "m1", text: "Helpers are on it." }, 3_000), ev("turn.ended", { turnId: "t1", stopReason: "end_turn" }, 4_000),
+    // A helper comes back, and the agent sums up in a turn of its own.
+    ev("turn.started", { turnId: "t2" }, 120_000), ev("message.delta", { role: "agent", messageId: "m2", text: "Both are mended." }, 120_500), ev("turn.ended", { turnId: "t2", stopReason: "end_turn" }, 121_000),
+  ]);
+  const now = standsNow(s, 200_000);
+  assert.deepEqual([now.title.split(" ")[0], now.aside, now.said], ["Finished", "took 2 min", "Both are mended."]);
+  assert.equal(standsNow({ ...s, waits: [{ id: "w", from: 5_000, to: 65_000 }] as typeof s.waits }, 200_000).aside, "took 1 min");
+  assert.equal(standsNow({ ...s, plan: [{ text: "one", state: "done" }, { text: "two", state: "todo" }] }, 200_000).title.split(" ")[0], "Ended");
 });
 
 test("an old run does not open with the engine's start-up warnings", () => {

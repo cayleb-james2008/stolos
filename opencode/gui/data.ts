@@ -3,6 +3,7 @@
 import { askedFor, type Asked, type End, type Said } from "./asked"
 import { checksIn, lastCheck, stillFailing, type Check, type Ran } from "./checks"
 import { createEnds } from "./ends"
+import { asksHim } from "./may"
 import { chatName, firstText, isPoorName } from "./names"
 import { changedLines, doing, LEFT_MS, newestRequest, noesIn, noLines, ticksFromMessages, ticksFromRunPage, withRuns, type Home, type Noes, type Row, type Tick } from "./parse"
 import { createRecent } from "./recent"
@@ -17,7 +18,7 @@ type Wish = { file: string; lines: string[] }
 /** `root`: the chat itself, when a helper of it is on the screen. `step`: what its agent does now. `page`: the ticks are the
  *  boxes of its run page, else the steps its agent wrote down. `shots`: the pictures it has, by key. `fails`: checks that still
  *  fail, beside the last one. `last`: the first message of the newest answer, which is how the app calls all of it. */
-export type Chat = { root: string; stands: Standing; step: string; ticks: Tick[]; page: boolean; asked: Asked[]; helpers: Helper[]; check: Check | null; fails: Check[]; shots: string[]; noes: Noes[]; wants: Wish[]; works: boolean; last: string }
+export type Chat = { root: string; stands: Standing; step: string; ticks: Tick[]; page: boolean; asked: Asked[]; helpers: Helper[]; check: Check | null; fails: Check[]; shots: string[]; noes: Noes[]; asks: string; wants: Wish[]; works: boolean; last: string }
 /** A row about another chat. `seen`: nothing new in it, he was in it lately. */
 export type Other = Row & { list: keyof Home | "seen" }
 
@@ -47,7 +48,7 @@ export function createData(ctx: any) {
   let ticking = false
   // Chats that had an event since they were last read. A chat's messages are read again only then.
   const dirty = new Set<string>()
-  const lines = new Map<string, { step: string; said: string }>() // what a helper or another chat does and said last
+  const newest = new Map<string, { step: string; said: string }>() // what a helper or another chat does and said last
   const wanted = new Set<string>() // chats a view asked for that have not been read yet
   const begun = new Map<string, string>() // what was said first in a chat that has no name yet
 
@@ -66,11 +67,11 @@ export function createData(ctx: any) {
 
   /** `mine`: the chat on the screen has more to read, so it is not ticked off here. */
   async function doingNow(id: string, mine = false): Promise<{ step: string; said: string }> {
-    if ((mine ? dirty.has(id) : dirty.delete(id)) || !lines.has(id)) {
+    if ((mine ? dirty.has(id) : dirty.delete(id)) || !newest.has(id)) {
       const last = await messages(id, 3)
-      lines.set(id, { step: doing(last), said: saidLast(last) || lines.get(id)?.said || "" })
+      newest.set(id, { step: doing(last), said: saidLast(last) || newest.get(id)?.said || "" })
     }
-    return lines.get(id)!
+    return newest.get(id)!
   }
 
   /** A chat has no name until its model has given it one, and may never get one, or only the beginning of a command. Then it
@@ -89,11 +90,12 @@ export function createData(ctx: any) {
     return { visible: route.kind !== "settings", sessionId: route.sessionId }
   }
 
-  type Asks = { why: string; wants: Wish[] }
+  /** `what`: the question itself, or the step that needs his yes. */
+  type Asks = { why: string; what: string; wants: Wish[] }
   async function asksYou(id: string): Promise<Asks> {
     const [asked, forms] = await Promise.all([get(`/api/session/${id}/permission`), get(`/api/session/${id}/form`)])
     const files = (asked ?? []).flatMap((a: any) => a.metadata?.files ?? []).filter((f: any) => f?.file && typeof f.patch === "string")
-    return { why: asked?.length ? "needs your OK" : forms?.length ? "asked you a question" : "", wants: files.map((f: any) => ({ file: f.file, lines: changedLines(f.patch, WISH_LINES) })) }
+    return { why: asked?.length ? "needs your OK" : forms?.length ? "asked you a question" : "", what: asksHim(asked, forms), wants: files.map((f: any) => ({ file: f.file, lines: changedLines(f.patch, WISH_LINES) })) }
   }
 
   async function load() {
@@ -116,7 +118,7 @@ export function createData(ctx: any) {
     for (const id of busy) {
       const root = await rootOf(id)
       const asks = await asksYou(id), why = asks.why
-      const row: Row = { id: why ? id : root.id, title: await nameOf(root), at: (await session(id)).time.created, note: why, ...(why && id !== root.id ? { root: root.id } : {}) }
+      const row: Row = { id: why ? id : root.id, title: await nameOf(root), at: (await session(id)).time.created, note: why, ...(asks.what ? { said: asks.what } : {}), ...(why && id !== root.id ? { root: root.id } : {}) }
       if (why) {
         asking.set(id, asks)
         waiting.set(root.id, row)
@@ -180,7 +182,7 @@ export function createData(ctx: any) {
         title: await nameOf(c),
         role: String(c.agent ?? ""),
         since: c.time.created,
-        doing: asking.get(c.id)?.why ?? (await doingNow(c.id)).step,
+        doing: asking.get(c.id)?.what || asking.get(c.id)?.why || (await doingNow(c.id)).step,
         waits: asking.has(c.id),
       })),
     )
@@ -201,6 +203,8 @@ export function createData(ctx: any) {
       step = doing(now)
       shots = read.pictures.map((p) => p.key)
       stands = standing(session, now, goes)
+      // The same chat seen from another one says its newest words too.
+      newest.set(id, { step, said: stands.said || newest.get(id)?.said || "" })
     }
     const { said, ends: over, noes, lines, checks } = heard.get(id)!
     chats.set(id, {
@@ -210,6 +214,7 @@ export function createData(ctx: any) {
       fails: stillFailing(checks, over, check),
       asked: page ? [] : askedFor(said, over, { ...goes, checks, noes }),
       helpers: helpers.sort((a, b) => a.since - b.since),
+      asks: asks.find((a) => a.what)?.what ?? "",
       wants: asks.flatMap((a) => a.wants),
     })
   }

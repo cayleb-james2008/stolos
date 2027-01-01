@@ -24,7 +24,7 @@ export function progress(view: any, chat: Chat, all: boolean, turn: () => void) 
       ...(all ? rows : rows.slice(0, few)).map((row) =>
         ui.row({ w: "full", gap: 8, align: "start" }, [
           row.note ? dot("status-danger") : ring(),
-          ui.col({ grow: 1, gap: 1 }, [
+          ui.col({ grow: 1, minW: 0, gap: 1 }, [
             ui.text(row.text, { w: "full", size: 13, color: "text-strong", truncate: !all, wrap: all, maxLines: all ? 3 : 1, help: ifCut(row.full) }),
             row.note ? ui.text(row.note, { size: 12, color: "text-weak" }) : null,
           ]),
@@ -60,10 +60,10 @@ export function others(view: any, rows: Other[], open: (row: Other) => void) {
     heading("Your other chats"),
     card(rows.map((row) => {
       const [color, more] = MARKS[row.list]
-      const line = row.list === "waiting" ? row.note : row.list === "working" ? row.said || row.note : row.stolos ? "opens in Stolos" : ""
+      const line = row.list === "waiting" ? row.said || row.note : row.list === "working" ? row.said || row.note : row.stolos ? "opens in Stolos" : ""
       return pressRow(view, `other-${row.id}`, `Open ${row.title}`, () => open(row), [
         color ? dot(color, more) : ui.box({ w: 14, h: 18 }, []),
-        ui.col({ grow: 1, gap: 1 }, [
+        ui.col({ grow: 1, minW: 0, gap: 1 }, [
           ui.text(row.title, { size: 13, color: "text-strong", truncate: true, w: "full" }),
           line ? ui.text(line, { size: 12, color: (row.list === "waiting" ? "status-warning" : "text-weak") as any, truncate: true, w: "full" }) : null,
         ]),

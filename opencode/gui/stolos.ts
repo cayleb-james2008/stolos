@@ -3,7 +3,7 @@ import type { Run } from "./parse"
 import type { Plan } from "./side"
 
 /** His plans are asked for this often, in seconds, while a screen of ours shows. */
-const PLANS_S = 60
+const PLANS_S = 60, AGAIN_S = 3
 /** Stolos's own runs give no sign here, so it is asked this often, in seconds, while the start screen shows. */
 const RUNS_S = 15
 
@@ -22,9 +22,11 @@ export function createStolos(ctx: any, screen: () => { visible: boolean; session
     runs = { there: said.there === true, runs: said.runs ?? [] }
     changed()
   }
-  /** While Stolos does not answer, what it said last stays. */
-  async function askPlans() {
+  /** While Stolos does not answer, what it said last stays. Right after an update the server half can still be the old one,
+   *  which knows nothing of plans: it is asked again soon, a few times. */
+  async function askPlans(tries = 5): Promise<void> {
     const said = await ask("plans")
+    if (!said && tries) return void task.delay(AGAIN_S, () => askPlans(tries - 1).catch(() => {}))
     if (!said?.plans?.length || JSON.stringify(said.plans) === JSON.stringify(plans)) return
     plans = said.plans
     changed()
@@ -40,7 +42,7 @@ export function createStolos(ctx: any, screen: () => { visible: boolean; session
     })
   }
   every(RUNS_S, () => screen().visible && !screen().sessionId, askRuns)
-  every(PLANS_S, () => screen().visible, askPlans)
+  every(PLANS_S, () => screen().visible, () => askPlans())
 
   return {
     look: () => {

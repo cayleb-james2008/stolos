@@ -9,8 +9,16 @@ const ROW = 4
 
 type Shot = Picture & { image: any; state: string }
 
-export function createPictures(ctx: any) {
-  const Images = ctx.GetService("Images")
+export function createPictures(ctx: any, draw: () => void) {
+  const Images = ctx.GetService("Images"), Dialog = ctx.GetService("Dialog")
+  let open = false, round = 0
+  /** The app's viewer throws a picture away as it closes, and the panel would stay blank there: it is asked for again at
+   *  once, and when the viewer has faded out. Asked inside the view, which is then drawn when a dialog opens or closes. */
+  function afterViewer(): void {
+    const now = Boolean(Dialog.AnyOpen())
+    if (open && !now) for (const ms of [0, 300, 1000]) setTimeout(() => (round++, draw()), ms)
+    open = now
+  }
   const at = (p: Picture, size: number): Shot => {
     const image = Images.Load(p.src, { maxSize: size })
     return { ...p, image, state: JSON.stringify(Images.State(image)) }
@@ -21,8 +29,11 @@ export function createPictures(ctx: any) {
 
   return {
     /** The ones to show. They are decoded beside the screen, so this is asked outside of a memo and is part of its version. */
-    take: (list: Picture[]): Shot[] => list.slice(0, ROW + 1).map((p, i) => at(p, i ? SMALL : LARGE)).filter((p) => !/fail|error/i.test(p.state)),
-    version: (shots: Shot[]): string => shots.map((s) => s.key + s.state).join(),
+    take(list: Picture[]): Shot[] {
+      afterViewer()
+      return list.slice(0, ROW + 1).map((p, i) => at(p, i ? SMALL : LARGE)).filter((p) => !/fail|error/i.test(p.state))
+    },
+    version: (shots: Shot[]): string => round + shots.map((s) => s.key + s.state).join(),
     view([newest, ...small]: Shot[]) {
       if (!newest) return null
       return ui.col({ w: "full", gap: 8 }, [

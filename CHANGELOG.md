@@ -15,6 +15,7 @@ The side says what goes on, not what was asked.
 - **What goes on, in one look.** From the top: what needs your yes, who works on it and what was said last, the helpers as pixel
   soldiers with what each does now, the latest pictures, one bar for how far it is, the last check, and how much of your plans is
   used. The long list of what you asked for is gone; what is still open of it is one click away.
+- **What waits for you is said in words:** the question itself, or the step that needs your yes, also for your other chats.
 - **The latest pictures.** What an agent looked at or made shows in the side and under the step in the chat, also in OpenCode's
   chats, where Stolos left them out before. A click opens one large.
 - **The panel in OpenCode** goes along from chat to chat until you close it, lists what waits for you, works or is new in your
@@ -40,6 +41,7 @@ The side says what goes on, not what was asked.
 - A chat in your home folder has a terminal now. It is a plain one, as on your desktop, and says so; in a project it stays in the box.
 - What OpenCode's own rules allow at once no longer says "You said yes to".
 - “Say what is wrong” pressed by mistake: Escape takes “Not right:” back, and it is gone when you go to another chat.
+- “Took” counts from your words to the last answer, without the time it waited for you, and is the same in both apps.
 - A request you stopped and then made again in the same words no longer counts as stopped.
 - A click into the terminal puts the cursor into its command line.
 - Search results and the line to go on with on the start screen show words without marks.

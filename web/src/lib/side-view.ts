@@ -1,10 +1,10 @@
 // What the side says of a run, from its recorded events. The panel in OpenCode says the same of the same chat.
-import { firstWords, shortTick, TITLES, type Standing } from "../../../opencode/gui/side.ts";
+import { firstWords, shortTick, titleOf, took, type Standing } from "../../../opencode/gui/side.ts";
 import { STANDS } from "../../../opencode/gui/words.ts";
 import { clock } from "./format.ts";
 import type { RunState } from "./run-state.ts";
-import { askedOf, pendingAsks, workedFor, workingHelpers } from "./run-view.ts";
-import { duration, ticking } from "./tool-text.ts";
+import { askedOf, pendingAsks, waitedIn, workedFor, workingHelpers } from "./run-view.ts";
+import { ticking } from "./tool-text.ts";
 import type { FileChange } from "./types.ts";
 
 /** How it stands, since when or how long it took, and what its agent said last about what he asked for. `id`: where in the
@@ -15,10 +15,11 @@ export function standsNow(s: RunState, now: number): { how: Standing["how"]; tit
   const from = s.items.findLastIndex((i) => i.kind === "you" && !i.steer);
   const answer = s.items.slice(from + 1).findLast((i) => i.kind === "agent" && i.text.trim());
   const text = answer?.kind === "agent" ? answer : undefined;
+  const you = s.items[from], began = (you?.kind === "you" && you.at) || 0;
   const over = how === "done" || how === "stopped" || how === "failed";
   return {
-    how, title: TITLES[how] + (over && end?.at && how !== "failed" ? " " + clock(end.at) : ""),
-    aside: s.running ? ticking(workedFor(s, now)) : over && text?.end?.ms ? "took " + duration(text.end.ms) : "",
+    how, title: titleOf(how, s.plan.some((p) => p.state !== "done")) + (over && end?.at && how !== "failed" ? " " + clock(end.at) : ""),
+    aside: s.running ? ticking(workedFor(s, now)) : over && end && began ? took(end.at - began - waitedIn(s.waits, began, end.at)) : "",
     said: text ? firstWords(text.text) : "", id: text?.id,
   };
 }
