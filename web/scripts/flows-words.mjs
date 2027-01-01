@@ -241,7 +241,8 @@ export async function talking() {
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox").fill("New run");
     await page.waitForTimeout(300);
-    assert.equal(await page.getByRole("option", { name: /^New run.*invoice-desk/ }).count(), 0, "nor does the search know them");
+    // "New run in invoice-desk" starts one; an empty run would stand there as "New run", then its project.
+    assert.equal(await page.getByRole("option", { name: /^New run(?! in ).*invoice-desk/ }).count(), 0, "nor does the search know them");
     await page.keyboard.press("Escape");
     await go(page, "fix the footer");
     await page.waitForFunction(() => document.querySelector("textarea").value === "fix the footer");

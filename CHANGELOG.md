@@ -47,6 +47,7 @@ A calmer screen that behaves like the chat apps you already know, on the new, sm
 
 ### Your runs
 
+- **Start a run in any project from Search:** type its name and take “New run in …”, wherever it stands in the list.
 - **The run list holds still.** Only your message, or the end of a piece of work, moves a run up. Each one says whether it
   asks you something, works, or finished while you were away, and so does a folded project; a pencil marks words you have
   not sent.

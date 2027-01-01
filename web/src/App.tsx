@@ -286,6 +286,7 @@ export default function App() {
             if (latest) openRun(latest.id);
             else newRun(id);
           }}
+          onNewRun={newRun}
         />
       </PieceContext.Provider>
       <DiffDialog sessionId={openId} target={side.diff} onClose={() => side.setDiff(null)} />

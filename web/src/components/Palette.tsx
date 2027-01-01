@@ -1,6 +1,6 @@
 // Ctrl+K: one box that finds a run by its title or by what was said in it, a project, or an action.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { FolderClosed, MessageSquare, Search as SearchIcon, type LucideIcon } from "lucide-react";
+import { FolderClosed, MessageSquare, Plus, Search as SearchIcon, type LucideIcon } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { arrowTo, OptionList, type Option } from "@/components/ui/OptionList";
 import { api } from "@/lib/api";
@@ -36,7 +36,7 @@ function useSaid(query: string): { hits: Hit[]; waiting: boolean } {
   return { hits: answered ? got.hits : [], waiting: query.length >= 2 && !answered };
 }
 
-function Search({ sessions, projects, commands, onRun, onProject, onClose }: Props & { onClose: () => void }) {
+function Search({ sessions, projects, commands, onRun, onProject, onNewRun, onClose }: Props & { onClose: () => void }) {
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
   const query = text.trim().toLowerCase();
@@ -57,7 +57,14 @@ function Search({ sessions, projects, commands, onRun, onProject, onClose }: Pro
     ...(query ? runs : []),
     ...commands.filter((c) => match(c.label)).map((c) => ({ ...c, group: "Actions" as const })),
     ...(query ? [] : runs),
-    ...projects.filter((p) => query && match(p.name)).map((p) => ({ id: "project-" + p.id, group: "Projects" as const, icon: FolderClosed, label: p.name, run: () => onProject(p.id) })),
+    ...(query ? projects : []).flatMap((p): Entry[] => {
+      const start = "New run in " + p.name;
+      const named = match(p.name);
+      return [
+        ...(named ? [{ id: "project-" + p.id, group: "Projects" as const, icon: FolderClosed, label: p.name, run: () => onProject(p.id) }] : []),
+        ...(named || start.toLowerCase().startsWith(query) ? [{ id: "new-run-" + p.id, group: "Projects" as const, icon: Plus, label: start, run: () => onNewRun(p.id) }] : []),
+      ];
+    }),
     ...said
       .filter((h) => byId.has(h.sessionId))
       .map((h) => ({ id: "said-" + h.sessionId + "-" + h.seq, group: "Said in runs" as const, label: h.snippet, note: WHO[h.kind] + " · " + runTitle(h.sessionTitle), run: () => onRun(h.sessionId) })),
@@ -115,6 +122,8 @@ type Props = {
   commands: Command[];
   onRun: (id: string) => void;
   onProject: (id: string) => void;
+  /** Starts a run in a project, wherever it stands in the run list. */
+  onNewRun: (projectId: string) => void;
 };
 
 export function Palette({ open, onClose, ...props }: Props & { open: boolean; onClose: () => void }) {

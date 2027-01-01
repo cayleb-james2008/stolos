@@ -1,6 +1,6 @@
 // What the start screen does with his first words: picks the folder, lets him change it, adds one from his notes.
 import assert from "node:assert/strict";
-import { box, flow, sent, server } from "./flow-kit.mjs";
+import { box, flow, focused, sent, server } from "./flow-kit.mjs";
 
 const folderButton = (page, name) => page.getByRole("heading", { name: /What should we do in/ }).getByRole("button", { name, exact: true });
 
@@ -51,6 +51,24 @@ export async function starting() {
     await page.locator('[data-row="you"]').getByText("weather-board: rename x to y").waitFor();
     assert.ok(!calls.some(([p]) => p.endsWith("/api/sessions")), "stays in the folder he picked");
     assert.equal(sent(calls, "/prompt").text, "weather-board: rename x to y");
+  });
+
+  await flow("Search starts a run in the project he names, wherever that stands in the list", "fix-verified", async (page, calls) => {
+    const search = async (words) => {
+      await page.getByRole("button", { name: /^Search/ }).click();
+      await page.getByRole("combobox").fill(words);
+    };
+    await search("weather");
+    await page.getByRole("option", { name: "New run in weather-board" }).click();
+    await page.getByRole("heading", { name: /What should we do in weather-board/ }).waitFor();
+    assert.deepEqual(sent(calls, "/api/sessions"), { projectId: "p2" });
+    assert.equal(await focused(page), "Message");
+    await search("new run in wea");
+    await page.getByRole("option", { name: "New run in weather-board" }).waitFor();
+    // A word that all of these lines share does not fill the list with them.
+    await page.getByRole("combobox").fill("run");
+    await page.getByRole("option", { name: "New run", exact: true }).or(page.getByRole("option", { name: /^New run Ctrl/ })).first().waitFor();
+    assert.equal(await page.getByRole("option", { name: /^New run in / }).count(), 0);
   });
 
   await flow("with no project, words that name none start in a run of their own", "no-projects", async (page, calls) => {
