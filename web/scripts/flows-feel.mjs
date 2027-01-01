@@ -140,4 +140,22 @@ export async function feel() {
     await page.keyboard.press("Escape");
     await moving("the dialog closed");
   }, { still: true });
-}
+
+  await flow("the Working time is right after he has looked at another run", "fix-verified", async (page) => {
+    const time = async () => {
+      const [m, s] = (await page.getByRole("banner").or(page.locator("main header")).first().innerText()).match(/Working\s+(\d+):(\d\d)/).slice(1);
+      return Number(m) * 60 + Number(s);
+    };
+    server.emit("user.message", { text: "A long one" });
+    server.emit("turn.started", { turnId: "w1" });
+    const began = Date.now();
+    await page.getByText("Working").first().waitFor();
+    await page.waitForTimeout(1500);
+    await go(page, "Why the PDF is cut off");
+    await page.waitForTimeout(3000);
+    await go(page, "Fix Sunday in the weekly report");
+    await page.waitForTimeout(400);
+    const passed = (Date.now() - began) / 1000;
+    const shown = await time();
+    assert.ok(Math.abs(shown - passed) <= 1.5, shown + " s shown after " + passed.toFixed(1) + " s");
+  });}
