@@ -1,5 +1,5 @@
 // Left part: the crown, New run, his projects with their runs, Settings.
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ChevronRight, Ellipsis, FolderPlus, Pencil, Plus, Search, Settings } from "lucide-react";
 import { Crown } from "@/components/brand/Crown";
 import { Fold } from "@/components/ui/Fold";
@@ -12,7 +12,7 @@ import { useNow, useStored } from "@/lib/hooks";
 import { runTitle, timeAgo } from "@/lib/format";
 import { useDrafted } from "@/lib/drafts";
 import { KEY } from "@/app/shortcuts";
-import { byAttention } from "@/lib/run-order";
+import { byAttention, inPlace } from "@/lib/run-order";
 import { cn } from "@/lib/utils";
 import type { ProjectRec, SessionRec, SessionStatus } from "@/lib/types";
 import { EditDialog, type Edit } from "./EditDialog.tsx";
@@ -24,6 +24,9 @@ export function RunMark({ status, unseen }: { status: SessionStatus; unseen?: bo
   if (status === "error") return <Dot tone="bad" label="Failed" />;
   return unseen ? <Dot tone="good" label="Finished" /> : null;
 }
+
+/** True while the mouse is over the list: its rows keep their places. */
+const Held = createContext(false);
 
 /** So many runs of a project show at first; what works or waits always does. */
 const FEW = 6;
@@ -62,7 +65,11 @@ function RunList({ runs, openId, now, onOpen, onEdit }: { runs: SessionRec[]; op
   // The runs with words of his that have not gone out. The one he is in shows them in its box.
   const drafted = useDrafted().split(" ");
   const unsent = (r: SessionRec) => r.id !== openId && drafted.includes(r.id);
-  const shown = all ? runs : runs.filter((r, i) => i < FEW || r.id === openId || r.status === "running" || r.status === "attention" || r.unseen || unsent(r));
+  const held = useContext(Held);
+  const was = useRef({ order: [] as string[], shown: [] as string[] });
+  const ordered = held ? inPlace(was.current.order, runs) : runs;
+  const shown = all ? ordered : ordered.filter((r, i) => i < FEW || r.id === openId || r.status === "running" || r.status === "attention" || r.unseen || unsent(r) || (held && was.current.shown.includes(r.id)));
+  was.current = { order: ordered.map((r) => r.id), shown: shown.map((r) => r.id) };
   useReorder(list, shown.map((r) => r.id));
   return (
     <ul ref={list} className="relative space-y-0.5">
@@ -184,7 +191,8 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
           <kbd className="kbd">Ctrl K</kbd>
         </button>
       </div>
-      <div {...list} className="run-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3">
+      <div {...list.props} className="run-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3">
+        <Held.Provider value={list.over}>
         {projects.map((p) => (
           <Project
             key={p.id}
@@ -214,6 +222,7 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
           <FolderPlus className={ICON} aria-hidden="true" />
           Add a project
         </button>
+        </Held.Provider>
       </div>
       <div className="shrink-0 px-3 pt-1 pb-3">
         {practising && (

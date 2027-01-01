@@ -11,6 +11,13 @@ export const SKIPPED = "I closed this question without answering. That is not a 
 export const helperList = (s: RunState): Helper[] => Object.values(s.helpers);
 export const workingHelpers = (s: RunState): Helper[] => helperList(s).filter((h) => h.state === "working");
 
+/** As the Fleet tab lists them: in the order they set out, those of this request first. None moves when it finishes. */
+export function crewOrder(s: RunState): Helper[] {
+  const here = (h: Helper) => h.state === "working" || h.startedAt >= s.turnStartedAt || (h.endedAt ?? 0) >= s.turnStartedAt;
+  const all = helperList(s);
+  return [...all.filter(here), ...all.filter((h) => !here(h))];
+}
+
 /** What a helper is for, in one line: the first sentence of its brief, without a label such as "Slice:". */
 export function helperTask(h: Helper): string {
   const brief = h.task.trim().replace(/^[\w ]{2,20}:\s+/, "");

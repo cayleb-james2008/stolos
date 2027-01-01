@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Nothing moves under your pointer.** Helpers in the Fleet tab stay in the order they set out, this request's first.
+  Runs in the list keep their places while the mouse is over it and glide to their new ones when it leaves. A click
+  on a run no longer scrolls the list. A team's card in the chat stays open when its helpers finish and folds with
+  your next message.
+- **What you do sticks.** A side you closed in a run stays closed there until you open it. The run list can be pulled
+  wider while the side is wide. A thinking level picked with the mouse closes the model menu and puts the cursor in
+  the message box.
+
 - **One side instead of two columns.** Fleet, Changes, Files, Preview, Terminal and Memory are tabs of one side with
   one edge and one width, and one button in the top right corner opens and closes it. Git is part of Changes: your last
   request, the earlier ones, then what is not committed yet. The run list keeps its width; the chat gives way to

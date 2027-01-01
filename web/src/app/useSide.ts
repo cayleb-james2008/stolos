@@ -1,6 +1,6 @@
 // The one side beside the chat: whether it is there, which of its six tabs shows, and what in it he picked. It comes
-// by itself when a run has a plan or a crew. Opened by hand it stays for every run until he closes it. A run left and
-// opened again shows the tab he had. On a narrow window it is a sheet over the chat instead.
+// by itself when a run has a plan or a crew. Opened by hand it stays for every run until he closes it, and in the run
+// he closed it in it stays closed until he opens it there. A run left and opened again shows the tab he had. On a narrow window it is a sheet over the chat instead.
 import { useCallback, useRef, useState } from "react";
 import type { DiffTarget } from "@/components/dialogs/DiffDialog";
 import { toMessageBox, useStored } from "@/lib/hooks";
@@ -27,6 +27,9 @@ export function useSide({ openId, crew, empty, narrow, about }: {
 }) {
   const [keep, setKeep] = useStored("stolos.panel-kept", false);
   const [here, setHere] = useState<boolean | null>(null);
+  /** The runs he closed it in. */
+  const [shut, setShut] = useStored<string[]>("stolos.panel-shut", []);
+  const closedHere = Boolean(openId && shut.includes(openId));
   const [sheet, setSheet] = useState<"runs" | "side" | null>(null);
   const [picked, setPicked] = useState<SideTab | null>(null);
   const [helper, setHelper] = useState<string | null>(null);
@@ -44,13 +47,13 @@ export function useSide({ openId, crew, empty, narrow, about }: {
     last.current = null;
     setScene(openId);
     setBack((openId && had.current.get(openId)) || null);
-    setHere(was && empty && openId ? true : null);
+    setHere(was && empty && openId && !closedHere ? true : null);
     setHelper(null);
     setDiff(null);
   }
 
   const tab = back ?? picked ?? about;
-  const shown = narrow ? sheet === "side" : here ?? (keep ? Boolean(openId) : !empty && crew);
+  const shown = narrow ? sheet === "side" : here ?? (!closedHere && (keep ? Boolean(openId) : !empty && crew));
   if (scene === openId) {
     if (was !== shown) setWas(shown);
     if (shown) last.current = tab;
@@ -61,18 +64,23 @@ export function useSide({ openId, crew, empty, narrow, about }: {
     setPicked(next);
     setBack(null);
   }, []);
+  const closeIn = useCallback((closed: boolean) => {
+    if (openId) setShut([...shut.filter((id) => id !== openId), ...(closed ? [openId] : [])].slice(-200));
+  }, [openId, shut, setShut]);
   /** On a tab, by his hand unless it `stays` only for this run. */
   const open = useCallback((next: SideTab, stays = true) => {
     pick(next);
     if (narrow) return setSheet("side");
     setHere(true);
+    closeIn(false);
     if (stays) setKeep(true);
-  }, [narrow, pick, setKeep]);
+  }, [narrow, pick, setKeep, closeIn]);
   const close = () => {
     if (narrow) return setSheet(null);
     if (document.activeElement?.closest(".beside")) toMessageBox();
     setHere(false);
     setKeep(false);
+    closeIn(true);
   };
   /** The button in the corner. */
   const toggle = () => {
@@ -80,6 +88,7 @@ export function useSide({ openId, crew, empty, narrow, about }: {
     if (narrow) return setSheet("side");
     setHere(true);
     setKeep(true);
+    closeIn(false);
   };
   /** A key or a line of Ctrl+K: the side on that tab, or shut when it is already showing. */
   const press = (next: SideTab) => {

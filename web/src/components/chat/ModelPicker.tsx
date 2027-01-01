@@ -65,11 +65,13 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
     onPick(row.connection, row.id, row.efforts.includes(thinking) ? thinking : undefined);
   };
 
-  const choose = (level: string) => {
+  /** With the mouse that was all he came for; with the keys he may go on in the menu. */
+  const choose = (level: string, mouse: boolean) => {
     if (other) return pick(other, level);
     setDraft("");
     onEffort(level);
-    field.current?.focus();
+    if (mouse) close();
+    else field.current?.focus();
   };
 
   const favourite = (key: string) => {
@@ -195,7 +197,7 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
               </div>
               <div role="radiogroup" aria-label="Thinking" className="flex min-h-7 gap-1">
                 {levels.map((l) => (
-                  <button key={l} type="button" role="radio" aria-checked={l === shown} onClick={() => choose(l)} className={"h-7 min-w-0 flex-1 truncate rounded-chip border px-1 text-xs transition-colors duration-(--press) " + (l === shown ? "border-hairline-strong bg-track font-medium text-ink" : "border-transparent text-ink-2 hover:bg-track hover:text-ink")}>
+                  <button key={l} type="button" role="radio" aria-checked={l === shown} onClick={(e) => choose(l, e.detail > 0)} className={"h-7 min-w-0 flex-1 truncate rounded-chip border px-1 text-xs transition-colors duration-(--press) " + (l === shown ? "border-hairline-strong bg-track font-medium text-ink" : "border-transparent text-ink-2 hover:bg-track hover:text-ink")}>
                     {l === "xhigh" ? "X-high" : effortName(l)}
                   </button>
                 ))}

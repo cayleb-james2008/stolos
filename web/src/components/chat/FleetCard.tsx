@@ -33,11 +33,21 @@ function headline(helpers: Helper[], working: number): string {
   return plural(helpers.length, "helper") + (left ? ", " + left + " did not finish" : " finished");
 }
 
-export const FleetCard = memo(function FleetCard({ helpers }: { helpers: Helper[] }) {
+/** `past`: he has sent a message since. Open while they work, it stays so until then; found later it is folded. */
+export const FleetCard = memo(function FleetCard({ helpers, past }: { helpers: Helper[]; past: boolean }) {
   const { showHelper } = useUi();
   const working = helpers.filter((h) => h.state === "working").length;
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const open = chosen ?? working > 0;
+  const [stays, setStays] = useState(working > 0);
+  const [sent, setSent] = useState(past);
+  if (sent !== past) {
+    setSent(past);
+    if (past) {
+      setStays(false);
+      setChosen(null);
+    }
+  } else if (working && !stays) setStays(true);
+  const open = chosen ?? (working > 0 || stays);
   const now = useNow(working > 0);
   const began = Math.min(...helpers.map((h) => h.startedAt));
   const took = (working ? now : Math.max(...helpers.map((h) => h.endedAt ?? h.startedAt))) - began;

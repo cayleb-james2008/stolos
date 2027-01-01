@@ -60,14 +60,14 @@ function Under({ items, at, models, last }: { items: Item[]; at: number; models:
   );
 }
 
-function Row({ item, run, sessionId }: { item: Exclude<Item, { kind: "agent" }>; run: RunState; sessionId: string }) {
+function Row({ item, run, sessionId, past }: { item: Exclude<Item, { kind: "agent" }>; run: RunState; sessionId: string; past: boolean }) {
   switch (item.kind) {
     case "you":
       return <You item={item} sessionId={sessionId} />;
     case "work":
       return <WorkLine item={item} sessionId={sessionId} />;
     case "fleet":
-      return <FleetCard helpers={item.helpers} />;
+      return <FleetCard helpers={item.helpers} past={past} />;
     case "answered":
       return <Answered ask={run.asks[item.askId]} />;
     case "notice":
@@ -105,6 +105,7 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
   }, [mine?.id]);
 
   const items = run.items.slice(-shown);
+  const mineAt = items.findLastIndex((i) => i.kind === "you");
   const lastAnswer = items.findLast((i) => i.kind === "agent" && i.end)?.id;
   const asks = pendingAsks(run);
   const questions = openQuestions(run);
@@ -133,7 +134,7 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
           {(hasEarlier || run.items.length > shown) && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}
           {items.map((item, i) => (
             <div key={item.id} data-row={item.kind} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "") + (item.kind === "agent" ? " group/answer" : "")}>
-              {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === tail} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} />}
+              {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === tail} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} past={i < mineAt} />}
               {item.kind === "agent" && item.end && <Under items={items} at={i} models={models} last={item.id === lastAnswer} />}
             </div>
           ))}

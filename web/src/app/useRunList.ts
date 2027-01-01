@@ -1,5 +1,5 @@
-// The list of runs: the open one comes into view by itself, and the list says when it is moving.
-import { useEffect, useLayoutEffect, useRef } from "react";
+// The list of runs: the open one comes into view by itself, and the list says when he points at it or moves it.
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { api, sessionUrl } from "@/lib/api";
 import type { SessionRec } from "@/lib/types";
 
@@ -24,6 +24,8 @@ export function useRunList(openId: string | null) {
   const shown = useRef<string | null>(null);
   const still = useRef(0);
   const later = useRef(0);
+  /** The mouse is on the list, so no row may change places. */
+  const [over, setOver] = useState(false);
 
   // After every render, because the row may arrive later than the id: loaded, unfolded, or a new run.
   useLayoutEffect(() => {
@@ -45,12 +47,24 @@ export function useRunList(openId: string | null) {
   useEffect(() => () => (clearTimeout(still.current), clearTimeout(later.current)), []);
 
   const touched = () => (hand.current = Date.now());
-  return {
+  /** A run he opened by its own row is where he sees it: the list stays as it is. */
+  const onClickCapture = (e: MouseEvent) => {
+    const button = (e.target as Element).closest("button");
+    const row = button?.closest<HTMLElement>("li[data-id]");
+    if (row && row.firstElementChild === button) shown.current = row.dataset.id!;
+  };
+  const point = (on: boolean) => {
+    if (on) box.current!.dataset.over = "";
+    else delete box.current!.dataset.over;
+    setOver(on);
+  };
+  const props = {
     ref: box,
+    onClickCapture,
     onWheel: touched,
     onTouchMove: touched,
-    onPointerEnter: () => void (box.current!.dataset.over = ""),
-    onPointerLeave: () => void delete box.current!.dataset.over,
+    onPointerEnter: () => point(true),
+    onPointerLeave: () => point(false),
     // Its own edge, not a row in it: the scrollbar.
     onPointerDown: (e: { target: EventTarget; currentTarget: EventTarget }) => e.target === e.currentTarget && touched(),
     onScroll: () => {
@@ -60,4 +74,5 @@ export function useRunList(openId: string | null) {
       still.current = window.setTimeout(() => delete list.dataset.scrolling, 800);
     },
   };
+  return { props, over };
 }

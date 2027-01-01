@@ -9,7 +9,7 @@ import { Blocks, Chase } from "@/components/ui/Mark";
 import { timeAgo } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
-import { goal, helperList, liveLine, pendingAsks, planDone } from "@/lib/run-view";
+import { crewOrder, goal, liveLine, pendingAsks, planDone } from "@/lib/run-view";
 import { ticking } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
 import type { SwarmPost } from "@/lib/types";
@@ -113,7 +113,7 @@ function Nobody() {
 export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState; sessionId: string | null; selected: string | null; onSelect: (id: string | null) => void }) {
   const asks = pendingAsks(run);
   const now = useNow(run.running);
-  const helpers = helperList(run).sort((a, b) => Number(b.state === "working") - Number(a.state === "working"));
+  const helpers = crewOrder(run);
   if (!run.running && !run.items.length && !run.swarmPosts.length) return <Nobody />;
   return (
     <div className="space-y-3">

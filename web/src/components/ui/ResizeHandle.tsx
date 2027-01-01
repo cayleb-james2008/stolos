@@ -17,11 +17,12 @@ function saved(name: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** How wide the run list may be pulled: only what touches its edge gives way, which is the chat, down to 640 px.
+/** How wide the run list may be pulled: the chat gives way down to 640 px, then the side down to 360 px.
  *  (The side's edge needs no such limit: the side itself gives way once the chat is at its least.) */
 function most(name: string, now: number, max: number): number {
-  const chat = name === "left" ? document.querySelector("main") : null;
-  return chat ? Math.min(max, now + Math.max(0, chat.getBoundingClientRect().width - 640)) : max;
+  if (name !== "left") return max;
+  const spare = (selector: string, least: number) => Math.max(0, (document.querySelector(selector)?.getBoundingClientRect().width ?? least) - least);
+  return Math.min(max, now + spare("main", 640) + spare(".beside", 360));
 }
 
 /** `edge` is the side of the column the handle is on. Left and right size its width, bottom its height. */

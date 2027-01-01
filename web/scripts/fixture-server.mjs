@@ -30,7 +30,7 @@ export function fixtureServer() {
 
   function use(name) {
     fixture = read(name);
-    projects = structuredClone(base.projects);
+    projects = structuredClone(fixture.projects ?? base.projects);
     const now = Date.now();
     const raw = fixture.generate ? longEvents(fixture.generate) : fixture.events;
     events = raw.map(([type, data], i) => ({
@@ -43,7 +43,7 @@ export function fixtureServer() {
     const rec = (id, projectId, title, status, age, extra = {}) => ({ id, projectId, title, status, createdAt: now - age * 1000, updatedAt: now - age * 1000, turns: 1, mode: "auto", model: "gpt-6-luna", ...extra });
     sessions = [
       rec("s1", "p1", fixture.title, fixture.status, 0, { turns: events.length ? 1 : 0, mode: fixture.mode || "auto", model: fixture.model || "gpt-6-luna", connection: fixture.connection || "chatgpt", effort: "high" }),
-      ...base.others.map((o) => rec(o.id, o.projectId, o.title, o.status, o.age)),
+      ...(fixture.others ?? base.others).map((o) => rec(o.id, o.projectId, o.title, o.status, o.age)),
     ];
     if (fixture.noProjects) {
       projects = [];
