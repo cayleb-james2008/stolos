@@ -20,10 +20,12 @@ async function checkout(t: { after: (fn: () => void) => void }) {
 if [ "$1" = serve ]; then
   : > '${w.up}'
   if [ -f BAD ]; then v=broken; else v=1.0.0; fi
-  echo "{\\"ok\\":true,\\"version\\":\\"$v\\"}" > '${w.at("health.json")}'
+  if [ -f core/build/stolos-core ]; then core=true; else core=false; fi
+  echo "{\\"ok\\":true,\\"version\\":\\"$v\\",\\"core\\":{\\"exists\\":$core}}" > '${w.at("health.json")}'
 fi
 [ "$1" = stop ] && rm -f '${w.up}'; true\n`);
   write(path.join(repo, "VERSION"), "old");
+  write(path.join(repo, "core/rattle/src/main.rt"), "rules");
   git(repo, "init", "-q", "-b", "main");
   git(repo, "add", "-A");
   git(repo, "commit", "-qm", "old");
@@ -39,8 +41,8 @@ fi
     git(w.at("next"), "push", "-q");
   };
   script(w.at("bin/npm"), `case "$*" in
-  *"run build"*) echo "new screen" > web/dist/index.html ;;
-  *core:prove*) echo "new core" > core/build/stolos-core; [ ! -f '${w.at("busy-later")}' ] || cp '${w.at("busy-later")}' '${w.at("state.json")}' ;;
+  *"run build"*) echo "new screen" > web/dist/index.html; [ ! -f '${w.at("busy-later")}' ] || cp '${w.at("busy-later")}' '${w.at("state.json")}' ;;
+  *core:prove*) [ ! -f '${w.at("no-compiler")}' ] || exit 1; echo "new core" > core/build/stolos-core ;;
 esac\n`);
   fs.symlinkSync(process.execPath, w.at("bin/node"));
   const state = (...statuses: string[]) => JSON.stringify({ sessions: statuses.map((status) => ({ status })) });
@@ -98,6 +100,41 @@ test("update-live updates, restarts and reports the binary hash", async (t) => {
   assert.equal(c.read("VERSION"), "new");
   assert.deepEqual(c.daemon(), ["stop new", "serve new"]);
   assert.deepEqual(fs.readdirSync(c.w.at("tmp")), [], "backup removed");
+});
+
+test("update-live keeps the proved core while its source is the same, and needs no compiler for it", async (t) => {
+  const c = await checkout(t);
+  write(c.w.at("no-compiler"), "");
+  c.publish({ VERSION: "new", "core/rattle/README.md": "a word about it" });
+  const res = c.update();
+  assert.equal(res.status, 0, res.all);
+  assert.match(res.out, /the proved one stays/);
+  assert.equal(c.read("core/build/stolos-core"), "old core");
+  assert.deepEqual(c.daemon(), ["stop new", "serve new"]);
+});
+
+test("update-live proves a core whose source changed; one that cannot be proved leaves the TypeScript rules to answer", async (t) => {
+  const c = await checkout(t);
+  c.publish({ VERSION: "new", "core/rattle/src/main.rt": "other rules" });
+  assert.equal(c.update().status, 0);
+  assert.equal(c.read("core/build/stolos-core"), "new core");
+
+  const d = await checkout(t);
+  write(d.w.at("no-compiler"), "");
+  d.publish({ VERSION: "new", "core/rattle/src/main.rt": "other rules" });
+  const res = d.update();
+  assert.equal(res.status, 0, res.all);
+  assert.match(res.err, /could not be proved here/);
+  assert.equal(fs.existsSync(path.join(d.w.at("repo"), "core/build/stolos-core")), false, "the old program judges by the old rules");
+});
+
+test("update-live works in a fresh clone, which has no proved core", async (t) => {
+  const c = await checkout(t);
+  fs.rmSync(path.join(c.w.at("repo"), "core/build"), { recursive: true });
+  c.publish({ VERSION: "new" });
+  const res = c.update();
+  assert.equal(res.status, 0, res.all);
+  assert.match(res.out, /stolos-core sha256=none/);
 });
 
 test("update-live waits while another one is running", async (t) => {

@@ -83,14 +83,9 @@ works the same, only without notes.
 cd ~/.local/share/stolos && ./scripts/update-live.sh
 ```
 
-It refuses while a run is working, and goes back to the version you had when something fails. It also
-builds the Rattle core, so it needs the compiler named in [docs/rattle.md](docs/rattle.md). Without
-that compiler, update by hand:
-
-```bash
-git pull --ff-only && npm --prefix web ci && npm run build
-fleet-ide stop && fleet-ide serve
-```
+It refuses while a run is working, and goes back to the version you had when something fails. A proved
+Rattle core stays as it is until its source changes ([docs/rattle.md](docs/rattle.md)); without one the same
+rules in TypeScript answer, and nothing else is needed.
 
 ## Remove
 

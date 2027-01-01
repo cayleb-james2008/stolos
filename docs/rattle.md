@@ -35,6 +35,9 @@ Bazel 9. It runs `server/test/core.test.ts` against the new binary before instal
 the theorem file beside the binary. The test holds the binary and the mirror to the same table and
 to 2,000 random fact files.
 
+`scripts/update-live.sh` keeps the proved binary while `core/rattle/src` is the same. When it changed and cannot be
+proved on that computer, the old binary goes and the mirror answers.
+
 ## Limits
 
 - The theorem covers Rattle's proof verdict on this program and its library and backend chain.
