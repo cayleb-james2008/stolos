@@ -74,8 +74,84 @@ async function memoryRing() {
     await ring.waitFor({ state: "detached" });
   }, { expected: /EventSource|Failed to load resource/ });
 }
+/** The server answers after half a second: with yes, or with a refusal. */
+const slow = (page, refuse) => page.route(/\/(model|config)$/, async (route) => {
+  await new Promise((done) => setTimeout(done, 500));
+  await (refuse ? route.fulfill({ status: 409, json: { error: "The run is busy" } }) : route.continue());
+});
+const label = (page, what) => page.getByRole("button", { name: new RegExp("^" + what + ":") }).getAttribute("aria-label");
+const pickModel = async (page, name) => {
+  await page.getByRole("button", { name: /^Model:/ }).click();
+  await page.getByRole("dialog", { name: "Choose a model" }).getByRole("option", { name }).first().click();
+};
+const pickMode = async (page, name) => {
+  await page.getByRole("button", { name: /^Mode:/ }).click();
+  await page.getByRole("group", { name: /^Mode:/ }).getByRole("button", { name: new RegExp("^" + name) }).click();
+};
+const pickLevel = async (page, name) => {
+  await page.getByRole("button", { name: /^Model:/ }).click();
+  await page.getByRole("dialog", { name: "Choose a model" }).getByRole("radio", { name, exact: true }).click();
+  await page.keyboard.press("Escape");
+};
+
+async function atOnce() {
+  await flow("menus stand there in full in the first frame, and keep their short fade when they go", "fix-verified", async (page) => {
+    await page.getByRole("button", { name: /^Mode:/ }).waitFor();
+    await page.waitForTimeout(500);
+    for (const what of ["Model:", "Mode:", "Options for"]) {
+      const seen = await page.evaluate((what) => {
+        const button = document.querySelector('button[aria-label^="' + what + '"]');
+        const menu = document.getElementById(button.getAttribute("popovertarget") ?? button.id.replace("-trigger", ""));
+        button.click();
+        const first = [getComputedStyle(menu).opacity, getComputedStyle(menu).translate];
+        menu.hidePopover();
+        return { first, going: getComputedStyle(menu).display };
+      }, what);
+      assert.deepEqual(seen.first, ["1", "none"], what + " fades in");
+      assert.notEqual(seen.going, "none", what + " is cut off when it goes");
+    }
+  });
+
+  await flow("the model, the thinking level and the permission he picks show at once, and the last pick wins", "fix-verified", async (page, calls) => {
+    await slow(page);
+    await page.getByRole("button", { name: /^Model:/ }).waitFor();
+    await pickModel(page, /GPT-6 Sol/);
+    assert.match(await label(page, "Model"), /GPT-6 Sol/);
+    await pickLevel(page, "Medium");
+    assert.match(await label(page, "Model"), /thinking Medium/);
+    await pickMode(page, "Ask first");
+    assert.equal(await label(page, "Mode"), "Mode: Ask first");
+    await pickMode(page, "Auto");
+    assert.equal(await label(page, "Mode"), "Mode: Auto");
+    // Each is told in the order he picked; what shows never goes back to an earlier one on the way.
+    const seen = [];
+    for (let i = 0; i < 30; i++) {
+      seen.push(await label(page, "Mode"));
+      await page.waitForTimeout(100);
+    }
+    assert.deepEqual([...new Set(seen)], ["Mode: Auto"]);
+    assert.match(await label(page, "Model"), /GPT-6 Sol, thinking Medium/);
+    assert.deepEqual(calls.filter(([p]) => p.endsWith("/config")).map(([, b]) => b.value), ["ask", "auto"]);
+  });
+
+  await flow("a pick the server refuses goes back, and it says why", "fix-verified", async (page) => {
+    await page.getByRole("button", { name: /^Model:/ }).waitFor();
+    const [model, mode] = [await label(page, "Model"), await label(page, "Mode")];
+    await slow(page, true);
+    await pickModel(page, /GPT-6 Sol/);
+    assert.match(await label(page, "Model"), /GPT-6 Sol/);
+    await page.getByRole("alert").getByText("Could not change the model: The run is busy").waitFor();
+    assert.equal(await label(page, "Model"), model);
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await pickMode(page, "Ask first");
+    assert.equal(await label(page, "Mode"), "Mode: Ask first");
+    await page.getByRole("alert").getByText("Could not change that: The run is busy").waitFor();
+    assert.equal(await label(page, "Mode"), mode);
+  }, { expected: /409/ });
+}
 export async function menus() {
   await modelMenu();
   await modeMenu();
   await memoryRing();
+  await atOnce();
 }

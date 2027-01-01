@@ -74,7 +74,7 @@ function fallbackSession(pending: PendingChoice | undefined, connections: Connec
   };
 }
 
-type Wanted = { connection: ConnectionId; model: string; effort?: string };
+type Wanted = Partial<Pick<SessionRec, "connection" | "model" | "effort" | "mode">>;
 
 /** Stands still while he types. */
 export const Pickers = memo(function Pickers({ session, running, options, connections, pending, onPending }: {
@@ -86,36 +86,40 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
   onPending?: (next: PendingChoice) => void;
 }) {
   const { actions, openSettings } = useUi();
-  /** What he just picked shows at once; the server is told in the order he picked. */
-  const [wanted, setWanted] = useState<Wanted | null>(null);
+  // What he just picked shows at once; the server is told in the order he picked. A pick it refuses goes back.
+  const [wanted, setWanted] = useState<Wanted>({});
   const told = useRef<Promise<unknown>>(Promise.resolve());
-  const latest = useRef(0);
+  const picks = useRef(0);
+  const latest = useRef<Record<string, number>>({});
+  const tell = (shown: Wanted, send: () => Promise<unknown>) => {
+    const pick = ++picks.current;
+    for (const key of Object.keys(shown)) latest.current[key] = pick;
+    setWanted((before) => ({ ...before, ...shown }));
+    // Answered, the run says it itself; only what he has picked over since stays.
+    told.current = told.current.then(send).finally(() => setWanted((now) => Object.fromEntries(Object.entries(now).filter(([key]) => latest.current[key] !== pick))));
+  };
   // What waits for his next message is what he picked, so that is what shows.
   const effective = session ? { ...session, ...session.next } : fallbackSession(pending, connections.connections);
-  const chosen = wanted && effective ? { ...effective, connection: wanted.connection, model: wanted.model, effort: wanted.effort } : effective;
+  const chosen = effective && { ...effective, ...wanted };
   const now = currentModel(connections.connections, chosen, options);
   const effort = currentEffort(chosen, options);
   const effortOption = options.find((o) => EFFORT_IDS.includes(o.id));
   const efforts = now.model ? now.model.efforts : effortOption?.options?.map((o) => o.value) ?? [];
-  const mode = MODES.find((m) => m.id === effective?.mode) ?? MODES[0];
+  const mode = MODES.find((m) => m.id === chosen?.mode) ?? MODES[0];
 
   const chooseModel = (connection: ConnectionId, model: string, nextEffort?: string) => {
     if (!session) return onPending?.({ ...pending, connection, model, effort: nextEffort });
-    const turn = ++latest.current;
-    setWanted({ connection, model, effort: nextEffort });
-    told.current = told.current
-      .then(() => actions.pickModel(connection, model, nextEffort))
-      .finally(() => latest.current === turn && setWanted(null));
+    tell({ connection, model, effort: nextEffort }, () => actions.pickModel(connection, model, nextEffort));
   };
 
   const chooseEffort = (nextEffort: string) => {
     if (now.connection) chooseModel(now.connection.id, now.id, nextEffort);
     else if (!session) onPending?.({ ...pending, effort: nextEffort });
-    else if (effortOption) void actions.pickOption(effortOption.id, nextEffort);
+    else if (effortOption) tell({ effort: nextEffort }, () => actions.pickOption(effortOption.id, nextEffort));
   };
 
   const chooseMode = (nextMode: string) => {
-    if (session) void actions.pickOption("mode", nextMode);
+    if (session) tell({ mode: nextMode }, () => actions.pickOption("mode", nextMode));
     else onPending?.({ ...pending, mode: nextMode });
   };
 

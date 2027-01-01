@@ -3,7 +3,8 @@
    day. Timings are in tokens.css; what CSS cannot do alone is in lib/motion.ts and app/useFollow.ts. */
 
 @media (prefers-reduced-motion: no-preference) {
-  /* A dialog and a menu come from where they belong, and leave the same way, sooner. */
+  /* A dialog comes from where it belongs, and leaves the same way, sooner. A menu stands there in full in the first
+     frame, as quick as he pressed, and only its going fades. */
   dialog.sheet, dialog.sheet::backdrop, .menu { opacity: 0; transition: opacity var(--leave) var(--ease), translate var(--leave) var(--ease), overlay var(--leave) allow-discrete, display var(--leave) allow-discrete; }
   dialog.sheet { translate: 0 6px; }
   dialog.sheet[data-side="left"] { translate: -20px 0; }
@@ -11,7 +12,7 @@
   .menu { translate: 0 4px; }
   .menu[data-below] { translate: 0 -4px; }
   dialog.sheet[open], dialog.sheet[open]::backdrop { opacity: 1; translate: none; transition-duration: var(--enter); }
-  .menu:popover-open { opacity: 1; translate: none; transition-duration: var(--reveal); }
+  .menu:popover-open { opacity: 1; translate: none; transition: none; }
   dialog.sheet[data-instant], dialog.sheet[data-instant]::backdrop { transition: none; }
 
   /* The side panel pushes the chat aside, and lets it back. */
@@ -46,12 +47,10 @@
   .turn > [data-off] { scale: 0.6; }
 
   @starting-style {
-    dialog.sheet[open], dialog.sheet[open]::backdrop, .menu:popover-open { opacity: 0; }
+    dialog.sheet[open], dialog.sheet[open]::backdrop { opacity: 0; }
     dialog.sheet[open] { translate: 0 6px; }
     dialog.sheet[open][data-side="left"] { translate: -20px 0; }
     dialog.sheet[open][data-side="right"] { translate: 20px 0; }
-    .menu:popover-open { translate: 0 4px; }
-    .menu[data-below]:popover-open { translate: 0 -4px; }
     .beside[data-how="here"] { opacity: 0; margin-left: 0; margin-right: calc(var(--size-panel, 380px) * -1); }
     .fold[data-how="here"] { height: 0; opacity: 0; }
     .comes[data-how="here"] { opacity: 0; translate: 0 6px; }

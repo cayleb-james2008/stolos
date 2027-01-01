@@ -27,6 +27,9 @@ it moves, fades at its lower edge, and brings the open run into view.
 The keys are OpenCode's desktop ones where the browser window allows, listed in `app/shortcuts.ts` and
 shown in `Ctrl+K`. A key never gives a run the whole computer.
 
+A menu is there in full in the first frame; only its going fades. What he picks shows at once and goes back,
+with the reason, if the server refuses it.
+
 The model and its thinking level are one picker: search on top, favourites and recent first, then each
 service you are signed in to, one line per model. It is as tall as its content and stands clear of the
 message box. A menu that opens upward keeps every choice in its place: a line that only shows sometimes

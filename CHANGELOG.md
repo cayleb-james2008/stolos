@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Choosing is instant.** Menus stand there in full at once, and the model, the thinking level and the permission you
+  pick show the moment you pick them; one the server refuses goes back and says why.
 - **Every gap beside an edge can be grabbed.** The strips cover the whole empty room between two parts of the window, so a
   press there drags the edge instead of selecting the text beside it.
 - **A thin ring beside the model says how full its memory is**, once the engine has said. It turns warm at 70%, and a
