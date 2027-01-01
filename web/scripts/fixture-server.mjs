@@ -63,6 +63,7 @@ export function fixtureServer() {
     const ev = { seq: (events.at(-1)?.seq || 0) + 1, at: Date.now(), sessionId, type, data };
     events.push(ev);
     // As the real one: what it says about a run is what it answers with from then on.
+    if (type === "session.created") sessions.push(data.session);
     if (type === "session.updated" && data.session) Object.assign(sessions.find((s) => s.id === data.session.id) ?? {}, data.session);
     send(ev);
   }

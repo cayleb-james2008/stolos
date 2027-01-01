@@ -57,6 +57,7 @@ All notable changes to this project are documented here. The format follows
   reached your message switched following off, without even a "Go to the newest" button.
 - **The line about a changed mode is true.** It names the mode the running work started in, there is one line
   however often you change your mind, and none when you end where you began.
+- The first time here, the run list starts at its top instead of part way down.
 - Dictated text could lose letters in a long chat: each letter drew the whole chat again. 900 letters now stand there
   in 0.4 s with none missing; before, the window stood still for a second and 16 were gone.
 - Clicking on a message, a panel or in Settings and then pressing a key drew a blue line round the whole

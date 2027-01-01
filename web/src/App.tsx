@@ -130,7 +130,9 @@ export default function App() {
   useEffect(() => {
     if (!state || booted.current) return;
     booted.current = true;
-    const first = state.sessions.find((s) => s.id === lastOpen) ?? [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    // The run he had open. The first time here it is the newest of the first project, so the list starts at its top.
+    const newest = [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
+    const first = newest.find((s) => s.id === lastOpen) ?? state.projects.flatMap((p) => newest.filter((s) => s.projectId === p.id))[0] ?? newest[0];
     if (first) openRun(first.id);
   }, [state, lastOpen, openRun]);
 
