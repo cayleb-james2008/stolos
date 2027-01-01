@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { boxCommand, prepareBox } from "../box.ts";
 import { forgetPorts } from "../box-port.ts";
-import { ensurePrivateDir } from "../util.ts";
+import { ensurePrivateDir, signalGroup } from "../util.ts";
 import { BEGIN, heard, interrupt, queue, wrapped, type Job, type Queue } from "./shell-jobs.ts";
 
 /** `n` counts what a shell has printed, so that a screen that looks again takes only what it has not seen. */
@@ -17,7 +17,6 @@ export type Looker = { output(chunk: Chunk): void; exit(said: { code: number | n
 const MOST_ALIVE = 8;
 const KEPT_CHUNKS = 200;
 const KEPT_BYTES = 64 * 1024;
-const KILL_GRACE_MS = 250;
 
 type Shell = {
   proc: ChildProcess; pid: number; cwd: string; control: string;
@@ -69,7 +68,7 @@ export class Shells {
     try {
       const cmd = boxCommand({ project: cwd, tmp, control, env: { TERM: "xterm-256color" } }, ["/bin/bash", "--noprofile", "--norc"]);
       fs.rmSync(control, { force: true });
-      proc = spawn(cmd.command, cmd.args, { stdio: ["pipe", "pipe", "pipe"] });
+      proc = spawn(cmd.command, cmd.args, { stdio: ["pipe", "pipe", "pipe"], detached: true }); // for signalGroup
       if (!proc.pid) throw new Error("The terminal could not start");
     } catch (err) {
       clean();
@@ -86,6 +85,7 @@ export class Shells {
     const ended = (code: number | null, signal: NodeJS.Signals | null) => {
       if (over) return;
       over = true;
+      signalGroup(proc.pid, "SIGKILL"); // whatever of its group is left
       clean();
       // It ended by itself: nobody has said so yet.
       if (this.live.get(id) === shell) this.end(id, shell, { code, signal });
@@ -192,8 +192,8 @@ export class Shells {
     const coming = this.opening.delete(id);
     const shell = this.live.get(id);
     if (!shell) return coming;
-    shell.proc.kill("SIGTERM");
-    setTimeout(() => shell.proc.kill("SIGKILL"), KILL_GRACE_MS).unref();
+    // At once: a softer signal would reach pasta alone, never what runs in the box.
+    signalGroup(shell.pid, "SIGKILL");
     if (room && !shell.lookers.size) this.dropped.add(id);
     this.end(id, shell, { code: null, signal: "SIGTERM", stopped: true, room });
     return true;

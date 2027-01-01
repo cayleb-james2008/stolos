@@ -43,6 +43,7 @@ A calmer screen that behaves like the chat apps you already know, on the new, sm
 - **Changes** shows the branch, what each of your requests changed and what is not saved in Git yet.
 - **Preview** shows a page or a server on this computer beside the chat, and says so when nothing answers.
 - **Terminal** keeps running while you look elsewhere, shows what runs and for how long, and can end one command alone.
+  Stop ends everything in it, also on Ubuntu, where a server used to go on.
 
 ### Your runs
 

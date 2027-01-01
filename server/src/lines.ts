@@ -2,6 +2,7 @@
 // fx and Claude Code are both such programs; what the messages mean is known to rpc.ts and claude/wire.ts.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import { signalGroup } from "./util.ts";
 
 const MAX_LINE = 16 * 1024 * 1024;
 const CLOSE_KILL_GRACE_MS = 1500;
@@ -28,7 +29,7 @@ export class LineProcess {
       cwd: program.cwd,
       env: program.env || process.env,
       stdio: ["pipe", "pipe", "pipe"],
-      detached: true, // its own process group: Ubuntu does not let pasta end what it started, the app can
+      detached: true, // its own process group, for signalGroup
     });
     this.proc.stdout.on("data", (chunk: Buffer) => this.read(chunk));
     // It may end before it has read everything. Its exit tells the rest.
@@ -40,7 +41,7 @@ export class LineProcess {
     });
     this.proc.on("exit", (code) => {
       this.exited = true;
-      this.signal("SIGKILL"); // whatever of its group is left
+      signalGroup(this.proc.pid, "SIGKILL"); // whatever of its group is left
       this.failAll(name + " exited (code " + code + ")");
       this.onExit();
     });
@@ -122,23 +123,15 @@ export class LineProcess {
         // already closed
       }
       // The kill timer stays referenced while a caller waits for the exit (daemon shutdown).
-      const timer = setTimeout(() => this.signal("SIGKILL"), CLOSE_KILL_GRACE_MS);
+      const timer = setTimeout(() => signalGroup(this.proc.pid, "SIGKILL"), CLOSE_KILL_GRACE_MS);
       const finish = () => {
         clearTimeout(timer);
         resolve();
       };
       this.proc.once("exit", finish);
       this.proc.once("error", finish);
-      this.signal("SIGTERM");
+      signalGroup(this.proc.pid, "SIGTERM");
     });
     return this.closing;
-  }
-
-  private signal(name: "SIGTERM" | "SIGKILL"): void {
-    try {
-      if (this.proc.pid) process.kill(-this.proc.pid, name);
-    } catch {
-      // already gone
-    }
   }
 }

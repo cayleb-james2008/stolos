@@ -173,6 +173,17 @@ export function appendPrivateFileSync(file: string, data: string): void {
   }
 }
 
+/** For a program started with `detached`: it and everything under it get the signal. Ubuntu does not let pasta end
+ *  what it started; the app can. */
+export function signalGroup(pid: number | undefined, name: "SIGTERM" | "SIGKILL"): void {
+  if (!pid) return;
+  try {
+    process.kill(-pid, name);
+  } catch {
+    // already gone
+  }
+}
+
 /** Why saving or copying failed, in words. */
 export function whyFailed(err: unknown): string {
   const text = String((err as Error)?.message || err);
