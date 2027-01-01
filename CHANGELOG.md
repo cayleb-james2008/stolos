@@ -55,6 +55,7 @@ Stolos and OpenCode are two screens on the same chats.
 - A chat says so while it is being summed up, whichever of the two apps began that.
 - “What each request changed” credits a change to the request that made it, also when you have written since.
 - Older messages load by themselves when you scroll up, and the place you read stays where it is.
+- Where no terminal can open, as in a chat that works in your home folder, it says so and why, with no button that cannot work.
 - A command that waits for your yes is not called “Ran” yet.
 - `fleet-ide run ID` shows one run in the Stolos window.
 - Files lists what programs keep for themselves, with a dot before the name, after your own files.

@@ -238,3 +238,22 @@ test("boxed terminal executes inside bwrap and stops exact child PID cleanly", {
     ctx.cleanup();
   }
 });
+
+test("a chat in the home folder says why it has no terminal, and that another try cannot help", async () => {
+  const ctx = await setupSession();
+  try {
+    // As a chat of OpenCode is there that belongs to no project.
+    const home = ctx.store.addProject(os.homedir());
+    ctx.store.addSession({ id: "ses_home", projectId: home.id, fxSessionId: null, title: "At home", createdAt: 1, updatedAt: 1, status: "idle", mode: "auto", turns: 1 });
+    const said = await request(ctx.port, "GET", "/api/sessions/ses_home/terminal/stream", { headers: getHeaders(ctx.port) });
+    assert.equal(said.status, 200);
+    const [event, data] = said.text.trim().split("\n");
+    assert.equal(event, "event: cannot");
+    const { why, again } = JSON.parse(data!.slice("data: ".length));
+    assert.match(why, /home folder/);
+    assert.equal(again, false);
+    assert.equal(ctx.runs.shells.stop("ses_home"), false, "no shell was started");
+  } finally {
+    ctx.cleanup();
+  }
+});

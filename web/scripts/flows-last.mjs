@@ -270,7 +270,7 @@ async function glance() {
     await plain(page.locator("#memory-menu"), "the ring's card");
     await page.keyboard.press("Escape");
     await tool(page, "Terminal");
-    await page.getByText("Works only inside this project").waitFor();
+    await page.getByText("It works only inside this project").waitFor();
     await page.getByText("Ready", { exact: true }).waitFor();
     await plain(sideOf(page), "Terminal");
     await tool(page, "Files");
@@ -279,6 +279,14 @@ async function glance() {
     await forget(page);
   });
 
+  await flow("where no terminal can open it says why, with nothing to press that cannot work", "fix-verified", async (page) => {
+    const why = "This chat works in your home folder. A terminal opens only in a chat that has the folder of a project.";
+    await page.route("**/terminal/stream", (r) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: "event: cannot\ndata: " + JSON.stringify({ why, again: false }) + "\n\n" }));
+    await tool(page, "Terminal");
+    await sideOf(page).getByText(why).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Restart terminal" }).count() + await page.getByRole("textbox", { name: "Terminal command" }).count(), 0);
+    await plain(sideOf(page), "Terminal");
+  });
   await flow("a command that was stopped says so on its line", "fix-verified", async (page) => {
     await tool(page, "Terminal");
     const log = page.getByRole("log", { name: "Terminal output" });
