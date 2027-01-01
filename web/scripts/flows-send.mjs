@@ -184,7 +184,9 @@ export async function sending() {
     assert.equal(await row("And in bold").getByText("Still waits").count(), 0);
     await box(page).fill("One more");
     await box(page).press("Enter");
-    while (answers.length < 3) await page.waitForTimeout(20);
+    // Bounded, so that a send that never leaves is said instead of holding up every flow after this one.
+    for (let i = 0; i < 250 && answers.length < 3; i++) await page.waitForTimeout(20);
+    assert.equal(answers.length, 3, "the third message was not sent");
     await answers[2].fulfill({ status: 409, json: { error: "The run was closed." } });
     await page.getByRole("alert").getByText("Could not send: The run was closed.").waitFor();
     assert.equal(await box(page).inputValue(), "One more");
