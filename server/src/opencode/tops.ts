@@ -36,4 +36,8 @@ export class Tops {
   busy(top: string): boolean {
     return Boolean(this.crews.get(top)?.size);
   }
+  /** All who work for it, also a helper's own. */
+  crew(top: string): string[] {
+    return [...(this.crews.get(top) ?? [])];
+  }
 }

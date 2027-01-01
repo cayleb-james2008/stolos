@@ -20,6 +20,7 @@ export function applyTool(s: RunState, ev: FleetEvent, tool: ToolState | undefin
   if (!tool?.toolCallId) return;
   const id = tool.toolCallId;
   const at = s.toolAt[id];
+  if (tool.refused) s.noes = [...s.noes, ev.at];
   if (at !== undefined) {
     const item = s.items[at];
     if (item?.kind !== "work") return;

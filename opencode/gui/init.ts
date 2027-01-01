@@ -1,10 +1,11 @@
-// Stolos inside OpenCode: a side panel, three short lists on the start screen, one quiet line above the
-// message box while helpers work, and a "Not right" button under a reply.
+// Stolos inside OpenCode: a side panel, short lists on the start screen, one quiet line above the message box while a
+// chat with a run page works, and the button "Say what is wrong" under the newest answer.
 import plugin from "@opencode/plugin"
 import { createData } from "./data"
 import { homeView } from "./home"
 import { panelView, steady } from "./panel"
-import { notRight, stripView } from "./extras"
+import { stripView, wrongView } from "./extras"
+import { keepUnsent } from "./unsent"
 
 /** So many runs of Stolos can be found from here. */
 const FINDS = 15
@@ -60,6 +61,14 @@ export default plugin.defineWindow((ctx: any) => {
   const lists = steady("start", homeView(ctx, data))
   ctx.AddSlot({ id: "home", at: "home.main", render: lists })
   ctx.AddSlot({ id: "start", at: "new-session.composer.after", render: lists })
-  ctx.AddSlot({ id: "strip", at: "composer.before", render: steady("line", stripView(data, open)) })
-  ctx.AddSlot({ id: "not-right", at: "session.message.footer", render: steady("button", notRight(ctx)) })
+  const strip = steady("line", stripView(data, open)), noteWords = keepUnsent(ctx)
+  ctx.AddSlot({
+    id: "strip",
+    at: "composer.before",
+    render: (view: any, props: any) => {
+      noteWords(props.sessionId)
+      return strip(view, props)
+    },
+  })
+  ctx.AddSlot({ id: "not-right", at: "session.message.footer", render: steady("button", wrongView(ctx, data)) })
 })

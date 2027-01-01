@@ -15,7 +15,7 @@ export function Chase({ label, className }: { label?: string; className?: string
 const COLORS = { good: "bg-dot-green", warn: "bg-dot-amber", bad: "bg-dot-red", quiet: "bg-icon" };
 
 export function Dot({ tone, label, className }: { tone: keyof typeof COLORS; label: string; className?: string }) {
-  return <span role="img" aria-label={label} className={cn("size-2 shrink-0 rounded-[2px]", COLORS[tone], className)} />;
+  return <span role="img" aria-label={label} title={label} className={cn("size-2 shrink-0 rounded-[2px]", COLORS[tone], className)} />;
 }
 
 /** A plan as a row of blocks, one per step. */

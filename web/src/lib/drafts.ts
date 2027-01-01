@@ -51,6 +51,22 @@ export function setDraft(run: string, next: Draft | ((now: Draft) => Draft)): vo
   for (const tell of [...watchers]) tell();
 }
 
+const said = (d: Draft): boolean => Boolean(d.text.trim() || d.images.length);
+/** A run that went away elsewhere leaves what he had typed in it. Says whether there was anything. */
+export function keepWords(run: string): boolean {
+  const words = draftOf(run);
+  setDraft(run, NO_DRAFT);
+  if (said(words)) setDraft(FRESH, (now) => ({ text: [now.text, words.text].filter(Boolean).join("\n"), images: [...now.images, ...words.images] }));
+  return said(words);
+}
+/** Such words come back in the next empty run he opens. */
+export function takeWords(run: string): void {
+  const words = draftOf(FRESH);
+  if (!said(words) || said(draftOf(run))) return;
+  setDraft(run, words);
+  setDraft(FRESH, NO_DRAFT);
+}
+
 /** The runs that have something typed and not sent. Its caller is redrawn only when that set changes. */
 export const useDrafted = (): string => useSyncExternalStore(watchDrafts, () => [...drafts.keys()].sort().join(" "));
 

@@ -1,7 +1,8 @@
-// The side panel: what was asked, who is working, what was last checked.
+// The side panel: what was asked and how it stands, who is working, what was last checked.
 import ui from "@opencode/ui"
 import { lasted, type Check } from "./parse"
-import type { Data } from "./data"
+import { STANDS, type Stands } from "./words"
+import type { Chat, Data } from "./data"
 
 const SHOWN = 6
 
@@ -24,9 +25,20 @@ export const heading = (text: string, aside = "") =>
 const VERDICT: Record<Check["verdict"], [string, string]> = {
   passed: ["Passed", "status-success"],
   failed: ["Failed", "status-danger"],
-  running: ["Still running", "text-weak"],
   ran: ["Ran", "text-weak"],
 }
+const WRONG = new Set<Stands>(["failed", "check"])
+
+type Line = { text: string; done: boolean; note?: string; bad?: boolean }
+
+/** What a helper or the chat wants to change, as far as he has to see it to say yes. */
+const wishes = (chat: Chat) =>
+  chat.wants.map((w) =>
+    ui.col({ w: "full", gap: 4 }, [
+      heading(`It wants to change ${w.file}`),
+      ...w.lines.map((l) => ui.text(l, { size: 11, mono: true, wrap: true, maxLines: 3, w: "full", color: (l.startsWith("+") ? "status-success" : "status-danger") as any })),
+    ]),
+  )
 
 export function panelView(ctx: any, data: Data) {
   const Tabs = ctx.GetService("Tabs")
@@ -43,28 +55,26 @@ export function panelView(ctx: any, data: Data) {
           ])
         : null
       if (!chat) return page([ui.text("Looking…", { size: 13, color: "text-weak" })])
-      if (!chat.ticks.length && !chat.helpers.length && !chat.check) {
+      if (!chat.ticks.length && !chat.asked.length && !chat.helpers.length && !chat.check) {
         return page([ui.text("Nothing to track yet. When work gets going, it shows up here.", { size: 13, color: "text-weak", wrap: true }), there])
       }
 
-      // Unfinished items first: they are what he is still waiting for.
-      const ordered = [...chat.ticks].sort((a, b) => Number(a.done) - Number(b.done))
-      const rows = all ? ordered : ordered.slice(0, SHOWN)
-      const done = chat.ticks.filter((t) => t.done).length
-
-      return page([
-        chat.ticks.length
+      const list = (title: string, lines: Line[], count: string) =>
+        lines.length
           ? ui.col({ w: "full", gap: 8 }, [
-              heading("What you asked for", `${done} of ${chat.ticks.length}`),
-              ...rows.map((tick) =>
+              heading(title, count),
+              ...(all ? lines : lines.slice(0, SHOWN)).map((l) =>
                 ui.row({ w: "full", gap: 8, align: "start" }, [
-                  ui.icon(tick.done ? "circle-check" : "dash", { size: 14, color: tick.done ? "status-success" : "icon-weaker" }),
-                  ui.text(tick.text, { grow: 1, size: 13, wrap: true, maxLines: all ? 6 : 2, color: tick.done ? "text-weak" : "text-strong" }),
+                  ui.icon(l.done ? "circle-check" : "dash", { size: 14, color: l.done ? "status-success" : "icon-weaker" }),
+                  ui.col({ grow: 1, gap: 2 }, [
+                    ui.text(l.text, { w: "full", size: 13, wrap: true, maxLines: all ? 6 : 2, color: l.done ? "text-weak" : "text-strong" }),
+                    l.note ? ui.text(l.note, { size: 12, color: l.bad ? "status-danger" : "text-weak" }) : null,
+                  ]),
                 ]),
               ),
-              ordered.length > SHOWN
+              lines.length > SHOWN
                 ? ui.button({
-                    text: all ? "Show less" : `Show all ${ordered.length}`,
+                    text: all ? "Show fewer" : `Show all ${lines.length}`,
                     variant: "ghost",
                     size: "small",
                     onPress: view.Handler(() => {
@@ -74,7 +84,18 @@ export function panelView(ctx: any, data: Data) {
                   })
                 : null,
             ])
-          : null,
+          : null
+      // Unfinished boxes first: they are what he is still waiting for.
+      const boxes: Line[] = [...chat.ticks].sort((a, b) => Number(a.done) - Number(b.done))
+      const ticked = `${chat.ticks.filter((t) => t.done).length} of ${chat.ticks.length} done`
+      const asked = chat.asked.map((a): Line => ({ text: a.text, done: a.stands === "done", note: STANDS[a.stands], bad: WRONG.has(a.stands) }))
+
+      return page([
+        ...wishes(chat),
+        chat.page
+          ? list("What you asked for", boxes, ticked)
+          : list("What you asked for", asked, chat.more ? "" : `${asked.filter((a) => a.done).length} of ${asked.length} done`),
+        chat.page ? null : list("Steps", boxes, ticked),
         chat.helpers.length
           ? ui.col({ w: "full", gap: 4 }, [
               heading("Working now"),

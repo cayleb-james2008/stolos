@@ -20,7 +20,7 @@ import { Notifier } from "./notify.ts";
 import { createPreview } from "./preview.ts";
 import { servePiece } from "./piece-page.ts";
 import { servePageFrame } from "./page-frame.ts";
-import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-search.ts";
+import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns, wordForWord } from "./run-search.ts";
 import { createChatRoutes } from "./routes/chats.ts";
 import { createSessionRoutes } from "./routes/sessions.ts";
 import { createConnectionRoutes } from "./routes/connections.ts";
@@ -143,7 +143,7 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
         if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > MAX_RUN_SEARCH_LIMIT)) return sendJson(res, 400, { error: "Bad limit" });
         const found = searchRuns(store, parsed.query, { limit });
         const there = (await runs.chats?.find(parsed.query, limit ?? MAX_RUN_SEARCH_LIMIT)) ?? [];
-        return sendJson(res, 200, { ...found, results: [...found.results, ...there].sort((a, b) => b.at - a.at).slice(0, limit ?? MAX_RUN_SEARCH_LIMIT) });
+        return sendJson(res, 200, { ...found, results: wordForWord([...found.results, ...there].sort((a, b) => b.at - a.at)).slice(0, limit ?? MAX_RUN_SEARCH_LIMIT) });
       }
 
       if (pathname === "/api/fs/list" && method === "GET") return sendJson(res, ...listFolders(url.searchParams.get("path") || "~"));

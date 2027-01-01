@@ -6,16 +6,18 @@ import { HelperEnd, helperLine, helperStands, lineCut } from "@/components/chat/
 import { inferRank, RANK_META, RankAvatar, type AgentRank } from "@/components/avatar/RankAvatar";
 import { Badge } from "@/components/ui/Badge";
 import { Fold } from "@/components/ui/Fold";
-import { Button } from "@/components/ui/Button";
+import { Button, oneClick } from "@/components/ui/Button";
+import { useUi } from "@/app/ui";
 import { Blocks, Chase } from "@/components/ui/Mark";
 import { timeAgo } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
-import { crewOrder, goal, liveLine, pendingAsks, planDone, WAITING, workingHelpers } from "@/lib/run-view";
+import { crewOrder, liveLine, pendingAsks, planDone, WAITING, workedFor, workingHelpers } from "@/lib/run-view";
 import { ticking } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
 import type { Helper, LastCheck, PlanStep, SwarmPost } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { AskedCard } from "./AskedCard.tsx";
 import { HelperDetail } from "./HelperDetail.tsx";
 
 /** A longer one shows what is still to do first, and only so much of it. */
@@ -31,7 +33,7 @@ function PlanCard({ run }: { run: RunState }) {
   return (
     <section aria-label="Plan" className="card space-y-3 p-4">
       <div className="flex items-baseline gap-3">
-        <h3 className="line-clamp-2 min-w-0 flex-1 font-medium break-words">{run.asked ? "What you asked for" : goal(run) || "Plan"}</h3>
+        <h3 className="line-clamp-2 min-w-0 flex-1 font-medium break-words">{run.asked ? "What you asked for" : "Steps"}</h3>
         <span className="nums shrink-0 text-ink-3">{planDone(plan)}/{plan.length}</span>
       </div>
       <Blocks plan={plan} over={over} />
@@ -52,7 +54,7 @@ function PlanCard({ run }: { run: RunState }) {
   );
 }
 
-const WENT = { passed: ["Passed", "text-good"], failed: ["Failed", "text-bad"], running: ["Still running", "text-ink-2"], ran: ["Ran", "text-ink-2"] } as const;
+const WENT = { passed: ["Passed", "text-good"], failed: ["Failed", "text-bad"], ran: ["Ran", "text-ink-2"] } as const;
 
 /** What a chat in OpenCode last tried, as the panel there shows it. */
 function CheckCard({ check }: { check: LastCheck }) {
@@ -69,14 +71,18 @@ function CheckCard({ check }: { check: LastCheck }) {
   );
 }
 
-/** How far the helpers are, at a glance, drawn as the plan is. */
-function HelperCount({ helpers, over }: { helpers: Helper[]; over: boolean }) {
-  const steps: PlanStep[] = helpers.map((h) => ({ text: h.name, state: h.state === "done" ? "done" : h.state === "working" ? "doing" : "todo" }));
+/** How far the helpers are, at a glance: a block is filled once its helper is done. */
+function HelperCount({ helpers }: { helpers: Helper[] }) {
+  const { actions } = useUi();
+  const steps: PlanStep[] = helpers.map((h) => ({ text: h.name, state: h.state === "done" ? "done" : "todo" }));
   const words = planDone(steps) + " of " + helpers.length + " helpers done";
   return (
     <div className="space-y-1.5 px-2.5 pt-1 pb-1.5">
-      <p className="text-meta text-ink-2">{words}</p>
-      <Blocks plan={steps} over={over} label={words} />
+      <div className="flex min-h-7 items-center justify-between gap-2">
+        <p className="text-meta text-ink-2">{words}</p>
+        {helpers.some((h) => h.stops && h.state === "working") && <Button variant="ghost" size="sm" {...oneClick} onClick={() => void actions.stopHelpers()}>Stop all</Button>}
+      </div>
+      <Blocks plan={steps} over label={words} />
     </div>
   );
 }
@@ -150,7 +156,7 @@ function Nobody() {
   );
 }
 
-export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState; sessionId: string | null; selected: string | null; onSelect: (id: string | null) => void }) {
+export function FleetTab({ run, more, sessionId, selected, onSelect }: { run: RunState; more: boolean; sessionId: string | null; selected: string | null; onSelect: (id: string | null) => void }) {
   const asks = pendingAsks(run);
   const going = workingHelpers(run).length > 0;
   const now = useNow(run.running || going);
@@ -159,6 +165,7 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
   return (
     <div className="space-y-3">
       {asks.map((a) => <AskCard key={a.id} ask={a} compact />)}
+      {!run.asked && <AskedCard run={run} more={more} />}
       {run.plan.length > 0 && <PlanCard run={run} />}
       <section aria-label="Crew" className="space-y-1">
         {/* Where things stand, not something to click: only a helper opens, so only helpers stand on a card. */}
@@ -167,9 +174,9 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
           role="coordinator"
           working={run.running && !asks.length}
           line={liveLine(run) ?? (going ? WAITING : "Standing by")}
-          end={run.running ? <span className="nums shrink-0 text-ink-3">{ticking(now - run.turnStartedAt)}</span> : null}
+          end={run.running ? <span className="nums shrink-0 text-ink-3">{ticking(workedFor(run, now))}</span> : null}
         /></div>
-        {helpers.length > 1 && <HelperCount helpers={helpers} over={!run.running && !going} />}
+        {helpers.length > 1 && <HelperCount helpers={helpers} />}
         {helpers.length > 0 && <div className="card p-1.5">{helpers.map((h) => (
           <div key={h.id}>
             <Member

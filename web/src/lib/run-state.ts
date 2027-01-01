@@ -3,12 +3,14 @@
 import type {
   Ask, AskDone, Changes, Check, ConfigOption, FleetEvent, Helper, IntakeSpec, LastCheck, Memory, Noted, PlanStep, PromptImage, Result, SwarmPost, ToolState,
 } from "./types.ts";
+import type { End, Tested } from "../../../opencode/gui/asked.ts";
 import { applyEvent } from "./run-events.ts";
 
 export type Item =
   /** `sent`: on the screen already, and still on its way to the server. `add` names what he added to running work,
-   *  which `waits` until the engine has taken it; `held` while it has not even left for the engine and he can take it back. */
-  | { kind: "you"; id: string; text: string; images?: PromptImage[]; files?: string[]; steer?: boolean; sent?: boolean; add?: string; waits?: boolean; held?: boolean; takenAt?: number }
+   *  which `waits` until the engine has taken it; `held` while it has not even left for the engine and he can take it back.
+   *  `message` is what OpenCode calls it. */
+  | { kind: "you"; id: string; text: string; at?: number; message?: string; images?: PromptImage[]; files?: string[]; steer?: boolean; sent?: boolean; add?: string; waits?: boolean; held?: boolean; takenAt?: number }
   /** `end` stands on the last words of an answer that is complete: which model gave it, and in how long. */
   | { kind: "agent"; id: string; text: string; end?: { ms: number; model?: string; connection?: string } }
   | { kind: "work"; id: string; steps: ToolState[]; startedAt: number; endedAt: number; turnId: string; pictures?: string[] }
@@ -44,6 +46,15 @@ export type RunState = {
   running: boolean;
   turnId: string;
   turnStartedAt: number;
+  /** When he asked for what it works on. A helper that comes back begins a turn of its own, he need not. */
+  askedAt: number;
+  /** When work ended and how, the newest first, and when he said no to a step. */
+  ends: End[];
+  noes: number[];
+  /** When checks of a chat in OpenCode ran, and whether they failed. */
+  tested: Tested[];
+  /** When the work stood still because it needed his answer. The last one has no end yet while it does. */
+  waits: { from: number; to?: number }[];
   /** The last thing the main agent did was write words. */
   writing: boolean;
   /** His words for the running turn have arrived, so more words steer it. */
@@ -64,7 +75,7 @@ export type RunState = {
 export function emptyRun(): RunState {
   return {
     items: [], toolAt: {}, asks: {}, helpers: {}, checks: [], changes: {},
-    results: {}, plan: [], asked: false, lastCheck: null, skills: [], memory: null, usage: null, beside: [], noted: [], running: false, turnId: "", turnStartedAt: 0, writing: false, heard: false, turns: 0,
+    results: {}, plan: [], asked: false, lastCheck: null, skills: [], memory: null, usage: null, beside: [], noted: [], running: false, turnId: "", turnStartedAt: 0, askedAt: 0, ends: [], noes: [], tested: [], waits: [], writing: false, heard: false, turns: 0,
     stopped: false, aside: null, stopping: false, configOptions: [], swarmPosts: [], intakeSpec: null, wrappedUp: false, seq: 0,
   };
 }

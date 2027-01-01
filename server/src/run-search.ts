@@ -1,6 +1,6 @@
 import type { Store } from "./store.ts";
 import type { FleetEvent, SessionRec } from "./types.ts";
-import { flattenSearchText, searchSnippet } from "../../shared/search-text.ts";
+import { flattenSearchText, searcher, type Found } from "../../shared/search-text.ts";
 import { once } from "./run/heard.ts";
 
 export type RunSearchResult = {
@@ -11,7 +11,14 @@ export type RunSearchResult = {
   kind: string;
   snippet: string;
   at: number;
+  /** The message it stands in, in a chat of OpenCode. */
+  message?: string;
+  /** His words are all there, but not as he typed them. */
+  apart?: true;
 };
+
+/** Else in the order they have. */
+export const wordForWord = (results: RunSearchResult[]): RunSearchResult[] => [...results.filter((r) => !r.apart), ...results.filter((r) => r.apart)];
 
 export type RunSearchResponse = {
   query: string;
@@ -48,10 +55,10 @@ export function parseRunSearchQuery(raw: unknown): { ok: true; query: string } |
   return { ok: true, query };
 }
 
-function snippetFor(text: string, needle: string, clip: Clip): string | null {
+function snippetFor(text: string, search: (flat: string) => Found | null, clip: Clip): Found | null {
   if (text.length > MAX_TEXT_PER_EVENT) clip.clipped = true;
   const clipped = text.length > MAX_TEXT_PER_EVENT ? text.slice(0, MAX_TEXT_PER_EVENT) : text;
-  return searchSnippet(flattenSearchText(clipped), needle);
+  return search(flattenSearchText(clipped));
 }
 
 const SKIP_KEYS = new Set(["data", "images", "beforeBase64", "base64", "dataUrl"]);
@@ -204,7 +211,7 @@ function eventTexts(ev: FleetEvent, clip: Clip): EventText[] {
   }
 }
 
-/** Bounded case-insensitive search across every run's title and stored events. */
+/** Bounded case-insensitive search across every run's title and stored events. What he typed word for word comes first. */
 export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
   limit?: number;
   perSessionLimit?: number;
@@ -222,7 +229,7 @@ export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
   const maxTotalEvents = Math.max(1, Math.trunc(opts.maxTotalEvents ?? DEFAULT_MAX_TOTAL_EVENTS) || DEFAULT_MAX_TOTAL_EVENTS);
   if (!query) return { query: "", results: [], truncated: false, sessionsScanned: 0, eventsScanned: 0 };
 
-  const needle = query.toLowerCase();
+  const search = searcher(query);
   const results: RunSearchResult[] = [];
   let truncated = false;
   let sessionsScanned = 0;
@@ -250,10 +257,10 @@ export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
     const sessionTitle = session.title || "Untitled run";
     let perSession = 0;
     const titleClip: Clip = { clipped: false };
-    const titleMatch = snippetFor(sessionTitle, needle, titleClip);
+    const titleMatch = snippetFor(sessionTitle, search, titleClip);
     if (titleClip.clipped) truncated = true;
     if (titleMatch) {
-      if (!add({ sessionId: session.id, projectId: session.projectId, sessionTitle, seq: 0, kind: "Run", snippet: titleMatch, at: session.updatedAt || session.createdAt || 0 })) break;
+      if (!add({ sessionId: session.id, projectId: session.projectId, sessionTitle, seq: 0, kind: "Run", ...titleMatch, at: session.updatedAt || session.createdAt || 0 })) break;
       perSession++;
     }
     if (session.inOpenCode) continue;
@@ -276,29 +283,29 @@ export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
       const entries = eventTexts(ev, evClip);
       for (const entry of entries) {
         const entryClip: Clip = { clipped: false };
-        let snippet = snippetFor(entry.text, needle, entryClip);
+        let found = snippetFor(entry.text, search, entryClip);
         const displayClip: Clip = { clipped: false };
-        if (snippet && entry.display) {
-          const fromDisplay = snippetFor(entry.display, needle, displayClip);
+        if (found && entry.display) {
+          const fromDisplay = snippetFor(entry.display, search, displayClip);
           if (fromDisplay) {
-            snippet = fromDisplay;
+            found = fromDisplay;
           } else {
             const flat = flattenSearchText(entry.display);
-            if (flat) snippet = flat.slice(0, 150) + (flat.length > 150 ? "…" : "");
+            if (flat) found = { ...found, snippet: flat.slice(0, 150) + (flat.length > 150 ? "…" : "") };
           }
         }
         if (evClip.clipped || entryClip.clipped || displayClip.clipped) truncated = true;
-        if (!snippet) continue;
+        if (!found) continue;
         if (perSession >= perSessionLimit) {
           truncated = true;
           sessionFull = true;
           break;
         }
-        if (!add({ sessionId: session.id, projectId: session.projectId, sessionTitle, seq: ev.seq || 0, kind: entry.kind, snippet, at: ev.at || 0 })) break outer;
+        if (!add({ sessionId: session.id, projectId: session.projectId, sessionTitle, seq: ev.seq || 0, kind: entry.kind, ...found, at: ev.at || 0 })) break outer;
         perSession++;
       }
       if (sessionFull) break;
     }
   }
-  return { query, results, truncated, sessionsScanned, eventsScanned };
+  return { query, results: wordForWord(results), truncated, sessionsScanned, eventsScanned };
 }

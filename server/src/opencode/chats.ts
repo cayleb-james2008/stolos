@@ -11,6 +11,8 @@ import { oneLine } from "./steps.ts";
 const no = (message: string, status = 400) => Object.assign(new Error(message), { status });
 /** Summing up a long chat takes its model a while. */
 const SUM_MS = 240_000;
+/** So long after its helpers were stopped a chat hears of it. */
+const QUIET_MS = 5_000;
 
 export class Chats extends ChatList {
   /** A new run goes to OpenCode, unless the models he picked last are another service's. */
@@ -33,6 +35,7 @@ export class Chats extends ChatList {
 
   async say(id: string, text: string, images: PromptImage[] = []) {
     await this.needed();
+    this.quiet.delete(id);
     const session = this.store.getSession(id)!;
     let to = id, words = text;
     if (!session.turns) await this.begin(session, text);
@@ -144,6 +147,12 @@ export class Chats extends ChatList {
     await this.service.call("POST", "session/" + id + "/view", { idle });
     this.row(id);
   }
+  /** All that still work for this chat. It hears of that, and would go on by itself: it is to rest too. */
+  async stopHelpers(id: string): Promise<void> {
+    this.quiet.set(id, Date.now() + QUIET_MS);
+    await Promise.all(this.tops.crew(id).map((helper) => this.service.call("POST", "session/" + helper + "/interrupt", {})));
+  }
+
   /** As OpenCode's own button: what he has added and it had not taken in yet goes on as his next request. */
   cancel = (id: string) => this.service.call("POST", "session/" + id + "/interrupt?resume=true", {});
   takeBack = (id: string, add: string) => this.service.call("DELETE", "session/" + id + "/inbox/" + encodeURIComponent(add));

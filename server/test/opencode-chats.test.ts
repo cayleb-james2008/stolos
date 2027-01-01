@@ -143,7 +143,7 @@ test("a helper found at work says what it does, and one that was just sent out i
   oc.chat(folder("garden"), { id: "ses_new", title: "New", parentID: "ses_top", time: { created: Date.now() + 5 } });
   const { events } = await api("GET", "sessions/ses_top");
   const rows = Object.fromEntries(events.filter((e: any) => e.type === "helper").map((e: any) => [e.data.name, [e.data.state, e.data.doing]]));
-  assert.deepEqual(rows, { "Test it": ["working", "Running npm test"], Think: ["working", "Thinking it through"], New: ["working", "Thinking it through"] });
+  assert.deepEqual(rows, { "Test it": ["working", "Running a check"], Think: ["working", "Thinking it through"], New: ["working", "Thinking it through"] });
 });
 
 test("words added while it works wait, can be taken back, and are taken in once", async (t) => {

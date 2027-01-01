@@ -5,15 +5,21 @@ import { Dialog } from "@/components/ui/Dialog";
 import { arrowTo, OptionList, type Option } from "@/components/ui/OptionList";
 import { api } from "@/lib/api";
 import { runTitle, timeAgo } from "@/lib/format";
+import type { Find } from "@/app/useFind";
 import type { ProjectRec, SessionRec } from "@/lib/types";
+import { searchWords } from "../../../shared/search-text.ts";
 
 /** `note` is the key that does the same. */
 export type Command = { id: string; icon?: LucideIcon; label: string; note?: string; run: () => void };
 type Entry = Command & Option & { group: "Actions" | "Projects" | "Runs" | "Said in runs" };
-type Hit = { sessionId: string; sessionTitle: string; seq: number; kind: string; snippet: string };
+type Hit = { sessionId: string; sessionTitle: string; seq: number; kind: string; snippet: string; message?: string };
 
 // Reasoning is never shown on this screen, so it is not offered as a match either.
 const WHO: Record<string, string> = { Fleet: "Stolos", You: "You", Steer: "You", Proof: "Result", Plan: "Plan", Tool: "Step", Notice: "Notice" };
+
+/** Where a hit stands in its run. Steps, plans and results have no row with these words in it. */
+const placeOf = (h: Hit, text: string): Omit<Find, "run"> | undefined =>
+  h.message ? { message: h.message, text } : WHO[h.kind] === "You" ? { seq: h.seq, text } : h.kind === "Fleet" || h.kind === "Notice" ? { text } : undefined;
 
 /** What was said in runs, asked of the server a moment after he stops typing. `waiting` until it has answered. */
 function useSaid(query: string): { hits: Hit[]; waiting: boolean } {
@@ -44,13 +50,16 @@ function Search({ sessions, projects, commands, onRun, onProject, onNewRun, onCl
   // Enter before there was anything to open: the first that comes is opened, unless he types on or leaves.
   const [early, setEarly] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
-  const match = (s: string) => s.toLowerCase().includes(query);
+  const words = searchWords(query);
+  const exact = (s: string) => s.toLowerCase().includes(query);
+  const match = (s: string) => exact(s) || (words.length > 1 && words.every((word) => s.toLowerCase().includes(word)));
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
 
   const newest = [...sessions].sort((a, b) => b.updatedAt - a.updatedAt);
   const runs: Entry[] = newest
     .filter((s) => match(runTitle(s.title)))
+    .sort((a, b) => Number(exact(runTitle(b.title))) - Number(exact(runTitle(a.title))))
     .slice(0, query ? 8 : 5)
     .map((s) => ({ id: "run-" + s.id, group: "Runs", icon: MessageSquare, label: runTitle(s.title), note: nameOf(s.projectId) + " · " + timeAgo(s.updatedAt), run: () => onRun(s.id) }));
   const entries: Entry[] = [
@@ -67,7 +76,7 @@ function Search({ sessions, projects, commands, onRun, onProject, onNewRun, onCl
     }),
     ...said
       .filter((h) => byId.has(h.sessionId))
-      .map((h) => ({ id: "said-" + h.sessionId + "-" + h.seq, group: "Said in runs" as const, label: h.snippet, note: WHO[h.kind] + " · " + runTitle(h.sessionTitle), run: () => onRun(h.sessionId) })),
+      .map((h) => ({ id: "said-" + h.sessionId + "-" + h.seq, group: "Said in runs" as const, label: h.snippet, note: WHO[h.kind] + " · " + runTitle(h.sessionTitle), run: () => onRun(h.sessionId, placeOf(h, query)) })),
   ];
   const picked = Math.min(at, Math.max(0, entries.length - 1));
 
@@ -111,7 +120,7 @@ function Search({ sessions, projects, commands, onRun, onProject, onNewRun, onCl
         />
       </label>
       <OptionList id="palette" label="Matches" options={entries} picked={picked} onMark={setAt} onPick={pick} className="max-h-[50dvh]" />
-      {!entries.length && !waiting && <p className="px-5 pb-5 text-ink-2">Nothing matches.</p>}
+      {!entries.length && !waiting && <p className="px-5 pb-5 text-ink-2">Nothing matches in names or in what you said.</p>}
     </>
   );
 }
@@ -120,7 +129,8 @@ type Props = {
   sessions: SessionRec[];
   projects: ProjectRec[];
   commands: Command[];
-  onRun: (id: string) => void;
+  /** With where to look in it, when it was found by something said there. */
+  onRun: (id: string, find?: Omit<Find, "run">) => void;
   onProject: (id: string) => void;
   /** Starts a run in a project, wherever it stands in the run list. */
   onNewRun: (projectId: string) => void;

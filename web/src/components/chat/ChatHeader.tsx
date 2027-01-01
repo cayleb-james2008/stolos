@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Chase, Dot } from "@/components/ui/Mark";
 import { KEY } from "@/app/shortcuts";
 import { useNow } from "@/lib/hooks";
-import { helperList, pendingAsks, statusWord } from "@/lib/run-view";
+import { helperList, pendingAsks, statusWord, workedFor } from "@/lib/run-view";
 import type { RunState } from "@/lib/run-state";
 import { plural, ticking } from "@/lib/tool-text";
 
@@ -20,7 +20,7 @@ function Standing({ run, narrow }: { run: RunState; narrow: boolean }) {
     <p className="flex shrink-0 items-center gap-2 text-meta text-ink-2">
       <Chase />
       <span className={narrow ? "sr-only" : undefined}>Working</span>
-      <span className="nums text-ink-3">{ticking(now - run.turnStartedAt)}</span>
+      <span className="nums text-ink-3">{ticking(workedFor(run, now))}</span>
     </p>
   );
 }

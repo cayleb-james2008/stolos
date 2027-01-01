@@ -1,16 +1,16 @@
-// The line above the message box, and the "Not right" button under a reply.
+// The line above the message box, and the button under the last answer.
 import ui from "@opencode/ui"
+import { sayWrong } from "./words"
 import type { Data } from "./data"
 
+/** How far the boxes of its run page are, while a chat or its helpers work. */
 export function stripView(data: Data, open: (sessionId: string) => void) {
   return (view: any, props: any) => {
     const id: string | undefined = props.sessionId
     const chat = id ? data.chat(id) : undefined
     return view.Memo("strip", `${id}:${data.version()}`, () => {
-      const count = chat?.helpers.length ?? 0
-      if (!id || !chat || !count) return null
-      const done = chat.ticks.filter((t) => t.done).length
-      const line = `${count} ${count === 1 ? "helper" : "helpers"} working` + (chat.ticks.length ? ` · ${done} of ${chat.ticks.length} done` : "")
+      if (!id || !chat?.page || !(chat.works || chat.helpers.length)) return null
+      const line = `${chat.ticks.filter((t) => t.done).length} of ${chat.ticks.length} done`
       return ui.row({ w: "full", px: 4, pb: 6 }, [
         ui.row(
           {
@@ -24,27 +24,34 @@ export function stripView(data: Data, open: (sessionId: string) => void) {
   }
 }
 
-export function notRight(ctx: any) {
+export function wrongView(ctx: any, data: Data) {
   const Composer = ctx.GetService("Composer")
+  const App = ctx.GetService("App")
+  /** By chat, the last answer that has a footer. One given in parts, as helpers came back, has a footer for each part. */
+  const newest = new Map<string, string>()
 
   // Straight into the message box, cursor at the end: he says the rest and sends. No window that can lose his words.
   function ask() {
-    const already = Composer.Text().trimEnd()
-    // Pressed twice, it stands there once.
-    const text = /(^|\n)Not right:$/.test(already) ? `${already} ` : already ? `${already}\nNot right: ` : "Not right: "
+    const text = sayWrong(Composer.Text())
     Composer.SetText(text)
     Composer.Focus()
     Composer.SetSelection(text.length, text.length)
   }
 
-  return (view: any, props: any) =>
-    view.Memo("not-right", `${props.messageId}:${props.completed}`, () =>
-      props.completed
+  return (view: any, props: any) => {
+    const id: string | undefined = props.sessionId ?? App.Route().sessionId
+    const chat = props.completed && id ? data.chat(id) : undefined
+    if (chat && props.messageId > (newest.get(id!) ?? "")) newest.set(id!, props.messageId)
+    // Only where it is about something: under the newest answer, once nobody works on it any more.
+    const here = Boolean(chat && !chat.works && !chat.helpers.length && chat.last && props.messageId >= chat.last && newest.get(id!) === props.messageId)
+    return view.Memo("wrong", `${props.messageId}:${here}`, () =>
+      here
         ? ui.row({ w: "full", justify: "start", mx: -8 }, [
-            ui.row({ px: 8, py: 3, radius: 6, align: "center", cursor: "pointer", role: "button", label: "Not right", hover: "surface-hover", onPress: view.Handler(ask) }, [
-              ui.text("Not right", { size: 12, color: "text-weak" }),
+            ui.row({ px: 8, py: 3, radius: 6, align: "center", cursor: "pointer", role: "button", label: "Say what is wrong", hover: "surface-hover", onPress: view.Handler(ask) }, [
+              ui.text("Say what is wrong", { size: 12, color: "text-weak" }),
             ]),
           ])
         : null,
     )
+  }
 }

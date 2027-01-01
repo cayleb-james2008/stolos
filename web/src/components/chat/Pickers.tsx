@@ -158,7 +158,7 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
         onConnect={openSettings}
       />
       <MemoryRing sessionId={session?.id ?? null} running={running} />
-      <Menu id="mode-menu" label={"Mode: " + mode.name} triggerClass={TRIGGER + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
+      <Menu id="mode-menu" label={"Mode: " + mode.name} triggerClass={TRIGGER + " shrink-0" + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
         {(close) => (
           <div className="w-72">
             {/* At the top, away from the button: the menu opens upward, so this line moves no choice. */}

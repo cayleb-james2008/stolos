@@ -1,4 +1,6 @@
 // One step of an agent in OpenCode, in the shape Stolos draws steps in.
+import { inWords } from "../../../opencode/gui/commands.ts";
+import { saidNo } from "../../../opencode/gui/words.ts";
 import type { DiffPreview, FileStatus, ToolState } from "./shapes.ts";
 
 const KINDS: Record<string, string> = {
@@ -47,13 +49,21 @@ export function patchLines(patch: string): { lines: DiffPreview["lines"]; trunca
   return { lines, truncated: false };
 }
 
-const diffOf = (file: FileStatus): DiffPreview => ({ path: file.file, additions: file.additions ?? 0, deletions: file.deletions ?? 0, ...patchLines(file.patch ?? ""), created: file.status === "added", changed: true });
+export const diffOf = (file: FileStatus): DiffPreview => ({ path: file.file, additions: file.additions ?? 0, deletions: file.deletions ?? 0, ...patchLines(file.patch ?? ""), created: file.status === "added", changed: true });
 
-/** The files a step says it changed. */
-export const filesOf = (part: any): FileStatus[] => {
-  const files = obj(part?.state?.metadata).files;
+/** The files a step says it changed, or a question about one that it would. */
+export const filesIn = (metadata: unknown): FileStatus[] => {
+  const files = obj(metadata).files;
   return Array.isArray(files) ? files.filter((f) => f && typeof f.file === "string" && typeof f.patch === "string") : [];
 };
+export const filesOf = (part: any): FileStatus[] => filesIn(part?.state?.metadata);
+
+/** He said no to this step: it did not fail, and what stands there is his reason. */
+function declined(step: ToolState | undefined, said: any[]): boolean {
+  const no = step?.status === "failed" ? saidNo(said.map((c) => c.text).join("\n")) : null;
+  if (no !== null) Object.assign(step!, { refused: true, content: no ? [{ type: "text", text: no }] : [] });
+  return no !== null;
+}
 
 function one(id: string, name: string, raw: unknown, status: unknown, content: unknown[], diff: FileStatus | undefined): ToolState | null {
   const base = name.split(/\.|__/).pop()!;
@@ -75,7 +85,7 @@ function one(id: string, name: string, raw: unknown, status: unknown, content: u
 export function stepsOf(part: any): ToolState[] {
   const state = obj(part?.state);
   const name = String(part?.name ?? "");
-  const said: unknown[] = (Array.isArray(state.content) ? state.content : []).filter((c) => c?.type === "text" && c.text).map((c) => ({ type: "text", text: clip(String(c.text)) }));
+  const said: any[] = (Array.isArray(state.content) ? state.content : []).filter((c) => c?.type === "text" && c.text).map((c) => ({ type: "text", text: clip(String(c.text)) }));
   if (state.status === "error" && state.error?.message) said.push({ type: "text", text: clip(String(state.error.message)) });
   const files = filesOf(part);
   const inner = obj(state.metadata).toolCalls;
@@ -86,12 +96,14 @@ export function stepsOf(part: any): ToolState[] {
       const step = one(part.id + "." + i, String(call?.tool ?? ""), call?.input, call?.status, [], at >= 0 ? edits.splice(at, 1)[0] : undefined);
       return step ? [step] : [];
     });
+    if (declined(steps.findLast((s) => s.status === "failed"), said)) return steps;
     // What the script gave back belongs to its last step; a script that failed says so there.
     const last = steps.at(-1);
     if (last) Object.assign(last, { content: said }, state.status === "error" ? { status: "failed" } : {});
     return steps;
   }
   const step = one(String(part?.id), name, state.input, state.status, said, files[0]);
+  declined(step ?? undefined, said);
   return step ? [step] : [];
 }
 
@@ -99,12 +111,16 @@ const base = (p: string): string => p.replace(/\/+$/, "").split("/").pop() || p;
 
 /** One step in a few words, for a helper's row and its own list. */
 export function lineOf(step: ToolState, now: boolean): string {
+  if (step.refused) {
+    const { refused: _, ...asked } = step;
+    return "You said no to: " + lineOf(asked, true).replace(/^./, (c) => c.toLowerCase());
+  }
   const input = obj(step.rawInput);
   const file = base(String(input.path ?? ""));
   if (step.kind === "read") return (now ? "Reading " : "Read ") + (file || "a file");
   if (step.kind === "edit") return (now ? "Editing " : "Changed ") + (file || "a file");
   if (step.kind === "search") return (now ? "Searching for " : "Searched for ") + oneLine(String(input.pattern ?? input.query ?? "something"));
-  if (step.kind === "execute") return (now ? "Running " : "Ran ") + oneLine(String(input.command ?? "a command"));
+  if (step.kind === "execute") return inWords(String(input.command ?? ""), now);
   if (step.kind === "fetch") return (now ? "Looking up " : "Looked up ") + oneLine(String(input.url ?? input.query ?? "a page"));
   return step.title ?? "Working";
 }

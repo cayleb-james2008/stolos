@@ -1,23 +1,32 @@
 // Keeps what the screens show, from OpenCode's own server. Looks again only after a server event or a
 // change of screen, never more than once every two seconds, and not at all while neither shows.
-import { doing, lastCheck, line, ticksFromMessages, ticksFromRunPage, withRuns, type Check, type Home, type Row, type Run, type Tick } from "./parse"
+import { askedFor, type Asked, type End, type Said, type Tested } from "./asked"
+import { createEnds } from "./ends"
+import { changedLines, checksIn, doing, lastCheck, LEFT_MS, line, newestRequest, noesIn, ticksFromMessages, ticksFromRunPage, withRuns, type Check, type Home, type Row, type Run, type Tick } from "./parse"
+import { createTold, TOLD } from "./told"
 
 export type Helper = { id: string; title: string; since: number; doing: string }
-export type Chat = { ticks: Tick[]; helpers: Helper[]; check: Check | null }
+/** A file that is to change, and the lines that would. */
+type Wish = { file: string; lines: string[] }
+/** `page`: the ticks are the boxes of its run page, else the steps its agent wrote down. `more`: he asked for more than is listed.
+ *  `last`: the first message of the newest answer, which is how the app calls all of it. */
+export type Chat = { ticks: Tick[]; page: boolean; asked: Asked[]; more: boolean; helpers: Helper[]; check: Check | null; wants: Wish[]; works: boolean; last: string }
 
 const GAP_MS = 2000
 const NO_NAME = "Untitled session"
 /** Stolos's own runs give no sign here, so it is asked this often, in seconds, while the start screen shows. */
 const ASK_S = 15
+/** So many lines of a change are shown. */
+const WISH_LINES = 12
 const EVENTS = ["session.execution.", "session.created", "session.deleted", "session.renamed", "session.viewed",
-  "session.tool.called", "session.tool.success", "session.tool.failed", "session.shell.", "permission.", "form."]
+  "session.tool.called", "session.tool.success", "session.tool.failed", "session.shell.", "session.revert.", "permission.", "form."]
 
 export function createData(ctx: any) {
   const Server = ctx.GetService("Server")
   const App = ctx.GetService("App")
   const changed = ctx.CreateSignal()
   const chats = new Map<string, Chat>()
-  let home: Home = { working: [], waiting: [], done: [] }
+  let home: Home = { working: [], waiting: [], left: [], done: [] }
   let stolos: { there: boolean; runs: Run[] } = { there: false, runs: [] }
   let stamp = ""
   let pending = false
@@ -36,6 +45,11 @@ export function createData(ctx: any) {
     return res.json?.data
   }
   const messages = (id: string, limit: number): Promise<any[]> => get(`/api/session/${id}/message?limit=${limit}&order=desc`)
+  const ends = createEnds({ messages, page: runPage })
+  const told = createTold(get)
+  /** What is known of each chat's requests; how the newest one stands changes without a word in it. */
+  const heard = new Map<string, { said: Said[]; ends: End[]; noes: number[]; checks: Tested[] }>()
+
   async function doingNow(id: string): Promise<string> {
     if (dirty.delete(id) || !lines.has(id)) lines.set(id, doing(await messages(id, 3)))
     return lines.get(id)!
@@ -58,10 +72,11 @@ export function createData(ctx: any) {
     return { visible: route.kind !== "settings", sessionId: route.sessionId }
   }
 
-  async function asksYou(id: string): Promise<string> {
+  type Asks = { why: string; wants: Wish[] }
+  async function asksYou(id: string): Promise<Asks> {
     const [asked, forms] = await Promise.all([get(`/api/session/${id}/permission`), get(`/api/session/${id}/form`)])
-    if (asked?.length) return "needs your OK"
-    return forms?.length ? "asked you a question" : ""
+    const files = (asked ?? []).flatMap((a: any) => a.metadata?.files ?? []).filter((f: any) => f?.file && typeof f.patch === "string")
+    return { why: asked?.length ? "needs your OK" : forms?.length ? "asked you a question" : "", wants: files.map((f: any) => ({ file: f.file, lines: changedLines(f.patch, WISH_LINES) })) }
   }
 
   async function load() {
@@ -80,30 +95,33 @@ export function createData(ctx: any) {
     const working = new Map<string, Row>()
     const waiting = new Map<string, Row>()
     const busy = Object.keys(active ?? {})
-    const asking = new Map<string, string>()
+    const asking = new Map<string, Asks>()
     for (const id of busy) {
       const root = await rootOf(id)
-      const why = await asksYou(id)
+      const asks = await asksYou(id), why = asks.why
       const row = { id: why ? id : root.id, title: await nameOf(root), at: (await session(id)).time.created, note: why }
       if (why) {
-        asking.set(id, why)
+        asking.set(id, asks)
         waiting.set(root.id, row)
       } else if (!working.has(root.id)) working.set(root.id, { ...row, at: root.time.busy ?? root.time.updated })
     }
     for (const id of waiting.keys()) working.delete(id)
 
-    const midnight = new Date().setHours(0, 0, 0, 0)
-    const done: Row[] = []
-    for (const s of list) {
-      const at = s.time.idle
-      if (s.parentID || s.time.archived || !at || at < midnight || working.has(s.id) || waiting.has(s.id)) continue
-      const unread = !s.time.viewed || s.time.viewed < at
-      if (s.outcome === "failed" && unread) waiting.set(s.id, { id: s.id, title: await nameOf(s), at, note: "stopped with an error" })
-      else if (s.outcome === "succeeded") done.push({ id: s.id, title: await nameOf(s), at, note: unread ? "new" : "" })
-    }
+    const midnight = new Date().setHours(0, 0, 0, 0), since = Date.now() - LEFT_MS
+    const done: Row[] = [], left: Row[] = []
+    const rest = list.filter((s: any) => !s.parentID && !s.time.archived && s.time.idle >= Math.min(midnight, since) && !working.has(s.id) && !waiting.has(s.id))
+    await Promise.all(rest.map(async (s: any) => {
+      const at = s.time.idle, unread = !s.time.viewed || s.time.viewed < at, row = { id: s.id, title: await nameOf(s), at }
+      if (s.outcome === "failed" && unread && at >= midnight) return void waiting.set(s.id, { ...row, note: "stopped with an error" })
+      // One he never looked at, stopped by a program, is that program's.
+      const why = at >= since && (s.outcome === "succeeded" || s.time.viewed) ? await ends(s).sure : ""
+      if (why) left.push({ ...row, note: why })
+      else if (s.outcome === "succeeded" && at >= midnight) done.push({ ...row, note: unread ? "new" : "" })
+    }))
     home = {
       working: [...working.values()].sort((a, b) => b.at - a.at),
       waiting: [...waiting.values()].sort((a, b) => b.at - a.at),
+      left: left.sort((a, b) => b.at - a.at),
       done: done.sort((a, b) => b.at - a.at),
     }
 
@@ -124,7 +142,7 @@ export function createData(ctx: any) {
     return res.ok ? ticksFromRunPage(res.json?.output?.text ?? res.json?.text ?? "") : []
   }
 
-  async function loadChat(id: string, busy: string[], asking: Map<string, string>) {
+  async function loadChat(id: string, busy: string[], asking: Map<string, Asks>) {
     const before = chats.get(id)
     const stale = !before || dirty.delete(id)
     const [children, recent, fromPage] = await Promise.all([
@@ -137,13 +155,28 @@ export function createData(ctx: any) {
         id: c.id,
         title: await nameOf(c),
         since: c.time.created,
-        doing: asking.get(c.id) ?? (await doingNow(c.id)),
+        doing: asking.get(c.id)?.why ?? (await doingNow(c.id)),
       })),
     )
+    let { page = false, ticks = [], check = null, last = "" }: Partial<Chat> = before ?? {}
+    if (recent) {
+      // Only the newest messages are read again. What was seen in older ones still holds.
+      const known = heard.get(id), from = Number(recent.at(-1)?.time?.created) || 0
+      const noes = [...noesIn(recent), ...(known?.noes ?? []).filter((at) => at < from)], checks = [...checksIn(recent), ...(known?.checks ?? []).filter((c) => c.at < from)]
+      heard.set(id, { ...(await told.of(id, recent)), noes, checks })
+      page = fromPage!.length > 0
+      ticks = page ? fromPage! : ticksFromMessages(recent)
+      check = lastCheck(recent) ?? check
+      last = newestRequest(recent).findLast((m) => m.type === "assistant")?.id ?? ""
+    }
+    const works = busy.includes(id), { said, ends: over, noes, checks } = heard.get(id)!
+    const asks = [id, ...helpers.map((h) => h.id)].flatMap((one) => asking.get(one) ?? [])
     chats.set(id, {
-      ticks: recent ? (fromPage!.length ? fromPage! : ticksFromMessages(recent)) : before!.ticks,
+      page, ticks, check, last, works,
+      asked: page ? [] : askedFor(said, over, { works: works || helpers.length > 0, waits: asks.length > 0, checks, noes }),
+      more: said.length >= TOLD,
       helpers: helpers.sort((a, b) => a.since - b.since),
-      check: (recent ? lastCheck(recent) : null) ?? before?.check ?? null,
+      wants: asks.flatMap((a) => a.wants),
     })
   }
 
@@ -206,6 +239,10 @@ export function createData(ctx: any) {
   for (const name of EVENTS) {
     Server.OnEvent(name, { allServers: false }).Connect((event: any) => {
       if (event.data?.sessionID) dirty.add(event.data.sessionID)
+      if (name === "session.revert.") {
+        told.forget(event.data?.sessionID)
+        heard.delete(event.data?.sessionID)
+      }
       refresh()
     })
   }

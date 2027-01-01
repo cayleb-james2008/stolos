@@ -3,7 +3,7 @@ import type { AppState, FleetEvent, Learned, SessionRec } from "./types.ts";
 
 export function upsert(list: SessionRec[], s: SessionRec): SessionRec[] {
   // What a run no longer has is not in what the server sends, so it goes here too.
-  return list.some((x) => x.id === s.id) ? list.map((x) => (x.id === s.id ? { ...x, ...s, next: s.next, unseen: s.unseen } : x)) : [s, ...list];
+  return list.some((x) => x.id === s.id) ? list.map((x) => (x.id === s.id ? { ...x, ...s, next: s.next, unseen: s.unseen, left: s.left } : x)) : [s, ...list];
 }
 
 export function fold(state: AppState, ev: FleetEvent): AppState {

@@ -15,22 +15,28 @@ import { useFreeing } from "@/lib/freeing";
 import { KEY } from "@/app/shortcuts";
 import { byAttention, inPlace } from "@/lib/run-order";
 import { cn } from "@/lib/utils";
-import type { ProjectRec, SessionRec, SessionStatus } from "@/lib/types";
+import type { ProjectRec, SessionRec } from "@/lib/types";
+import { LEFT_MS } from "../../../../opencode/gui/parse.ts";
+import { STANDS } from "../../../../opencode/gui/words.ts";
 import { EditDialog, type Edit } from "./EditDialog.tsx";
 
-/** Only what wants his eye gets a mark: one that finished has a dot until he opens it. */
-export function RunMark({ status, unseen }: { status: SessionStatus; unseen?: boolean }) {
+const WRONG: string[] = [STANDS.check, STANDS.failed];
+
+/** Only what wants his eye gets a mark: one that finished has a dot until he opens it, one that is not done keeps a grey
+ *  one for two days. */
+function RunMark({ status, unseen, left, updatedAt }: Pick<SessionRec, "status" | "unseen" | "left" | "updatedAt">) {
   if (status === "running") return <Chase label="Working" />;
   if (status === "attention") return <Dot tone="warn" label="Needs you" />;
   if (status === "error") return <Dot tone="bad" label="Failed" />;
+  if (left) return Date.now() - updatedAt < LEFT_MS ? <Dot tone={unseen && WRONG.includes(left) ? "bad" : "quiet"} label={"Not finished: " + left} /> : null;
   return unseen ? <Dot tone="good" label="Finished" /> : null;
 }
 
 /** What a folded group shows: the most urgent state inside it. It asks him, then works, then is over and not seen. */
 function FoldedMark({ runs, openId }: { runs: SessionRec[]; openId: string | null }) {
   const over = runs.filter((r) => r.unseen && r.id !== openId);
-  const most = runs.find((r) => r.status === "attention") ?? runs.find((r) => r.status === "running") ?? over.find((r) => r.status === "error") ?? over[0];
-  return most ? <RunMark status={most.status} unseen /> : null;
+  const most = runs.find((r) => r.status === "attention") ?? runs.find((r) => r.status === "running") ?? over.find((r) => r.status === "error") ?? over.find((r) => r.left) ?? over[0];
+  return most ? <RunMark {...most} unseen /> : null;
 }
 
 /** True while the mouse is over the list: its rows keep their places. */
@@ -48,7 +54,7 @@ function RunRow({ run, open, unsent, now, onOpen, onEdit }: { run: SessionRec; o
   return (
     <li data-id={run.id} className={cn("row group relative gap-0", open && "bg-surface shadow-sheet hover:bg-surface")}>
       <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className={cn("flex h-8 min-w-0 flex-1 items-center rounded-control pl-2 text-left pointer-coarse:h-11", free ? "pr-28 pointer-coarse:pr-38" : "pr-10 pointer-coarse:pr-21")}>
-        <span className="grid w-6 shrink-0 place-items-start"><RunMark status={run.status} unseen={run.unseen && !open} /></span>
+        <span className="grid w-6 shrink-0 place-items-start"><RunMark {...run} unseen={run.unseen && !open} /></span>
         <span className={cn("min-w-0 flex-1 truncate", open ? "text-ink" : "text-ink-2", run.unseen && !open && "font-medium text-ink")}>{title}</span>
         {unsent && <Pencil role="img" aria-label="Not sent yet" className="ml-1.5 size-3.5 shrink-0 text-icon" />}
       </button>

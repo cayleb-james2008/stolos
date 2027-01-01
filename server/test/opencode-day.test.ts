@@ -175,7 +175,7 @@ test("the boxes of its run page and its last check are in the chat, as in the pa
   page("x");
   await oc.writes("ses_page12345", "", [{ name: "shell", input: { command: "npm test" }, text: "12 passed", metadata: { exit: 0 } }]);
   await oc.rests("ses_page12345");
-  const check = await until("the check", () => of("ses_page12345", "last.check").find((e) => e.data.verdict !== "running"));
+  const check = await until("the check", () => of("ses_page12345", "last.check")[0]);
   assert.deepEqual(check.data, { command: "npm test", verdict: "passed", detail: "12 passed" });
   const plan = await until("both done", () => of("ses_page12345", "plan").find((e) => (e.data.steps as any[]).every((s) => s.state === "done")));
   assert.deepEqual((plan.data.steps as any[]).map((s) => s.text), ["the fence", "the gate"]);

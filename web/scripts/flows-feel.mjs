@@ -198,7 +198,7 @@ export async function feel() {
     // An Enter that found nothing is over: what turns up later is not opened by it.
     await page.unroute("**/api/search/runs*");
     await search("zebra");
-    await page.getByText("Nothing matches.").waitFor();
+    await page.getByText("Nothing matches in names or in what you said.").waitFor();
     server.emit("session.created", { session: { id: "z1", projectId: "p1", title: "zebra crossing", status: "idle", createdAt: 1, updatedAt: 1, turns: 1 } }, "z1");
     await page.getByRole("option", { name: /zebra crossing/ }).waitFor();
     await page.waitForTimeout(300);

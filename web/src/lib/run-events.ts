@@ -1,9 +1,10 @@
 // One handler per event type. Each writes into the draft that applyEvents made; unknown types do nothing.
 import type { Item, RunState } from "./run-state.ts";
 import { drop, push, saidHandlers, type Handler } from "./run-said.ts";
-import type { FleetEvent, Helper, ToolState } from "./types.ts";
+import type { Ask, FleetEvent, Helper, ToolState } from "./types.ts";
 import { applyTool } from "./run-tool.ts";
-import { rightLine } from "./run-view.ts";
+import { stepKind } from "./tool-text.ts";
+import { isNo, rightLine, waitedIn } from "./run-view.ts";
 import { applyOldGate, oldPlan } from "./run-old.ts";
 
 function lastIndex(items: Item[], id: string): number {
@@ -51,13 +52,29 @@ function answered(s: RunState, at: number, d: any): void {
     // From the message these words answer: one he added counts from when the agent took it in, if all of them came after.
     const asked = s.items.slice(0, i).findLast((x) => x.kind === "you" && (!x.steer || x.takenAt));
     const from = (asked?.kind === "you" && asked.takenAt) || s.turnStartedAt;
-    s.items[i] = { ...item, end: { ms: from ? at - from : 0, ...(d.model ? { model: String(d.model), connection: String(d.connection ?? "") } : {}) } };
+    s.items[i] = { ...item, end: { ms: from ? at - from - waitedIn(s.waits, from, at) : 0, ...(d.model ? { model: String(d.model), connection: String(d.connection ?? "") } : {}) } };
     return;
   }
 }
 
+/** The work stood still for him until now. */
+function goesOn(s: RunState, at: number): void {
+  s.waits = s.waits.map((w) => (w.to ? w : { ...w, to: at }));
+}
+
+/** He said no to what this card asks for, so that step does not run. */
+function refuse(s: RunState, ask: Ask, at: number): void {
+  s.noes = [...s.noes, at];
+  const i = s.items.findLastIndex((x) => x.kind === "work" && x.turnId === s.turnId);
+  const item = s.items[i];
+  if (item?.kind !== "work") return;
+  const open = item.steps.findLastIndex((t) => t.status !== "completed" && t.status !== "failed" && (stepKind(t) === "command") === Boolean(ask.command));
+  if (open >= 0) s.items[i] = { ...item, steps: item.steps.map((t, n) => (n === open ? { ...t, refused: true } : t)) };
+}
+
 /** The turn is over: nothing may still look busy or waiting. */
 function closeTurn(s: RunState, at: number): void {
+  goesOn(s, at);
   s.running = false;
   s.writing = false;
   s.stopping = false;
@@ -83,11 +100,13 @@ const handlers: Record<string, Handler> = {
     s.turns += 1;
     const last = s.items[s.items.length - 1];
     s.heard = last?.kind === "you" && !last.steer;
+    if (s.heard) s.askedAt = ev.at;
   },
   "turn.ended": (s, ev, d) => {
     closeTurn(s, ev.at);
     answered(s, ev.at, d);
     if (d.stopReason === "cancelled") s.stopped = true;
+    s.ends = [{ at: ev.at, outcome: d.stopReason === "cancelled" ? "interrupted" : d.error || ["error", "connection_lost"].includes(d.stopReason) ? "failed" : "succeeded" }, ...s.ends];
     const why = d.error ?? (d.stopReason === "connection_lost" ? "The engine stopped before the request was finished." : "");
     if (!why) return;
     // The result card carries the reason; without a card it is a line of its own.
@@ -177,17 +196,23 @@ const handlers: Record<string, Handler> = {
     putHelper(s, { ...known, ...next, startedAt: next.startedAt ?? known?.startedAt ?? ev.at }, turnId);
   },
 
-  "last.check": (s, _ev, d) => {
+  "last.check": (s, ev, d) => {
     s.lastCheck = { command: String(d.command ?? ""), verdict: d.verdict, detail: String(d.detail ?? "") };
+    if (d.verdict === "passed" || d.verdict === "failed") s.tested = [...s.tested, { at: ev.at, failed: d.verdict === "failed" }];
   },
 
-  ask: (s, _ev, d) => {
-    if (d.id) s.asks[d.id] = { ...d, options: Array.isArray(d.options) ? d.options : [] };
+  ask: (s, ev, d) => {
+    if (!d.id) return;
+    s.asks[d.id] = { ...d, at: ev.at, options: Array.isArray(d.options) ? d.options : [] };
+    // What a helper asks holds up that helper only.
+    if (!d.background && s.running && s.waits.every((w) => w.to)) s.waits = [...s.waits, { from: ev.at }];
   },
   "ask.done": (s, ev, d) => {
     const ask = s.asks[d.id];
     if (!ask || ask.done) return;
     s.asks[d.id] = { ...ask, done: { choice: d.choice ?? null, text: d.text, by: d.by } };
+    if (!Object.values(s.asks).some((a) => !a.done && !a.background)) goesOn(s, ev.at);
+    if (isNo(s.asks[d.id])) refuse(s, ask, ev.at);
     push(s, { kind: "answered", id: "a" + ev.seq, askId: d.id });
   },
 

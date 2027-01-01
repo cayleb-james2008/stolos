@@ -75,6 +75,8 @@ export type SessionRec = {
   lastStopReason?: string | null;
   /** Work ended in it that he has not opened it for since. */
   unseen?: boolean;
+  /** Why what has ended is not done, in a few words: "stopped", "a check fails". */
+  left?: string;
 };
 
 /** Whether his runs may use one of his tool servers. */
@@ -123,6 +125,8 @@ export type ToolState = {
   locations?: unknown[];
   diff?: DiffPreview | null;
   meta?: Record<string, unknown>;
+  /** It did not run because he said no. */
+  refused?: true;
 };
 
 export type FleetEvent = {

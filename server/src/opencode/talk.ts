@@ -1,13 +1,14 @@
 // One chat of OpenCode as the events Stolos draws. It remembers what it has sent of each message, so loading a chat and
 // following it live are the same: hand it messages, and what is new goes out.
-import type { Check, Tick } from "../../../opencode/gui/parse.ts";
+import { lastCheck, type Tick } from "../../../opencode/gui/parse.ts";
 import type { FileStatus, FleetEvent, Helper } from "./shapes.ts";
 import { modelKey } from "./shapes.ts";
 import { filesOf, stepsOf } from "./steps.ts";
 
-/** What has gone out of one message: letters by piece of text, and how each step stood. */
-type Known = { text: Map<number, number>; steps: Map<string, string>; used?: number; over?: true };
 type Turn = { id: string; at: number; files: Map<string, FileStatus>; said?: string; steps: Map<string, FileStatus[]> };
+/** What has gone out of one message: letters by piece of text, and how each step stood. `turn` is the request it came in,
+ *  for the newest messages are read again and again, also when the next one is under way. */
+type Known = { text: Map<number, number>; steps: Map<string, string>; turn?: Turn; used?: number; over?: true; check?: string };
 
 const PICTURE = /^image\/(png|jpeg|webp|gif)$/;
 const PLAN: Record<string, string> = { completed: "done", in_progress: "doing" };
@@ -134,7 +135,7 @@ export class Talk {
       if (this.turn && this.answered) this.end(this.answered, "end_turn");
       if (!this.turn) {
         // What waited when the work was stopped goes on as his next request.
-        this.emit("user.message", { ...said(m), ...(waited ? { again: [m.id] } : {}) }, at);
+        this.emit("user.message", { ...said(m), message: m.id, ...(waited ? { again: [m.id] } : {}) }, at);
         return this.begin(m.id, at);
       }
       this.emit("turn.steered", { ...said(m), id: m.id }, at);
@@ -148,6 +149,7 @@ export class Talk {
   private answer(m: any, known: Known, at: number, first: boolean): void {
     // Work can begin without a word of his: a helper came back, or a job ended.
     if (first) this.begin(m.id, at);
+    known.turn ??= this.turn ?? undefined;
     this.model = modelKey(m.model) ?? this.model;
     this.answered = m.finish && m.finish !== "tool-calls" ? (m.time?.completed ?? at) : 0;
     let nth = -1;
@@ -160,6 +162,9 @@ export class Talk {
         this.emit("message.delta", { messageId: m.id + ":" + nth, role: "agent", text: text.slice(had) }, at);
       } else if (part?.type === "tool") this.step(part, known, at);
     }
+    const check = lastCheck([m]), now = check ? JSON.stringify(check) : undefined;
+    if (check && now !== known.check) this.emit("last.check", { ...check }, at);
+    known.check = now;
     const t = m.tokens;
     const used = t ? t.input + t.output + (t.cache?.read ?? 0) + (t.cache?.write ?? 0) : 0;
     if (used && used !== known.used && this.size) this.emit("usage", { used, size: this.size }, at);
@@ -184,7 +189,7 @@ export class Talk {
       if (known.steps.get(part.id) !== now) this.emit("plan", { steps }, began);
       known.steps.set(part.id, now);
     }
-    if (over) this.turn?.steps.set(part.id, filesOf(part));
+    if (over) known.turn?.steps.set(part.id, filesOf(part));
   }
 
   /** Words as they are written. Only a piece whose start was seen goes letter by letter; any other is read again whole.
@@ -233,16 +238,16 @@ export class Talk {
   private asks = new Map<string, boolean>();
   /** The steps whose question was seen here as it was asked. */
   private seen = new Set<string>();
-  ask(id: string, card: object, step?: string): void {
+  ask(id: string, card: object, step?: string, at?: number): void {
     if (this.asks.has(id)) return;
     this.asks.set(id, false);
     if (step) this.seen.add(step);
-    this.emit("ask", { id, ...card });
+    this.emit("ask", { id, ...card }, at);
   }
-  askDone(id: string, how: { choice?: string; text?: string; by?: "you" }): void {
+  askDone(id: string, how: { choice?: string; text?: string; by?: "you" }, at?: number): void {
     if (this.asks.get(id) !== false) return;
     this.asks.set(id, true);
-    this.emit("ask.done", { id, choice: how.choice ?? null, ...(how.text ? { text: how.text } : {}), by: how.by ?? "stolos" });
+    this.emit("ask.done", { id, choice: how.choice ?? null, ...(how.text ? { text: how.text } : {}), by: how.by ?? "stolos" }, at);
   }
 
   /** Read back later, a question stands there with what he said to it. */
@@ -252,8 +257,8 @@ export class Talk {
     this.seen.add(part.id);
     questions.forEach((q: any, i: number) => {
       const id = part.id + ":" + i, words = part.state.metadata?.answers?.[i];
-      this.ask(id, { kind: "question", from: "coordinator", title: String(q?.question || q?.header || "A question"), options: [], freeText: true });
-      this.askDone(id, { text: Array.isArray(words) ? words.join(", ") : undefined, by: "you" });
+      this.ask(id, { kind: "question", from: "coordinator", title: String(q?.question || q?.header || "A question"), options: [], freeText: true }, undefined, began);
+      this.askDone(id, { text: Array.isArray(words) ? words.join(", ") : undefined, by: "you" }, over);
     });
   }
 
@@ -272,11 +277,5 @@ export class Talk {
     if (JSON.stringify(now) === JSON.stringify(this.boxes)) return;
     this.boxes = now;
     this.emit("plan", { steps: now, asked: true });
-  }
-  private check = "";
-  checked(check: Check): void {
-    const now = JSON.stringify(check);
-    if (now !== this.check) this.emit("last.check", { ...check });
-    this.check = now;
   }
 }

@@ -20,6 +20,7 @@ import { still } from "./flows-still.mjs";
 import { sticks } from "./flows-sticks.mjs";
 import { said } from "./flows-said.mjs";
 import { last } from "./flows-last.mjs";
+import { days } from "./flows-days.mjs";
 
 try {
   await sending();
@@ -39,6 +40,7 @@ try {
   await sticks();
   await said();
   await last();
+  await days();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {
     assert.equal(await focused(page), "Message");
@@ -61,7 +63,7 @@ try {
     await panel(page);
     const side = page.getByRole("complementary");
     await side.getByRole("button", { name: "Keep it" }).click();
-    await page.getByText(/You answered/).waitFor();
+    await page.getByText(/You said no to/).waitFor();
     assert.deepEqual(sent(calls, "/answer"), { id: "q2", choice: "no" });
     assert.equal(await page.getByRole("button", { name: "Keep it" }).count(), 0);
   });

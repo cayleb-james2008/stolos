@@ -13,11 +13,13 @@ import { MemoryTab, type Lessons } from "./MemoryTab.tsx";
 import { SideButton } from "./SideButton.tsx";
 import { SideTabs } from "./SideTabs.tsx";
 
-export function Panel({ sessionId, inOpenCode, run, tab, onTab, helper, onHelper, onClose, previewBase, vaultPath, lessons }: {
+export function Panel({ sessionId, inOpenCode, run, more, tab, onTab, helper, onHelper, onClose, previewBase, vaultPath, lessons }: {
   /** Null before there is a run. */
   sessionId: string | null;
   inOpenCode: boolean;
   run: RunState;
+  /** There is more of this run than has been read. */
+  more: boolean;
   tab: SideTab;
   onTab: (t: SideTab) => void;
   helper: string | null;
@@ -48,7 +50,7 @@ export function Panel({ sessionId, inOpenCode, run, tab, onTab, helper, onHelper
         tabIndex={sheet ? undefined : 0}
         className={cn("min-h-0 flex-1", sheet ? "mx-2 mb-2 overflow-hidden rounded-sheet bg-surface shadow-sheet" : "overflow-y-auto px-2 pt-1 pb-4")}
       >
-        {tab === "fleet" && <FleetTab run={run} sessionId={sessionId} selected={helper} onSelect={onHelper} />}
+        {tab === "fleet" && <FleetTab run={run} more={more} sessionId={sessionId} selected={helper} onSelect={onHelper} />}
         {tab === "changes" && <ChangesTab run={run} sessionId={sessionId} />}
         {tab === "memory" && <MemoryTab run={run} vaultPath={vaultPath} lessons={lessons} elsewhere={inOpenCode} />}
         {sheet && !sessionId && <p className="p-4 text-meta text-ink-2">This opens with a run.</p>}

@@ -28,6 +28,21 @@ test("two windows do not write over each other's words", async () => {
   assert.deepEqual([later.draftOf("c").text, later.draftOf("d").text], ["left, longer", "right"]);
 });
 
+test("what he had typed in a run that was removed elsewhere comes back in the next empty one", async () => {
+  const here = await openWindow(8);
+  here.setDraft("gone", words("half a thought"));
+  assert.deepEqual([here.keepWords("gone"), here.keepWords("empty")], [true, false]);
+  assert.equal(here.draftOf("gone").text, "");
+  here.setDraft("busy", words("typed here"));
+  here.takeWords("busy");
+  assert.equal(here.draftOf("busy").text, "typed here", "never over what stands there");
+  here.takeWords("next");
+  here.takeWords("another");
+  assert.deepEqual([here.draftOf("next").text, here.draftOf("another").text], ["half a thought", ""]);
+  here.setDraft("next", here.NO_DRAFT);
+  here.setDraft("busy", here.NO_DRAFT);
+});
+
 test("a store that is broken, full or not there costs nothing but the keeping", async () => {
   shelf.set("stolos.unsent", "{half");
   const broken = await openWindow(6);

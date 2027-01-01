@@ -30,7 +30,7 @@ test("tool calls between two answers make one work line", () => {
   assert.deepEqual(s.items.map((i) => i.kind), ["you", "work", "agent", "work"]);
   assert.equal(s.items[1].kind === "work" && s.items[1].steps.length, 2);
   assert.equal(s.items[2].kind === "agent" && s.items[2].text, "Fixed it.");
-  assert.equal(liveLine(s), "Running npm test");
+  assert.equal(liveLine(s), "Running a check");
   assert.equal(statusWord(s), "Working");
   assert.equal(goal(s), "Fix the date bug");
 });
@@ -183,7 +183,7 @@ test("Stop is heard at once, and only while something runs", () => {
   const working = reduceEvents([...start(), ev("tool.call", { tool: tool("a", "execute", { command: "npm test" }, "in_progress") })]);
   const stopping = applyEvents(working, [own(true)]);
   assert.equal(liveLine(stopping), "Stopping");
-  assert.equal(liveLine(applyEvents(stopping, [own(false)])), "Running npm test", "it could not be stopped");
+  assert.equal(liveLine(applyEvents(stopping, [own(false)])), "Running a check", "it could not be stopped");
   const over = applyEvents(stopping, [ev("turn.ended", { stopReason: "cancelled" })]);
   assert.equal(liveLine(over), null);
   assert.equal(applyEvents(over, [own(true)]).stopping, false);

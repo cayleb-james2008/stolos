@@ -1,5 +1,7 @@
 // Which chats he has in OpenCode and what happens in them. Only their rows in the list are kept here.
 import path from "node:path";
+import { createEnds } from "../../../opencode/gui/ends.ts";
+import { LEFT_MS, ticksFromRunPage } from "../../../opencode/gui/parse.ts";
 import { createPages } from "../../../opencode/pages.ts";
 import type { Model } from "../model-catalog.ts";
 import type { Events } from "../run/events.ts";
@@ -42,7 +44,10 @@ export class ChatList {
   protected offer: Models;
   protected waits: Waits;
   protected words: Words;
-  private tops: Tops;
+  protected tops: Tops;
+  /** Chats whose helpers he has stopped: until then they do not take up the work again by themselves. */
+  protected quiet = new Map<string, number>();
+  private ends: ReturnType<typeof createEnds>;
   private working = new Set<string>();
   /** The chats that are being summed up on his word. Called with the reason when that fails. */
   protected summing = new Map<string, (failed?: string) => void>();
@@ -66,6 +71,8 @@ export class ChatList {
     const page = createPages(() => path.join(resolveVaultPath(store.state.settings?.vaultPath).path, "runs"));
     this.open = new OpenChats(service, { send: (ev) => events.pass(ev), works: (id) => this.working.has(id), size: (id) => this.offer.size(store.getSession(id)?.model), page });
     this.waits = new Waits(service, this.open, (id) => this.row(id));
+    const messages = async (id: string, limit: number) => (await service.call("GET", "session/" + id + "/message?order=desc&limit=" + limit)).data;
+    this.ends = createEnds({ messages, page: async (id) => ticksFromRunPage(await page(id)) });
     // How they stood when Stolos last ran says nothing now.
     for (const s of store.state.sessions) if (s.inOpenCode) s.status = "idle";
     void this.follow();
@@ -171,13 +178,20 @@ export class ChatList {
     if (t.viewed || before?.mine) this.opened.add(rec.id);
     // The same chats as OpenCode marks: over, and not looked at since.
     const unseen = !works && Boolean(t.idle) && t.idle > (t.viewed ?? 0);
+    const over = !works && t.idle && Date.now() - t.idle < LEFT_MS && (rec.outcome !== "interrupted" || this.opened.has(rec.id)), end = over ? this.ends(rec) : undefined;
+    if (end && end.now === undefined) {
+      void end.sure.then(() => this.row(rec.id));
+      // Until that is read its row stays as it was: nothing is called done for a moment.
+      if (before && tell) return true;
+    }
+    const left = end && (end.now ?? before?.left);
     const named = before?.title === NO_NAME ? "" : before?.title;
     const effort = rec.model ? (rec.model.variant === "default" ? "" : rec.model.variant) : before?.effort;
     const session: SessionRec = {
       id: rec.id, projectId: project.id, fxSessionId: null, engine: "opencode", connection: "opencode", inOpenCode: true, mode: asksFirst(rec.permissions) ? "ask" : "auto",
       title: rec.title || named || oneLine(this.words.begun(rec.id), 60) || NO_NAME, createdAt: t.created, updatedAt: Math.max(t.created, t.busy ?? 0, t.idle ?? 0), turns: 1,
       status: this.waits.has(rec.id) ? "attention" : works || this.tops.busy(rec.id) ? "running" : rec.outcome === "failed" && unseen ? "error" : "idle",
-      ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(unseen ? { unseen } : {}), ...(before?.mine ? { mine: true } : {}), ...(project.noProject ? { noProject: true } : {}),
+      ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(unseen ? { unseen } : {}), ...(left ? { left } : {}), ...(before?.mine ? { mine: true } : {}), ...(project.noProject ? { noProject: true } : {}),
     };
     if (before && JSON.stringify(before) === JSON.stringify(session)) return true;
     this.store.putSession(session);
@@ -186,8 +200,10 @@ export class ChatList {
     return true;
   }
 
-  protected row(id: string): void {
-    if (this.rows.has(id)) return;
+  /** `over`: its work has just ended, so a look that was due already would come too early. */
+  protected row(id: string, over = false): void {
+    if (over) clearTimeout(this.rows.get(id));
+    else if (this.rows.has(id)) return;
     this.rows.set(id, setTimeout(() => {
       this.rows.delete(id);
       void (async () => {
@@ -227,8 +243,10 @@ export class ChatList {
     if (type === "session.deleted" || type === "session.archived") return this.gone(id, type === "session.deleted");
     if (type.startsWith("session.revert.")) return this.open.get(id) ? this.again(id) : undefined;
     const end = ENDS[type];
-    if (type === "session.execution.started") this.working.add(id);
-    else if (end) {
+    if (type === "session.execution.started") {
+      this.working.add(id);
+      if ((this.quiet.get(id) ?? 0) > Date.now()) void this.service.call("POST", "session/" + id + "/interrupt", {}).catch(() => {});
+    } else if (end) {
       this.working.delete(id);
       this.waits.over(id);
     } else if (type === "permission.asked" || type === "form.created") void this.tops.of(id).then((top) => this.waits.add(top, id, d.form ? "form" : "permission", d.form ?? d)).catch(() => {});
@@ -240,7 +258,7 @@ export class ChatList {
     else if (type === "session.tool.called") this.open.crew.stepped(id, d.input);
     this.open.look(id, d.assistantMessageID, AT_ONCE.has(type) ? 0 : 150);
     if (end) this.open.ended(id, end, d.error?.message);
-    if (IN_THE_ROW.test(type)) this.row(id);
+    if (IN_THE_ROW.test(type)) this.row(id, Boolean(end));
   }
 
   protected gone(id: string, forGood: boolean): void {

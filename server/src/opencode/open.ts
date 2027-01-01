@@ -1,5 +1,5 @@
 // The chats of OpenCode he has open here: read when he opens one, and kept up to date while it is among the last few.
-import { lastCheck, ticksFromRunPage } from "../../../opencode/gui/parse.ts";
+import { ticksFromRunPage } from "../../../opencode/gui/parse.ts";
 import { Crew } from "./crew.ts";
 import { Talk } from "./talk.ts";
 import type { FileStatus, FleetEvent } from "./shapes.ts";
@@ -107,16 +107,15 @@ export class OpenChats {
       talk.live(this.send);
       // The repository's own account may take a while, and the steps have said most of it.
       for (const t of talk.turns.slice(-3)) void this.changed(talk, t.id).catch(() => {});
-      this.stands(talk, [...page.messages].reverse());
+      this.boxes(talk);
       this.keep(id, talk, page.past);
       return talk;
     });
   }
 
-  /** What the panel in OpenCode shows too: the boxes of its run page, and the last check it ran. `newest` comes first. */
-  private stands(talk: Talk, newest: any[]): void {
-    const check = lastCheck(newest), id = talk.sessionId;
-    if (check) talk.checked(check);
+  /** The boxes of its run page, as the panel in OpenCode shows them too. */
+  private boxes(talk: Talk): void {
+    const id = talk.sessionId;
     if (talk.working && Date.now() - (this.paged.get(id) ?? 0) < PAGE_MS) return;
     this.paged.set(id, Date.now());
     void this.pageOf(id).then((text) => talk.page(ticksFromRunPage(text))).catch(() => {});
@@ -193,7 +192,7 @@ export class OpenChats {
     if (messageId && talk.knows(messageId)) {
       const one = [(await this.service.call("GET", "session/" + id + "/message/" + messageId)).data];
       talk.take(one);
-      return this.stands(talk, one);
+      return this.boxes(talk);
     }
     // What waits is read before what was said: words on their way from one to the other are then in both, never in neither.
     const waiting = this.works(id) || talk.waiting ? (await this.service.call("GET", "session/" + id + "/inbox")).data : [];
@@ -208,7 +207,7 @@ export class OpenChats {
     if (until >= 0) got.splice(0, until + 1);
     const turn = talk.turns.at(-1)?.id;
     talk.waits(waiting);
-    this.stands(talk, got);
+    this.boxes(talk);
     talk.take([...got].reverse());
     talk.settle();
     if (this.works(id)) talk.goes(got[0]);

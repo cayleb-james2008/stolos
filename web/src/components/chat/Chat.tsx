@@ -8,9 +8,11 @@ import { Swap } from "@/components/ui/Swap";
 import { useUi } from "@/app/ui";
 import { useEarlier } from "@/app/useEarlier";
 import { useFlow } from "@/app/useFlow";
+import { useFind, type Find } from "@/app/useFind";
 import { useFollow } from "@/app/useFollow";
+import { draftOf } from "@/lib/drafts";
 import { usePresence } from "@/lib/motion";
-import { liveLine, openQuestions, pendingAsks, turnChecks, WAITING } from "@/lib/run-view";
+import { approvals, liveLine, openQuestions, pendingAsks, turnChecks, waitedIn, WAITING, workingHelpers } from "@/lib/run-view";
 import type { Item, RunState } from "@/lib/run-state";
 import { Agent, Answered, Notice, plainSaid, You } from "./Items.tsx";
 import { Copy } from "@/components/ui/Copy";
@@ -21,6 +23,7 @@ import { AskCard } from "./AskCard.tsx";
 import { FleetCard } from "./FleetCard.tsx";
 import { ResultCard } from "./ResultCard.tsx";
 import { WorkLine } from "./WorkLine.tsx";
+import { sayWrong } from "../../../../opencode/gui/words.ts";
 
 const PAGE = 80;
 
@@ -39,8 +42,9 @@ const Said = memo(function Said({ text, live, answered, send }: { text: string; 
   return <PieceContext.Provider value={env}><div ref={words}><Agent text={shown} /></div></PieceContext.Provider>;
 });
 
-/** Under an answer: copy it, and quietly which model gave it in how long. On the last one it is always to be seen. */
-function Under({ items, at, models, last }: { items: Item[]; at: number; models: ConnectionInfo[]; last: boolean }) {
+/** Under an answer: copy it, and quietly which model gave it in how long. On the last one it is always to be seen, with the
+ *  way to say what is wrong with it once nobody works on it any more. */
+function Under({ items, at, models, last, wrong }: { items: Item[]; at: number; models: ConnectionInfo[]; last: boolean; wrong: (() => void) | null }) {
   const { end } = items[at] as Extract<Item, { kind: "agent" }>;
   // All it wrote in answer to that one message, also what it said between two pieces of work.
   const all = () => {
@@ -57,6 +61,7 @@ function Under({ items, at, models, last }: { items: Item[]; at: number; models:
     <div className={"-ml-1.5 flex h-8 items-center gap-1.5 text-xs text-ink-3 transition-opacity duration-(--press) focus-within:opacity-100" + (last ? "" : " pointer-fine:opacity-0 pointer-fine:group-hover/answer:opacity-100")}>
       <Copy text={all} label="Copy the answer" />
       <span>{[name, end?.ms ? duration(end.ms) : ""].filter(Boolean).join(", ")}</span>
+      {last && wrong && <Button variant="ghost" size="sm" onClick={wrong} className="text-ink-3">Say what is wrong</Button>}
     </div>
   );
 }
@@ -64,9 +69,9 @@ function Under({ items, at, models, last }: { items: Item[]; at: number; models:
 function Row({ item, run, sessionId, past }: { item: Exclude<Item, { kind: "agent" }>; run: RunState; sessionId: string; past: boolean }) {
   switch (item.kind) {
     case "you":
-      return <You item={item} sessionId={sessionId} />;
+      return <You item={item} sessionId={sessionId} needsYes={Boolean(item.waits) && approvals(run).length > 0} />;
     case "work":
-      return <WorkLine item={item} sessionId={sessionId} over={!run.running || item.turnId !== run.turnId} />;
+      return <WorkLine item={item} sessionId={sessionId} over={!run.running || item.turnId !== run.turnId} waited={waitedIn(run.waits, item.startedAt, item.endedAt)} />;
     case "fleet":
       return <FleetCard helpers={item.helpers} past={past} />;
     case "answered":
@@ -83,8 +88,8 @@ function Row({ item, run, sessionId, past }: { item: Exclude<Item, { kind: "agen
   }
 }
 
-export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sessionId: string; run: RunState; models: ConnectionInfo[]; hasEarlier: boolean; loadEarlier: () => Promise<void> }) {
-  const { actions } = useUi();
+export function Chat({ sessionId, run, models, hasEarlier, loadEarlier, find, onFound }: { sessionId: string; run: RunState; models: ConnectionInfo[]; hasEarlier: boolean; loadEarlier: () => Promise<void>; find: Find | null; onFound: () => void }) {
+  const { actions, write } = useUi();
   const [shown, setShown] = useState(PAGE);
   // What was there when the run opened stands still; what comes later rises in. A run he has just begun has nothing old.
   const [began] = useState(() => run.items.some((i) => i.kind === "you" && i.sent));
@@ -108,9 +113,16 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
   const items = run.items.slice(-shown);
   const mineAt = items.findLastIndex((i) => i.kind === "you");
   const lastAnswer = items.findLast((i) => i.kind === "agent" && i.end)?.id;
+  /** An answer given in parts, as helpers came back, has one such line, under its last part. */
+  const ends = (at: number) => {
+    const after = items.slice(at + 1).find((i) => (i.kind === "agent" && i.end) || (i.kind === "you" && !i.steer));
+    return after?.kind !== "agent";
+  };
+  const wrong = run.running || workingHelpers(run).length ? null : () => write(sayWrong(draftOf(sessionId).text));
   const asks = pendingAsks(run);
   const questions = openQuestions(run);
-  const next = questions.length > 1 ? questions[0]!.id : null;
+  const yes = approvals(run);
+  const next = questions.length > 1 ? questions[0]!.id : !questions.length && yes.length > 1 ? yes[0]!.id : null;
   const live = asks.length ? null : liveLine(run);
   /** The last row that is not one he added: what the agent says above a waiting message still streams. */
   const tail = items.findLastIndex((x) => !(x.kind === "you" && x.steer));
@@ -128,6 +140,8 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
     },
   });
 
+  useFind(find, { items: run.items, more: hasEarlier, shown, show: setShown, load: loadEarlier, view, letGo, done: onFound });
+
   return (
     <div data-chat className="relative min-h-0 flex-1">
       <div ref={view} className="h-full overflow-y-auto overflow-x-clip [overflow-anchor:none]" tabIndex={0} role="region" aria-label="Conversation" onScroll={() => { onScroll(); nearTop(); }} onClickCapture={onClickCapture}>
@@ -135,9 +149,9 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
         <div ref={body} data-live={watching ? (began ? "began" : "") : undefined} className="mx-auto flex w-full max-w-190 flex-col gap-4 px-5 pt-4 pb-8">
           {more && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}
           {items.map((item, i) => (
-            <div key={item.id} data-row={item.kind} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "") + (item.kind === "agent" ? " group/answer" : "")}>
+            <div key={item.id} data-row={item.kind} data-id={item.id} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "") + (item.kind === "agent" ? " group/answer" : "")}>
               {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === tail} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} past={i < mineAt} />}
-              {item.kind === "agent" && item.end && <Under items={items} at={i} models={models} last={item.id === lastAnswer} />}
+              {item.kind === "agent" && item.end && ends(i) && <Under items={items} at={i} models={models} last={item.id === lastAnswer} wrong={wrong} />}
             </div>
           ))}
           {/* What waits for him and what happens now stay last. New rows come out from behind them. */}

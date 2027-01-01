@@ -1,5 +1,5 @@
 // Turning a tool card into words a person can read.
-import { withoutFolder } from "../../../opencode/gui/parse.ts";
+import { withoutFolder } from "../../../opencode/gui/commands.ts";
 import type { ToolState } from "./types.ts";
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -40,6 +40,10 @@ export function outputOf(tool: ToolState): string {
   return parts.join("\n").trim();
 }
 
+const WANTED: Record<string, string> = { Running: "run", Editing: "change", Deleting: "delete", Moving: "move", Reading: "read" };
+/** He said no to it. One that ran after all was asked about again. */
+export const refused = (tool: ToolState): boolean => Boolean(tool.refused) && tool.status !== "completed";
+
 export type StepKind = "read" | "search" | "change" | "command" | "web" | "other";
 
 export function stepKind(tool: ToolState): StepKind {
@@ -67,6 +71,7 @@ const oneLine = (s: string): string => clip(s.replace(/\s+/g, " ").trim());
 
 /** The words for one step, as it happens ("Running npm test") or afterwards ("Ran npm test"). */
 export function stepWords(tool: ToolState, now: boolean): string {
+  if (refused(tool)) return stepWords({ ...tool, refused: false }, true).replace(/^(Running|Editing|Deleting|Moving|Reading)/, (word) => "Wanted to " + WANTED[word]);
   const path = pathOf(tool);
   const file = path ? baseName(path) : "";
   switch (stepKind(tool)) {
@@ -112,10 +117,11 @@ export function ticking(ms: number): string {
 export function workSummary(steps: ToolState[], ms: number, over = true): string {
   const read = new Set<string>();
   const changed = new Set<string>();
-  let commands = 0, searches = 0, web = 0, other = 0;
+  let commands = 0, searches = 0, web = 0, other = 0, noes = 0;
   for (const t of steps) {
     const kind = stepKind(t);
-    if (kind === "read") read.add(pathOf(t) || t.toolCallId);
+    if (refused(t)) noes++;
+    else if (kind === "read") read.add(pathOf(t) || t.toolCallId);
     else if (kind === "change") {
       // Not while it waits for his yes, and not after a no.
       if (t.status === "completed") changed.add(pathOf(t) || t.toolCallId);
@@ -134,6 +140,7 @@ export function workSummary(steps: ToolState[], ms: number, over = true): string
   if (searches) out.push("searched " + (searches === 1 ? "once" : searches + " times"));
   if (web) out.push("looked up " + plural(web, "page"));
   if (other) out.push(plural(other, "other step"));
+  if (noes) out.push("you said no " + (noes === 1 ? "once" : noes + " times"));
   if (out.length && ms >= 1000) out.push(duration(ms));
   const text = out.join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1);

@@ -28,7 +28,7 @@ test("a script of an agent is the steps it took, and what it changed stands with
   assert.deepEqual(steps[1]!.diff!.lines, [{ t: "hunk", text: "@@ -1,2 +1,2 @@" }, { t: "ctx", text: "# A" }, { t: "del", text: "old" }, { t: "add", text: "new" }]);
   assert.equal(steps[2]!.title, "Chrome devtools: take snapshot");
   assert.deepEqual(steps.at(-1)!.content, [{ type: "text", text: "all good" }]);
-  assert.deepEqual(steps.map((s) => lineOf(s, false)), ["Ran ls -la", "Changed a.md", "Chrome devtools: take snapshot"]);
+  assert.deepEqual(steps.map((s) => lineOf(s, false)), ["Looked at the files", "Changed a.md", "Chrome devtools: take snapshot"]);
 });
 
 test("a step that failed says why, one that runs says so, and questions and helpers are no steps", () => {
@@ -71,7 +71,7 @@ test("an open form goes through its questions, leaves out what does not fit, and
   assert.deepEqual(answered(w, "reply", "one, and more"), { where: "/form/f/reply", body: { answer: { a: "x", c: ["1", "and more"] } } });
   const may: Waiting = { kind: "permission", raw: { id: "p", action: "webfetch", resources: ["https://x"], save: ["https://x"] }, answers: {} };
   assert.deepEqual([cardOf(may).title, cardOf(may).options.map((o) => o.id)], ["May it open this page?", ["once", "always", "reject"]]);
-  assert.deepEqual(answered(may, "reply", "use the other page"), { where: "/permission/p/reply", body: { decision: "reject", message: "use the other page" } });
+  assert.deepEqual(answered(may, "reply", "use the other page"), { where: "/permission/p/reply", body: { decision: "reject", message: "I said no to this. use the other page" } });
 });
 
 test("the picker shows the models he used last first, by name, and only ones that talk", async () => {

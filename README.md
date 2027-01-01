@@ -33,8 +33,8 @@ checked.
   says when one of your plans is running low.
 - **One chat, two screens.** With OpenCode on the computer, your chats there are in Stolos too, and a run you start in
   Stolos is a chat in OpenCode: the same words, questions, helpers and names on both, as they happen. Begin in one and go on
-  in the other. A [panel for OpenCode](INSTALL.md#5-with-opencode) shows there what you asked for, who works on it and
-  the last check. These chats run by OpenCode's own permissions, not in the box, and have no Undo or result line.
+  in the other. A [panel for OpenCode](INSTALL.md#5-with-opencode) shows there what you asked for, what of it is done, who
+  works on it and the last check. These chats run by OpenCode's own permissions, not in the box, and have no Undo or result line.
 - **It finds the project.** Type with no folder open and the job goes to the project your words mean,
   by the names in your notes. [Fleet](https://github.com/cayleb-james2008/fleet) reads the same notes.
 - **Every job works in your project folder.** A second one in the same folder starts at once and sees what

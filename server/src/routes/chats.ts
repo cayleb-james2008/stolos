@@ -82,6 +82,9 @@ export function createChatRoutes({ runs, store, previewFor }: { runs: Runs; stor
         if (typeof body.id !== "string") throw bad("Missing id");
         await chats.open.crew.stop(id, body.id);
         return { ok: true };
+      case "stop-helpers":
+        await chats.stopHelpers(id);
+        return { ok: true };
       case "compact":
         return { ok: true, failed: session.turns ? await chats.compact(id) : undefined };
       case "seen":

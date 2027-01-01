@@ -26,6 +26,8 @@
   input, textarea { caret-color: var(--accent); }
   ::placeholder { color: var(--ink-3); }
   ::selection { background: var(--accent-soft); }
+  /* What he looked for, when Search or a list brought him to it. */
+  ::highlight(found) { background-color: var(--warn-line); }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
   .lucide { stroke-width: 1.5; }
@@ -40,6 +42,7 @@
   .code { font-variant-emoji: text; font-family: var(--font-mono); font-size: 12.5px; line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--board); border: 1px solid var(--hairline); border-radius: var(--radius-control); padding: 8px 12px; }
   /* Rows far from the screen are not laid out or painted. */
   .offscreen-skip { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+  [data-found] { border-radius: var(--radius-card); background: var(--warn-soft); }
   /* A quiet row that opens or picks something: the sidebar, menus and lists all answer the pointer the same way, at
      once. Rows he runs the pointer over must not trail behind it. */
   .row { display: flex; width: 100%; min-width: 0; align-items: center; gap: 8px; border-radius: var(--radius-control); text-align: left; }

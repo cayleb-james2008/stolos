@@ -1,17 +1,39 @@
 // Questions the components ask of a run. All answers come from recorded events.
+import { askedFor, type Asked } from "../../../opencode/gui/asked.ts";
+import { inWords } from "../../../opencode/gui/commands.ts";
+import { checkFailed } from "../../../shared/check-words.ts";
 import type { AskState, RunState } from "./run-state.ts";
 import type { Check, Helper, PlanStep, Result, Rule, Word } from "./types.ts";
-import { stepWords } from "./tool-text.ts";
+import { commandOf, stepKind, stepWords } from "./tool-text.ts";
 
 export const pendingAsks = (s: RunState): AskState[] => Object.values(s.asks).filter((a) => !a.done);
 /** Questions that wait and take words of his own, the oldest first. A card that asks for permission takes none. */
 export const openQuestions = (s: RunState): AskState[] => pendingAsks(s).filter((a) => a.kind === "question" && a.freeText);
+/** What waits for his yes, the oldest first. */
+export const approvals = (s: RunState): AskState[] => pendingAsks(s).filter((a) => a.kind !== "question");
+/** He was asked for a yes, and it was a no: by the button, or by words that say so. */
+export const isNo = ({ kind, done }: AskState): boolean => kind !== "question" && done?.by === "you" && ["no", "reject", "reply"].includes(done.choice ?? "");
+
+/** How much of this time the work stood still because it needed his answer. */
+export const waitedIn = (waits: RunState["waits"], from: number, to: number): number =>
+  waits.reduce((ms, w) => ms + Math.max(0, Math.min(to, w.to ?? to) - Math.max(from, w.from)), 0);
+
+/** How long the work that runs has taken so far. */
+export const workedFor = (s: RunState, now: number): number => now - s.turnStartedAt - waitedIn(s.waits, s.turnStartedAt, now);
+
+/** What he asked for here, newest first, and how each of it stands. The panel in OpenCode says the same. */
+export function askedOf(s: RunState): Asked[] {
+  const said = s.items.flatMap((i) => (i.kind === "you" && i.text.trim() ? [{ id: i.id, text: i.text, at: i.at ?? 0 }] : [])).reverse();
+  const results = Object.values(s.results).flatMap((r) => { const failed = checkFailed(r); return failed === undefined ? [] : [{ at: r.at, failed }]; });
+  return askedFor(said, s.ends, { works: s.running || workingHelpers(s).length > 0, waits: pendingAsks(s).length > 0, checks: [...s.tested, ...results], noes: s.noes });
+}
+
 export const helperList = (s: RunState): Helper[] => Object.values(s.helpers);
 export const workingHelpers = (s: RunState): Helper[] => helperList(s).filter((h) => h.state === "working");
 
 /** As the Fleet tab lists them: in the order they set out, those of this request first. None moves when it finishes. */
 export function crewOrder(s: RunState): Helper[] {
-  const here = (h: Helper) => h.state === "working" || h.startedAt >= s.turnStartedAt || (h.endedAt ?? 0) >= s.turnStartedAt;
+  const here = (h: Helper) => h.state === "working" || h.startedAt >= s.askedAt || (h.endedAt ?? 0) >= s.askedAt;
   const all = helperList(s);
   return [...all.filter(here), ...all.filter((h) => !here(h))];
 }
@@ -57,7 +79,7 @@ export function liveLine(s: RunState): string | null {
   const last = s.items.findLast((i) => !(i.kind === "you" && i.steer));
   if (last?.kind === "work") {
     const step = last.steps.findLast((t) => t.status !== "completed" && t.status !== "failed");
-    if (step) return stepWords(step, true);
+    if (step) return stepKind(step) === "command" ? inWords(commandOf(step), true) : stepWords(step, true);
   }
   if (workingHelpers(s).length) return WAITING;
   return s.writing ? "Writing" : "Thinking";

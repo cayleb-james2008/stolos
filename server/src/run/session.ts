@@ -5,6 +5,7 @@ import type { Asks } from "./asks.ts";
 import type { Phase } from "./turn.ts";
 import type { Shared } from "./shared.ts";
 import { serving } from "../box-port.ts";
+import { leftOf } from "./left.ts";
 import { checkNow } from "./manual.ts";
 import { modeName, modeOf } from "./mode.ts";
 
@@ -285,6 +286,8 @@ export abstract class Session {
       return await job;
     } finally {
       this.busy--;
+      const last = this.rec()?.lastStopReason;
+      if (last) this.syncStatus({ left: leftOf(this.shared.events.eventsFor(this.id), last) });
     }
   }
 

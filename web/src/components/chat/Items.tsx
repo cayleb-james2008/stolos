@@ -6,6 +6,7 @@ import { Copy } from "@/components/ui/Copy";
 import { useUi } from "@/app/ui";
 import { Markdown } from "@/lib/markdown";
 import type { AskState, Item } from "@/lib/run-state";
+import { isNo } from "@/lib/run-view";
 import { SKIPPED } from "../../../../shared/skipped.ts";
 
 type Mine = Extract<Item, { kind: "you" }>;
@@ -20,7 +21,8 @@ function TakeBack({ item, sessionId }: { item: Mine; sessionId: string }) {
   );
 }
 
-export const You = memo(function You({ item, sessionId }: { item: Mine; sessionId: string }) {
+/** `needsYes`: the work stands still until he says yes or no to something, so this waits for that. */
+export const You = memo(function You({ item, sessionId, needsYes }: { item: Mine; sessionId: string; needsYes: boolean }) {
   return (
     <div className="flex flex-col items-end gap-2">
       {item.images && (
@@ -51,7 +53,7 @@ export const You = memo(function You({ item, sessionId }: { item: Mine; sessionI
       )}
       {item.waits && (
         <div className="flex items-center gap-2 text-meta text-ink-2">
-          <span title="The agent has not taken this in yet">Waiting</span>
+          <span title="The agent has not taken this in yet">{needsYes ? "Waiting for your yes or no" : "Waiting"}</span>
           {item.held && item.add && <TakeBack item={item} sessionId={sessionId} />}
         </div>
       )}
@@ -70,8 +72,23 @@ export const Agent = memo(function Agent({ text }: { text: string }) {
   return said ? <Markdown text={said} /> : null;
 });
 
+const oneLine = (text: string, max = 80): string => {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > max ? line.slice(0, max - 1) + "…" : line;
+};
+/** What he said yes or no to. */
+const about = (ask: AskState): string => (ask.command ? oneLine(ask.command) : ask.diff ? "changing " + ask.diff.path : ask.title);
+
 export const Answered = memo(function Answered({ ask }: { ask: AskState }) {
   const done = ask.done!;
+  if (ask.kind !== "question" && done.by === "you" && done.choice) {
+    return (
+      <p className="flex items-start gap-2 text-meta text-ink-2">
+        <Reply className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
+        <span className="min-w-0 break-words">You said <span className="font-medium text-ink">{isNo(ask) ? "no" : done.choice === "always" || done.choice === "all" ? "always yes" : "yes"}</span> to: {about(ask)}{done.text && ". “" + done.text + "”"}</span>
+      </p>
+    );
+  }
   const chosen = (done.text !== SKIPPED && done.text) || ask.options.find((o) => o.id === done.choice)?.label;
   return (
     <p className="flex items-start gap-2 text-meta text-ink-2">

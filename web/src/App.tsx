@@ -8,6 +8,8 @@ import { useAppState } from "@/app/useAppState";
 import { useLocalLinks } from "@/lib/preview-ask";
 import { useRun } from "@/app/useRun";
 import { useActions } from "@/app/useActions";
+import type { Find } from "@/app/useFind";
+import { toAsk, toWords } from "@/app/on-screen";
 import { useSide } from "@/app/useSide";
 import { useConnections } from "@/app/useConnections";
 import { useStart } from "@/app/useStart";
@@ -36,16 +38,15 @@ import { ErrorNote } from "@/components/ErrorNote";
 import { ResizeHandle } from "@/components/ui/ResizeHandle";
 import { Palette } from "@/components/Palette";
 import { Dialog } from "@/components/ui/Dialog";
-import { setDraft } from "@/lib/drafts";
+import { setDraft, takeWords } from "@/lib/drafts";
 import { toMessageBox, useMediaQuery, useStored } from "@/lib/hooks";
 import { runTitle } from "@/lib/format";
-import { openQuestions, pendingAsks } from "@/lib/run-view";
+import { approvals, openQuestions, pendingAsks, workingHelpers } from "@/lib/run-view";
 import type { PromptImage, SessionRec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // Docked or over the chat, the side has one remembered width.
 const SIDE_SHEET = { name: "panel", label: "Resize the side panel", min: 360, max: 900 };
-const messageBox = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]");
 
 export default function App() {
   const app = useAppState();
@@ -54,8 +55,10 @@ export default function App() {
   const { openId, wanted, run, files, hasEarlier, loading, open, loadEarlier, setConfig, say, stopping } = useRun(app.listener, app.putSession, onError);
   const running = useRef(false);
   running.current = run.running;
-  const asked = useRef<string[]>([]);
-  asked.current = openQuestions(run).map((a) => a.id);
+  const waiting = { questions: openQuestions(run), approvals: approvals(run) };
+  const asked = useRef(waiting);
+  asked.current = waiting;
+  const [find, setFind] = useState<Find | null>(null);
   const { dock, leaving } = useStart();
   const sayFrom = useCallback((id: string, text: string, images: PromptImage[], steer?: boolean) => {
     leaving();
@@ -107,9 +110,10 @@ export default function App() {
     putSession: app.putSession, open, sendHere: actions.send, sendTo: actions.sendTo, onError, moved: side.carry,
   });
 
-  const openRun = useCallback((id: string) => {
+  const openRun = useCallback((id: string, look?: Omit<Find, "run">) => {
     setSheet(null);
     setError("");
+    setFind(look ? { ...look, run: id } : null);
     void open(id);
   }, [open, setSheet]);
 
@@ -137,6 +141,7 @@ export default function App() {
     if (!session) return;
     setLastOpen(session.id);
     setFallbackProject(session.noProject ? null : session.projectId);
+    if (!session.turns) takeWords(session.id);
   }, [session?.id, session?.noProject, session?.projectId, setLastOpen]);
 
   useEffect(() => {
@@ -153,14 +158,7 @@ export default function App() {
       setSheet(null);
       if (openId) setDraft(openId, (now) => ({ text, images: now.images }));
     });
-    const put = () => {
-      const box = messageBox();
-      box?.focus();
-      box?.setSelectionRange(text.length, text.length);
-    };
-    // At once: words he says straight after go in behind these. A sheet that closes may still take the cursor back.
-    put();
-    requestAnimationFrame(() => document.activeElement !== messageBox() && put());
+    toWords(text.length);
   }, [openId, setSheet]);
 
   const ui = useMemo(() => ({
@@ -170,15 +168,9 @@ export default function App() {
     showHelper: (id: string) => { side.setHelper(id); side.open("fleet", false); },
     openSettings: () => { setSheet(null); void connections.load(); setSettings(true); },
     openModels: () => document.getElementById(MODEL_MENU)?.showPopover(),
-    showAsk: (id: string) => {
-      setSheet(null);
-      requestAnimationFrame(() => {
-        const card = document.querySelector('[data-ask="' + CSS.escape(id) + '"]');
-        card?.scrollIntoView({ block: "center" });
-        card?.querySelector("button")?.focus({ preventScroll: true });
-      });
-    },
-  }), [actions, write, side.setDiff, side.setHelper, side.open, setSheet, connections.load]);
+    showAsk: (id: string) => { setSheet(null); toAsk(id); },
+    find: (look: Omit<Find, "run">) => { setSheet(null); if (openId) setFind({ ...look, run: openId }); },
+  }), [actions, write, openId, side.setDiff, side.setHelper, side.open, setSheet, connections.load]);
 
   // Back where he types, as after the model picker.
   const closeSettings = () => {
@@ -221,6 +213,7 @@ export default function App() {
       sessionId={session?.id ?? null}
       inOpenCode={Boolean(session?.inOpenCode)}
       run={run}
+      more={hasEarlier}
       tab={side.tab}
       onTab={side.choose}
       helper={side.helper}
@@ -231,7 +224,12 @@ export default function App() {
       lessons={state.learned ? { learned: state.learned, projectId, sessions: new Set(state.sessions.map((s) => s.id)), onOpenRun: openRun } : null}
     />
   );
-  const errorNote = <ErrorNote text={error} onClose={() => setError("")} />;
+  const errorNote = (
+    <>
+      <ErrorNote text={error} onClose={() => setError("")} />
+      <ErrorNote text={app.kept} quiet onClose={() => app.setKept("")} />
+    </>
+  );
   const previous = state.sessions.filter((s) => s.projectId === startId && s.id !== openId && s.turns > 0).sort(byAttention)[0] ?? null;
 
   return (
@@ -256,12 +254,12 @@ export default function App() {
                     <StartHello target={startTarget.target} current={project} projects={state.projects} onPick={(p) => startTarget.pick({ name: p.name, path: p.path })} onAdd={() => { setSheet(null); setAdding(true); }} />
                   </div>
                 ) : (
-                  <Chat key={session.id} sessionId={session.id} run={run} models={connections.connections} hasEarlier={hasEarlier} loadEarlier={loadEarlier} />
+                  <Chat key={session.id} sessionId={session.id} run={run} models={connections.connections} hasEarlier={hasEarlier} loadEarlier={loadEarlier} find={find?.run === session.id && !loading ? find : null} onFound={() => setFind(null)} />
                 )}
                 <div ref={dock} className={cn("relative z-1 mx-auto w-full max-w-190 shrink-0 px-3 pb-3 sm:px-5", !empty && "sm:pb-5")}>
                   {errorNote}
                   <MemoryUse.Provider value={run.usage}>
-                    <Composer key={session.id} session={session} folder={projectId} running={run.running} question={asked.current.length > 0} options={run.configOptions} connections={connections} onError={onError} onSend={empty ? startSend : undefined} />
+                    <Composer key={session.id} session={session} folder={projectId} running={run.running} helping={workingHelpers(run).some((h) => h.stops)} waits={waiting.questions.length ? "answer" : waiting.approvals.length ? "yes" : null} options={run.configOptions} connections={connections} onError={onError} onSend={empty ? startSend : undefined} />
                   </MemoryUse.Provider>
                 </div>
                 {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} projectId={startId} onOpen={openRun} onWrite={write} /></div>}

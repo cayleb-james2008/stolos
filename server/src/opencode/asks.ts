@@ -1,7 +1,10 @@
 // What a chat in OpenCode waits for, as the card Stolos asks with, and his answer on the way back.
 import { SKIPPED } from "../../../shared/skipped.ts";
 import type { AskCard, AskOption } from "../run/asks.ts";
-import { clip } from "./steps.ts";
+import { spoken } from "../../../opencode/gui/spoken.ts";
+import { REFUSED } from "../../../opencode/gui/words.ts";
+import type { DiffPreview } from "./shapes.ts";
+import { clip, diffOf, filesIn } from "./steps.ts";
 
 export type Waiting = { kind: "permission" | "form"; raw: any; answers: Record<string, unknown> };
 
@@ -17,6 +20,14 @@ function field(w: Waiting): any {
   return (w.raw.fields ?? []).find(fits);
 }
 
+/** What would change, all of it in one: most of these are about one file. */
+function change(metadata: unknown): DiffPreview | undefined {
+  const all = filesIn(metadata).map(diffOf);
+  if (all.length < 2) return all[0];
+  const sum = (key: "additions" | "deletions") => all.reduce((n, d) => n + d[key], 0);
+  return { path: all.length + " files", additions: sum("additions"), deletions: sum("deletions"), lines: all.flatMap((d) => [{ t: "hunk" as const, text: d.path }, ...d.lines]), truncated: all.some((d) => d.truncated) };
+}
+
 export const askId = (w: Waiting): string => (w.kind === "form" ? w.raw.id + ":" + (field(w)?.key ?? "") : w.raw.id);
 
 /** `by`: the helper that asks, if it is one. Its question outlasts the answer that sent it out. */
@@ -25,9 +36,10 @@ export function cardOf(w: Waiting, by?: string): AskCard & { background?: true }
   if (w.kind === "permission") {
     const { action, resources = [], metadata, message, save } = w.raw;
     const command = ["shell", "bash"].includes(action) ? String(metadata?.command ?? resources.join("\n")) : "";
+    const diff = change(metadata), detail = clip([...(diff ? [] : resources), message].filter(Boolean).join("\n"), 2_000);
     return {
       kind: command ? "command" : "edit", from, title: MAY[action] ?? "May it use “" + String(action).replace(/[_-]+/g, " ") + "”?",
-      ...(command ? { command: clip(command, 4_000) } : { detail: clip([...resources, message].filter(Boolean).join("\n"), 2_000) }),
+      ...(command ? { command: clip(command, 4_000) } : { ...(detail ? { detail } : {}), ...(diff ? { diff } : {}) }),
       options: [
         { id: "once", label: "Yes", tone: "primary" },
         ...(save?.length ? [{ id: "always", label: "Always", tone: "plain" } as AskOption] : []),
@@ -53,7 +65,11 @@ function meant(f: any, text: string): unknown {
     if (!Number.isFinite(n)) throw bad("This one needs a number.");
     return n;
   }
-  if (f.type === "boolean") return /^(y|yes|yeah|ok|sure|true)\b/i.test(text.trim());
+  if (f.type === "boolean") {
+    const { says } = spoken(text);
+    if (says === "unsure" || says === "other") throw bad("This one needs a yes or a no.");
+    return says !== "no";
+  }
   const hit = named(text);
   if (hit === undefined && options.length && f.custom === false) throw bad("Pick one of the answers.");
   return hit ?? text;
@@ -63,7 +79,7 @@ function meant(f: any, text: string): unknown {
 export function answered(w: Waiting, choice: string, text?: string): { where: string; body?: unknown; closes?: true } | null {
   const form = "/" + w.kind + "/" + encodeURIComponent(w.raw.id), at = form + "/reply";
   if (w.kind === "permission") {
-    if (choice === "reply") return { where: at, body: { decision: "reject", message: text ?? "" } };
+    if (choice === "reply") return { where: at, body: { decision: "reject", message: REFUSED + (text ?? "") } };
     if (!["once", "always", "reject"].includes(choice)) throw bad("Unknown choice");
     return { where: at, body: { decision: choice } };
   }

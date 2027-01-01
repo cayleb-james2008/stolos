@@ -73,14 +73,14 @@ Your chats need no setup. Stolos finds the server OpenCode 2 runs on this comput
 starts new runs there. To keep the two apart, set `STOLOS_OPENCODE_SERVICE=off` for the app
 (`systemctl --user edit fleet-ide`, under `[Service]`: `Environment=STOLOS_OPENCODE_SERVICE=off`).
 
-The panel inside OpenCode is a plugin in this folder. Name it in `~/.config/opencode/opencode.jsonc`, with your own path, and
-start OpenCode again:
+The panel inside OpenCode is a plugin in this folder. Name it in `~/.config/opencode/opencode.jsonc`, with your own path:
 
 ```jsonc
 "plugins": ["/home/YOU/.local/share/stolos/opencode"]
 ```
 
-OpenCode asks whether it may load it, once now and once after each update that changed it. `Ctrl+Shift+H` opens and closes the panel.
+It shows within a few seconds, also when OpenCode is open already. Should OpenCode ask whether it may load it, say yes.
+`Ctrl+Shift+H` opens and closes the panel.
 
 ## Your notes
 

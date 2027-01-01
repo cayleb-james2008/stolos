@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errText } from "@/lib/api";
 import { reportFront, WINDOW } from "./front.ts";
-import { NO_DRAFT, setDraft } from "@/lib/drafts";
-import { firstWords, UNTITLED } from "@/lib/format";
+import { keepWords } from "@/lib/drafts";
+import { firstWords, runTitle, UNTITLED } from "@/lib/format";
 import { fold, upsert } from "@/lib/fold";
 import type { AppState, FleetEvent, Learned, SessionRec } from "@/lib/types";
 
@@ -16,6 +16,10 @@ export function useAppState() {
   /** Counts up when there may be other models to pick from than before. */
   const [offers, setOffers] = useState(0);
   const listener = useRef<Listener>({ event: () => {}, reconnected: () => {} });
+  /** What he should know about his unsent words when a chat was removed elsewhere. */
+  const [kept, setKept] = useState("");
+  const runs = useRef<SessionRec[]>([]);
+  runs.current = state?.sessions ?? [];
 
   const refresh = useCallback(async () => {
     const [next, learned] = await Promise.all([api<AppState>("/api/state"), api<Learned>("/api/learned").catch(() => undefined)]);
@@ -51,7 +55,10 @@ export function useAppState() {
       if (ev.type === "state.changed") void refresh().catch(() => {});
       if (ev.type === "state.changed" || ev.type === "models.changed") setOffers((n) => n + 1);
       setState((s) => (s ? fold(s, ev) : s));
-      if (ev.type === "session.removed") setDraft(ev.data?.id || ev.sessionId, NO_DRAFT);
+      if (ev.type === "session.removed") {
+        const id = ev.data?.id || ev.sessionId, title = runTitle(runs.current.find((s) => s.id === id)?.title);
+        if (keepWords(id)) setKept("“" + title + "” was removed in OpenCode. What you had not sent is kept for your next new run.");
+      }
       listener.current.event(ev);
     });
     return () => {
@@ -68,10 +75,10 @@ export function useAppState() {
     const put = (change: (s: SessionRec) => SessionRec) => setState((prev) => prev && { ...prev, sessions: prev.sessions.map((s) => (s.id === id ? change(s) : s)) });
     put((s) => {
       before ??= s;
-      return (begun ??= { ...s, status: "running", updatedAt: Date.now(), title: !s.title || s.title === UNTITLED ? firstWords(text) : s.title });
+      return (begun ??= { ...s, status: s.status === "attention" ? s.status : "running", updatedAt: Date.now(), title: !s.title || s.title === UNTITLED ? firstWords(text) : s.title });
     });
     // What the server has said about the run since then is newer.
     return () => put((s) => (s === begun ? before! : s));
   }, []);
-  return { state, setState, bootError, offline, offers, listener, refresh, putSession, begin };
+  return { state, setState, bootError, offline, offers, listener, refresh, putSession, begin, kept, setKept };
 }

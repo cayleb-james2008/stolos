@@ -20,17 +20,32 @@ Stolos and OpenCode are two screens on the same chats.
   does now, and a question from a helper stands in the chat under its name.
 - **OpenCode may be closed or start again.** The list stays, an open chat loads again by itself, and opening a chat or sending
   starts OpenCode's server.
-- **A panel for OpenCode** ([INSTALL.md](INSTALL.md#5-with-opencode)): what you asked for with ticks, who works on it, the last
-  check, three short lists on the start screen, and “Open in Stolos”. Runs that are in Stolos only are in those lists too, and
-  `Ctrl+P` there finds them. The Fleet tab here shows the same ticks and the same last check.
-- **“Ask first” counts in both,** for that one chat and the helpers it sends out. A helper can be stopped by itself.
-- **Search finds what you said** in those chats, not only their names.
+- **A panel for OpenCode** ([INSTALL.md](INSTALL.md#5-with-opencode)): what you asked for, who works on it, the last check, short
+  lists on the start screen, and “Open in Stolos”. Runs that are in Stolos only are in those lists too, and `Ctrl+P` there finds
+  them. The Fleet tab here shows the same.
+- **What is done and what is not, at one look.** Under “What you asked for” each request says how it stands: done, working,
+  stopped, a check fails, or you said no to a step. A check that failed counts until one passes, whatever you ask for next. A
+  chat that is not finished says so in the lists of both apps, however its answer sounds.
+- **“Ask first” counts in both,** for that one chat and the helpers it sends out. Before your yes to a change you see the lines
+  that would change.
+- **One button stops all helpers,** and each can be stopped by itself.
+- **What you typed and did not send stays** when the chat is removed in the other app: it comes back in your next new one.
 - Such a chat runs in OpenCode, by OpenCode's own permissions and not in the box, so it has no Undo and no result line.
+
+### Talking to it
+
+- **Yes and no in your own words.** “Yes go ahead, that is fine” in the card or in the message box is a yes, “no, leave that one
+  out” is a no and goes along as the reason. What leaves a doubt answers nothing, and says so.
+- **Search takes the words you remember,** in any order, in all you have said. It opens the chat at that place and marks them.
+- **“Say what is wrong”** under the newest answer puts the start of your sentence into the message box, in both apps.
+- **Steps say what they are for:** “Ran a check”, “Saving it in Git”, “Looking at the files”. The time of an answer leaves out the
+  time it waited for you.
+- **Dictated text arrives whole.** Programs that type for you on Wayland (`wtype`, which voxtype uses) put letters where Escape
+  or Backspace are, and Chromium dropped the first one and took others away. Stolos writes what was meant.
 
 ### Also
 
-- **Dictated text arrives whole.** Programs that type for you on Wayland (`wtype`, which voxtype uses) put letters where Escape
-  or Backspace are, and Chromium dropped the first one and took others away. Stolos writes what was meant.
+- “What each request changed” credits a change to the request that made it, also when you have written since.
 - Older messages load by themselves when you scroll up, and the place you read stays where it is.
 - A command that waits for your yes is not called “Ran” yet.
 - `fleet-ide run ID` shows one run in the Stolos window.

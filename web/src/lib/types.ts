@@ -32,6 +32,8 @@ export type SessionRec = {
   lastStopReason?: string | null;
   /** Work ended in it that he has not opened it for since. */
   unseen?: boolean;
+  /** Why what has ended is not done, in a few words. */
+  left?: string;
 };
 
 /** [times right, times tried] */
@@ -143,6 +145,8 @@ export type ToolState = {
   content?: unknown[];
   locations?: unknown[];
   diff?: DiffPreview | null;
+  /** It did not run because he said no. */
+  refused?: boolean;
 };
 
 export type PlanStep = { text: string; state: "todo" | "doing" | "done" };
@@ -170,7 +174,7 @@ export type Helper = {
 /** One row of a helper's own log, already in plain words. */
 export type HelperStep = { tool: string; text: string };
 /** The last check a chat in OpenCode ran, and how it went. */
-export type LastCheck = { command: string; verdict: "passed" | "failed" | "ran" | "running"; detail: string };
+export type LastCheck = { command: string; verdict: "passed" | "failed" | "ran"; detail: string };
 /** What the engine loaded from memory for this run. */
 export type Memory = {
   project?: string;
@@ -195,6 +199,8 @@ export type Ask = {
   freeText?: boolean;
   /** A helper asks that works on after the answer that sent it out. */
   background?: boolean;
+  /** Since when it stands on the screen. */
+  at?: number;
 };
 export type AskDone = { choice: string | null; text?: string; by: "you" | "stolos" };
 
