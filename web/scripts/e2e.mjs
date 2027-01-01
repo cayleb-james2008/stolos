@@ -218,10 +218,10 @@ try {
     const link = page.getByRole("link", { name: "http://localhost:" + at });
     await link.waitFor();
     await page.getByRole("button", { name: "Stop" }).waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/ }).first().click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/i }).first().click();
     await see(/Undone: 1 file put back/);
     await page.waitForTimeout(1500);
-    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/ }).first().click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/i }).first().click();
     await link.waitFor();
     execFileSync("pgrep", ["-f", "listen\\(" + at]);
     // A box can be reached from outside only with a newer passt, which brings pesto.
@@ -245,10 +245,10 @@ try {
     await command.press("Enter");
     await printed("started-it");
     await page.getByRole("tab", { name: "Preview", exact: true }).click();
-    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/ }).first().click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/i }).first().click();
     await see(/Undone: 1 file put back/);
     await page.waitForTimeout(2500);
-    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/ }).first().click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/i }).first().click();
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await printed("printed-while-away");
     const said = await terminal.innerText();
