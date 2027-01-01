@@ -5,7 +5,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runOssScout, vetLocalTarget } from "../src/intake/oss-scout.ts";
-import { familyOf } from "../src/run/routing.ts";
 import { sessionWrapUpHistory } from "../src/run/run-host.ts";
 import { executeWrapUp } from "../src/run/wrap-up.ts";
 import { fixture, skip } from "./run-harness.ts";
@@ -134,7 +133,7 @@ test("3 & 4. Wrap-up suppresses checks/splits, Turn-2 wrap-up sees Turn-1 proof,
   assert.equal(fSame.of("result").at(-1)?.word, "UNCHECKED");
   assert.deepEqual(fSame.of("wrapup.done").at(-1)?.proven.filter((line: string) => line.startsWith("check passed")), []);
 });
-test("5. Run passes live authorModel into Helpers for cross-family reviewer routing", { skip }, async (t) => {
+test("5. A helper the engine has said nothing about is shown with no model", { skip }, async (t) => {
   const f = await fixture(t);
   f.store.updateSession(f.id, { connection: "claude", model: "claude-opus-4-6" });
   const runInst = (f.runs as any).run(f.id);
@@ -143,6 +142,6 @@ test("5. Run passes live authorModel into Helpers for cross-family reviewer rout
     started: true, finished: false, output: "",
   });
   const helperEv = f.of("helper").find((h) => h.name === "cold-rev");
-  assert.ok(helperEv?.model, "helper emitted with routed model");
-  assert.notEqual(familyOf(helperEv.model), "anthropic", `expected cross-family model vs claude-opus-4-6, got ${helperEv.model}`);
+  assert.ok(helperEv, "helper emitted");
+  assert.equal(helperEv.ran, undefined);
 });

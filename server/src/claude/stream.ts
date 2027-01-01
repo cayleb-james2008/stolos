@@ -104,6 +104,8 @@ export class ClaudeStream {
     const { id, content } = msg.message ?? {};
     const inside = msg.parent_tool_use_id ? this.calls.get(msg.parent_tool_use_id)?.helper : undefined;
     if (msg.error && !msg.parent_tool_use_id) return this.no(String(msg.error), textOf(content));
+    const ran = String(msg.message?.model ?? "");
+    if (inside && ran && !ran.startsWith("<")) this.opts.emit({ sessionUpdate: "helper_model", agent: inside, model: ran });
     for (const part of Array.isArray(content) ? content : []) {
       if (part.type === "tool_use") {
         if (!msg.parent_tool_use_id) this.call(part);

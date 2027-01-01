@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format follows
   request, the earlier ones, then what is not committed yet. The run list keeps its width; the chat gives way to
   640 px, then the side to 360 px. Escape in the message box stops the work whatever is open, and after a click on a
   tab what you type goes into the message box (on Terminal, into its command line).
+- **Helpers run on the model for their job, and the screen no longer guesses it.** Looking things up goes to a smaller
+  model of your chat's own connection, building to the middle one, review stays on the chat's, and none is dearer than
+  the chat's. A helper shows a model only once the engine has said which one it is.
 - **Memory says how many notes there are**, without milliseconds, and a connection whose program is not installed says
   “Not installed” instead of “Signed out”.
 - **Your own messages have Copy**, on hover or from the keyboard.

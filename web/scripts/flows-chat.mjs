@@ -99,4 +99,22 @@ export async function chat() {
     await page.getByText("170 notes", { exact: true }).waitFor();
     assert.equal(await page.getByText(/\(12 ms\)/).count(), 0);
   });
+
+  await flow("a helper is labelled with the model the engine named, on one line, and never with a guess", "fix-verified", async (page) => {
+    await page.locator("[data-row]").first().waitFor();
+    server.emit("turn.started", { turnId: "c5" });
+    const helper = (name, more) => server.emit("helper", { id: "helper_" + name, name, role: "reviewer", task: "Look", state: "working", startedAt: Date.now(), steps: 0, ...more });
+    helper("Iris", { model: "claude/claude-haiku-4-5" });
+    helper("Maximiliana-Alexandrina", { ran: "NVIDIA: Nemotron 3.5 Super VL 120B A12B Vision Instruct (free)" });
+    await panel(page);
+    await page.getByRole("tab", { name: /Fleet/ }).click();
+    const crew = page.getByRole("region", { name: "Crew" });
+    const row = (name) => crew.getByRole("button", { name: new RegExp(name) });
+    await row("Iris").waitFor();
+    assert.equal(await row("Iris").getByText(/haiku/).count(), 0, "an old guess is not shown");
+    const label = row("Maximiliana").getByText(/Nemotron/);
+    await label.waitFor();
+    assert.equal(await label.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow), "ellipsis");
+    assert.equal((await row("Maximiliana").boundingBox()).height, (await row("Iris").boundingBox()).height);
+  });
 }

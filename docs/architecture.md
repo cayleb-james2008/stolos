@@ -72,8 +72,11 @@ engines or loses a saved session, `run/handover.ts` tells the new one where thin
 - `memory.ts` tells a new engine where your rules, your notes folder and this project's note are and what
   earlier runs did, and writes the `note` lines. `memory-index.ts` keeps a local SQLite search index of your
   notes (not `vault/archive/`), skills, lessons and earlier runs, served by `routes/memory.ts`.
-- A helper's suggested model depends on its job, and a reviewer's is from another maker where one is known
-  (`run/routing.ts`). What helpers post is kept in a file per run (`run/swarm-board.ts`).
+- A helper's model depends on its job (`run/helper-models.ts`): a scout gets a smaller model of the chat's own
+  connection, a builder the middle one, a reviewer the chat's own, never a dearer one than the chat's. Claude Code
+  reads it from the agent's file (`haiku`, `sonnet`, `inherit`), fx from a profile written for that connection; the
+  other engines choose for themselves. The screen names a model only once the engine has said which one a helper runs
+  on. What helpers post is kept in a file per run (`run/swarm-board.ts`).
 - `routes/workspace.ts` and `routes/terminal.ts` serve the side's Files, Changes and Terminal tabs: files, Git status and what changed in one
   file since the last commit (`routes/workspace-diff.ts`, which runs nothing the project's Git settings name),
   all read-only, and a terminal in the box.
@@ -251,7 +254,7 @@ All paths are under `server/src/`.
 | `run/handover.ts`, `run/fallback.ts` | What a new engine is told; the next free model when the current one is used up, withdrawn, refuses or stops answering. |
 | `run/listener.ts`, `run/door.ts`, `run/agent-tools.ts`, `run/outside.ts` | The agent's tools, and approved commands. |
 | `run/asks.ts`, `run/permission.ts` | Cards waiting for your answer. |
-| `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts`, `run/crew.ts`, `run/helper-record.ts` | Events, tool steps, helpers, the app's decision when a helper joins, and its measured record by job shape. |
+| `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts`, `run/helper-models.ts`, `run/run-tools.ts`, `run/crew.ts`, `run/helper-record.ts` | Events, tool steps, helpers, the app's decision when a helper joins, and its measured record by job shape. |
 | `run/changes.ts`, `run/history.ts`, `run/recover.ts`, `run/resumed.ts` | Diffs, undo, clean-up after a restart, the turn that goes on. |
 | `run/prompt.ts`, `run/skills.ts`, `commands.ts` | The agent's instructions, helper roles, your skills and commands. |
 | `run/look.ts` | A run that changed nothing gets a short look, then a change, answer, plan or one question; only a long quiet run with no tool running and nothing changed is stopped. |

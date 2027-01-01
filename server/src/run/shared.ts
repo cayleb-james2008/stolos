@@ -23,8 +23,6 @@ export type Shared = {
   learned: Learned;
   /** His tool servers, one list for all runs. */
   servers: ToolServers;
-  /** Folder of helper profiles, mounted read-only into the box. */
-  profiles: string;
   idleMs: number;
   cancelGraceMs: number;
   steerTimeoutMs: number;

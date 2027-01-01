@@ -59,7 +59,7 @@ function reply(content, inside = null) {
     if (part.type === "text") for (const text of part.text.match(/[\s\S]{1,12}/g) ?? []) event({ type: "content_block_delta", index, delta: { type: "text_delta", text } });
     if (part.type === "thinking") event({ type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: part.thinking } });
     if (part.type === "tool_use") for (const text of JSON.stringify(part.input).match(/[\s\S]{1,40}/g)) event({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: text } });
-    out({ type: "assistant", message: { id, role: "assistant", content: [part], usage }, parent_tool_use_id: inside });
+    out({ type: "assistant", message: { id, role: "assistant", model: inside ? "claude-haiku-5-5-20251001" : "claude-sonnet-5-5", content: [part], usage }, parent_tool_use_id: inside });
     event({ type: "content_block_stop", index });
   });
   event({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { ...usage, output_tokens: 100 } });

@@ -57,10 +57,11 @@ function Member({ name, role, model, branch, line, end, working, expanded, onCli
     <>
       <RankAvatar name={name} role={role} working={working} />
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-1.5">
+        {/* One line, whatever the names are: the model's is the first to be cut. */}
+        <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate font-medium">{crewName(name)}</span>
           {role !== "coordinator" && <span className="shrink-0 text-xs text-ink-3">{RANK_META[inferRank(name, role)].label}</span>}
-          {model && <Badge tone="quiet" className="h-4.5 px-1.5">{model}</Badge>}
+          {model && <Badge tone="quiet" className="block h-4.5 min-w-0 shrink-[3] truncate px-1.5 leading-4.5">{model}</Badge>}
         </span>
         <span className="block truncate text-meta text-ink-2">{line}</span>
       </span>
@@ -132,7 +133,7 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
             <Member
               name={h.name}
               role={h.role}
-              model={h.model}
+              model={h.ran}
               working={h.state === "working"}
               line={helperLine(h)}
               end={<HelperEnd helper={h} now={now} />}

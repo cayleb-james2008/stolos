@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { oneLine } from "../util.ts";
 import { outputOf } from "./cards.ts";
-import { routeHelper } from "./routing.ts";
 import type { ToolState } from "../types.ts";
 
 export type Helper = {
@@ -16,7 +15,8 @@ export type Helper = {
   doing?: string;
   report?: string;
   steps: number;
-  model?: string;
+  /** The model it runs on, by name, once the engine has said. Never a guess. */
+  ran?: string;
 };
 export type HelperStep = { tool: string; text: string };
 
@@ -56,6 +56,16 @@ function argsOf(json: unknown): Record<string, unknown> {
   }
 }
 
+/** The model the newest of these lines says was asked; a helper's log names it from its first step. */
+function modelIn(lines: any[]): string | undefined {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    const model = line?.kind === "item" && line.type === "model_call" ? line.data?.model : line?.kind === "set" && line.key === "prefs" ? line.value?.model : undefined;
+    if (typeof model === "string" && model) return model;
+  }
+  return undefined;
+}
+
 /** What a helper does right now, in words. */
 export function stepText(tool: string, args: Record<string, unknown>): string {
   const file = String(args.path ?? args.file_path ?? args.pattern ?? "");
@@ -85,8 +95,8 @@ export type HelperOptions = {
   fxHome: string;
   sessionId: () => string;
   watching: () => boolean;
-  /** Author model key so By-Job routing can assign a fast/mid/cross-family flagship model. */
-  authorModel?: () => string | undefined;
+  /** A model's name as the picker shows it. */
+  nameOf?: (id: string) => string;
 };
 
 /** The helpers of a run, seen through the main agent's tool calls. What they do right now comes from fx's logs, or from
@@ -95,6 +105,7 @@ export class Helpers {
   private list = new Map<string, Helper>();
   private children = new Map<string, string>();
   private told = new Map<string, HelperStep[]>();
+  private models = new Map<string, string>();
   private timer: NodeJS.Timeout | null = null;
   private opts: HelperOptions;
 
@@ -118,9 +129,6 @@ export class Helpers {
     if (tool.status === "pending" && helper?.state !== "working") {
       const role = typeof input.profile === "string" && input.profile ? input.profile : "helper";
       const task = String(input.message ?? "").slice(0, 600);
-      const model = typeof input.model === "string" && input.model
-        ? input.model
-        : routeHelper(role, { authorModel: this.opts.authorModel?.() }).model;
       this.put({
         id: "helper_" + name,
         name,
@@ -129,7 +137,7 @@ export class Helpers {
         state: "working",
         startedAt: Date.now(),
         steps: 0,
-        model,
+        ran: this.models.get(name),
       });
       this.poll();
     } else if (report && helper) {
@@ -153,6 +161,17 @@ export class Helpers {
     }
   }
 
+  /** The engine says which model a helper runs on. */
+  ranOn(name: string, id: string): void {
+    const ran = this.opts.nameOf?.(id) ?? id;
+    if (this.models.get(name) === ran) return;
+    this.models.set(name, ran);
+    const helper = this.list.get(name);
+    if (!helper) return;
+    helper.ran = ran;
+    this.put(helper);
+  }
+
   /** A step the engine reported. */
   tell(name: string, step: HelperStep): void {
     this.told.set(name, [...(this.told.get(name) ?? []), step].slice(-200));
@@ -169,6 +188,13 @@ export class Helpers {
   }
 
   private end(helper: Helper, state: Helper["state"]): void {
+    // A short job may be over before anyone looked at its log.
+    const child = this.models.has(helper.name) ? null : this.childOf(helper.name);
+    const id = child && modelIn(tailLines(this.logOf(child), CHILD_BYTES));
+    if (id) {
+      helper.ran = this.opts.nameOf?.(id) ?? id;
+      this.models.set(helper.name, helper.ran);
+    }
     helper.state = state;
     helper.endedAt = Date.now();
     delete helper.doing;
@@ -228,6 +254,8 @@ export class Helpers {
       // fx often writes a helper's tool calls only when its work ends; until then the usage
       // records are the one sign of progress.
       const calls = lines.filter((l) => l?.kind === "set" && l.key === "usage").length;
+      const model = modelIn(lines);
+      if (model) this.ranOn(helper.name, model);
       const count = Math.max(steps.length, calls);
       const doing = steps.at(-1)?.text;
       if (doing !== helper.doing || count !== helper.steps) {

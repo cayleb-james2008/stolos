@@ -58,6 +58,7 @@ export async function claudeEngine(shared: Shared, setup: EngineSetup): Promise<
     ...(boxed ? { CLAUDE_CODE_TMPDIR: "/tmp" } : {}),
   };
   fillFolder(folder, {
+    chat: rec.model ?? "",
     boxed,
     ask: setup.permission === "ask",
     rules: ownRules(),

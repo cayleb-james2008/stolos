@@ -3,6 +3,7 @@ import { boxStatus, type BoxSpec } from "../box.ts";
 import { forgetPorts } from "../box-port.ts";
 import { claudeEngine } from "../claude/launch.ts";
 import type { ConfigOption, SessionRec } from "../types.ts";
+import { helperKey } from "./helper-models.ts";
 import type { Engine } from "./engine.ts";
 import { handover } from "./handover.ts";
 import { fleetAgain } from "./fleet-note.ts";
@@ -95,7 +96,7 @@ export class Agent {
 
   private launchKey(): string {
     // Another service means a fresh box, so the engine restarts cleanly.
-    return [modeOf(this.rec()), this.boxed, otherService(this.rec()), engineOf(this.rec())].join("|");
+    return [modeOf(this.rec()), this.boxed, otherService(this.rec()), engineOf(this.rec()), helperKey(engineOf(this.rec()), this.rec(), this.shared.connections)].join("|");
   }
 
   /** A running engine in the run's current mode; restarts and resumes it when the mode changed. */

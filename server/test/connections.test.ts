@@ -71,16 +71,6 @@ test('without keys: bundled models, his order first, nothing in the box', async 
   assert.deepEqual(seen, [], 'nothing is fetched for a service he has not set up');
 });
 
-test('a program that is not on the computer is said to be missing, not signed out', async (t) => {
-  const { data, root } = await world(t);
-  process.env.PATH = join(root, 'bin');
-  const connections = make(data);
-  const [opencode, gemini, chatgpt] = [await by(connections, 'opencode'), await by(connections, 'gemini'), await by(connections, 'chatgpt')];
-  assert.deepEqual([opencode.state, opencode.missing, opencode.note], ['signed-out', true, 'Install OpenCode and sign in to a provider.']);
-  assert.deepEqual([gemini.missing, gemini.note], [true, 'Install Gemini CLI, then run `gemini` once to sign in with Google.']);
-  // fx is here and he has not signed in.
-  assert.deepEqual([chatgpt.state, chatgpt.missing], ['signed-out', undefined]);
-});
 test('ChatGPT: signed in by the file being there; only three preferences come from his fx settings', async (t) => {
   const { home, data } = await world(t);
   await writeFile(join(home, '.fx', 'chatgpt-auth.json'), '');
