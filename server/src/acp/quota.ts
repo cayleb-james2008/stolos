@@ -120,6 +120,8 @@ export type AcpConnView = {
   name: string;
   engine: EngineKind;
   state: "ready" | "signed-out";
+  /** The program it runs on is not on this computer. */
+  missing?: boolean;
   note?: string;
   models: ModelInfo[];
   usage?: QuotaMeter[];
@@ -145,6 +147,7 @@ export async function buildAcpConnectionInfo(
     return {
       id, name: "OpenCode", engine: "opencode", state: ready ? "ready" : "signed-out",
       note: ready ? undefined : "Install OpenCode and sign in to a provider.",
+      ...(adapter ? {} : { missing: true }),
       models: strip(ready ? await ctx.catalog("opencode") : bundled("opencode")),
     };
   }
@@ -153,7 +156,8 @@ export async function buildAcpConnectionInfo(
     const signedIn = Boolean(fx && (existsSync(join(home, ".fx/google-auth.json")) || ctx.env.GEMINI_API_KEY));
     return {
       id, name: "Google AI", engine: "fx", state: signedIn ? "ready" : "signed-out",
-      note: signedIn ? undefined : "Run `fx login google` to connect your Google AI Ultra plan.",
+      note: signedIn ? undefined : (fx ? "Run" : "Install fx, then run") + " `fx login google` to connect your Google AI Ultra plan.",
+      ...(fx ? {} : { missing: true }),
       models: strip(signedIn ? await ctx.catalog("google") : bundled("google")),
     };
   }
@@ -165,6 +169,7 @@ export async function buildAcpConnectionInfo(
     return {
       id, name: "Codex", engine: "codex", state: ready ? "ready" : "signed-out",
       note: !ready ? "Install codex-acp and sign in with Codex." : spent ? `The limit for ${spent.label.toLowerCase()} is used up.` : undefined,
+      ...(adapter ? {} : { missing: true }),
       models: strip(bundled("codex")),
       ...(quota.length ? { usage: quota, quota } : {}),
     };
@@ -173,13 +178,14 @@ export async function buildAcpConnectionInfo(
     const adapter = resolveAdapter("pi", { env: ctx.env, home });
     const models = strip(await ctx.catalog("pi"));
     const ready = Boolean(adapter && existsSync(join(home, ".pi/agent/auth.json")) && models.length > 0);
-    return { id, name: "Pi", engine: "pi", state: ready ? "ready" : "signed-out", note: ready ? undefined : "Run `pi auth` to configure a model provider.", models };
+    return { id, name: "Pi", engine: "pi", state: ready ? "ready" : "signed-out", note: ready ? undefined : (adapter ? "Run" : "Install pi, then run") + " `pi auth` to configure a model provider.", ...(adapter ? {} : { missing: true }), models };
   }
   const adapter = resolveAdapter("gemini", { env: ctx.env, home });
   const ready = Boolean(adapter && (existsSync(join(home, ".gemini/oauth_creds.json")) || ctx.env.GEMINI_API_KEY));
   return {
     id, name: "Gemini CLI", engine: "gemini", state: ready ? "ready" : "signed-out",
-    note: ready ? undefined : "Run `gemini` once to sign in with Google.",
+    note: ready ? undefined : (adapter ? "Run" : "Install Gemini CLI, then run") + " `gemini` once to sign in with Google.",
+    ...(adapter ? {} : { missing: true }),
     models: strip(bundled("gemini")),
   };
 }

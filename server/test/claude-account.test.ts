@@ -35,7 +35,7 @@ test("the list is there at once after a restart, even while Claude Code has trou
 test("signed out, missing or broken: one sentence says what to do", async (t) => {
   const data = world(t, { FAKE_CLAUDE: "signed-out" });
   const out = await new ClaudeAccount(data).plan();
-  assert.deepEqual([out.state, out.models.length], ["signed-out", 0]);
+  assert.deepEqual([out.state, out.models.length, out.missing], ["signed-out", 0, undefined]);
   assert.match(out.note!, /^Run `claude` in a terminal and sign in there/);
   process.env.FAKE_CLAUDE = "broken";
   const broken = await new ClaudeAccount(data).plan();
@@ -43,7 +43,7 @@ test("signed out, missing or broken: one sentence says what to do", async (t) =>
   assert.match(broken.note!, /^Claude Code did not start: /);
   process.env.STOLOS_CLAUDE = "/nowhere/claude";
   const missing = await new ClaudeAccount(data).plan();
-  assert.equal(missing.state, "signed-out");
+  assert.deepEqual([missing.state, missing.missing], ["signed-out", true]);
   assert.match(missing.note!, /^Claude Code is not on this computer/);
 });
 

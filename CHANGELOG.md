@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Memory says how many notes there are**, without milliseconds, and a connection whose program is not installed says
+  “Not installed” instead of “Signed out”.
 - **Your own messages have Copy**, on hover or from the keyboard.
 - **No more “Thinking” while it writes** when a message of yours is waiting.
 - **The time under an answer** counts from the message it answers, not from the start of all the work.

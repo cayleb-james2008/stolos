@@ -42,7 +42,7 @@ function Connection({ c, connections }: { c: ConnectionInfo; connections: Connec
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const [word, tone] = STATES[c.state] ?? STATES.error;
+  const [word, tone] = c.missing && c.state !== "ready" ? (["Not installed", "quiet"] as const) : (STATES[c.state] ?? STATES.error);
   const needsKey = c.state === "needs-key" || (c.state !== "ready" && !SIGN_IN.includes(c.id));
   const meters = metersFor(c);
 

@@ -1,6 +1,6 @@
 // The chat itself: how long an answer took, what the agent is doing, and what his own messages offer.
 import assert from "node:assert/strict";
-import { box, flow, server } from "./flow-kit.mjs";
+import { box, flow, panel, server } from "./flow-kit.mjs";
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const working = async (page, id) => {
@@ -79,5 +79,24 @@ export async function chat() {
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Copy your message");
     assert.equal(await seen(), 1);
+  });
+
+  await flow("Memory says how many notes there are, and a program that is not installed is not called signed out", "fix-verified", async (page) => {
+    await page.route("**/api/connections", (route) => route.fulfill({ json: { connections: [
+      { id: "claude", name: "Claude", state: "signed-out", missing: true, note: "Claude Code is not on this computer.", models: [] },
+      { id: "codex", name: "Codex", state: "signed-out", note: "Sign in with Codex.", models: [] },
+    ] } }));
+    await page.reload();
+    await page.locator("[data-row]").first().waitFor();
+    await page.getByRole("button", { name: "Settings" }).click();
+    const row = (name) => page.getByRole("dialog", { name: "Settings" }).getByRole("listitem").filter({ hasText: name });
+    await row("Claude Code is not on this computer.").getByText("Not installed", { exact: true }).waitFor();
+    await row("Sign in with Codex.").getByText("Signed out", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    server.emit("memory", { project: "harbor", skills: 2, notes: [], indexStats: { docs: 170, ms: 12 } });
+    await panel(page);
+    await page.getByRole("tab", { name: /Memory/ }).click();
+    await page.getByText("170 notes", { exact: true }).waitFor();
+    assert.equal(await page.getByText(/\(12 ms\)/).count(), 0);
   });
 }

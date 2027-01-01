@@ -17,7 +17,7 @@ export function notOnPlan(account: any): string | null {
 }
 
 type Usage = { label: string; percent: number; resetsAt: string };
-export type ClaudePlan = { state: "ready" | "signed-out" | "error"; note?: string; models: Model[]; usage?: Usage[] };
+export type ClaudePlan = { state: "ready" | "signed-out" | "error"; missing?: boolean; note?: string; models: Model[]; usage?: Usage[] };
 type Known = ClaudePlan & { at: number };
 
 /** How long the numbers of a plan that works count as new. One that does not is looked at each time: he may just have
@@ -61,7 +61,7 @@ export class ClaudeAccount {
   }
 
   async plan(): Promise<ClaudePlan> {
-    if (!findClaude()) return { state: "signed-out", note: NOT_HERE, models: [] };
+    if (!findClaude()) return { state: "signed-out", missing: true, note: NOT_HERE, models: [] };
     this.known ??= this.saved();
     if (this.known?.state !== "ready" || Date.now() - this.known.at > FRESH_MS) {
       const asking = this.ask();
