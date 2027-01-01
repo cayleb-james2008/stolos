@@ -19,6 +19,15 @@ const alive = (pid: number) => {
     return false;
   }
 };
+/** Whether a process with this in its command line runs anywhere on the computer. */
+const running = (words: string) =>
+  fs.readdirSync("/proc").some((pid) => {
+    try {
+      return /^\d+$/.test(pid) && fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(words);
+    } catch {
+      return false; // gone meanwhile
+    }
+  });
 const until = async (what: () => boolean | Promise<boolean>, why: string) => {
   for (let i = 0; i < 100; i++) {
     if (await what()) return;
@@ -194,6 +203,39 @@ test("when all are looked at, the one that has to go is told why at once", { ski
     assert.deepEqual(told, [[0, true]]);
     // Told already, so not again when it is opened anew.
     assert.equal(shells.madeRoom("run-0"), false);
+  } finally {
+    shells.dispose();
+    for (const made of [dir, project]) fs.rmSync(made, { recursive: true, force: true });
+  }
+});
+
+test("Stop ends what runs in the terminal, not only its shell", { skip }, async () => {
+  const t = await setup();
+  try {
+    const id = await t.run();
+    const look = await t.look(id);
+    const seconds = 90_000 + (process.pid % 9_999);
+    await t.type(id, `sleep ${seconds}`);
+    await until(() => running(`sleep\0${seconds}\0`), "it did not start");
+    look.away();
+    assert.equal((await t.post(`/api/sessions/${id}/terminal/stop`)).stopped, true);
+    await until(() => !running(`sleep\0${seconds}\0`), "what ran in the terminal outlived Stop");
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a shell that is stopped while it still starts leaves nothing behind", { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-shells-"));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-shell-"));
+  const shells = new Shells(dir);
+  try {
+    for (const ms of [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 50]) {
+      await shells.open("run", project);
+      await sleep(ms);
+      shells.stop("run");
+    }
+    await until(() => !running(project), "a box that was still starting stayed behind");
   } finally {
     shells.dispose();
     for (const made of [dir, project]) fs.rmSync(made, { recursive: true, force: true });

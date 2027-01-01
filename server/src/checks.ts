@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { boxCommand, guardGit, prepareBox, type BoxSpec } from "./box.ts";
 import { NoThrowaway } from "./box-view.ts";
 import { summarize } from "./check-output.ts";
+import { signalGroup } from "./util.ts";
 
 export { bareCheck, looksLikeCheck } from "./check-words.ts";
 export { projectCheck, projectChecks, verifyChecks } from "./check-project.ts";
@@ -84,14 +85,7 @@ export async function runCheck(opts: {
     if (!opts.wrap) child.once("close", guardGit(opts.box.project));
     let stopped = false;
     let drain: NodeJS.Timeout | undefined;
-    const killGroup = () => {
-      if (child.pid === undefined) return;
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {
-        // The group is already gone.
-      }
-    };
+    const killGroup = () => signalGroup(child.pid, "SIGKILL");
     const stop = () => {
       stopped = true;
       killGroup();
