@@ -81,6 +81,9 @@ export async function drags() {
     await page.setViewportSize({ width: 1700, height: 1390 });
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    // Drawn again first: the panel's button is looked for at once.
+    await page.locator("textarea").waitFor();
+    await page.getByRole("button", { name: /(Show|Hide) the side panel/ }).waitFor();
     await panel(page);
     await gaps(page, ["Resize the run list"]);
     await page.getByRole("button", { name: "Terminal", exact: true }).click();
