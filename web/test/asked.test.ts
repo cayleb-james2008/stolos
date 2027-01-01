@@ -34,6 +34,15 @@ test("each thing he asked for stands there with how it ended, the newest first",
   assert.deepEqual([stands(own)[1], stands([...own, result("t440", "CHECKED", 460)])[1]], [["Cut the hedge", "check"], ["Cut the hedge", "done"]]);
 });
 
+test("the same words said once more stand for the time they were cut off", () => {
+  const before = [...said("Show me pictures of it", 100), ended(200, "cancelled"), ...said("Paint the fence", 300), ended(350, "cancelled")];
+  const stands = (events: FleetEvent[]) => askedOf(reduceEvents([...before, ...events])).map((a) => a.stands);
+  assert.deepEqual(stands([...said("show me pictures of it.", 400), ended(450)]), ["done", "stopped", "done"]);
+  assert.deepEqual(stands([...said("show me pictures of it.", 400)]), ["working", "stopped", "working"]);
+  assert.deepEqual(stands([...said("show me pictures of it.", 400), ended(450, "cancelled")]), ["stopped", "stopped", "stopped"]);
+  assert.deepEqual(stands([...said("show me pictures of the shop", 400), ended(450)]), ["done", "stopped", "stopped"], "other words are another wish");
+});
+
 test("a step he said no to did not fail and did not run, and the request says so", () => {
   const no = (choice: string, text?: string) => reduceEvents([
     ...said("Look", 100), ev("tool.call", step("a", "completed", "ls"), 110), ev("tool.call", step("b", "in_progress", "npm test"), 120), ev("ask", card("q"), 121),
