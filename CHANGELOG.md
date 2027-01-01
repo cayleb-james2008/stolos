@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Your own messages have Copy**, on hover or from the keyboard.
 - **No more “Thinking” while it writes** when a message of yours is waiting.
 - **The time under an answer** counts from the message it answers, not from the start of all the work.
 - **A waiting message can be taken back** while it has not left for the agent yet; its words return to the box.

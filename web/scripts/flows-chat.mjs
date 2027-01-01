@@ -58,4 +58,26 @@ export async function chat() {
     server.emit("tool.update", { tool: { toolCallId: "k1", kind: "execute", title: "npm test", status: "completed" } });
     await now("Thinking");
   });
+
+  await flow("his own message has Copy on hover and from the keyboard", "fix-verified", async (page) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const mine = page.locator('[data-row="you"]').first();
+    const copy = mine.getByRole("button", { name: "Copy your message" });
+    const seen = () => copy.evaluate((el) => new Promise((done) => setTimeout(() => done(Number(getComputedStyle(el).opacity)), 400)));
+    await mine.waitFor();
+    const words = await mine.locator("p").first().innerText();
+    await page.mouse.move(5, 400);
+    assert.equal(await seen(), 0);
+    await mine.locator("p").first().hover();
+    assert.equal(await seen(), 1);
+    await copy.click();
+    await mine.getByRole("button", { name: "Copied" }).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), words);
+    await page.mouse.move(5, 400);
+    await copy.waitFor();
+    await page.getByRole("region", { name: "Conversation" }).focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Copy your message");
+    assert.equal(await seen(), 1);
+  });
 }

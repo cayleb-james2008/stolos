@@ -2,6 +2,7 @@
 import { memo } from "react";
 import { CircleAlert, Info, Reply } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Copy } from "@/components/ui/Copy";
 import { useUi } from "@/app/ui";
 import { Markdown } from "@/lib/markdown";
 import type { AskState, Item } from "@/lib/run-state";
@@ -31,7 +32,13 @@ export const You = memo(function You({ item, sessionId }: { item: Mine; sessionI
           ))}
         </ul>
       )}
-      {item.text && <p className="max-w-[85%] rounded-2xl rounded-br-chip bg-track px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap">{item.text}</p>}
+      {item.text && (
+        // Copy stands beside the bubble, so it takes no line of its own.
+        <div className="group/mine flex max-w-[85%] items-end gap-1">
+          <Copy text={() => item.text} label="Copy your message" className="transition-opacity focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/mine:opacity-100" />
+          <p className="min-w-0 rounded-2xl rounded-br-chip bg-track px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap">{item.text}</p>
+        </div>
+      )}
       {item.waits && (
         <div className="flex items-center gap-2 text-meta text-ink-2">
           <span title="The agent has not taken this in yet">Waiting</span>
