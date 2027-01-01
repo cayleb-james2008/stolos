@@ -75,7 +75,7 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, pra
   const own = () => void (jumped.current = false);
 
   return (
-    <Dialog open={open} onClose={onClose} label="Settings" width={720} resize={SIZE}>
+    <Dialog open={open} onClose={onClose} label="Settings" width={720} resize={SIZE} plain>
       <DialogHead title="Settings" onClose={onClose} />
       <div className="relative flex min-h-0 flex-1">
         <div className="column-settings">

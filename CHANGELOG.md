@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Talking at Settings types nowhere.** It opens with the cursor in no field, and a key box is hidden as you type
+  without being a password field, so no browser offers to save the key.
 - **A click on the memory ring no longer sums up.** It opens a small card that says how full the memory is, and only
   its button sums up.
 - **`@` finds a file.** Type it anywhere in a message and the project's files are listed by name, best match first;

@@ -54,6 +54,30 @@ async function modeMenu() {
   });
 }
 async function memoryRing() {
+  await flow("Settings puts the cursor into no field, words he talks then go nowhere, and no browser is asked to keep a key", "fix-verified", async (page) => {
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    const held = () => dialog.locator("input:not([type=radio]):not([type=checkbox]), textarea").evaluateAll((all) => all.map((f) => f.value));
+    await page.getByRole("button", { name: "Settings" }).click();
+    const key = dialog.getByRole("textbox", { name: "OpenCode Go key" });
+    await key.waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), "DIALOG");
+    const before = await held();
+    await page.keyboard.type("open the side panel", { delay: 5 });
+    await dialog.getByRole("button", { name: "Memory folder" }).click();
+    await page.keyboard.type(" and save it", { delay: 5 });
+    assert.deepEqual(await held(), before);
+    assert.equal(await dialog.count(), 1, "it stays open");
+    assert.equal(await page.locator("input[type=password]").count(), 0);
+    assert.equal(await key.evaluate((el) => getComputedStyle(el).webkitTextSecurity), "disc");
+    assert.equal(await key.getAttribute("autocomplete"), "off");
+    await key.click();
+    await page.keyboard.type("sk-123");
+    assert.equal(await key.inputValue(), "sk-123");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Message");
+    assert.equal(await page.getByRole("textbox", { name: "Message" }).inputValue(), "");
+  });
   await flow("a ring beside the model says how full its memory is, and a click only opens what it says there", "fix-verified", async (page, calls) => {
     const ring = page.getByRole("button", { name: /of its memory is full/ });
     const card = page.getByRole("group", { name: /of its memory is full/ });

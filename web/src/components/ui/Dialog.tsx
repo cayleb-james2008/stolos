@@ -5,7 +5,7 @@ import { usePresence } from "@/lib/motion";
 import { Button } from "./Button.tsx";
 import { ResizeHandle, type Sizing } from "./ResizeHandle.tsx";
 
-export function Dialog({ open, onClose, label, side = "center", width, resize, instant, children }: {
+export function Dialog({ open, onClose, label, side = "center", width, resize, instant, plain, children }: {
   open: boolean;
   onClose: () => void;
   label: string;
@@ -15,6 +15,8 @@ export function Dialog({ open, onClose, label, side = "center", width, resize, i
   resize?: Sizing;
   /** Opened by a key many times a day: it is there and gone at once. */
   instant?: boolean;
+  /** It opens with the keyboard on itself, not on a field, and words he talks at it go nowhere. */
+  plain?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -24,7 +26,10 @@ export function Dialog({ open, onClose, label, side = "center", width, resize, i
   if (open) kept.current = children;
   useEffect(() => {
     const d = ref.current;
-    if (open && d && !d.open) d.showModal();
+    if (open && d && !d.open) {
+      d.showModal();
+      if (plain) d.focus();
+    }
     // Closed by the dialog itself, never just removed: that is what gives focus back.
     if (!open && d?.open) d.close();
   }, [open]);
@@ -35,6 +40,8 @@ export function Dialog({ open, onClose, label, side = "center", width, resize, i
       data-side={side}
       data-resize={resize ? "" : undefined}
       data-instant={instant || undefined}
+      data-plain={plain || undefined}
+      tabIndex={plain ? -1 : undefined}
       aria-label={label}
       style={{ ...(width ? { "--dialog-width": width + "px" } : {}), ...(resize ? { "--dialog-size": "var(--size-" + resize.name + ")" } : {}) } as CSSProperties}
       // The browser reports a close a moment later. Opened again by then (Escape, Ctrl+K), it has to stay open:
