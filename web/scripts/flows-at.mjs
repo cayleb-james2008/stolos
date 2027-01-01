@@ -66,7 +66,7 @@ export async function atFiles() {
 
   await flow("\"/\" still lists commands, \"@\" does not open in it, and Escape closes a list and nothing else", "fix-verified", async (page) => {
     await page.locator("[data-row]").first().waitFor();
-    const drawer = page.getByRole("button", { name: /^Files/ }).first();
+    const files = page.getByRole("tab", { name: /^Files/ });
     await page.keyboard.press("Control+b");
     await box(page).click();
     for (const [words, name] of [["/ren", "Skills and commands"], ["@app", "Files"]]) {
@@ -77,7 +77,7 @@ export async function atFiles() {
       await page.keyboard.press("Escape");
       await page.getByRole("listbox", { name }).waitFor({ state: "detached" });
       await page.waitForTimeout(300);
-      assert.equal(await drawer.getAttribute("aria-pressed"), "true", "the drawer stays: " + words);
+      assert.equal(await files.getAttribute("aria-selected"), "true", "the side stays: " + words);
     }
   });
 }

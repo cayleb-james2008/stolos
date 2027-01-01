@@ -85,8 +85,6 @@ dialog.sheet[open] { display: flex; flex-direction: column; }
 /* On its way out nothing in it can be pressed any more. */
 dialog.sheet:not([open]), .menu:not(:popover-open), [data-how="leaving"] { pointer-events: none; }
 
-/* The side panel stands 12 px from the sheet, whose own margin is part of that. */
-.beside { position: relative; width: var(--size-panel, 380px); min-width: 300px; margin-left: -8px; }
 /* While one look fades into the other he can already press things. */
 ::view-transition { pointer-events: none; }
 /* Two signs in one place, of which one shows. */

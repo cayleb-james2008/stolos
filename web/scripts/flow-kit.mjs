@@ -71,6 +71,11 @@ export const panel = async (page) => {
   if (await show.isVisible()) await show.click();
   await page.getByRole("complementary").waitFor();
 };
+/** Opens the side on one of its tabs, as he does: the button, then the tab. */
+export const tool = async (page, name) => {
+  await panel(page);
+  await page.getByRole("tab", { name: new RegExp("^" + name) }).click();
+};
 
 /** Closes everything. True when no flow failed. */
 export async function done() {

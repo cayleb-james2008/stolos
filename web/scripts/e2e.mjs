@@ -234,9 +234,11 @@ try {
     const command = page.getByRole("textbox", { name: "Terminal command" });
     // A line of its own, not the words inside the command he typed.
     const printed = (word) => page.waitForFunction((word) => new RegExp("^" + word, "m").test(document.querySelector('[role="log"][aria-label="Terminal output"]')?.innerText ?? ""), word);
-    // Wide enough that the drawer stands beside the page, so that the list can be clicked while it is open.
+    // Wide enough that the side stands beside the page, so that the list can be clicked while it is open.
     await page.setViewportSize({ width: 1700, height: 1000 });
-    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    const show = page.getByRole("button", { name: /Show the side panel/ });
+    if (await show.isVisible()) await show.click();
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await page.getByText("Sandboxed", { exact: true }).waitFor();
     await command.fill("node dev-server.js " + at + " >/dev/null 2>&1 & (sleep 2; echo printed-while-away) & sleep 0.5; echo started-it");
     await command.press("Enter");
@@ -256,7 +258,7 @@ try {
       await page.getByRole("tab", { name: "Preview", exact: true }).click();
       await page.getByRole("textbox", { name: "Address of a page" }).fill("localhost:" + at);
       await page.getByRole("button", { name: "Load" }).click();
-      // It stands in the drawer, beside the chat, and works as it would in a window.
+      // It stands in the side, beside the chat, and works as it would in a window.
       const inside = page.frameLocator('iframe[title="Live preview"]').frameLocator("iframe");
       await inside.getByRole("heading", { name: "from the terminal" }).waitFor();
       await inside.getByRole("button", { name: "Add one" }).click();
@@ -268,6 +270,8 @@ try {
         await inside.getByText(/hot update/).waitFor();
         await page.screenshot({ path: path.join(PICTURES, "preview-wide.png") });
         await page.setViewportSize({ width: 390, height: 844 });
+        // On a phone the side lies over the chat, and is opened there.
+        await page.getByRole("button", { name: /Show the side panel/ }).click();
         await inside.getByText(/hot update/).waitFor();
         await page.screenshot({ path: path.join(PICTURES, "preview-phone.png") });
         await page.setViewportSize({ width: 1700, height: 1000 });

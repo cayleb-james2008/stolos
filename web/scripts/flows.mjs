@@ -11,7 +11,7 @@ import { atFiles } from "./flows-at.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
 import { screen } from "./flows-screen.mjs";
 import { side } from "./flows-side.mjs";
-import { drawerTools } from "./flows-tools.mjs";
+import { sideTools } from "./flows-tools.mjs";
 import { menus } from "./flows-menus.mjs";
 import { drags } from "./flows-drag.mjs";
 
@@ -24,7 +24,7 @@ try {
   await atFiles();
   await screen();
   await side();
-  await drawerTools();
+  await sideTools();
   await menus();
   await drags();
 

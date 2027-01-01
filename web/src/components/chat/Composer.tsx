@@ -31,7 +31,7 @@ export function Composer({ session, folder = null, running, question, options, c
   pending?: PendingChoice;
   onPending?: (next: PendingChoice) => void;
 }) {
-  const { actions, activeDrawer } = useUi();
+  const { actions } = useUi();
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -75,8 +75,8 @@ export function Composer({ session, folder = null, running, question, options, c
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (slash.onKeyDown(e) || names.onKeyDown(e)) return;
-    // As in OpenCode, Escape where he types stops the work; an open drawer is closed first.
-    if (e.key === "Escape" && running && !activeDrawer && !e.nativeEvent.isComposing) return void actions.stop();
+    // As in OpenCode, Escape where he types stops the work, whatever is open beside it.
+    if (e.key === "Escape" && running && !e.nativeEvent.isComposing) return void actions.stop();
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       void send();

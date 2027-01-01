@@ -1,4 +1,4 @@
-// The page part of the Preview drawer. It is never white and silent: it shows the project's own page or a page on
+// The page part of the Preview tab. It is never white and silent: it shows the project's own page or a page on
 // this computer, or says what is at an address and what he can do. A server on another port is another origin: its
 // page runs with what a dev page needs and cannot reach Stolos. It stands inside a page of Stolos's that may frame
 // such servers (server/src/page-frame.ts); one that refuses to be framed opens in a window of its own.
@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ExternalLink, FileText, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { api, errText, sessionUrl } from "@/lib/api";
-import { useCursorHere } from "@/lib/cursor";
 import { keepPreview, previewOf, usePreviewClicks } from "@/lib/preview-ask";
 
 /** What is under the field: a page, or a few words about an address and the one thing to do. */
@@ -42,8 +41,6 @@ export function PreviewPage({ sessionId, previewBase }: { sessionId: string; pre
   const [error, setError] = useState("");
   /** Only the latest thing he asked for is shown, however late an earlier answer comes. */
   const latest = useRef(0);
-  const field = useRef<HTMLInputElement>(null);
-  useCursorHere(field);
   const clicks = usePreviewClicks();
 
   // Each run has its own page: nothing of another stays, and its own comes back.
@@ -108,7 +105,7 @@ export function PreviewPage({ sessionId, previewBase }: { sessionId: string; pre
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <form onSubmit={submit} className="flex shrink-0 items-center gap-2 border-b border-hairline p-2.5">
-        <input ref={field} value={input} onChange={(e) => setInput(e.target.value)} aria-label="Address of a page" placeholder="Address of a page" spellCheck={false} autoCapitalize="off" className="field font-mono text-xs" />
+        <input value={input} onChange={(e) => setInput(e.target.value)} aria-label="Address of a page" placeholder="Address of a page" spellCheck={false} autoCapitalize="off" className="field font-mono text-xs" />
         <Button type="submit" size="sm" variant="primary" disabled={busy || !input.trim()}>Load</Button>
         {(shown.kind === "page" || shown.kind === "local") && (
           <>

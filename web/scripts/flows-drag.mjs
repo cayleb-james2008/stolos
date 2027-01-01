@@ -1,6 +1,6 @@
 // Dragging the edges with the mouse: every gap can be grabbed, nothing gets selected, and typing still works.
 import assert from "node:assert/strict";
-import { box, flow, panel } from "./flow-kit.mjs";
+import { box, flow, panel, tool } from "./flow-kit.mjs";
 
 const handle = (page, name) => page.getByRole("separator", { name, exact: true });
 const selected = (page) => page.evaluate(() => String(getSelection()));
@@ -17,8 +17,7 @@ async function pull(page, [x, y], [dx, dy]) {
 /** The empty room he sees next to each edge: from what ends on one side to what begins on the other. */
 const GAPS = {
   "Resize the run list": { part: ".column-left", from: [".run-scroll", "right"], to: ["main", "left"] },
-  "Resize the drawer": { part: ".column-drawer", from: ['[aria-label="Conversation"]', "right"], to: [".column-drawer > section", "left"] },
-  "Resize the side panel": { part: ".beside", from: [".column-drawer > section", "right"], to: ['.beside [role="tablist"]', "left"] },
+  "Resize the side panel": { part: ".beside", from: ['[aria-label="Conversation"]', "right"], to: ['.beside [role="tablist"]', "left"] },
 };
 /** What is under a strip, with the strip taken away: nothing he clicks and no scrollbar may be. */
 const covered = (page, name) =>
@@ -86,26 +85,22 @@ export async function drags() {
     await page.getByRole("button", { name: /(Show|Hide) the side panel/ }).waitFor();
     await panel(page);
     await gaps(page, ["Resize the run list"]);
-    await page.getByRole("button", { name: "Terminal", exact: true }).click();
-    await page.waitForTimeout(400);
-    await gaps(page, ["Resize the run list", "Resize the drawer", "Resize the side panel"]);
-    // The panel alone: its edge is the chat's.
-    await page.getByRole("button", { name: "Close drawer" }).click();
-    GAPS["Resize the side panel"].from = ['[aria-label="Conversation"]', "right"];
-    await gaps(page, ["Resize the side panel"]);
-    GAPS["Resize the side panel"].from = [".column-drawer > section", "right"];
+    // The side with cards on it, and with a sheet in it.
+    for (const name of ["Fleet", "Terminal"]) {
+      await tool(page, name);
+      await page.waitForTimeout(400);
+      await gaps(page, ["Resize the run list", "Resize the side panel"]);
+    }
   }, { expected });
 
   await flow("no edge, dragged either way, leaves text selected", "fix-verified", async (page) => {
     await page.route("**/files/tree*", (r) => r.fulfill({ json: { dir: "", masked: false, truncated: false, entries: [{ name: "README.md", path: "README.md", kind: "file", masked: false, size: 9 }] } }));
     await page.route("**/files/read*", (r) => r.fulfill({ json: { path: "README.md", masked: false, binary: false, truncated: false, size: 9, content: "# Invoices\nmore words\n" } }));
     await page.setViewportSize({ width: 1700, height: 1390 });
-    await panel(page);
-    await page.getByRole("button", { name: "Files", exact: true }).click();
+    await tool(page, "Files");
     await page.getByRole("button", { name: "README.md" }).click();
     await page.getByText("# Invoices").waitFor();
     await bothWays(page, "Resize the run list", 60);
-    await bothWays(page, "Resize the drawer", 220);
     await bothWays(page, "Resize the side panel", 100);
     await bothWays(page, "Resize the file list", 120, true);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -113,17 +108,12 @@ export async function drags() {
     await page.waitForTimeout(300);
     await bothWays(page, "Resize the Settings list", 60);
     await page.keyboard.press("Escape");
-    // Narrower, the drawer and the panel lie over the page, each with an edge of its own.
-    await page.getByRole("button", { name: "Close drawer" }).click();
+    // Narrower, the side lies over the page, with an edge of its own.
+    await page.getByRole("button", { name: "Hide the side panel" }).click();
     await page.setViewportSize({ width: 1100, height: 900 });
     await page.getByRole("button", { name: /Show the side panel/ }).click();
     await page.getByRole("dialog", { name: "Side panel" }).waitFor();
     await page.waitForTimeout(300);
     await bothWays(page, "Resize the side panel", 60);
-    await page.getByRole("button", { name: "Close the side panel" }).click();
-    await page.getByRole("button", { name: "Files", exact: true }).click();
-    await page.getByRole("dialog", { name: "Files drawer" }).waitFor();
-    await page.waitForTimeout(300);
-    await bothWays(page, "Resize the drawer", 60);
   }, { expected });
 }

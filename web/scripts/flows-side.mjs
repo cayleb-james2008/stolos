@@ -1,120 +1,237 @@
-// What he does with his hands beside the chat: the column edges, the drawer's room, the side panel.
+// The one side beside the chat: where its button and tabs stand, what gives way to what, and where his words go.
 import assert from "node:assert/strict";
-import { box, flow, go, panel, server } from "./flow-kit.mjs";
+import { box, flow, focused, go, panel, server, tool } from "./flow-kit.mjs";
 
-const handle = (page, name) => page.getByRole("separator", { name, exact: true });
+const TABS = ["Fleet", "Changes", "Files", "Preview", "Terminal", "Memory"];
+const quiet = /EventSource|Failed to load resource/;
+const aside = (page) => page.getByRole("complementary", { name: "Side panel" });
+const tab = (page, name) => aside(page).getByRole("tab", { name: new RegExp("^" + name) });
+const button = (within) => within.getByRole("button", { name: /(Show|Hide) the side panel/ });
+const at = async (part) => Object.values(await part.boundingBox()).map(Math.round);
+const places = (page) => Promise.all(TABS.map((name) => at(tab(page, name))));
+const chosen = async (page) => (await aside(page).getByRole("tablist", { name: "Side panel" }).getByRole("tab", { selected: true }).innerText()).replace(/[\s\d]+$/, "");
 const wide = async (part) => Math.round((await part.boundingBox()).width);
-const widths = async (page) => ({
-  list: await wide(page.locator(".column-left")),
-  chat: await wide(page.getByRole("main")),
-  drawer: await wide(page.locator(".column-drawer")),
-  panel: await wide(page.locator(".beside")),
-});
-/** Drags from a point by `dx` and says what got selected on the way. */
-async function pull(page, x, y, dx) {
-  await page.mouse.move(x, y);
+const widths = async (page) => ({ list: await wide(page.locator(".column-left")), chat: await wide(page.getByRole("main")), side: (await page.locator(".beside").count()) ? await wide(page.locator(".beside")) : 0 });
+const settle = (page) => page.waitForTimeout(400);
+const fresh = async (page, width, height = 900) => {
+  await page.setViewportSize({ width, height });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await box(page).waitFor();
+  await button(page).first().waitFor();
+};
+async function drag(page, name, by) {
+  const grip = await page.getByRole("separator", { name, exact: true }).boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, 500);
   await page.mouse.down();
-  await page.mouse.move(x + dx, y, { steps: 12 });
+  await page.mouse.move(grip.x + grip.width / 2 + by, 500, { steps: 12 });
   await page.mouse.up();
-  return page.evaluate(() => String(getSelection()));
+  assert.equal(await page.evaluate(() => String(getSelection())), "", "dragging selected text");
 }
-/** The edges he sees, and the handle that belongs to each. */
-const EDGES = [
-  ["Resize the run list", "main", "left"],
-  ["Resize the drawer", ".column-drawer > section", "left"],
-  ["Resize the side panel", ".column-drawer > section", "right"],
-];
 
-async function edges() {
-  await flow("each edge can be grabbed 5 px to either side of the line he sees, shows it at once and selects nothing", "fix-verified", async (page) => {
-    await page.setViewportSize({ width: 1700, height: 1000 });
-    await panel(page);
-    await page.getByRole("button", { name: "Files", exact: true }).click();
-    await page.waitForTimeout(400);
-    for (const [name, part, side] of EDGES) {
-      const at = await page.locator(part).boundingBox();
-      const edge = side === "left" ? at.x : at.x + at.width;
-      const grip = await handle(page, name).boundingBox();
-      assert.ok(grip.width >= 12, name + " is " + grip.width + " px wide");
-      assert.ok(grip.x <= edge - 5 && grip.x + grip.width >= edge + 5, name + " is not on the edge: " + grip.x + " to " + (grip.x + grip.width) + " for " + edge);
-      for (const off of [-5, 5]) {
-        const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.getAttribute("aria-label"), [edge + off, 500]);
-        assert.equal(hit, name, name + " is not under the pointer " + off + " px from the edge");
-      }
-      await page.mouse.move(edge - 3, 500);
-      const line = await handle(page, name).evaluate((el) => getComputedStyle(el, "::after").backgroundColor);
-      assert.notEqual(line, "rgba(0, 0, 0, 0)", name + " shows no line under the pointer");
-      for (const off of [-5, 5]) assert.equal(await pull(page, edge + off, 300, 40), "", name + " selected text");
-      await handle(page, name).dblclick();
+async function corner() {
+  await flow("one button in the top right corner opens the side and, at the same place, closes it", "fix-verified", async (page) => {
+    for (const width of [1700, 1350, 1147, 400]) {
+      await fresh(page, width);
+      const shut = await at(button(page));
+      assert.ok(shut[0] + shut[2] >= width - 24 && shut[1] < 40, width + ": not in the corner " + shut);
+      const press = () => page.mouse.click(shut[0] + shut[2] / 2, shut[1] + shut[3] / 2);
+      await press();
+      await settle(page);
+      assert.deepEqual(await at(button(aside(page))), shut, width + ": the button moved");
+      if (width > 1261) assert.equal(await button(page).count(), 1, width + ": two buttons");
+      await press();
+      await aside(page).waitFor({ state: "hidden" });
     }
-    // The chat's scrollbar stays clear of the strip beside it.
-    const chat = await page.getByRole("region", { name: "Conversation" }).boundingBox();
-    const sheet = await page.getByRole("main").boundingBox();
-    assert.ok(sheet.x + sheet.width - (chat.x + chat.width) >= 6, "the strip lies on the chat's scrollbar");
-  }, { expected: /EventSource|Failed to load resource/ });
+    // By keyboard the cursor goes with the button, so the same key opens and closes.
+    await fresh(page, 1700);
+    await button(page).focus();
+    for (const next of ["Hide the side panel", "Show the side panel", "Hide the side panel"]) {
+      await page.keyboard.press("Enter");
+      await settle(page);
+      assert.equal(await focused(page), next);
+    }
+  });
+}
+
+async function still() {
+  await flow("the six tabs keep their places whatever is chosen or counted, and nothing in them is cut", "fix-verified", async (page) => {
+    await fresh(page, 1700);
+    await panel(page);
+    await settle(page);
+    const first = await places(page);
+    // No count lies on its word, also where the side has given way.
+    const uncovered = async (counted) => {
+      assert.equal(await page.getByRole("tab", { name: counted }).filter({ hasText: /\d/ }).count(), 2, "not two counts");
+      for (const width of [1350, 1700]) {
+        await page.setViewportSize({ width, height: 900 });
+        await settle(page);
+        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[aria-label="Side panel"] [role="tab"]')].filter((tab) => {
+          const [word, count] = tab.querySelectorAll(":scope > span");
+          if (!count) return false;
+          const range = document.createRange();
+          range.selectNodeContents(word);
+          const [a, b] = [range.getBoundingClientRect(), count.getBoundingClientRect()];
+          return a.width > 2 && a.right > b.left + 0.5 && a.bottom > b.top && a.top < b.bottom;
+        }).map((tab) => tab.id)), [], "a count lies on the word at " + width);
+      }
+    };
+    await uncovered(/Changes|Memory/);
+    const fits = async (when) => {
+      for (const name of TABS) assert.ok(await tab(page, name).evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), when + ": " + name + " is cut");
+    };
+    for (const name of TABS) {
+      await tab(page, name).click();
+      assert.deepEqual(await places(page), first, "choosing " + name + " moved a tab");
+    }
+    server.emit("user.message", { text: "Look at the rest too" });
+    server.emit("turn.started", { turnId: "k1" });
+    for (const name of ["Iris", "Mara"]) server.emit("helper", { id: "helper_" + name, name, role: "scout", task: "Look", state: "working", startedAt: Date.now(), steps: 0 });
+    await tab(page, "Fleet").getByText("2").waitFor();
+    assert.deepEqual(await places(page), first, "a count moved a tab");
+    await fits("at 480 px");
+    await uncovered(/Fleet|Memory|Changes/);
+    assert.equal(await wide(page.locator(".beside")), 480);
+    await go(page, "Why the PDF is cut off");
+    await settle(page);
+    assert.deepEqual(await places(page), first, "another run moved a tab");
+    // Too narrow for six words: icons of one width, in the same order, each with its name as a tip.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await settle(page);
+    const small = await places(page);
+    assert.equal(new Set(small.map((p) => p[2])).size, 1, "not one width: " + small.map((p) => p[2]));
+    assert.deepEqual(small.map((p) => p[0]), [...small.map((p) => p[0])].sort((a, b) => a - b));
+    for (const name of TABS) assert.ok((await tab(page, name).getAttribute("title")).startsWith(name), name + " has no tip");
+    await fits("narrow");
+  }, { expected: quiet });
 }
 
 async function room() {
-  await flow("with the Fleet panel open the drawer's edge takes room from the chat, then from the panel, and keeps it", "fix-verified", async (page) => {
-    await page.setViewportSize({ width: 1700, height: 1000 });
-    await page.evaluate(() => localStorage.clear());
-    await page.reload();
-    await box(page).waitFor();
+  await flow("the list keeps its width, the chat gives way to 640 px, then the side to 360 px, and an edge moves only its neighbours", "fix-verified", async (page) => {
+    await fresh(page, 1700, 1000);
+    const shut = await widths(page);
     await panel(page);
-    await page.getByRole("button", { name: "Files", exact: true }).click();
-    await page.waitForTimeout(400);
-    const start = await widths(page);
-    const grab = async (name, dx) => {
-      const grip = await handle(page, name).boundingBox();
-      assert.equal(await pull(page, grip.x + grip.width / 2, 500, dx), "", "dragging selected text");
-      return widths(page);
-    };
-    // A little: only the chat gives.
-    let now = await grab("Resize the drawer", -100);
-    assert.equal(now.drawer, start.drawer + 100, JSON.stringify([start, now]));
-    assert.equal(now.panel, start.panel);
-    assert.equal(now.chat, start.chat - 100);
-    // All the way: the chat stops at 420, the panel at its least, and the drawer is past 40% of the window.
-    now = await grab("Resize the drawer", -900);
-    assert.ok(Math.abs(now.chat - 420) <= 1, "the chat is " + now.chat);
-    assert.ok(Math.abs(now.panel - 300) <= 1, "the panel is " + now.panel);
-    assert.ok(now.drawer >= 700, "the drawer is " + now.drawer);
-    await page.reload();
-    await box(page).waitFor();
-    await panel(page);
-    await page.getByRole("button", { name: "Files", exact: true }).click();
-    await page.waitForTimeout(400);
-    const after = await widths(page);
-    for (const part of Object.keys(now)) assert.ok(Math.abs(after[part] - now[part]) <= 1, part + " was not kept: " + JSON.stringify([now, after]));
-    // Back the other way, the chat gets its room again.
-    now = await grab("Resize the drawer", 500);
-    assert.ok(now.chat >= 700, "the chat is " + now.chat);
-    // The panel takes from the chat first, then from the drawer.
-    await handle(page, "Resize the side panel").dblclick();
-    await handle(page, "Resize the drawer").focus();
-    await page.keyboard.press("End");
-    now = await grab("Resize the side panel", -300);
-    assert.ok(Math.abs(now.chat - 420) <= 1 && now.panel > 550 && now.drawer >= 320, JSON.stringify(now));
-    // The run list does the same.
-    now = await grab("Resize the run list", 150);
-    assert.ok(Math.abs(now.chat - 420) <= 1 && now.list > 300 && now.drawer >= 320 && now.panel >= 300, JSON.stringify(now));
-    // A smaller window never pushes anything off the screen.
-    for (const width of [1600, 1500]) {
+    await settle(page);
+    assert.deepEqual(await widths(page), { list: shut.list, chat: shut.chat - 480 + 8, side: 480 });
+    for (const [width, chat, side] of [[1350, 640, 448], [1280, 640, 378], [1262, 640, 360]]) {
       await page.setViewportSize({ width, height: 1000 });
-      await page.waitForTimeout(300);
+      await settle(page);
+      assert.deepEqual(await widths(page), { list: shut.list, chat, side }, "at " + width);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-      assert.ok((await wide(page.getByRole("main"))) >= 419);
     }
+    for (const name of ["Files", "Preview", "Terminal"]) {
+      await tab(page, name).click();
+      await settle(page);
+      assert.equal((await widths(page)).list, shut.list, name + " squeezed the list");
+    }
+    await page.setViewportSize({ width: 1350, height: 1000 });
+    await settle(page);
+    // The chat is at its least: the list's edge has nothing to take, and the side is not its neighbour.
+    await drag(page, "Resize the run list", 100);
+    assert.deepEqual(await widths(page), { list: shut.list, chat: 640, side: 448 });
+    await page.setViewportSize({ width: 1700, height: 1000 });
+    await settle(page);
+    await drag(page, "Resize the run list", 100);
+    const listed = await widths(page);
+    assert.deepEqual([listed.list, listed.side], [shut.list + 100, 480]);
+    await drag(page, "Resize the side panel", -900);
+    const pulled = await widths(page);
+    assert.deepEqual([pulled.list, pulled.chat], [listed.list, 640]);
+    await drag(page, "Resize the side panel", pulled.side - 520);
+    await page.reload();
+    await box(page).waitFor();
+    await panel(page);
+    await settle(page);
+    assert.equal((await widths(page)).side, 520, "the side's width was not kept");
+    await button(page).click();
+    await aside(page).waitFor({ state: "detached" });
+    assert.deepEqual(await widths(page), { list: listed.list, chat: 1700 - listed.list - 14, side: 0 });
     await page.evaluate(() => localStorage.clear());
-    return "drawer " + after.drawer + " of 1700 px";
-  }, { expected: /EventSource|Failed to load resource/ });
+  }, { expected: quiet });
+}
+
+async function escape() {
+  await flow("Escape in the message box stops the work whatever is open; inside the side it goes to the box and closes nothing", "fix-verified", async (page, calls) => {
+    const stops = () => calls.filter(([p]) => p.endsWith("/cancel")).length;
+    await fresh(page, 1700);
+    await panel(page);
+    for (const [i, name] of ["Files", "Changes", "Terminal"].entries()) {
+      await tab(page, name).click();
+      server.emit("turn.started", { turnId: "e" + i });
+      await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+      await box(page).click();
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+      assert.equal(stops(), i + 1, name + " took the Escape");
+      assert.equal(await chosen(page), name === "Terminal" || name === "Files" || name === "Changes" ? name : "");
+      server.emit("turn.ended", { stopReason: "cancelled" });
+    }
+    for (const name of ["Files", "Terminal", "Memory"]) {
+      await tab(page, name).click();
+      await tab(page, name).focus();
+      await page.keyboard.press("Escape");
+      assert.equal(await focused(page), "Message", name + ": the cursor did not come back");
+      assert.equal(await chosen(page), name);
+    }
+    // Only where the side lies over the chat does Escape close it.
+    await fresh(page, 1100);
+    await button(page).click();
+    await aside(page).waitFor();
+    await page.keyboard.press("Escape");
+    await aside(page).waitFor({ state: "hidden" });
+  }, { expected: quiet });
+}
+
+async function words() {
+  await flow("after a click on a tab his next words go into the message box, into the command line on Terminal", "fix-verified", async (page) => {
+    await fresh(page, 1700);
+    await panel(page);
+    for (const name of [...TABS, "Terminal", "Terminal", "Preview"]) {
+      await tab(page, name).click();
+      const into = name === "Terminal" ? "Terminal command" : "Message";
+      await page.waitForFunction((into) => document.activeElement?.getAttribute("aria-label") === into, into).catch(async () => assert.fail(name + ": the cursor is in " + (await focused(page))));
+      await page.waitForTimeout(100);
+      assert.equal(await focused(page), into, name + ": the cursor was taken");
+    }
+  }, { expected: quiet });
+}
+
+async function remembered() {
+  await flow("a run left and opened again shows the tab he had", "fix-verified", async (page) => {
+    await fresh(page, 1700);
+    await panel(page);
+    await tab(page, "Files").click();
+    await go(page, "Why the PDF is cut off");
+    await settle(page);
+    await tab(page, "Changes").click();
+    await go(page, "Fix Sunday in the weekly report");
+    await settle(page);
+    assert.equal(await chosen(page), "Files");
+    await go(page, "Why the PDF is cut off");
+    await settle(page);
+    assert.equal(await chosen(page), "Changes");
+  }, { expected: quiet });
+}
+
+async function unpicked() {
+  await flow("a tab he never picked does not follow him: a run he has not seen shows what it is about", "fix-verified", async (page) => {
+    await fresh(page, 1700);
+    await panel(page);
+    assert.equal(await chosen(page), "Changes");
+    await go(page, "Why the PDF is cut off");
+    await settle(page);
+    await go(page, "Fix Sunday in the weekly report");
+    await settle(page);
+    assert.equal(await chosen(page), "Changes");
+    await page.getByRole("navigation").getByRole("button", { name: "New run", exact: true }).first().click();
+    await settle(page);
+    assert.equal(await chosen(page), "Fleet");
+  }, { expected: quiet });
 }
 
 async function coordinator() {
   await flow("the coordinator's line does not look like a button; the helpers under it, which open, stand on a card", "fix-verified", async (page) => {
-    await panel(page);
-    const side = page.getByRole("complementary");
-    await side.getByRole("tab", { name: /^Fleet/ }).click();
+    await tool(page, "Fleet");
     // A card is a thing with an edge or a shadow around it: what he takes for something to click.
     const carded = (what) => what.evaluate((el) => {
       for (let part = el; part && part.tagName !== "ASIDE"; part = part.parentElement) {
@@ -123,26 +240,25 @@ async function coordinator() {
       }
       return false;
     });
-    const line = side.getByText("Coordinator", { exact: true });
+    const line = aside(page).getByText("Coordinator", { exact: true });
     await line.waitFor();
     assert.equal(await carded(line), false, "the coordinator stands on a card and does nothing when clicked");
     server.emit("user.message", { text: "Look at the rest too" });
     server.emit("turn.started", { turnId: "k1" });
     server.emit("helper", { id: "helper_Iris", name: "Iris", role: "scout", task: "Look", state: "working", startedAt: Date.now(), steps: 0 });
-    const helper = side.getByRole("button", { name: /Iris/ });
+    const helper = aside(page).getByRole("button", { name: /Iris/ });
     await helper.waitFor();
     assert.equal(await carded(helper), true);
     assert.equal(await carded(line), false);
   });
 }
+
 async function beside() {
-  const aside = (page) => page.getByRole("complementary", { name: "Fleet, changes and memory" });
   /** Notes every time the panel is taken off the screen from now on. */
   const watch = (page) => page.evaluate(() => {
     window.__gone = 0;
     new MutationObserver(() => document.querySelector(".beside") || window.__gone++).observe(document.body, { childList: true, subtree: true });
   });
-  const chosen = (page) => page.getByRole("tab", { selected: true }).innerText();
   const startNew = (page) => page.getByRole("navigation").getByRole("button", { name: "New run", exact: true }).first().click();
   for (const [how, fixture] of [["opened by hand", "fix-verified"], ["that came by itself", "big-job"]]) {
     await flow("a side panel " + how + " keeps the tab he chose, and stays through New run", fixture, async (page) => {
@@ -151,26 +267,32 @@ async function beside() {
       await page.locator("textarea").waitFor();
       if (fixture === "fix-verified") await panel(page);
       await aside(page).waitFor();
-      await page.getByRole("tab", { name: /Memory/ }).click();
+      await tab(page, "Memory").click();
       await watch(page);
       if (fixture === "fix-verified") {
         await go(page, "Why the PDF is cut off");
         await page.waitForTimeout(300);
-        assert.match(await chosen(page), /Memory/);
+        assert.equal(await chosen(page), "Memory");
       }
       await startNew(page);
       await page.waitForTimeout(400);
-      assert.match(await chosen(page), /Memory/);
+      assert.equal(await chosen(page), "Memory");
       await box(page).fill("Tidy the notes");
       await page.keyboard.press("Enter");
       await page.getByRole("region", { name: "Conversation" }).getByText("Tidy the notes").waitFor();
       assert.equal(await page.evaluate(() => window.__gone), 0, "the panel left the screen");
-    }, { expected: /EventSource|Failed to load resource/ });
+    }, { expected: quiet });
   }
 }
+
 export async function side() {
-  await edges();
+  await corner();
+  await still();
   await room();
+  await escape();
+  await words();
+  await remembered();
+  await unpicked();
   await coordinator();
   await beside();
 }
