@@ -47,6 +47,8 @@ All notable changes to this project are documented here. The format follows
   yet, and what it writes is there. The wrap-up and the run's routes no longer merge or discard such copies.
 - **A second run in the same folder starts at once.** The "is working in this folder" card and the wait are
   gone; the chat says in one line which run works there too, and that the result can include its changes.
+- **A pasted picture takes none of your words with it.** What you typed or said while it was being read stays,
+  and the paperclip is no longer greyed out while it works.
 - **Copy an answer or a block of code with one press.** Beside the answer's button it says quietly which model
   gave it, and in how long.
 - **You see what finished while you were away.** Its run has a dot in the list until you open it, also after a

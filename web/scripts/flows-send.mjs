@@ -204,6 +204,20 @@ export async function sending() {
     assert.equal(await page.getByRole("alert").count(), 0);
     assert.equal(await page.getByRole("button", { name: "Remove shot.png" }).count(), 0);
   });
+  await flow("a big pasted picture takes no words with it, and the paperclip is there while it works", "big-job", async (page) => {
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+    assert.ok(await page.getByRole("button", { name: "Add a picture" }).isEnabled(), "a picture can be added now too");
+    await box(page).click();
+    // He pastes and goes on talking while the picture is still being read.
+    await box(page).evaluate((el) => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(4_000_000)], "big.png", { type: "image/png" }));
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      document.execCommand("insertText", false, "make this one blue");
+    });
+    await page.getByRole("button", { name: "Remove big.png" }).waitFor();
+    assert.equal(await box(page).inputValue(), "make this one blue");
+  });
   await flow("an answer and a block of code are copied with one press, and the answer says which model gave it in how long", "fix-verified", async (page) => {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     const copied = () => page.evaluate(() => navigator.clipboard.readText());
