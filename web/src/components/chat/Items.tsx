@@ -1,11 +1,25 @@
 // The plain rows of the chat. Each is memoized, so streaming words redraw only the paragraph they belong to.
 import { memo } from "react";
 import { CircleAlert, Info, Reply } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { useUi } from "@/app/ui";
 import { Markdown } from "@/lib/markdown";
 import type { AskState, Item } from "@/lib/run-state";
 import { SKIPPED } from "@/lib/run-view";
 
-export const You = memo(function You({ item }: { item: Extract<Item, { kind: "you" }> }) {
+type Mine = Extract<Item, { kind: "you" }>;
+
+/** Only for a message that has not left for the engine yet. */
+function TakeBack({ item, sessionId }: { item: Mine; sessionId: string }) {
+  const { actions } = useUi();
+  return (
+    <Button variant="ghost" size="sm" title="Take it out of the queue and put it back into the message box" onClick={() => void actions.takeBack(sessionId, item.add!, item.text, item.images)}>
+      Take back
+    </Button>
+  );
+}
+
+export const You = memo(function You({ item, sessionId }: { item: Mine; sessionId: string }) {
   return (
     <div className="flex flex-col items-end gap-2">
       {item.images && (
@@ -18,7 +32,12 @@ export const You = memo(function You({ item }: { item: Extract<Item, { kind: "yo
         </ul>
       )}
       {item.text && <p className="max-w-[85%] rounded-2xl rounded-br-chip bg-track px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap">{item.text}</p>}
-      {item.waits && <p className="text-meta text-ink-2" title="The agent has not taken this in yet">Still waits</p>}
+      {item.waits && (
+        <div className="flex items-center gap-2 text-meta text-ink-2">
+          <span title="The agent has not taken this in yet">Waiting</span>
+          {item.held && item.add && <TakeBack item={item} sessionId={sessionId} />}
+        </div>
+      )}
     </div>
   );
 });

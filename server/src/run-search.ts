@@ -1,6 +1,7 @@
 import type { Store } from "./store.ts";
 import type { FleetEvent, SessionRec } from "./types.ts";
 import { flattenSearchText, searchSnippet } from "../../shared/search-text.ts";
+import { once } from "./run/heard.ts";
 
 export type RunSearchResult = {
   sessionId: string;
@@ -261,7 +262,7 @@ export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
       truncated = true;
     }
     let sessionFull = false;
-    for (const ev of events) {
+    for (const ev of once(events)) {
       if (eventsScanned >= maxTotalEvents) {
         truncated = true;
         break outer;

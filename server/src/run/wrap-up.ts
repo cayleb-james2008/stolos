@@ -1,6 +1,7 @@
 // "Wrap up" / "finish up" stop-expanding protocol (owner rule 2026-12-24):
 // save what is proven, report what is not, stop spawning new helpers or checks, and pin across compactions.
 import type { FleetEvent } from "../types.ts";
+import { once } from "./heard.ts";
 import type { FileChange } from "../snapshots.ts";
 import type { CheckFact } from "./proof.ts";
 
@@ -16,7 +17,7 @@ export function isWrapUpIntent(text?: string | null): boolean {
 
 /** True when any message, steer, or wrapup event in the session log pinned wrap-up mode. */
 export function hasWrapUpInLog(log: FleetEvent[]): boolean {
-  for (const ev of log) {
+  for (const ev of once(log)) {
     if (ev.type === "wrapup.done") return true;
     if ((ev.type === "user.message" || ev.type === "turn.steered") && isWrapUpIntent(String(ev.data?.text ?? ""))) {
       return true;

@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **A waiting message can be taken back** while it has not left for the agent yet; its words return to the box.
 - **Questions are harder to answer by accident.** Choices look like buttons, the message box is the one place for your
   own words (with several open, one card says it is the one they answer), and a question can be skipped.
 - **Stop stays.** While it works Stop is its own button left of Send, also with words in the box; Send never moves

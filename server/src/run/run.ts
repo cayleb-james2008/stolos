@@ -264,6 +264,15 @@ export class Run extends Session {
     return { ok: true };
   }
 
+  /** A message he added that still waits here goes back to him, and no engine hears of it. */
+  takeBack(id: string): { ok: boolean } {
+    const word = this.turn?.added.takeBack(id);
+    if (!word) throw Object.assign(new Error("It has already gone to the agent."), { status: 409 });
+    const at = this.turn!.words.lastIndexOf(word.said);
+    if (at >= 0) this.turn!.words.splice(at, 1);
+    return { ok: true };
+  }
+
   cancel(): { ok: boolean } {
     this.manual?.abort();
     const turn = this.turn;

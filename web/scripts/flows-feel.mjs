@@ -1,6 +1,6 @@
 // How it feels: what he does is answered at once, nothing jumps, and who asks for less movement gets none.
 import assert from "node:assert/strict";
-import { box, flow, go, server, steps } from "./flow-kit.mjs";
+import { box, flow, go, sent, server, steps } from "./flow-kit.mjs";
 
 export async function feel() {
   await flow("a check goes on while he looks at another run, and says that it is being stopped", "unchecked", async (page) => {
@@ -239,4 +239,33 @@ export async function feel() {
     assert.equal(posted("/prompt"), 1);
     assert.equal(posted("/cancel"), 1);
   });
+
+  await flow("a message that still waits here can be taken back into the box; one the agent has cannot", "fix-verified", async (page, calls) => {
+    const row = (text) => page.locator('[data-row="you"]').filter({ hasText: text });
+    const back = (text) => row(text).getByRole("button", { name: "Take back" });
+    await page.locator("[data-row]").first().waitFor();
+    server.emit("user.message", { text: "Work" });
+    server.emit("turn.started", { turnId: "k" });
+    server.emit("turn.steered", { text: "already with it", id: "k1" });
+    server.emit("turn.steered", { text: "also the cart", id: "k2" });
+    server.emit("turn.held", { turnId: "k", id: "k2" });
+    await back("also the cart").waitFor();
+    await row("also the cart").getByText("Waiting", { exact: true }).waitFor();
+    assert.equal(await back("already with it").count(), 0);
+    await box(page).fill("and soon");
+    await back("also the cart").click();
+    await row("also the cart").waitFor({ state: "detached" });
+    assert.deepEqual(sent(calls, "/takeback"), { id: "k2" });
+    await page.waitForFunction(() => document.activeElement?.value === "also the cart\nand soon");
+    // Gone meanwhile: the server says so, and nothing moves.
+    server.emit("turn.steered", { text: "too late", id: "k3" });
+    server.emit("turn.held", { turnId: "k", id: "k3" });
+    await page.route("**/takeback", (route) => route.fulfill({ status: 409, json: { error: "It has already gone to the agent." } }));
+    await back("too late").click();
+    await page.getByText("It has already gone to the agent.").first().waitFor();
+    assert.equal(await row("too late").count(), 1);
+    assert.equal(await box(page).inputValue(), "also the cart\nand soon");
+    server.emit("turn.taken", { ids: ["k3"] });
+    await back("too late").waitFor({ state: "detached" });
+  }, { expected: /Failed to load resource/ });
 }

@@ -63,7 +63,7 @@ function Under({ items, at, models, last }: { items: Item[]; at: number; models:
 function Row({ item, run, sessionId }: { item: Exclude<Item, { kind: "agent" }>; run: RunState; sessionId: string }) {
   switch (item.kind) {
     case "you":
-      return <You item={item} />;
+      return <You item={item} sessionId={sessionId} />;
     case "work":
       return <WorkLine item={item} sessionId={sessionId} />;
     case "fleet":

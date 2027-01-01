@@ -2,6 +2,7 @@
 // run, or work that proved itself after a check failed and the same check later passed.
 import type { FleetEvent } from "../types.ts";
 import type { FileChange } from "../snapshots.ts";
+import { once } from "../run/heard.ts";
 
 /** A later message of his: its number (the first request is 1), the files before and after it, what it changed
  *  and what the agent then said. */
@@ -40,7 +41,7 @@ function turnsOf(events: FleetEvent[]): { turns: Seen[]; checks: Check[]; agent:
   const checks: Check[] = [];
   const agent: { turn: number; at: number; text: string }[] = [];
   let at = 0;
-  for (const { type, data, at: when } of events) {
+  for (const { type, data, at: when } of once(events)) {
     if (type === "user.message") {
       turns.push({ id: String(data.turnId), said: String(data.text ?? ""), pictures: Array.isArray(data.images) && data.images.length > 0, reply: "", files: [], shared: false, ended: false, started: when, done: when, replies: [] });
       continue;

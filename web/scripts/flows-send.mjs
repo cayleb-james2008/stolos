@@ -163,7 +163,7 @@ export async function sending() {
     for (const words of ["Also the totals", "And in bold"]) {
       await box(page).fill(words);
       await box(page).press("Enter");
-      await row(words).getByText("Still waits").waitFor({ timeout: 400 });
+      await row(words).getByText("Waiting", { exact: true }).waitFor({ timeout: 400 });
     }
     assert.equal(await box(page).inputValue(), "");
     server.emit("turn.steered", { text: "Also the totals", id: "a1" });
@@ -173,8 +173,8 @@ export async function sending() {
     await page.waitForTimeout(200);
     assert.equal(await rows.filter({ hasText: /totals|bold/ }).count(), 2);
     server.emit("turn.taken", { ids: ["a1"] });
-    await row("Also the totals").getByText("Still waits").waitFor({ state: "detached" });
-    assert.equal(await row("And in bold").getByText("Still waits").count(), 1);
+    await row("Also the totals").getByText("Waiting", { exact: true }).waitFor({ state: "detached" });
+    assert.equal(await row("And in bold").getByText("Waiting", { exact: true }).count(), 1);
     await page.getByRole("button", { name: "Stop" }).click();
     // As the server does it: the old work has ended before what was left over starts again.
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
@@ -183,7 +183,7 @@ export async function sending() {
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
     await page.waitForTimeout(200);
     assert.equal(await row("And in bold").count(), 1);
-    assert.equal(await row("And in bold").getByText("Still waits").count(), 0);
+    assert.equal(await row("And in bold").getByText("Waiting", { exact: true }).count(), 0);
     await box(page).fill("One more");
     await box(page).press("Enter");
     // Bounded, so that a send that never leaves is said instead of holding up every flow after this one.

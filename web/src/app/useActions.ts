@@ -1,6 +1,8 @@
 // Everything he can ask the server to do. A failure is said once, in plain words.
 import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { api, errText, NoAnswer, sessionUrl } from "@/lib/api";
+import { setDraft } from "@/lib/drafts";
+import { toMessageBox } from "@/lib/hooks";
 import type { AppState, ConfigOption, ConnectionId, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 
 type Deps = {
@@ -118,6 +120,12 @@ export function useActions({ openId, running, asked, open, putSession, setState,
           : Promise.resolve(false),
       rename: (id: string, title: string) => post("Could not rename", "rename", { title }, id).then(() => refresh()),
       compact: (id: string) => post("Could not compact", "compact", {}, id),
+      /** A message that still waits comes back into the box, before what stands there. */
+      async takeBack(id: string, add: string, text: string, images: PromptImage[] = []): Promise<void> {
+        if (!(await post("Could not take it back", "takeback", { id: add }, id))) return;
+        setDraft(id, (now) => ({ text: [text, now.text].filter(Boolean).join("\n"), images: [...images, ...now.images] }));
+        requestAnimationFrame(toMessageBox);
+      },
       remove: (id: string) =>
         attempt("Could not delete the run", async () => {
           await api(sessionUrl(id, "remove"), {});
