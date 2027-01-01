@@ -1,4 +1,4 @@
-// Empty state before any run is open: live project auto-routing, immediate pickers, and clean zero-project start.
+// No run is open: the message box all the same. His first words start one in the folder they name, else in this project.
 import { useState, type ReactNode } from "react";
 import { Composer } from "@/components/chat/Composer";
 import type { PendingChoice } from "@/components/chat/Pickers";
@@ -18,7 +18,6 @@ export function NoRunView({
   projects,
   defaultModel,
   connections,
-  onNewRun,
   onAddProject,
   onState,
   onOpenFresh,
@@ -30,7 +29,6 @@ export function NoRunView({
   projects: ProjectRec[];
   defaultModel?: { connection: ConnectionId; model: string; effort?: string } | null;
   connections: Connections;
-  onNewRun: (projectId: string) => void;
   onAddProject: () => void;
   onState: (next: AppState) => void;
   onOpenFresh: (session: SessionRec, text: string, images: PromptImage[]) => Promise<boolean>;
@@ -44,8 +42,8 @@ export function NoRunView({
 
   const startTarget = useStartTarget({
     sessionId: FRESH,
-    enabled: !opening && !project,
-    current: null,
+    enabled: !opening,
+    current: project ? { name: project.name, path: project.path } : null,
   });
 
   const handlePending = (next: PendingChoice) => {
@@ -53,11 +51,11 @@ export function NoRunView({
     setPending(next);
   };
 
-  // Resolve target folder via /api/projects/for before creating any session; only fall back to no-project when unmatched.
+  // The folder is asked for before there is a run, so that it starts in the right one.
   const sendFresh = async (text: string, images: PromptImage[]): Promise<boolean> => {
     try {
       const found = await startTarget.resolve(text);
-      let projectId: string | undefined;
+      let projectId = project?.id;
       if (found) {
         let dest = projects.find((p) => sameFolder(p.path, found.path)) ?? null;
         if (!dest) {
@@ -101,26 +99,23 @@ export function NoRunView({
           onAdd={onAddProject}
         />
       )}
-      {!opening && (project
-        ? <Button size="md" variant="primary" onClick={() => onNewRun(project.id)}>New run</Button>
-        : (
-          <>
-            <div className="mt-5 w-full max-w-190 text-left">
-              <Composer
-                key="new"
-                session={null}
-                running={false}
-                options={[]}
-                connections={connections}
-                pending={pending}
-                onPending={handlePending}
-                onError={onError}
-                onSend={sendFresh}
-              />
-            </div>
-            <Button className="mt-4" size="md" variant="primary" onClick={onAddProject}>Add a project</Button>
-          </>
-        ))}
+      {!opening && (
+        <div className="mt-5 w-full max-w-190 text-left">
+          <Composer
+            key="new"
+            session={null}
+            folder={project?.id ?? null}
+            running={false}
+            options={[]}
+            connections={connections}
+            pending={pending}
+            onPending={handlePending}
+            onError={onError}
+            onSend={sendFresh}
+          />
+        </div>
+      )}
+      {!opening && !project && <Button className="mt-4" size="md" variant="primary" onClick={onAddProject}>Add a project</Button>}
       <div className="mt-4">{errorNote}</div>
     </div>
   );
