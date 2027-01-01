@@ -247,7 +247,7 @@ export class Runs {
     this.onAsked();
     const run = this.run(id);
     if (!run.idle) throw conflict("Wait for the run to finish before undoing.");
-    return run.alone(() => undo(this.trees(id), turnId, file));
+    return run.alone(() => undo(this.trees(id), turnId, file), true);
   }
 
   async close(id: string): Promise<void> {

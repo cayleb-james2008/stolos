@@ -8,7 +8,7 @@ import type { Outside } from "./outside.ts";
 import { askCheck, type TurnGrant } from "./permission.ts";
 import { boxOf } from "./launch.ts";
 import { modeOf } from "./mode.ts";
-import type { About } from "./folders.ts";
+import { besideLine, type About } from "./folders.ts";
 import type { Turn, TurnHost } from "./turn.ts";
 import { commandOf, exitOf, isShell, type CardChange } from "./cards.ts";
 import { looksLikeCheck } from "../checks.ts";
@@ -199,16 +199,18 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
     get project() { return projectPath(); },
     folder: async (signal) => {
       const existingWt = deps.rec().worktree;
-      if (existingWt?.path && fs.existsSync(existingWt.path)) {
-        const rel = await shared.folders.take(existingWt.path, deps.about, signal);
-        if (rel) rel.worktree = existingWt;
-        return rel;
-      }
-      return shared.folders.takeOrWorktree(baseFolder(), deps.rec().id, deps.about, signal, asks, (wt) => {
-        const updated = shared.store.updateSession(deps.rec().id, { worktree: wt });
-        deps.emit("worktree.ready", { ...wt, dirty: false });
-        if (updated) deps.emit("session.updated", { session: updated });
-      });
+      const own = existingWt?.path && fs.existsSync(existingWt.path) ? existingWt : undefined;
+      const release = own
+        ? await shared.folders.take(own.path, deps.about, signal)
+        : await shared.folders.takeOrWorktree(baseFolder(), deps.rec().id, deps.about, signal, (wt) => {
+            const updated = shared.store.updateSession(deps.rec().id, { worktree: wt });
+            deps.emit("worktree.ready", { ...wt, dirty: false });
+            if (updated) deps.emit("session.updated", { session: updated });
+          });
+      if (release && own) release.worktree = own;
+      const beside = release && besideLine(release.others);
+      if (beside) deps.emit("notice", { text: beside, tone: "info" });
+      return release;
     },
     snapshots: shared.snapshots,
     get box() { return boxOf(shared, deps.rec(), projectPath()); },

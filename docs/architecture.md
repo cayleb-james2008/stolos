@@ -159,9 +159,10 @@ paid plan that is used up also goes on only with a free model. Your default mode
 
 A second run on a committed git repo automatically isolates in its own worktree under `~/Work/scratch/worktrees/`
 (`run/worktrees.ts`), so both runs work cleanly in parallel without collisions and merge back only when proven. In a
-non-git or uncommitted folder, a second run waits for the first and asks whether to start anyway; if you say so,
-both work in it at once: both results name the other run (`shared`), Undo is left out except for lost
-files that no snapshot holds, neither repairs a check that broke, and practice leaves such turns out.
+non-git or uncommitted folder both work in it at once, and the second one's chat says so in one line: both
+results name the other run (`shared`), Undo is left out except for lost files that no snapshot holds, neither
+repairs a check that broke, and practice leaves such turns out. No run waits for another, except for the moment
+in which Undo puts files back (`run/folders.ts`).
 
 ## Practice
 
@@ -223,7 +224,7 @@ All paths are under `server/src/`.
 | `run/runs.ts`, `run/run.ts`, `run/session.ts` | All runs, one run, its state between turns. |
 | `run/turn.ts`, `run/evidence.ts`, `run/proof.ts` | The turn loop and what counts as proof. |
 | `run/compare.ts`, `run/old-tests.ts`, `run/manual.ts` | New or old failure, old tests, "Check now". |
-| `run/folders.ts` | One run at a time in a folder, unless you let two. |
+| `run/folders.ts` | Who works in which folder: nobody waits, and each result names who else was there. |
 | `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `rpc.ts`, `lines.ts` | The engine of a run, its box, `fx` over ACP. |
 | `run/run-children.ts` | Ends the programs a run started in "Whole computer", which can leave its process group. |
 | `claude/engine.ts`, `claude/launch.ts`, `claude/wire.ts` | Your Claude Code as the engine. |

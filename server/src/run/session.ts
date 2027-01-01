@@ -240,17 +240,17 @@ export abstract class Session {
     else this.scheduleIdle();
   }
 
-  /** How this run is named to another one that waits for its folder. */
-  protected about = () => ({ title: this.rec().title, asking: this.asks.size > 0 });
+  /** How this run is named to another one in its folder. */
+  protected about = () => this.rec().title;
 
-  /** Work on the project's files with nobody else in them; refused when somebody is. */
-  async alone<T>(work: () => Promise<T>): Promise<T> {
+  /** Work on the project's files that begins only with nobody else in them. With `shut` nobody comes in meanwhile. */
+  async alone<T>(work: () => Promise<T>, shut = false): Promise<T> {
     const folder = this.agent.project().path;
     const other = this.shared.folders.blocker(folder);
-    if (other) throw conflict("\"" + other.title + "\" is working in this folder. Try again when it has finished.");
+    if (other) throw conflict("\"" + other + "\" is working in this folder. Try again when it has finished.");
     this.busy++;
     const job = (async () => {
-      const release = await this.shared.folders.take(folder, this.about);
+      const release = await this.shared.folders.take(folder, this.about, undefined, shut);
       try {
         return await work();
       } finally {

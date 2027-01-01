@@ -42,6 +42,8 @@ All notable changes to this project are documented here. The format follows
   at its end. With Tab and the arrows, Space and Enter press buttons as before.
 - **What you say while a question waits is the answer to it,** the oldest question first. It stands on the
   card. A card that asks for your yes takes no words; what you send then is added to the work as before.
+- **A second run in the same folder starts at once.** The "is working in this folder" card and the wait are
+  gone; the chat says in one line which run works there too, and that the result can include its changes.
 - **Stop no longer swallows what you added.** A message typed while it works stands in the chat at once and
   says "Still waits" until the agent has it. If you press Stop first, it goes out by itself as your next
   message; before, it sat there until you wrote something else.
