@@ -69,6 +69,14 @@ for (const status of ["running", "attention"]) {
   });
 }
 
+test("update-live does not wait for a chat in OpenCode: that works on while Stolos starts again", async (t) => {
+  const c = await checkout(t);
+  c.publish({ VERSION: "new" });
+  write(c.w.at("state.json"), JSON.stringify({ sessions: [{ status: "running", inOpenCode: true }, { status: "attention", inOpenCode: true }, { status: "idle" }] }));
+  const res = c.update();
+  assert.equal(res.status, 0, res.all);
+  assert.deepEqual(c.daemon(), ["stop new", "serve new"]);
+});
 test("update-live refuses when it cannot read the state of a running daemon", async (t) => {
   const c = await checkout(t);
   write(c.w.at("state.json"), "not json");
