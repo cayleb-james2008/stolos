@@ -33,7 +33,7 @@ export async function still() {
     await wait(200);
     assert.deepEqual(await names(), ["Nils"]);
     await page.getByRole("region", { name: "Fleet", exact: true }).first().getByRole("button", { name: /Mara/ }).click();
-    await side.getByRole("button", { name: "Message Mara" }).waitFor();
+    await side.getByRole("button", { name: /Mara/, expanded: true }).waitFor();
     assert.deepEqual(await names(), ["Mara", "Nils"]);
   });
 
