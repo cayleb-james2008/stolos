@@ -1,5 +1,5 @@
 // Ctrl+K: one box that finds a run by its title or by what was said in it, a project, or an action.
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { FolderClosed, MessageSquare, Search as SearchIcon, type LucideIcon } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { arrowTo, OptionList, type Option } from "@/components/ui/OptionList";
@@ -15,31 +15,35 @@ type Hit = { sessionId: string; sessionTitle: string; seq: number; kind: string;
 // Reasoning is never shown on this screen, so it is not offered as a match either.
 const WHO: Record<string, string> = { Fleet: "Stolos", You: "You", Steer: "You", Proof: "Result", Plan: "Plan", Tool: "Step", Notice: "Notice" };
 
-/** What was said in runs, asked of the server a moment after he stops typing. */
-function useSaid(query: string): Hit[] {
-  const [hits, setHits] = useState<Hit[]>([]);
+/** What was said in runs, asked of the server a moment after he stops typing. `waiting` until it has answered. */
+function useSaid(query: string): { hits: Hit[]; waiting: boolean } {
+  const [got, setGot] = useState<{ query: string; hits: Hit[] }>({ query: "", hits: [] });
   useEffect(() => {
-    setHits([]);
     if (query.length < 2) return;
     let gone = false;
+    const give = (hits: Hit[]) => !gone && setGot({ query, hits });
     const timer = setTimeout(() => {
       api<{ results: Hit[] }>("/api/search/runs?limit=30&q=" + encodeURIComponent(query))
-        .then((r) => !gone && setHits(r.results.filter((h) => Object.hasOwn(WHO, h.kind))))
-        .catch(() => {});
+        .then((r) => give(r.results.filter((h) => Object.hasOwn(WHO, h.kind))))
+        .catch(() => give([]));
     }, 150);
     return () => {
       gone = true;
       clearTimeout(timer);
     };
   }, [query]);
-  return hits;
+  const answered = got.query === query;
+  return { hits: answered ? got.hits : [], waiting: query.length >= 2 && !answered };
 }
 
 function Search({ sessions, projects, commands, onRun, onProject, onClose }: Props & { onClose: () => void }) {
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
   const query = text.trim().toLowerCase();
-  const said = useSaid(query);
+  const { hits: said, waiting } = useSaid(query);
+  // Enter before there was anything to open: the first that comes is opened, unless he types on or leaves.
+  const [early, setEarly] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
   const match = (s: string) => s.toLowerCase().includes(query);
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
@@ -64,13 +68,19 @@ function Search({ sessions, projects, commands, onRun, onProject, onClose }: Pro
     onClose();
     e.run();
   };
+  useEffect(() => {
+    if (early !== query || !entries.length || !field.current?.closest("dialog")?.open) return;
+    setEarly(null);
+    pick(entries[0]);
+  }, [early, query, entries.length]);
   const onKeyDown = (e: KeyboardEvent) => {
     const next = arrowTo(e, "palette", picked, entries.length);
     if (next !== null) {
       setAt(next);
-    } else if (e.key === "Enter" && entries[picked] && !e.nativeEvent.isComposing) {
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      pick(entries[picked]);
+      if (entries[picked]) pick(entries[picked]);
+      else if (waiting) setEarly(query);
     }
   };
 
@@ -79,6 +89,7 @@ function Search({ sessions, projects, commands, onRun, onProject, onClose }: Pro
       <label className="flex h-13 shrink-0 items-center gap-3 border-b border-hairline px-5">
         <SearchIcon className="size-4 shrink-0 text-icon" aria-hidden="true" />
         <input
+        ref={field}
         autoFocus
         role="combobox"
         aria-expanded="true"
@@ -87,13 +98,13 @@ function Search({ sessions, projects, commands, onRun, onProject, onClose }: Pro
         aria-label="Search runs, projects and actions"
         placeholder="Search runs, projects and actions"
         value={text}
-        onChange={(e) => { setText(e.target.value); setAt(0); }}
+        onChange={(e) => { setText(e.target.value); setAt(0); setEarly(null); }}
         onKeyDown={onKeyDown}
         className="min-w-0 flex-1 bg-transparent text-[15px] outline-none pointer-coarse:text-base"
         />
       </label>
       <OptionList id="palette" label="Matches" options={entries} picked={picked} onMark={setAt} onPick={pick} className="max-h-[50dvh]" />
-      {!entries.length && <p className="px-5 pb-5 text-ink-2">Nothing matches.</p>}
+      {!entries.length && !waiting && <p className="px-5 pb-5 text-ink-2">Nothing matches.</p>}
     </>
   );
 }
@@ -107,9 +118,12 @@ type Props = {
 };
 
 export function Palette({ open, onClose, ...props }: Props & { open: boolean; onClose: () => void }) {
+  // Every opening starts with an empty field, also one that follows before the last one is gone.
+  const [seen, setSeen] = useState({ open, round: 0 });
+  if (seen.open !== open) setSeen({ open, round: seen.round + (open ? 1 : 0) });
   return (
     <Dialog open={open} onClose={onClose} label="Search" width={600} instant>
-      <Search {...props} onClose={onClose} />
+      <Search key={seen.round} {...props} onClose={onClose} />
     </Dialog>
   );
 }

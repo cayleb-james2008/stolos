@@ -158,4 +158,42 @@ export async function feel() {
     const passed = (Date.now() - began) / 1000;
     const shown = await time();
     assert.ok(Math.abs(shown - passed) <= 1.5, shown + " s shown after " + passed.toFixed(1) + " s");
-  });}
+  });
+
+  await flow("Enter in the search right after typing opens the first hit, also one only said in a run", "fix-verified", async (page) => {
+    const open = () => page.locator("[aria-current=true]").innerText();
+    const opened = (title) => page.waitForFunction((t) => document.querySelector("[aria-current=true]")?.textContent.startsWith(t), title, { timeout: 2000 });
+    const search = async (words) => {
+      await page.keyboard.press("Control+k");
+      await page.keyboard.type(words);
+      await page.keyboard.press("Enter");
+    };
+    await page.locator("[data-row]").first().waitFor();
+    await search("why the pdf");
+    await opened("Why the PDF");
+    await go(page, "Fix Sunday in the weekly report");
+    // No title, action or project says "overlaps": only what was said in that run, which the server is asked for.
+    await search("overlaps");
+    await opened("Why the PDF");
+    assert.equal(await page.getByRole("combobox", { name: /^Search/ }).count(), 0, "the search closed");
+    // Typing on after Enter takes that Enter back.
+    await go(page, "Fix Sunday in the weekly report");
+    const answers = [];
+    await page.route("**/api/search/runs*", (route) => { answers.push(route); });
+    await search("overlaps");
+    await page.keyboard.type(" and more");
+    await page.waitForTimeout(400);
+    for (const route of answers) await route.fulfill({ json: { results: [{ sessionId: "o1", sessionTitle: "Why the PDF is cut off", seq: 4, kind: "Fleet", snippet: "overlaps and more" }] } }).catch(() => {});
+    await page.getByRole("option", { name: /overlaps and more/ }).waitFor();
+    assert.match(await open(), /^Fix Sunday/);
+    await page.keyboard.press("Escape");
+    // So does leaving.
+    answers.length = 0;
+    await search("overlaps");
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Escape");
+    for (const route of answers) await route.fulfill({ json: { results: [{ sessionId: "o1", sessionTitle: "Why the PDF is cut off", seq: 4, kind: "Fleet", snippet: "overlaps" }] } }).catch(() => {});
+    await page.waitForTimeout(400);
+    assert.match(await open(), /^Fix Sunday/);
+  });
+}
