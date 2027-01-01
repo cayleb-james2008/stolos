@@ -184,7 +184,8 @@ export async function sending() {
     assert.equal(await row("And in bold").getByText("Still waits").count(), 0);
     await box(page).fill("One more");
     await box(page).press("Enter");
-    await answers.at(-1).fulfill({ status: 409, json: { error: "The run was closed." } });
+    while (answers.length < 3) await page.waitForTimeout(20);
+    await answers[2].fulfill({ status: 409, json: { error: "The run was closed." } });
     await page.getByRole("alert").getByText("Could not send: The run was closed.").waitFor();
     assert.equal(await box(page).inputValue(), "One more");
     assert.equal(await row("One more").count(), 0);

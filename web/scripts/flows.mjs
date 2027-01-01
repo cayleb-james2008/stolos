@@ -6,6 +6,7 @@ import { feel } from "./flows-feel.mjs";
 import { following } from "./flows-follow.mjs";
 import { sending } from "./flows-send.mjs";
 import { starting } from "./flows-start.mjs";
+import { talking } from "./flows-words.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
 import { screen } from "./flows-screen.mjs";
 
@@ -14,6 +15,7 @@ try {
   await following();
   await feel();
   await starting();
+  await talking();
   await screen();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {

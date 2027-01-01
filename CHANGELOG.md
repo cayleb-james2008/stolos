@@ -36,6 +36,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **What you say after a click lands in the message box.** Letters, spaces, Backspace and paste go to the end
+  of what is there, and no Space or Enter presses the button you clicked before. Menus and dialogs give the
+  keyboard back to the box when they close, Rename selects the old name, and a half-written message goes on
+  at its end. With Tab and the arrows, Space and Enter press buttons as before.
 - **Stop no longer swallows what you added.** A message typed while it works stands in the chat at once and
   says "Still waits" until the agent has it. If you press Stop first, it goes out by itself as your next
   message; before, it sat there until you wrote something else.

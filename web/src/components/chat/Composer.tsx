@@ -4,6 +4,7 @@ import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { Button, oneClick } from "@/components/ui/Button";
 import { useUi } from "@/app/ui";
 import { KEY } from "@/app/shortcuts";
+import { toMessageBox } from "@/lib/hooks";
 import { MAX_IMAGES, readImage } from "@/lib/images";
 import { errText } from "@/lib/api";
 import { FRESH, NO_DRAFT, setDraft, useDraft } from "@/lib/drafts";
@@ -37,9 +38,9 @@ export function Composer({ session, running, options, connections, onError, onSe
   const stops = running && empty;
   const slash = useSlash(text, (next) => put({ text: next, images }), root);
 
-  // The cursor is in the box when a run opens (not on a phone, where it would raise the keyboard).
+  // The cursor is at the end of what stands in the box when a run opens (not on a phone, where it would raise the keyboard).
   useEffect(() => {
-    if (session && window.matchMedia("(pointer: fine)").matches) box.current?.focus();
+    if (session && window.matchMedia("(pointer: fine)").matches) toMessageBox();
   }, [session?.id]);
 
   const send = async () => {
