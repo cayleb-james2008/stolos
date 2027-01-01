@@ -130,4 +130,33 @@ export async function talking() {
     await box(page).waitFor();
     await emptyBox(page);
   });
+
+  await flow("what he sends while a question waits is the answer, the oldest first, and stands once, on the card", "question", async (page, calls) => {
+    server.emit("ask", { id: "q2", kind: "question", from: "main", title: "And which colour?", options: [{ id: "Blue", label: "Blue", tone: "plain" }], freeText: true });
+    await page.getByText("And which colour?").first().waitFor();
+    for (const [words, id] of [["two columns please", "q1"], ["make it green", "q2"]]) {
+      await box(page).fill(words);
+      await box(page).press("Enter");
+      await page.getByText("You answered " + words).waitFor();
+      assert.deepEqual(calls.findLast(([p]) => p.endsWith("/answer"))[1], { id, choice: "reply", text: words });
+      assert.equal(await page.getByText(words).count(), 1, "once, on the card");
+      assert.equal(await box(page).inputValue(), "");
+    }
+    assert.ok(!calls.some(([p]) => /\/(steer|prompt)$/.test(p)));
+    // With nothing left to answer, what he says is added to the work.
+    await box(page).fill("and hurry");
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("and hurry").waitFor();
+    assert.equal(sent(calls, "/steer").text, "and hurry");
+  });
+
+  await flow("a card that asks for his yes takes no words: they are added to the work", "ask-diff", async (page, calls) => {
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+    await box(page).fill("and hurry");
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByText("and hurry").waitFor();
+    await page.waitForTimeout(200);
+    assert.ok(!calls.some(([p]) => p.endsWith("/answer")));
+    assert.equal(sent(calls, "/steer").text, "and hurry");
+  });
 }

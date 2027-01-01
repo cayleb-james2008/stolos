@@ -40,6 +40,8 @@ All notable changes to this project are documented here. The format follows
   of what is there, and no Space or Enter presses the button you clicked before. Menus and dialogs give the
   keyboard back to the box when they close, Rename selects the old name, and a half-written message goes on
   at its end. With Tab and the arrows, Space and Enter press buttons as before.
+- **What you say while a question waits is the answer to it,** the oldest question first. It stands on the
+  card. A card that asks for your yes takes no words; what you send then is added to the work as before.
 - **Stop no longer swallows what you added.** A message typed while it works stands in the chat at once and
   says "Still waits" until the agent has it. If you press Stop first, it goes out by itself as your next
   message; before, it sat there until you wrote something else.

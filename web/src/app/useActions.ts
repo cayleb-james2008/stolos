@@ -6,6 +6,8 @@ import type { AppState, ConfigOption, ConnectionId, ProjectRec, PromptImage, Ses
 type Deps = {
   openId: string | null;
   running: MutableRefObject<boolean>;
+  /** The questions that wait for words of his, by id. */
+  asked: MutableRefObject<string[]>;
   open: (id: string | null) => Promise<void>;
   putSession: (s: SessionRec) => void;
   setState: Dispatch<SetStateAction<AppState | null>>;
@@ -18,7 +20,7 @@ type Deps = {
   onError: (text: string) => void;
 };
 
-export function useActions({ openId, running, open, putSession, setState, refresh, setConfig, say, stopping, onError }: Deps) {
+export function useActions({ openId, running, asked, open, putSession, setState, refresh, setConfig, say, stopping, onError }: Deps) {
   return useMemo(() => {
     /** Run a request; true when it worked. */
     const attempt = async (what: string, work: () => Promise<unknown>): Promise<boolean> => {
@@ -40,6 +42,9 @@ export function useActions({ openId, running, open, putSession, setState, refres
         await open(r.session.id);
       });
 
+    const answer = (id: string, choice: string, text?: string) => post("Could not answer", "answer", { id, choice, ...(text ? { text } : {}) });
+    /** Questions he has answered, before the server says so. */
+    const answering = new Set<string>();
     /** `steer`: added to the work that is running. */
     const deliver = async (id: string, clean: string, images: PromptImage[], steer = false): Promise<boolean> => {
       const settle = say(id, clean, images, steer);
@@ -61,6 +66,14 @@ export function useActions({ openId, running, open, putSession, setState, refres
         const rename = /^\/rename\s+(.+)$/.exec(clean);
         if (rename) return post("Could not rename", "rename", { title: rename[1] });
         if (!openId) return false;
+        // What he says while a question waits is the answer to it. Words with a picture go as a message.
+        const question = images.length ? undefined : asked.current.find((id) => !answering.has(id));
+        if (question) {
+          answering.add(question);
+          const heard = await answer(question, "reply", clean);
+          if (!heard) answering.delete(question);
+          return heard;
+        }
         return deliver(openId, clean, images, running.current);
       },
       /** Sends his first words to a run the start screen has just picked. */
@@ -75,7 +88,7 @@ export function useActions({ openId, running, open, putSession, setState, refres
         if (!(await post("Could not stop", "cancel"))) stopping(openId, false);
       },
       // Words of his own are the choice "reply".
-      answer: (id: string, choice: string, text?: string) => post("Could not answer", "answer", { id, choice, ...(text ? { text } : {}) }),
+      answer,
       undo: (turnId: string) => post("Could not undo", "undo", { turnId }),
       check: () => post("Could not run the check", "check"),
       /** A server the agent started answers only inside its box until its port is opened. */

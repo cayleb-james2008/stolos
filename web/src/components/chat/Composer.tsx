@@ -14,10 +14,12 @@ import { useSlash } from "./useSlash.tsx";
 import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 
-export function Composer({ session, running, options, connections, onError, onSend, pending, onPending }: {
+export function Composer({ session, running, question, options, connections, onError, onSend, pending, onPending }: {
   /** Null only before there is a run at all: the first words make one. */
   session: SessionRec | null;
   running: boolean;
+  /** A question waits for words of his: what he sends is the answer. */
+  question?: boolean;
   options: ConfigOption[];
   connections: Connections;
   onError: (text: string) => void;
@@ -120,7 +122,7 @@ export function Composer({ session, running, options, connections, onError, onSe
         {...slash.field}
         onPaste={onPaste}
         aria-label="Message"
-        placeholder={running ? "Add something while it works" : "Say what you want done"}
+        placeholder={question ? "Your answer" : running ? "Add something while it works" : "Say what you want done"}
         className="block max-h-56 min-h-12 w-full resize-none bg-transparent px-3 pt-3 pb-2 text-[15px] leading-6 outline-none [field-sizing:content] pointer-coarse:text-base"
       />
       <div className="flex items-center gap-0.5">
