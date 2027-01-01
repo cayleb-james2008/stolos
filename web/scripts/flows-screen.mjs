@@ -78,7 +78,7 @@ export async function screen() {
     const gained = new Set();
     await panel(page);
     await clickAround(page, page.getByRole("main"), 20, gained);
-    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await clickAround(page, page.getByRole("dialog", { name: "Settings" }), 20, gained);
     await page.getByRole("button", { name: "Close" }).click();
     await page.getByRole("dialog", { name: "Settings" }).waitFor({ state: "detached" }).catch(() => {});
@@ -98,7 +98,7 @@ export async function screen() {
     await page.route("**/files/tree*", (r) => r.fulfill({ json: { entries: [{ name: "README.md", path: "README.md", kind: "file" }] } }));
     await page.route("**/files/read*", (r) => r.fulfill({ json: { path: "README.md", masked: false, binary: false, truncated: false, size: 4, content: "one\n" } }));
     await page.evaluate(() => localStorage.clear());
-    const settings = () => page.getByRole("button", { name: "Settings" }).click();
+    const settings = () => page.getByRole("button", { name: "Settings", exact: true }).click();
     const files = async () => {
       await tool(page, "Files");
       await page.getByRole("button", { name: "README.md" }).click();
@@ -169,7 +169,7 @@ export async function screen() {
     await page.evaluate(() => localStorage.clear());
   });
 
-  await flow("by mouse, in a box that stays inside a short window and does not jump", "fix-verified", async (page, calls) => {
+  await flow("by mouse in three clicks, in a box that stays inside a short window and does not jump", "fix-verified", async (page, calls) => {
     await page.setViewportSize({ width: 1280, height: 640 });
     await page.getByRole("button", { name: /^Model:/ }).click();
     const picker = page.locator("#model-menu");
@@ -181,14 +181,13 @@ export async function screen() {
     await search.fill("sol");
     assert.deepEqual(await picker.boundingBox(), shown, "the picker jumps as he types");
     await search.fill("");
-    // A level picked by mouse is all he came for: the menu closes, and the model is a second visit.
+    // A level and then a model, in one opening.
     await page.getByRole("radio", { name: "Medium" }).click();
-    await picker.waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: /^Model:/ }).click();
     await page.getByRole("option", { name: /GPT-6 Sol/ }).click();
     await page.waitForTimeout(200);
     const last = calls.filter(([p]) => p.endsWith("/model")).at(-1)[1];
     assert.deepEqual(last, { connection: "chatgpt", model: "gpt-6-sol", effort: "medium" });
+    await page.mouse.click(5, 5);
     await picker.waitFor({ state: "hidden" });
     await page.evaluate(() => localStorage.clear());
   });

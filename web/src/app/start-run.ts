@@ -12,6 +12,8 @@ type Deps = {
   session: SessionRec | null;
   projects: ProjectRec[];
   sessions: SessionRec[];
+  /** His words go to another run than the one on the screen: what he chose there goes with them. */
+  moved?: (from: string, to: string) => void;
   /** The model he picked last. */
   model: AppState["settings"]["model"];
   /** Takes the state the server sent with a newly added folder. */
@@ -52,6 +54,7 @@ export async function startRun(deps: Deps, text: string, images: PromptImage[]):
     }
     // One that waited unused has the model of the day it was made.
     if (blank) await takeLast(blank, deps.model).catch(() => {});
+    if (session && id !== session.id) deps.moved?.(session.id, id);
     await deps.open(id);
     const ok = await deps.sendTo(id, text, images);
     // Back where he was, so his words come back into the box he sees.

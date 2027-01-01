@@ -1,19 +1,24 @@
 // What the terminal keeps for each run, and how it shows what a command wrote: there is no terminal behind it, so
 // control codes are taken out, four colours stay, and a line that was rewritten shows its last state.
-export type TermLine = { id: number; stream: "stdout" | "stderr" | "input" | "info"; text: string; /** The command of this line, by the name it was sent under. */ job?: number };
+export type TermLine = { id: number; stream: "stdout" | "stderr" | "input" | "info"; text: string; /** The command of this line, by the name it was sent under. */ job?: number; /** He ended it. */ stopped?: boolean };
 /** A command the shell has: it runs once it has a time it began, and waits until then. */
 export type Job = { n: number; command: string; startedAt?: number };
 export type Tone = "" | "good" | "bad" | "warn" | "blue";
-/** `seen` is the number of the last thing of this shell that is in `lines`. */
-export type Kept = { lines: TermLine[]; cmd: string; history: string[]; at: number; pid: number | null; seen: number };
+/** `seen` is the number of the last thing of this shell that is in `lines`. `running` is the command that runs, and
+ *  `asked` those he has told to stop. */
+export type Kept = { lines: TermLine[]; cmd: string; history: string[]; at: number; pid: number | null; seen: number; running?: number; asked: number[] };
 
 const kept = new Map<string, Kept>();
 /** The output, the half-typed command and the history of one run's terminal. It outlasts the drawer. */
 export function keptFor(run: string): Kept {
   let found = kept.get(run);
-  if (!found) kept.set(run, (found = { lines: [], cmd: "", history: [], at: -1, pid: null, seen: 0 }));
+  if (!found) kept.set(run, (found = { lines: [], cmd: "", history: [], at: -1, pid: null, seen: 0, asked: [] }));
   return found;
 }
+
+/** The lines of these commands say that he stopped them. */
+export const stoppedLines = (lines: TermLine[], jobs: (number | undefined)[]): TermLine[] =>
+  lines.map((line) => (line.job && jobs.includes(line.job) ? { ...line, stopped: true } : line));
 
 const MOST = 200_000;
 const PART = 8_000;

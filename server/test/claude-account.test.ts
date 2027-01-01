@@ -36,7 +36,7 @@ test("signed out, missing or broken: one sentence says what to do", async (t) =>
   const data = world(t, { FAKE_CLAUDE: "signed-out" });
   const out = await new ClaudeAccount(data).plan();
   assert.deepEqual([out.state, out.models.length, out.missing], ["signed-out", 0, undefined]);
-  assert.match(out.note!, /^Run `claude` in a terminal and sign in there/);
+  assert.match(out.note!, /^Claude is signed out\. Open a terminal, type claude, press Enter and sign in there\.$/);
   process.env.FAKE_CLAUDE = "broken";
   const broken = await new ClaudeAccount(data).plan();
   assert.equal(broken.state, "error");

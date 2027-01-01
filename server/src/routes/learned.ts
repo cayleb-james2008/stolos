@@ -7,7 +7,7 @@ const TRIGGER_MESSAGES: Record<string, string> = {
   already_running: "A learning pass is already running.",
   practice_off: "Turn learning on first.",
   working: "Waiting for the current run to finish.",
-  box_unavailable: "Sandbox is unavailable.",
+  box_unavailable: "Practice cannot run on this computer.",
   closed: "Learning is stopped.",
 };
 

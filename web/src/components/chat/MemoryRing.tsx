@@ -20,7 +20,7 @@ export function MemoryRing({ sessionId, running }: { sessionId: string | null; r
   const [summing, setSumming] = useState<string | null>(null);
   if (!sessionId || !use) return null;
   const percent = Math.min(100, Math.round((use.used / use.size) * 100));
-  const words = percent + "% of its memory is full. When it is full it sums up and goes on.";
+  const words = percent + "% of its memory is full. When it is full the chat is summed up and it goes on.";
   const why = running ? "It is working. It can sum up when it is done." : summing === sessionId ? "It is summing up now." : null;
   const sum = () => {
     setSumming(sessionId);
@@ -39,8 +39,8 @@ export function MemoryRing({ sessionId, running }: { sessionId: string | null; r
       {(close) => (
         <div className="w-64 space-y-2 p-2">
           <p className="font-medium tabular-nums">{percent}% full: {count(use.used)} of {count(use.size)} tokens</p>
-          <p className="text-meta text-ink-2">When it is full it sums up what was said and goes on.</p>
-          <Button size="md" disabled={why !== null} onClick={() => { close(); sum(); }}>Sum up now</Button>
+          <p className="text-meta text-ink-2">When it is full the chat is summed up and it goes on.</p>
+          <Button size="md" disabled={why !== null} onClick={() => { close(); sum(); }}>Sum up this chat</Button>
           {why && <p className="text-xs text-ink-3">{why}</p>}
         </div>
       )}

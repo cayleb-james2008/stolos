@@ -24,7 +24,7 @@ export async function drawersAndPanels() {
     await page.getByText(/hidden to protect secrets/i).waitFor();
     await page.keyboard.press("Control+Backquote");
     await page.getByText("boxed-ok").waitFor();
-    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Terminal command");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") !== "Terminal command");
     await page.keyboard.press("Control+Shift+G");
     await on("Changes");
     await page.getByText("Nothing has changed since the last commit.").waitFor();

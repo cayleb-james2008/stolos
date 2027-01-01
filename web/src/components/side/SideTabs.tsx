@@ -3,7 +3,7 @@
 import { useRef, type KeyboardEvent } from "react";
 import { Brain, Eye, FileDiff, FolderTree, Terminal, Users } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { cursorTo } from "@/app/useSide";
+import { backToWords } from "@/app/useSide";
 import { KEY } from "@/app/shortcuts";
 import type { SideTab } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -51,7 +51,7 @@ export function SideTabs({ tab, counts, asks, onTab }: {
             aria-controls="side-tabpanel"
             tabIndex={tab === id ? 0 : -1}
             // A click of the mouse or a finger: his next words are for the work, not for the row of tabs.
-            onClick={(e) => { onTab(id); if (e.detail) cursorTo(id); }}
+            onClick={(e) => { onTab(id); if (e.detail) backToWords(); }}
             onKeyDown={(e) => onKeyDown(e, i)}
             className={cn("relative flex h-7 min-w-0 items-center justify-center rounded-chip text-meta font-medium transition-colors duration-(--press) pointer-coarse:h-10", COUNTED.includes(id) && "@min-[370px]:pr-4", tab === id ? "bg-surface text-ink shadow-sheet" : "text-ink-2 hover:text-ink")}
           >

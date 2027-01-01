@@ -13,12 +13,6 @@ import { MemoryTab, type Lessons } from "./MemoryTab.tsx";
 import { SideButton } from "./SideButton.tsx";
 import { SideTabs } from "./SideTabs.tsx";
 
-/** What he most likely opens the side for. */
-export function tabFor(run: RunState): SideTab {
-  const crew = pendingAsks(run).length || Object.keys(run.helpers).length || run.plan.length || run.swarmPosts.length;
-  return !crew && run.changes[run.turnId]?.files.length ? "changes" : "fleet";
-}
-
 export function Panel({ sessionId, run, tab, onTab, helper, onHelper, onClose, previewBase, vaultPath, lessons }: {
   /** Null before there is a run. */
   sessionId: string | null;

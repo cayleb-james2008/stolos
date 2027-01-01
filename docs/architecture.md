@@ -306,7 +306,7 @@ POST bodies must be `application/json`.
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/git/diff`, `/terminal/stream` |
-| `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `takeback`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/interrupt`, `terminal/give`, `terminal/stop` |
+| `/api/sessions/:id/` | POST `warm`, `again`, `seen`, `prompt`, `steer`, `takeback`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/interrupt`, `terminal/give`, `terminal/stop` |
 | `/api/front` | POST `{window, front}`: whether that page is in front. `window` is the name it opened `/api/events?window=` with. |
 
 ## Your data

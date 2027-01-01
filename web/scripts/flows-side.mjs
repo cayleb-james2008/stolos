@@ -107,28 +107,28 @@ async function still() {
 }
 
 async function room() {
-  await flow("the list keeps its width, the chat gives way to 640 px, then the side to 360 px, and the list pulled wider takes from both", "fix-verified", async (page) => {
+  await flow("the list he dragged keeps its width, the chat gives way to 640 px, then the side to 360 px, and the list pulled wider takes from both", "fix-verified", async (page) => {
     await fresh(page, 1700, 1000);
     const shut = await widths(page);
     await panel(page);
     await settle(page);
     assert.deepEqual(await widths(page), { list: shut.list, chat: shut.chat - 480 + 8, side: 480 });
-    for (const [width, chat, side] of [[1350, 640, 448], [1280, 640, 378], [1262, 640, 360]]) {
+    for (const [width, list, chat, side] of [[1350, 300, 640, 404], [1306, 300, 640, 360], [1280, 274, 640, 360], [1262, 256, 640, 360]]) {
       await page.setViewportSize({ width, height: 1000 });
       await settle(page);
-      assert.deepEqual(await widths(page), { list: shut.list, chat, side }, "at " + width);
+      assert.deepEqual(await widths(page), { list, chat, side }, "at " + width);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     }
     for (const name of ["Files", "Preview", "Terminal"]) {
       await tab(page, name).click();
       await settle(page);
-      assert.equal((await widths(page)).list, shut.list, name + " squeezed the list");
+      assert.equal((await widths(page)).list, 256, name + " squeezed the list");
     }
     await page.setViewportSize({ width: 1350, height: 1000 });
     await settle(page);
     // The chat is at its least: the side gives the list what it has above its own.
     await drag(page, "Resize the run list", 100);
-    assert.deepEqual(await widths(page), { list: shut.list + 88, chat: 640, side: 360 });
+    assert.deepEqual(await widths(page), { list: shut.list + 44, chat: 640, side: 360 });
     await page.getByRole("separator", { name: "Resize the run list" }).dblclick();
     await page.setViewportSize({ width: 1700, height: 1000 });
     await settle(page);
@@ -186,15 +186,13 @@ async function escape() {
 }
 
 async function words() {
-  await flow("after a click on a tab his next words go into the message box, into the command line on Terminal", "fix-verified", async (page) => {
+  await flow("after a click on any tab, also Terminal, his next words go into the message box", "fix-verified", async (page) => {
     await fresh(page, 1700);
     await panel(page);
     for (const name of [...TABS, "Terminal", "Terminal", "Preview"]) {
       await tab(page, name).click();
-      const into = name === "Terminal" ? "Terminal command" : "Message";
-      await page.waitForFunction((into) => document.activeElement?.getAttribute("aria-label") === into, into).catch(async () => assert.fail(name + ": the cursor is in " + (await focused(page))));
-      await page.waitForTimeout(100);
-      assert.equal(await focused(page), into, name + ": the cursor was taken");
+      await page.waitForTimeout(150);
+      assert.equal(await focused(page), "Message", name + " took the cursor");
     }
   }, { expected: quiet });
 }
@@ -217,15 +215,17 @@ async function remembered() {
 }
 
 async function unpicked() {
-  await flow("a tab he never picked does not follow him: a run he has not seen shows what it is about", "fix-verified", async (page) => {
+  await flow("a tab he never picked does not follow him: a run he never chose in shows Fleet", "fix-verified", async (page) => {
     await fresh(page, 1700);
     await panel(page);
-    assert.equal(await chosen(page), "Changes");
+    assert.equal(await chosen(page), "Fleet");
+    await tab(page, "Memory").click();
     await go(page, "Why the PDF is cut off");
     await settle(page);
+    assert.equal(await chosen(page), "Fleet");
     await go(page, "Fix Sunday in the weekly report");
     await settle(page);
-    assert.equal(await chosen(page), "Changes");
+    assert.equal(await chosen(page), "Memory");
     await page.getByRole("navigation").getByRole("button", { name: "New run", exact: true }).first().click();
     await settle(page);
     assert.equal(await chosen(page), "Fleet");
@@ -264,25 +264,25 @@ async function beside() {
   });
   const startNew = (page) => page.getByRole("navigation").getByRole("button", { name: "New run", exact: true }).first().click();
   for (const [how, fixture] of [["opened by hand", "fix-verified"], ["that came by itself", "big-job"]]) {
-    await flow("a side panel " + how + " keeps the tab he chose, and stays through New run", fixture, async (page) => {
+    await flow("a side panel " + how + " keeps each run its own tab, and stays through New run", fixture, async (page) => {
       await page.evaluate(() => localStorage.clear());
-      await page.reload();
-      await page.locator("textarea").waitFor();
+      await page.reload().then(() => page.locator("textarea").waitFor());
       if (fixture === "fix-verified") await panel(page);
-      await aside(page).waitFor();
-      await tab(page, "Memory").click();
+      await aside(page).waitFor().then(() => tab(page, "Memory").click());
       await watch(page);
       if (fixture === "fix-verified") {
         await go(page, "Why the PDF is cut off");
         await page.waitForTimeout(300);
-        assert.equal(await chosen(page), "Memory");
+        assert.equal(await chosen(page), "Fleet");
       }
       await startNew(page);
       await page.waitForTimeout(400);
-      assert.equal(await chosen(page), "Memory");
+      assert.equal(await chosen(page), "Fleet"); // a run he never chose in
+      await tab(page, "Memory").click();
       await box(page).fill("Tidy the notes");
       await page.keyboard.press("Enter");
       await page.getByRole("region", { name: "Conversation" }).getByText("Tidy the notes").waitFor();
+      assert.equal(await chosen(page), "Memory", "the first message moved the tab");
       assert.equal(await page.evaluate(() => window.__gone), 0, "the panel left the screen");
     }, { expected: quiet });
   }

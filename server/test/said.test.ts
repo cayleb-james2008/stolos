@@ -17,8 +17,8 @@ test("freeing up memory says at once that it began, and then that it is done", {
   await f.until(() => f.of("notice").length > before, "the first line", 2000);
   await asked;
   assert.deepEqual(f.of("notice").slice(before).map((n) => [n.text, n.about, Boolean(n.summed)]), [
-    ["Freeing up its memory.", "memory", false],
-    ["Its memory is freed up.", "memory", true],
+    ["Summing up the chat so it can go on.", "memory", false],
+    ["Summed up. It goes on from here.", "memory", true],
   ]);
 });
 

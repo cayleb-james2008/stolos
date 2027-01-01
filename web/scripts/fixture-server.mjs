@@ -147,6 +147,11 @@ export function fixtureServer() {
       if (action === "helpers") return { steps: base.helperSteps[decodeURIComponent(name)] || [] };
     }
     if (action === "attach") return { configOptions: base.config };
+    if (action === "again") {
+      const session = sessions.find((s) => s.id === id);
+      Object.assign(session, { updatedAt: Date.now() });
+      emit("session.updated", { session }, id);
+    }
     if (action === "seen") {
       const session = sessions.find((s) => s.id === id);
       Object.assign(session, { unseen: false });
@@ -175,9 +180,9 @@ export function fixtureServer() {
     if (action === "takeback") emit("turn.withdrawn", { id: body.id }, id);
     // As the real one: it says that it began, and answers when it is done.
     if (action === "compact") {
-      emit("notice", { text: "Freeing up its memory.", tone: "info", about: "memory" }, id);
+      emit("notice", { text: "Summing up the chat so it can go on.", tone: "info", about: "memory" }, id);
       await new Promise((resolve) => setTimeout(resolve, 1200));
-      emit("notice", { text: "Its memory is freed up.", tone: "info", about: "memory", summed: true }, id);
+      emit("notice", { text: "Summed up. It goes on from here.", tone: "info", about: "memory", summed: true }, id);
     }
     if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" }, id);
     // As the real one: it answers when the check is over.

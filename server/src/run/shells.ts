@@ -70,7 +70,7 @@ export class Shells {
       const cmd = boxCommand({ project: cwd, tmp, control, env: { TERM: "xterm-256color" } }, ["/bin/bash", "--noprofile", "--norc"]);
       fs.rmSync(control, { force: true });
       proc = spawn(cmd.command, cmd.args, { stdio: ["pipe", "pipe", "pipe"] });
-      if (!proc.pid) throw new Error("Could not start sandboxed shell");
+      if (!proc.pid) throw new Error("The terminal could not start");
     } catch (err) {
       clean();
       throw err;

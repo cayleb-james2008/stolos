@@ -12,10 +12,22 @@ All notable changes to this project are documented here. The format follows
   Runs in the list keep their places while the mouse is over it and glide to their new ones when it leaves. A click
   on a run no longer scrolls the list. A team's card in the chat stays open when its helpers finish and folds with
   your next message.
+- **Your words stay yours.** Opening a tab on the right, by click or key, no longer takes the cursor: only a click
+  into a field does, and on a narrow window the side makes way for what you say. What you say while Settings is open
+  is in the message box when you close it. A model or a level picked with the mouse leaves the menu open with the
+  cursor in the message box, and your next key closes it and lands there.
+- **Each run keeps its own tab**, also after a reload and when the first message of a new run goes out. A run you
+  never chose a tab in shows Fleet.
+- **At a glance.** A folded project shows the most urgent state inside it: a question, then work, then what finished.
+  Above two or more helpers stands how many are done, and one that has ended says the first sentence of its report.
+  A command you stopped says “Stopped”. “New run” brings the empty one back to the top. The run list starts 300 px
+  wide, and every link in Settings brings its part to the top.
+- **Plain words.** Summing up is “Sum up this chat” everywhere, and the screens no longer say workspace, shell,
+  context, compact or sandboxed. A signed-out Claude says what to type.
 - **The terminal says what runs.** A running command has a clock and a Stop beside it, and Ctrl+C in the command line
   (with nothing marked) ends that command alone: what you started with `&` goes on and the shell stays. A command
   typed behind it says that it waits; you can drop it, or give it to a program that is asking you something.
-- **Nothing is silent.** “Free up its memory” says at once that it began and then that it is done, in the row or the
+- **Nothing is silent.** “Sum up this chat” says at once that it began and then that it is done, in the row or the
   open chat. A helper that was stopped no longer shows a square that looks like a box to tick, and an opened one
   says its task once. That another run works in the same folder is said once per run, not on every message.
 - **“Message” a helper arrives.** What you send as “to NAME: …” stands with that helper, the agent is told whom you
@@ -24,14 +36,12 @@ All notable changes to this project are documented here. The format follows
 - **You are told when a run is done or asks** while no Stolos window is in front: one desktop notification with the
   run's title, through `notify-send`. Settings switches it off.
 - **What you do sticks.** A side you closed in a run stays closed there until you open it. The run list can be pulled
-  wider while the side is wide. A thinking level picked with the mouse closes the model menu and puts the cursor in
-  the message box.
-
+  wider while the side is wide.
 - **One side instead of two columns.** Fleet, Changes, Files, Preview, Terminal and Memory are tabs of one side with
   one edge and one width, and one button in the top right corner opens and closes it. Git is part of Changes: your last
-  request, the earlier ones, then what is not committed yet. The run list keeps its width; the chat gives way to
-  640 px, then the side to 360 px. Escape in the message box stops the work whatever is open, and after a click on a
-  tab what you type goes into the message box (on Terminal, into its command line).
+  request, the earlier ones, then what is not committed yet. A run list you dragged keeps its width; the chat gives way
+  to 640 px, then the side to 360 px. Escape in the message box stops the work whatever is open, and after a click on
+  a tab what you type goes into the message box.
 - **Helpers run on the model for their job, and the screen no longer guesses it.** Looking things up goes to a smaller
   model of your chat's own connection, building to the middle one, review stays on the chat's, and none is dearer than
   the chat's. A helper shows a model only once the engine has said which one it is.

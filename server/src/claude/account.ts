@@ -6,9 +6,9 @@ import { efforts, type Model } from "../model-catalog.ts";
 import { claudeHome, findClaude, plainEnv } from "./program.ts";
 import { ClaudeWire } from "./wire.ts";
 
-export const NOT_HERE = "Claude Code is not on this computer. Install it, then run `claude` in a terminal and sign in.";
-const NO_PLAN = "Claude Code is signed in without a Claude plan, so its work would be billed by use. Stolos only works on a plan: run `claude` in a terminal and sign in with one.";
-const SIGNED_OUT = "Run `claude` in a terminal and sign in there. Stolos uses that sign-in and never sees it.";
+export const NOT_HERE = "Claude Code is not on this computer. Install it, then open a terminal, type claude, press Enter and sign in.";
+const NO_PLAN = "Claude Code is signed in without a Claude plan, so its work would be billed by use. Stolos only works on a plan: open a terminal, type claude, press Enter and sign in with one.";
+const SIGNED_OUT = "Claude is signed out. Open a terminal, type claude, press Enter and sign in there.";
 
 /** Why this sign-in cannot be used, or null. `account` is what Claude Code says about it when it starts. */
 export function notOnPlan(account: any): string | null {

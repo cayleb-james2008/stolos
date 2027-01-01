@@ -15,7 +15,7 @@ export function Dialog({ open, onClose, label, side = "center", width, resize, i
   resize?: Sizing;
   /** Opened by a key many times a day: it is there and gone at once. */
   instant?: boolean;
-  /** It opens with the keyboard on itself, not on a field, and words he talks at it go nowhere. */
+  /** It opens with the keyboard on itself, not on a field, and words he talks at it go to the message box behind. (Settings.) */
   plain?: boolean;
   children: ReactNode;
 }) {

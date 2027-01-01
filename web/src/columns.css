@@ -1,7 +1,9 @@
-/* The columns he can drag (components/ui/ResizeHandle.tsx): the run list, the chat, the side. The list keeps its width.
-   The chat gives way down to 640 px, then the side down to 360 px, and only then the chat again. */
+/* The columns he can drag (components/ui/ResizeHandle.tsx): the run list, the chat, the side. The list keeps the width
+   he dragged it to. The chat gives way down to 640 px, then the side down to 360 px, then a list he never dragged
+   down to 256 px, and only then the chat again. */
 /* The 6 px beside the list are half of its edge's strip, so the strip does not lie on the list's scrollbar. */
-.column-left { position: relative; flex-shrink: 0; width: var(--size-left, 256px); min-width: 200px; margin-right: 6px; }
+.column-left { position: relative; flex-shrink: 0; width: var(--size-left, 300px); min-width: 200px; margin-right: 6px; }
+.column-left:not([style*="--size-left"]) { flex-shrink: 1000; min-width: 256px; }
 .chat-column { flex: 1 1 640px; min-width: 420px; }
 /* The side stands 12 px from the chat's words, of which the sheet's own margin is part. */
 .beside { position: relative; flex-shrink: 1000000; width: var(--size-panel, 480px); min-width: 360px; margin-left: -8px; }

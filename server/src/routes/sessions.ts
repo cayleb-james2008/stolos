@@ -103,6 +103,11 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
         return ok(runs.seen(id));
       case "warm":
         return ok(runs.warm(id));
+      // He asked for a new run and this empty one is it: it counts as made now.
+      case "again": {
+        if (!store.getSession(id)!.turns) runs.events.emit(id, "session.updated", { session: store.updateSession(id, { updatedAt: Date.now() })! });
+        return ok({ ok: true });
+      }
       case "attach":
         return ok(await runs.attach(id));
       case "remove": {

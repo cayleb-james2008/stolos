@@ -7,7 +7,7 @@ import { flow, focused, go, sent, server, tool } from "./flow-kit.mjs";
 const cursorIn = (page, label) => page.waitForFunction((label) => document.activeElement?.getAttribute("aria-label") === label, label);
 
 async function terminal() {
-  await flow("the terminal opens with the cursor in its field, shows plain colours, and keeps each run its own output", "fix-verified", async (page) => {
+  await flow("the terminal leaves the cursor in the message box, shows plain colours, and keeps each run its own output", "fix-verified", async (page) => {
     await page.route("**/terminal/stream", (r) => {
       const run = r.request().url().split("/sessions/")[1].split("/")[0];
       const said = run === "s1" ? "\u001b[32mgreen words\u001b[0m\n" + "a long line that goes on ".repeat(12) + "\nname    size\n" : "the other run\n";
@@ -18,7 +18,7 @@ async function terminal() {
     const log = page.getByRole("log", { name: "Terminal output" });
     const field = page.getByRole("textbox", { name: "Terminal command" });
     await log.getByText("green words").waitFor();
-    await cursorIn(page, "Terminal command");
+    await cursorIn(page, "Message");
     assert.ok(!(await log.innerText()).includes("[32m"), "a colour code is on the screen");
     const color = (el) => getComputedStyle(el).color;
     assert.notEqual(await log.getByText("green words").evaluate(color), await log.evaluate(color), "the green is not green");
@@ -26,10 +26,11 @@ async function terminal() {
     assert.ok((await log.innerText()).includes("name    size"), "the columns lost their shape");
     await field.fill("npm test");
     await go(page, "Why the PDF is cut off");
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await log.getByText("the other run").waitFor();
     assert.ok(!(await log.innerText()).includes("green words"), "the output of another run is on the screen");
     assert.equal(await field.inputValue(), "");
-    assert.notEqual(await focused(page), "Terminal command", "another run took the cursor into the terminal");
+    assert.notEqual(await focused(page), "Terminal command", "its tab took the cursor into the terminal");
     await go(page, "Fix Sunday in the weekly report");
     await log.getByText("green words").waitFor();
     assert.equal((await log.innerText()).split("green words").length, 2, "the output is there twice");
@@ -39,7 +40,7 @@ async function terminal() {
     await page.getByRole("tab", { name: /^Changes/ }).click();
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await log.getByText("green words").waitFor();
-    await cursorIn(page, "Terminal command");
+    await cursorIn(page, "Message");
   }, { expected: /EventSource|Failed to load resource/ });
 }
 async function running() {
@@ -48,8 +49,8 @@ async function running() {
     const log = page.getByRole("log", { name: "Terminal output" });
     const field = page.getByRole("textbox", { name: "Terminal command" });
     const waiting = page.getByRole("list", { name: "Waiting commands" });
-    await cursorIn(page, "Terminal command");
-    await page.getByText("Sandboxed").waitFor();
+    await cursorIn(page, "Message");
+    await page.getByText("Ready", { exact: true }).waitFor();
     await field.fill("sleep 30");
     await field.press("Enter");
     await log.getByRole("button", { name: "Stop this command" }).waitFor();
@@ -93,7 +94,7 @@ async function crowded() {
     const log = page.getByRole("log", { name: "Terminal output" });
     await log.getByText("Stopped to make room for a newer one.").waitFor();
     await page.getByRole("button", { name: "Restart terminal" }).click();
-    await log.getByText(/Stopped to make room for a newer one\. A new shell started here\./).waitFor();
+    await log.getByText(/Stopped to make room for a newer one\. A new terminal started here\./).waitFor();
   }, { expected: /EventSource|Failed to load resource/ });
 }
 async function preview() {
@@ -159,6 +160,7 @@ async function preview() {
     await drawer.frameLocator("iframe").getByRole("heading", { name: "Invoices" }).waitFor();
     // Another run starts with nothing of this one.
     await go(page, "Why the PDF is cut off");
+    await page.getByRole("tab", { name: /^Preview/ }).click();
     await drawer.getByRole("button", { name: "Show index.html" }).waitFor();
     assert.equal(await drawer.locator("iframe").count(), 0);
     assert.equal(await field.inputValue(), "");

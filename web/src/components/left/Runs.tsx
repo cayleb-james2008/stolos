@@ -26,6 +26,13 @@ export function RunMark({ status, unseen }: { status: SessionStatus; unseen?: bo
   return unseen ? <Dot tone="good" label="Finished" /> : null;
 }
 
+/** What a folded group shows: the most urgent state inside it. It asks him, then works, then is over and not seen. */
+function FoldedMark({ runs, openId }: { runs: SessionRec[]; openId: string | null }) {
+  const over = runs.filter((r) => r.unseen && r.id !== openId);
+  const most = runs.find((r) => r.status === "attention") ?? runs.find((r) => r.status === "running") ?? over.find((r) => r.status === "error") ?? over[0];
+  return most ? <RunMark status={most.status} unseen /> : null;
+}
+
 /** True while the mouse is over the list: its rows keep their places. */
 const Held = createContext(false);
 
@@ -40,20 +47,20 @@ function RunRow({ run, open, unsent, now, onOpen, onEdit }: { run: SessionRec; o
   const free = useFreeing(run.id);
   return (
     <li data-id={run.id} className={cn("row group relative gap-0", open && "bg-surface shadow-sheet hover:bg-surface")}>
-      <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className={cn("flex h-8 min-w-0 flex-1 items-center rounded-control pl-2 text-left pointer-coarse:h-11", free ? "pr-32 pointer-coarse:pr-42" : "pr-10 pointer-coarse:pr-21")}>
+      <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className={cn("flex h-8 min-w-0 flex-1 items-center rounded-control pl-2 text-left pointer-coarse:h-11", free ? "pr-28 pointer-coarse:pr-38" : "pr-10 pointer-coarse:pr-21")}>
         <span className="grid w-6 shrink-0 place-items-start"><RunMark status={run.status} unseen={run.unseen && !open} /></span>
         <span className={cn("min-w-0 flex-1 truncate", open ? "text-ink" : "text-ink-2", run.unseen && !open && "font-medium text-ink")}>{title}</span>
         {unsent && <Pencil role="img" aria-label="Not sent yet" className="ml-1.5 size-3.5 shrink-0 text-icon" />}
       </button>
       {free
-        ? <span role="status" className="pointer-events-none absolute right-9 text-xs text-ink-2 pointer-coarse:right-12">{free === "busy" ? "Freeing memory…" : "Memory freed"}</span>
+        ? <span role="status" className="pointer-events-none absolute right-9 text-xs text-ink-2 pointer-coarse:right-12">{free === "busy" ? "Summing up…" : "Summed up"}</span>
         : <span aria-hidden="true" className="pointer-events-none absolute right-2.5 text-xs text-ink-3 tabular-nums group-focus-within:opacity-0 pointer-coarse:right-12 pointer-fine:group-hover:opacity-0">{timeAgo(run.updatedAt, now)}</span>}
       <span className="absolute right-0">
         <Menu below label={"Options for " + title} triggerClass={MORE} trigger={<Ellipsis className="size-4" aria-hidden="true" />}>
           {(close) => (
             <>
               <button type="button" className={MENU_ITEM} onClick={() => { close(); onEdit({ run, how: "rename" }); }}>Rename</button>
-              <button type="button" className={MENU_ITEM} onClick={() => { close(); void actions.compact(run.id); }}>Free up its memory</button>
+              <button type="button" className={MENU_ITEM} onClick={() => { close(); void actions.compact(run.id); }}>Sum up this chat</button>
               <button type="button" className={MENU_ITEM + " text-bad"} onClick={() => { close(); onEdit({ run, how: "delete" }); }}>Delete</button>
             </>
           )}
@@ -99,16 +106,13 @@ function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun,
   onNewRun: (projectId: string) => void;
   onEdit: (edit: Edit) => void;
 }) {
-  const waiting = runs.some((r) => r.status === "attention");
-  const finished = !waiting && runs.some((r) => r.unseen && r.id !== openId);
   return (
     <section aria-label={project.name}>
       <div className="row group gap-0">
         <button type="button" aria-expanded={!folded} onClick={onFold} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-meta font-medium pointer-coarse:h-11">
           <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", !folded && "rotate-90")} aria-hidden="true" />
           <span className="truncate">{project.name}</span>
-          {folded && waiting && <Dot tone="warn" label="Needs you" />}
-          {folded && finished && <Dot tone="good" label="Finished" />}
+          {folded && <FoldedMark runs={runs} openId={openId} />}
         </button>
         <Menu below label={"Options for " + project.name} triggerClass={MORE} trigger={<Ellipsis className="size-4" aria-hidden="true" />}>
           {(close) => (
@@ -134,14 +138,13 @@ function NoProject({ runs, openId, folded, now, onFold, onOpen, onEdit }: {
   onOpen: (id: string) => void;
   onEdit: (edit: Edit) => void;
 }) {
-  const waiting = runs.some((r) => r.status === "attention");
   return (
     <section aria-label="No project">
       <div className="row group gap-0">
         <button type="button" aria-expanded={!folded} onClick={onFold} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-meta font-medium pointer-coarse:h-11">
           <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", !folded && "rotate-90")} aria-hidden="true" />
           <span className="truncate">No project</span>
-          {folded && waiting && <Dot tone="warn" label="Needs you" />}
+          {folded && <FoldedMark runs={runs} openId={openId} />}
         </button>
       </div>
       <Fold open={!folded}>{() => <RunList {...{ runs, openId, now, onOpen, onEdit }} />}</Fold>

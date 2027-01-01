@@ -239,7 +239,7 @@ try {
     const show = page.getByRole("button", { name: /Show the side panel/ });
     if (await show.isVisible()) await show.click();
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
-    await page.getByText("Sandboxed", { exact: true }).waitFor();
+    await page.getByText("Ready", { exact: true }).waitFor();
     await command.fill("node dev-server.js " + at + " >/dev/null 2>&1 & (sleep 2; echo printed-while-away) & sleep 0.5; echo started-it");
     await command.press("Enter");
     await printed("started-it");

@@ -27,7 +27,7 @@ import { NoRunView } from "@/components/chat/NoRunView";
 import { MemoryUse } from "@/components/chat/MemoryRing";
 import { Starters, StartHello } from "@/components/chat/Start";
 import { MODEL_MENU } from "@/components/chat/picker-place";
-import { Panel, tabFor } from "@/components/side/Panel";
+import { Panel } from "@/components/side/Panel";
 import { DiffDialog } from "@/components/dialogs/DiffDialog";
 import { FolderDialog } from "@/components/dialogs/FolderDialog";
 import { SettingsDialog } from "@/components/dialogs/SettingsDialog";
@@ -73,7 +73,7 @@ export default function App() {
   const asks = pendingAsks(run).length;
   const empty = !run.items.length && !run.running && !asks;
   const crew = run.plan.length > 0 || Object.keys(run.helpers).length > 0;
-  const side = useSide({ openId, crew, empty, narrow, about: tabFor(run) });
+  const side = useSide({ openId, crew, empty, narrow });
   const { sheet, setSheet } = side;
   const toggleList = () => (phone ? setSheet(sheet === "runs" ? null : "runs") : setListHidden(!listHidden));
   const [lastOpen, setLastOpen] = useStored<string | null>("stolos.run", null);
@@ -104,7 +104,7 @@ export default function App() {
   const startSend = startSender({
     resolve: startTarget.resolve, project, session, state,
     onState: (next) => app.setState((before) => (before ? { ...next, learned: before.learned } as typeof before : before)),
-    putSession: app.putSession, open, sendHere: actions.send, sendTo: actions.sendTo, onError,
+    putSession: app.putSession, open, sendHere: actions.send, sendTo: actions.sendTo, onError, moved: side.carry,
   });
 
   const openRun = useCallback((id: string) => {
@@ -194,7 +194,7 @@ export default function App() {
     flushSync(() => setAdding(false));
     toMessageBox();
   };
-  const moves = runMoves({ state, listed, session, openId, projectId, running: run.running, open: openRun, create: actions.newRun, stop: actions.stop, refresh: app.refresh, toggleList });
+  const moves = runMoves({ state, listed, session, openId, projectId, running: run.running, open: openRun, create: actions.newRun, stop: actions.stop, refresh: app.refresh, toggleList, put: app.putSession, forget: side.forget });
   moveKeys.current = moves.keys;
   const newRun = (id: string) => (setSheet(null), moves.newRun(id));
 
