@@ -246,4 +246,45 @@ export async function talking() {
     await go(page, "fix the footer");
     await page.waitForFunction(() => document.querySelector("textarea").value === "fix the footer");
   });
+
+  await flow("a click on the greyed Send, on Stop or on nothing leaves what he says in the box", "fix-verified", async (page) => {
+    const press = async (target) => {
+      const at = await target.boundingBox();
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    };
+    const said = async (where, words) => {
+      await say(page, words);
+      const got = await box(page).inputValue();
+      assert.equal(got, words, where);
+      await box(page).fill("");
+    };
+    await page.locator("[data-row]").first().waitFor();
+    // From nowhere: the keyboard is on the page itself.
+    await page.evaluate(() => document.activeElement.blur());
+    await press(page.getByRole("button", { name: "Send" }));
+    await said("greyed send", " and the footer");
+    await box(page).click();
+    await press(page.getByRole("button", { name: "Send" }));
+    await said("greyed send from box", " and the footer");
+    await page.mouse.click(300, 870);
+    await said("empty spot in the list", " and the footer");
+    await press(page.locator("[data-row]").first());
+    await said("empty spot in the chat", " and the footer");
+    server.emit("user.message", { text: "Work" });
+    server.emit("turn.started", { turnId: "h1" });
+    const stop = page.getByRole("button", { name: "Stop" });
+    await stop.waitFor();
+    await page.route("**/cancel", async (route) => {
+      await route.fulfill({ json: { ok: true } });
+      setTimeout(() => server.emit("turn.ended", { turnId: "h1", stopReason: "cancelled" }), 60);
+    });
+    await press(stop);
+    await said("stop at once", " and the footer");
+    server.emit("turn.started", { turnId: "h2" });
+    await stop.waitFor();
+    await press(stop);
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.waitForTimeout(300);
+    await said("stop, later", " and the footer");
+  });
 }
