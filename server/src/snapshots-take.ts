@@ -80,6 +80,8 @@ async function update(repo: Repo, limits: Limits): Promise<{ tree: string; skipp
 export async function unlike(repo: Repo, limits: Limits, skipped = new Set<string>()): Promise<Set<string>> {
   const until = performance.now() + limits.listing;
   const found = await list(repo, ["-o", "-m", "-d", "-t"], { timeout: limits.listing });
+  // On a busy computer it can end before it is stopped; it took too long all the same.
+  if (performance.now() > until) throw new TooMany();
   const paths = new Set<string>();
   for (const item of found.paths) {
     const name = item.slice(2);
