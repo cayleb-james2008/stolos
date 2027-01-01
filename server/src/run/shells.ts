@@ -1,10 +1,12 @@
-// The shells of his terminals. One lives with its run: it goes on while he looks elsewhere, and ends on Stop, with the
+// The shells of his terminals. In a project it is boxed like the work there; a chat in his home folder has a plain one, as
+// every terminal on his desktop is: no box can hold all he has. One lives with its run: it goes on while he looks elsewhere, and ends on Stop, with the
 // run, with Stolos, or to make room for a newer one. Being quiet ends nothing: a dev server often prints nothing.
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { boxCommand, prepareBox } from "../box.ts";
+import { inside } from "../box-git.ts";
 import { forgetPorts } from "../box-port.ts";
 import { ensurePrivateDir, signalGroup } from "../util.ts";
 import { BEGIN, heard, interrupt, queue, wrapped, type Job, type Queue } from "./shell-jobs.ts";
@@ -17,6 +19,15 @@ export type Looker = { output(chunk: Chunk): void; exit(said: { code: number | n
 const MOST_ALIVE = 8;
 const KEPT_CHUNKS = 200;
 const KEPT_BYTES = 64 * 1024;
+const BASH = ["/bin/bash", "--noprofile", "--norc"];
+
+/** A folder that holds his home gets no box. */
+export const isOpen = (cwd: string): boolean => inside(os.homedir(), cwd);
+/** With the programs his own terminal finds: they come from his login shell. Nothing of Stolos's own goes along. */
+function openShell(cwd: string) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(FLEET_IDE|STOLOS)_/.test(name)));
+  return { command: process.env.SHELL || "/bin/sh", args: ["-lc", "exec " + BASH.join(" ")], options: { cwd, env: { ...env, TERM: "xterm-256color" } } };
+}
 
 type Shell = {
   proc: ChildProcess; pid: number; cwd: string; control: string;
@@ -56,7 +67,7 @@ export class Shells {
   }
 
   private async start(id: string, cwd: string, wanted: () => boolean): Promise<Shell> {
-    await prepareBox(cwd);
+    await (isOpen(cwd) ? null : prepareBox(cwd));
     if (this.closed || !wanted()) throw Object.assign(new Error("Terminal was stopped"), { status: 409 });
     this.makeRoom();
     ensurePrivateDir(this.dir);
@@ -66,9 +77,9 @@ export class Shells {
     const clean = () => fs.rmSync(tmp, { recursive: true, force: true });
     let proc: ChildProcess;
     try {
-      const cmd = boxCommand({ project: cwd, tmp, control, env: { TERM: "xterm-256color" } }, ["/bin/bash", "--noprofile", "--norc"]);
+      const cmd = isOpen(cwd) ? openShell(cwd) : { ...boxCommand({ project: cwd, tmp, control, env: { TERM: "xterm-256color" } }, BASH), options: {} };
       fs.rmSync(control, { force: true });
-      proc = spawn(cmd.command, cmd.args, { stdio: ["pipe", "pipe", "pipe"], detached: true }); // for signalGroup
+      proc = spawn(cmd.command, cmd.args, { ...cmd.options, stdio: ["pipe", "pipe", "pipe"], detached: true }); // for signalGroup
       if (!proc.pid) throw new Error("The terminal could not start");
     } catch (err) {
       clean();

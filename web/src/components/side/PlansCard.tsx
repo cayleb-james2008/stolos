@@ -16,7 +16,7 @@ export function PlansCard() {
           <div key={p.name} className="space-y-1.5">
             <p className="flex items-baseline gap-3">
               <span className="min-w-0 flex-1 truncate">{p.name}</span>
-              <span className={cn("nums shrink-0", out ? "text-bad" : low ? "text-warn" : "text-ink-3")}>{p.percent}% used</span>
+              <span className={cn("shrink-0 text-meta tabular-nums", out ? "text-bad" : low ? "text-warn" : "text-ink-3")}>{p.percent}% used</span>
             </p>
             <div role="img" aria-label={p.percent + " percent used"} className="h-1.5 overflow-hidden rounded-[2px] bg-track">
               <div className={cn("h-full transition-[width] duration-(--reveal)", out ? "bg-dot-red" : low ? "bg-dot-amber" : "bg-icon")} style={{ width: p.percent + "%" }} />

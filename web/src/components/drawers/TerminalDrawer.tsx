@@ -1,4 +1,4 @@
-// The boxed interactive shell on the side streamed over SSE with command input, history, Clear and Stop controls.
+// The interactive shell on the side streamed over SSE with command input, history, Clear and Stop controls.
 import { memo, useEffect, useReducer, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type KeyboardEvent } from "react";
 import { RotateCw, Square, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -36,8 +36,9 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
   const [status, setStatus] = useState<Status>("connecting");
   const [nonce, setNonce] = useState(0);
   const [problem, setProblem] = useState("");
-  /** Why there is none, and whether another try could help. */
-  const [cannot, setCannot] = useState<{ why: string; again: boolean } | null>(null);
+  /** Why there is none. */
+  const [cannot, setCannot] = useState("");
+  const [boxed, setBoxed] = useState(true);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const logRef = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -57,14 +58,15 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     setStatus("connecting");
     setProblem("");
-    setCannot(null);
+    setCannot("");
     setJobs([]);
     let active = true;
     const source = new EventSource(sessionUrl(sessionId, "terminal/stream"));
 
     source.addEventListener("ready", (raw) => {
       if (!active) return;
-      const { pid = null, room } = JSON.parse((raw as MessageEvent).data) as { pid?: number; room?: boolean };
+      const { pid = null, room, boxed = true } = JSON.parse((raw as MessageEvent).data) as { pid?: number; room?: boolean; boxed?: boolean };
+      setBoxed(boxed);
       change(sessionId, (now) => {
         // The same shell went on meanwhile. A new one starts under what the old one said, and says so.
         if (now.pid === pid) return {};
@@ -104,7 +106,7 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
     });
     source.addEventListener("cannot", (raw) => {
       if (!active) return;
-      setCannot(JSON.parse((raw as MessageEvent).data) as { why: string; again: boolean });
+      setCannot((JSON.parse((raw as MessageEvent).data) as { why: string }).why);
       setStatus("error");
       source.close();
     });
@@ -177,7 +179,6 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
 
   const [label, tone] = STATUS_BADGE[status];
 
-  if (cannot && !cannot.again) return <p className="px-4 py-4 text-ink-2">{cannot.why}</p>;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2">
@@ -203,10 +204,10 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
         {lines.length === 0 ? (
           <p className="text-ink-2">
             {status === "error"
-              ? cannot?.why ?? "The terminal could not start."
+              ? cannot || "The terminal could not start."
               : status === "stopped"
                 ? "The terminal stopped. Press Start for a new one."
-                : "Type a command below. It works only inside this project."}
+                : "Type a command below. It works " + (boxed ? "only inside this project." : "in your home folder, like any terminal.")}
           </p>
         ) : (
           lines.map((line) =>

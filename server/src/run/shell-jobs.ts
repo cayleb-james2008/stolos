@@ -1,9 +1,9 @@
 // His commands, one at a time, so that it is known which one runs and Ctrl+C can end that one alone. The shell is the
-// same non-interactive bash in the same box: each line goes to it wrapped, and it says when the line is done.
+// same non-interactive bash in the same place: each line goes to it wrapped, and it says when the line is done.
 import fs from "node:fs";
 
 export type Job = { n: number; command: string; startedAt?: number };
-export type Queue = { jobs: Job[]; /** What it started with &, by its number inside the box. */ behind: Set<number>; held: string };
+export type Queue = { jobs: Job[]; /** What it started with &, by its number in there. */ behind: Set<number>; held: string };
 
 export const queue = (): Queue => ({ jobs: [], behind: new Set(), held: "" });
 
@@ -52,7 +52,7 @@ function processes(): Proc[] {
 export function interrupt(root: number, behind: Set<number>): void {
   const all = processes();
   const under = (pid: number): Proc[] => all.filter((p) => p.parent === pid).flatMap((p) => [p, ...under(p.pid)]);
-  const mine = under(root);
+  const mine = [...all.filter((p) => p.pid === root), ...under(root)];
   const shell = mine.find((p) => p.name === "bash" && all.find((up) => up.pid === p.parent)?.name !== "bash");
   if (!shell) return;
   const foreground = all.filter((p) => p.parent === shell.pid && !behind.has(p.inside)).flatMap((p) => [p, ...under(p.pid)]);

@@ -2,7 +2,7 @@
 import ui from "@opencode/ui"
 import { card, heading, pressRow } from "./bits"
 import { ago, lasted } from "./parse"
-import { LOW, moment, openTicks, OUT, type Plan } from "./side"
+import { ifCut, LOW, moment, openTicks, OUT, type Plan } from "./side"
 import { STANDS } from "./words"
 import type { Chat, Other } from "./data"
 
@@ -25,7 +25,7 @@ export function progress(view: any, chat: Chat, all: boolean, turn: () => void) 
         ui.row({ w: "full", gap: 8, align: "start" }, [
           row.note ? dot("status-danger") : ring(),
           ui.col({ grow: 1, gap: 1 }, [
-            ui.text(row.text, { w: "full", size: 13, color: "text-strong", truncate: !all, wrap: all, maxLines: all ? 3 : 1, help: row.full }),
+            ui.text(row.text, { w: "full", size: 13, color: "text-strong", truncate: !all, wrap: all, maxLines: all ? 3 : 1, help: ifCut(row.full) }),
             row.note ? ui.text(row.note, { size: 12, color: "text-weak" }) : null,
           ]),
         ]),

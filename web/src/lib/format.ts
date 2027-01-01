@@ -46,13 +46,3 @@ export const withoutMarks = (text: string): string =>
 const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 /** 1234567 as "1.2M": how big, not how many exactly. */
 export const compactNumber = (n: number): string => COMPACT.format(n);
-
-/** When an allowance resets, in words. */
-export function resetsIn(at: string, now = Date.now()): string {
-  const ts = Date.parse(at);
-  if (!Number.isFinite(ts)) return "";
-  const min = Math.max(1, Math.round((ts - now) / 60_000));
-  if (min < 60) return "resets in " + min + " min";
-  if (min < 48 * 60) return "resets in " + Math.round(min / 60) + " h";
-  return "resets " + new Date(ts).toLocaleDateString([], { day: "numeric", month: "short" });
-}

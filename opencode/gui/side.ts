@@ -68,6 +68,9 @@ export function standing(session: any, messages: any[], now: { works: boolean; w
   return { how, from, to, said: saidLast(request) }
 }
 
+/** All of a line that may be cut, for pointing at it. A short one stands there whole already. */
+export const ifCut = (words: string): string | undefined => (words.length > 44 ? words : undefined)
+
 export const TITLES: Record<Standing["how"], string> = { works: "Working", waits: "Waits for you", done: "Finished", stopped: "Stopped", failed: "Stopped with an error", new: "Ready" }
 
 const two = (n: number): string => String(n).padStart(2, "0")

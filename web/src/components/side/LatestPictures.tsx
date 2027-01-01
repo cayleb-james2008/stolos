@@ -15,10 +15,11 @@ export function LatestPictures({ run, sessionId }: { run: RunState; sessionId: s
   const names = shots.map((s) => s.name);
   const frame = "cursor-zoom-in overflow-hidden rounded-control border border-hairline bg-board";
   return (
+    <>
     <section aria-label="Latest pictures" className="card space-y-2.5 p-3">
       <div className="flex items-baseline gap-3 px-1 pt-0.5">
         <h3 className="min-w-0 flex-1 font-medium">Latest pictures</h3>
-        <span className="nums shrink-0 text-ink-3">{clock(newest.at)}</span>
+        <span className="shrink-0 text-meta text-ink-3 tabular-nums">{clock(newest.at)}</span>
       </div>
       <button type="button" aria-label="Open the newest picture large" onClick={() => setAt(0)} className={"grid h-56 w-full place-items-center " + frame}>
         <img src={pictureUrl(sessionId, newest.name)} alt="The newest picture" className="max-h-full max-w-full object-contain" />
@@ -34,7 +35,8 @@ export function LatestPictures({ run, sessionId }: { run: RunState; sessionId: s
           ))}
         </ul>
       )}
-      <PictureDialog sessionId={sessionId} names={names} at={at} onAt={setAt} />
     </section>
+    <PictureDialog sessionId={sessionId} names={names} at={at} onAt={setAt} />
+    </>
   );
 }

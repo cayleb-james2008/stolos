@@ -21,7 +21,9 @@ export function Dot({ tone, label, className }: { tone: keyof typeof COLORS; lab
 /** So many blocks stand side by side in the narrowest side. */
 const FIT = 50;
 
-/** A plan as a row of blocks, one per step; a longer one is a single bar. */
+const FIRST = { done: 0, doing: 1, todo: 2 };
+
+/** How far a plan is as a row of blocks, one per step, the done ones first; a longer one is a single bar. */
 export function Blocks({ plan, over, label }: { plan: PlanStep[]; over: boolean; label?: string }) {
   const done = planDone(plan);
   const all = done === plan.length;
@@ -33,7 +35,7 @@ export function Blocks({ plan, over, label }: { plan: PlanStep[]; over: boolean;
   );
   return (
     <div role="img" aria-label={words} className="flex gap-0.5">
-      {plan.map((step, i) => (
+      {[...plan].sort((a, b) => FIRST[a.state] - FIRST[b.state]).map((step, i) => (
         <span
           key={i}
           className={cn(

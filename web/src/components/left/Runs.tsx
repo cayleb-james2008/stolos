@@ -84,8 +84,12 @@ function RunList({ runs, openId, now, onOpen, onEdit }: { runs: SessionRec[]; op
   );
 }
 
-function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun, onEdit }: {
+/** A group stands apart from the next one; folded ones are lines of one list. */
+const apart = (first: boolean, folded: boolean) => cn("transition-[margin] duration-(--reveal)", !first && (folded ? "mt-0.5" : "mt-4"));
+
+function Project({ project, apart, runs, openId, folded, now, onFold, onOpen, onNewRun, onEdit }: {
   project: ProjectRec;
+  apart: string;
   runs: SessionRec[];
   openId: string | null;
   folded: boolean;
@@ -96,7 +100,7 @@ function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun,
   onEdit: (edit: Edit) => void;
 }) {
   return (
-    <section aria-label={project.name}>
+    <section aria-label={project.name} className={apart}>
       <div className="row group gap-0">
         <button type="button" aria-expanded={!folded} onClick={onFold} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-meta font-medium pointer-coarse:h-11">
           <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", !folded && "rotate-90")} aria-hidden="true" />
@@ -118,7 +122,8 @@ function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun,
 }
 
 /** Runs with no project of their own: one quiet group at the end of the projects. */
-function NoProject({ runs, openId, folded, now, onFold, onOpen, onEdit }: {
+function NoProject({ apart, runs, openId, folded, now, onFold, onOpen, onEdit }: {
+  apart: string;
   runs: SessionRec[];
   openId: string | null;
   folded: boolean;
@@ -128,7 +133,7 @@ function NoProject({ runs, openId, folded, now, onFold, onOpen, onEdit }: {
   onEdit: (edit: Edit) => void;
 }) {
   return (
-    <section aria-label="No project">
+    <section aria-label="No project" className={apart}>
       <div className="row group gap-0">
         <button type="button" aria-expanded={!folded} onClick={onFold} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-meta font-medium pointer-coarse:h-11">
           <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", !folded && "rotate-90")} aria-hidden="true" />
@@ -199,12 +204,13 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
           <kbd className="kbd">Ctrl K</kbd>
         </button>
       </div>
-      <div {...list.props} className="run-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3">
+      <div {...list.props} className="run-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3">
         <Held.Provider value={list.over}>
-        {shown.map((p) => (
+        {shown.map((p, i) => (
           <Project
             key={p.id}
             project={p}
+            apart={apart(!i, isFolded(p.id) && i > 0 && isFolded(shown[i - 1]!.id))}
             runs={sessions.filter((s) => s.projectId === p.id).sort(byAttention)}
             openId={openId}
             folded={isFolded(p.id)}
@@ -217,6 +223,7 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
         ))}
         {unfiled.length > 0 && (
           <NoProject
+            apart={apart(!shown.length, isFolded(NO_PROJECT) && shown.length > 0 && isFolded(shown.at(-1)!.id))}
             runs={unfiled}
             openId={openId}
             folded={isFolded(NO_PROJECT)}
@@ -226,7 +233,7 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
             onEdit={setEdit}
           />
         )}
-        <button type="button" onClick={onAddProject} className="row h-8 px-2 text-meta text-ink-2">
+        <button type="button" onClick={onAddProject} className="row mt-3 h-8 px-2 text-meta text-ink-2">
           <FolderPlus className={ICON} aria-hidden="true" />
           Add a project
         </button>

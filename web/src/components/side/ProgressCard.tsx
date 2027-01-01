@@ -6,6 +6,7 @@ import { useUi } from "@/app/ui";
 import { Button } from "@/components/ui/Button";
 import { Blocks, Chase } from "@/components/ui/Mark";
 import { failsStill, planDone, workingHelpers } from "@/lib/run-view";
+import { ifCut } from "../../../../opencode/gui/side.ts";
 import { toDoOf } from "@/lib/side-view";
 import type { RunState } from "@/lib/run-state";
 import { cn } from "@/lib/utils";
@@ -24,7 +25,7 @@ export function ProgressCard({ run }: { run: RunState }) {
     <section aria-label={title} className="card space-y-3 p-4">
       <div className="flex items-baseline gap-3">
         <h3 className="min-w-0 flex-1 font-medium">{title}</h3>
-        {plan.length > 0 && <span className="nums shrink-0 text-ink-3">{planDone(plan)} of {plan.length} done</span>}
+        {plan.length > 0 && <span className="shrink-0 text-meta text-ink-3 tabular-nums">{planDone(plan)} of {plan.length} done</span>}
       </div>
       {plan.length > 1 && <Blocks plan={plan} over={over} />}
       {(all || few > 0) && <ul className="space-y-1.5">
@@ -41,7 +42,7 @@ export function ProgressCard({ run }: { run: RunState }) {
             </>
           );
           return (
-            <li key={i} title={row.full === row.text ? undefined : row.full}>
+            <li key={i} title={ifCut(row.full)}>
               {row.id
                 ? <button type="button" onClick={() => find({ id: row.id! })} className="row -mx-2.5 w-[calc(100%+1.25rem)] items-start gap-2.5 px-2.5 py-1">{words}</button>
                 : <div className="flex items-start gap-2.5">{words}</div>}
@@ -49,7 +50,7 @@ export function ProgressCard({ run }: { run: RunState }) {
           );
         })}
       </ul>}
-      {rows.length > few && <Button variant="ghost" size="sm" onClick={() => setAll(!all)} className="-ml-2">{all ? "Show less" : few ? "Show all " + rows.length : "Show the " + rows.length + " still open"}</Button>}
+      {rows.length > few && <Button variant="ghost" size="sm" onClick={() => setAll(!all)} className="-mb-2 -ml-3">{all ? "Show less" : few ? "Show all " + rows.length : "Show the " + rows.length + " still open"}</Button>}
     </section>
   );
 }
@@ -67,7 +68,7 @@ export function CheckLines({ run }: { run: RunState }) {
           <p key={c.command} title={c.command} className="flex items-center gap-2.5">
             <Icon className={cn("size-4 shrink-0", bad ? "text-bad" : "text-good")} aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate">{bad ? "A check fails" : "Last check passed"}</span>
-            {c.detail && <span className="nums shrink-0 text-ink-3">{c.detail}</span>}
+            {c.detail && <span className="shrink-0 text-meta text-ink-3 tabular-nums">{c.detail}</span>}
           </p>
         );
       })}

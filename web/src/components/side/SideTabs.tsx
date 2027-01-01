@@ -8,7 +8,8 @@ import { KEY } from "@/app/shortcuts";
 import type { SideTab } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** These three can have a count, and keep room for it beside their word, so the word does not move when one comes. */
+/** These three can have a count, and keep room for it beside their word, so the word does not move when one comes. A wider
+ *  side has that room as it is. */
 const COUNTED: SideTab[] = ["fleet", "changes", "memory"];
 const TABS: Array<{ id: SideTab; label: string; icon: typeof Users; key?: string }> = [
   { id: "fleet", label: "Fleet", icon: Users },
@@ -53,7 +54,7 @@ export function SideTabs({ tab, counts, asks, onTab }: {
             // A click of the mouse or a finger: his next words are for the work, not for the row of tabs.
             onClick={(e) => { onTab(id); if (e.detail) backToWords(); }}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={cn("relative flex h-7 min-w-0 items-center justify-center rounded-chip text-meta font-medium transition-colors duration-(--press) pointer-coarse:h-10", COUNTED.includes(id) && "@min-[370px]:pr-4", tab === id ? "bg-surface text-ink shadow-sheet" : "text-ink-2 hover:text-ink")}
+            className={cn("relative flex h-7 min-w-0 items-center justify-center rounded-chip text-meta font-medium transition-colors duration-(--press) pointer-coarse:h-10", COUNTED.includes(id) && "@min-[370px]:pr-4", (counts[id] ?? 0) < 10 && "@min-[400px]:pr-1.5", tab === id ? "bg-surface text-ink shadow-sheet" : "text-ink-2 hover:text-ink")}
           >
             <Icon className="size-4 @min-[370px]:hidden" aria-hidden="true" />
             <span className="sr-only @min-[370px]:not-sr-only">{label}</span>

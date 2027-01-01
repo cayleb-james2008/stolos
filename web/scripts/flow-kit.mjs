@@ -46,7 +46,7 @@ export async function flow(name, fixture, run, { still = false, expected = /$^/ 
 export const sent = (calls, end) => calls.find(([p]) => p.endsWith(end))?.[1];
 export const box = (page) => page.getByRole("textbox", { name: "Message" });
 /** Opens a run from the list on the left. */
-export const go = (page, title) => page.getByRole("navigation").getByRole("button", { name: new RegExp("(?<!Options for )" + title) }).click();
+export const go = (page, title) => page.getByRole("navigation").getByRole("button", { name: new RegExp("(?<!Options for )" + title, "i") }).click();
 export const focused = (page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
 /** How far the chat's scroll position moved in each frame while something happened, and how long that frame took. */
 export const steps = async (page, what, during) => {

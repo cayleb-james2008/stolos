@@ -67,7 +67,7 @@ export function CrewCard({ run, sessionId, selected, onSelect }: { run: RunState
       <span className="min-w-0 flex-1 space-y-1">
         <span className="flex items-baseline gap-3">
           <span className={cn("min-w-0 flex-1 truncate font-medium", TONES[stands.how])}>{stands.title}</span>
-          {stands.aside && <span className="nums shrink-0 text-ink-3">{stands.aside}</span>}
+          {stands.aside && <span className={cn("shrink-0 text-ink-3", run.running ? "nums" : "text-meta tabular-nums")}>{stands.aside}</span>}
         </span>
         {stands.said && <span className="line-clamp-4 break-words text-ink-2">{stands.said}</span>}
         {step && <span className="block truncate text-meta text-ink-3">{step}</span>}
