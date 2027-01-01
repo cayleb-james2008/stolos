@@ -32,7 +32,9 @@ export async function still() {
     helper("helper_Nils", "Nils", "done", { startedAt: Date.now(), endedAt: Date.now() });
     await wait(200);
     assert.deepEqual(await names(), ["Nils"]);
-    await page.getByRole("region", { name: "Fleet", exact: true }).first().getByRole("button", { name: /Mara/ }).click();
+    const before = page.getByRole("region", { name: "Fleet", exact: true }).first();
+    await before.getByRole("button", { name: /3 helpers/ }).click();
+    await before.getByRole("button", { name: /Mara.*part/ }).click();
     await side.getByRole("button", { name: /Mara/, expanded: true }).waitFor();
     assert.deepEqual(await names(), ["Mara", "Nils"]);
   });
