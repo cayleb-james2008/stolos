@@ -64,6 +64,8 @@ All notable changes to this project are documented here. The format follows
   however often you change your mind, and none when you end where you began.
 - **A long chat stays with what you send.** On very long runs your message and its answer could end up below the
   window and stay there. While you read further up, your line still holds still.
+- **A new run has what you picked last.** A thinking level changed on its own now carries over too, and a
+  waiting unused run taken from the start screen gets your last model.
 - **No more heap of empty runs.** A run you asked for and never used is not in the list, the search or the arrow
   keys; asking again opens the same one, and old ones go when Stolos starts. One with words you have not sent
   stays, named by how they begin.
