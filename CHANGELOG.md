@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- A list of more than fifty points has one bar that stays inside its card.
+
 ## [0.17.0] — 2027-01-01
 
 Stolos and OpenCode are two screens on the same chats.

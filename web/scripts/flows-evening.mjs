@@ -152,9 +152,27 @@ async function failing() {
   }, { expected: /409/ });
 }
 
+async function longPlan() {
+  await flow("a list of any length keeps its bar inside its card, also in the narrowest side", "fix-verified", async (page) => {
+    const card = page.getByRole("region", { name: "Plan" });
+    for (const many of [5, 50, 51, 76, 300]) {
+      server.emit("plan", { steps: Array.from({ length: many }, (_, i) => ({ text: "Point " + (i + 1), state: i % 9 ? "done" : "todo" })) });
+      if (!(await card.isVisible())) await panel(page);
+      await card.getByText("/" + many).waitFor();
+      for (const width of [1440, 1306, 800]) {
+        await page.setViewportSize({ width, height: 900 });
+        await card.waitFor();
+        const [inside, bar] = await card.evaluate((el) => [el.getBoundingClientRect().right - 16, Math.max(...[...el.querySelectorAll('[role="img"][aria-label*="steps done"] *')].map((x) => x.getBoundingClientRect().right))]);
+        assert.ok(bar <= inside + 0.5 && bar > 0, many + " points at " + width + ": the bar ends at " + bar + ", the card at " + inside);
+      }
+    }
+  });
+}
+
 export async function evening() {
   await lost();
   await pasted();
   await elsewhere();
   await failing();
+  await longPlan();
 }

@@ -18,12 +18,21 @@ export function Dot({ tone, label, className }: { tone: keyof typeof COLORS; lab
   return <span role="img" aria-label={label} title={label} className={cn("size-2 shrink-0 rounded-[2px]", COLORS[tone], className)} />;
 }
 
-/** A plan as a row of blocks, one per step. */
+/** So many blocks stand side by side in the narrowest side. */
+const FIT = 50;
+
+/** A plan as a row of blocks, one per step; a longer one is a single bar. */
 export function Blocks({ plan, over, label }: { plan: PlanStep[]; over: boolean; label?: string }) {
   const done = planDone(plan);
   const all = done === plan.length;
+  const words = label ?? done + " of " + plan.length + " steps done";
+  if (plan.length > FIT) return (
+    <div role="img" aria-label={words} className="h-1.5 overflow-hidden rounded-[2px] bg-track">
+      <div className={cn("h-full transition-[width] duration-(--reveal)", all ? "bg-dot-green" : "bg-accent")} style={{ width: (100 * done) / plan.length + "%" }} />
+    </div>
+  );
   return (
-    <div role="img" aria-label={label ?? done + " of " + plan.length + " steps done"} className="flex gap-0.5">
+    <div role="img" aria-label={words} className="flex gap-0.5">
       {plan.map((step, i) => (
         <span
           key={i}
