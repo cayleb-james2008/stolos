@@ -60,10 +60,18 @@ function sentOn(s: RunState, again: unknown): void {
   }
 }
 
-function notice(s: RunState, ev: FleetEvent, text: string, tone: "info" | "warn" | "error"): void {
+function notice(s: RunState, ev: FleetEvent, text: string, tone: "info" | "warn" | "error", about?: string): void {
+  // Only the newest line about one thing stands; with no words it just takes the old one away.
+  if (about) {
+    for (let i = s.items.length - 1; i >= 0; i--) {
+      const item = s.items[i]!;
+      if (item.kind === "you" && !item.steer) break;
+      if (item.kind === "notice" && item.about === about) drop(s, i);
+    }
+  }
   // The same line twice in a row (each reopen with a broken engine) says nothing new.
   const last = s.items[s.items.length - 1];
-  if (text && !(last?.kind === "notice" && last.text === text)) push(s, { kind: "notice", id: "n" + ev.seq, text, tone });
+  if (text && !(last?.kind === "notice" && last.text === text)) push(s, { kind: "notice", id: "n" + ev.seq, text, tone, ...(about ? { about } : {}) });
 }
 
 /** One card per turn holds its helpers, in the order they set out. */
@@ -247,7 +255,7 @@ const handlers: Record<string, Handler> = {
     if (!s.items.some((i) => i.kind === "result" && i.turnId === d.turnId) && (d.word !== "ANSWERED" || d.limit)) push(s, { kind: "result", id: "r" + d.turnId, turnId: d.turnId });
   },
 
-  notice: (s, ev, d) => notice(s, ev, String(d.text || ""), d.tone === "error" || d.tone === "danger" ? "error" : d.tone === "warn" || d.tone === "warning" ? "warn" : "info"),
+  notice: (s, ev, d) => notice(s, ev, String(d.text || ""), d.tone === "error" || d.tone === "danger" ? "error" : d.tone === "warn" || d.tone === "warning" ? "warn" : "info", typeof d.about === "string" ? d.about : undefined),
 
   config: (s, _ev, d) => {
     if (Array.isArray(d.configOptions)) s.configOptions = d.configOptions;

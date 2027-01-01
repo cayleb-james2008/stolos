@@ -35,6 +35,8 @@ export type AgentHandlers = {
 /** The engine of one run, fx or Claude Code, and everything it is started with. */
 export class Agent {
   engine: Engine | null = null;
+  /** The mode the engine that runs now was started with. A pick made since counts from the next message. */
+  startedIn: string | null = null;
   configOptions: ConfigOption[] = [];
   /** What of his memory and skills the running fx was given. */
   memory: (Loaded & { skills: number }) | null = null;
@@ -113,7 +115,7 @@ export class Agent {
     // A login that cannot be renewed is reported on the turn that needs it.
     if (!otherService(rec)) await this.login().catch(() => {});
     const boxed = this.boxed;
-    const mode = modeOf(rec);
+    const mode = (this.startedIn = modeOf(rec));
     if (!boxed && mode !== "full-access" && !this.warnedNoBox) {
       this.warnedNoBox = true;
       this.handlers.emit("notice", { text: "The sealed box cannot start on this computer (" + boxStatus().missing.join("; ") + "), so Stolos will ask before each edit and command.", tone: "warn" });

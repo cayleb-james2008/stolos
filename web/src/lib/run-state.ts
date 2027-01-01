@@ -16,7 +16,8 @@ export type Item =
   | { kind: "fleet"; id: string; turnId: string; helpers: Helper[] }
   | { kind: "answered"; id: string; askId: string }
   | { kind: "result"; id: string; turnId: string }
-  | { kind: "notice"; id: string; text: string; tone: "info" | "warn" | "error" };
+  /** `about`: a newer line about the same thing takes its place. */
+  | { kind: "notice"; id: string; text: string; tone: "info" | "warn" | "error"; about?: string };
 
 export type AskState = Ask & { done?: AskDone };
 

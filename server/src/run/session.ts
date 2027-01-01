@@ -115,7 +115,10 @@ export abstract class Session {
       const before = modeOf(this.rec());
       this.shared.store.updateSession(this.id, { mode: value });
       if (this.phase !== "idle" && value !== before) {
-        this.emit("notice", { text: modeName(value) + " starts with your next message. What is running now goes on with " + modeName(before) + "; Stop ends it.", tone: "info" });
+        // One line, about what counts: the mode the running work started in and the one he has now.
+        const running = this.agent.startedIn ?? before;
+        const text = value === running ? "" : modeName(value) + " starts with your next message. What is running now goes on with " + modeName(running) + "; Stop ends it.";
+        this.emit("notice", { text, tone: "info", about: "mode" });
       }
       this.agent.modeChanged();
       this.syncStatus({ mode: value });
