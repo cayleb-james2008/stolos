@@ -16,7 +16,6 @@ export type Helper = {
   doing?: string;
   report?: string;
   steps: number;
-  worktreeBranch?: string;
   model?: string;
 };
 export type HelperStep = { tool: string; text: string };
@@ -122,7 +121,6 @@ export class Helpers {
       const model = typeof input.model === "string" && input.model
         ? input.model
         : routeHelper(role, { authorModel: this.opts.authorModel?.() }).model;
-      const worktreeBranch = typeof input.worktree === "string" && input.worktree ? input.worktree : undefined;
       this.put({
         id: "helper_" + name,
         name,
@@ -132,7 +130,6 @@ export class Helpers {
         startedAt: Date.now(),
         steps: 0,
         model,
-        ...(worktreeBranch ? { worktreeBranch } : {}),
       });
       this.poll();
     } else if (report && helper) {

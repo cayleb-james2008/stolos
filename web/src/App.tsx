@@ -270,7 +270,7 @@ export default function App() {
               </>
             )}
           </main>
-          <DrawerShell active={drawers.active} overlay={overlayDrawer} session={session} run={run} previewBase={files} onSelect={drawers.open} onClose={drawers.close} onRefreshState={app.refresh} />
+          <DrawerShell active={drawers.active} overlay={overlayDrawer} session={session} run={run} previewBase={files} onSelect={drawers.open} onClose={drawers.close} />
           {beside.how && (
             <div className="beside" data-how={beside.how} inert={beside.how === "leaving"}>
               {panel}

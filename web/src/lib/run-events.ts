@@ -267,10 +267,6 @@ const handlers: Record<string, Handler> = {
   },
   "session.created": (s, _ev, d) => {
     if (Array.isArray(d.configOptions) && !s.configOptions.length) s.configOptions = d.configOptions;
-    if (d.session && typeof d.session === "object" && d.session.worktree) s.worktree = d.session.worktree;
-  },
-  "session.updated": (s, _ev, d) => {
-    if (d.session && typeof d.session === "object") s.worktree = d.session.worktree ?? null;
   },
 
   "swarm.post": (s, ev, d) => {
@@ -285,11 +281,6 @@ const handlers: Record<string, Handler> = {
       ...(typeof d.role === "string" ? { role: d.role } : {}),
       ...(typeof d.model === "string" ? { model: d.model } : {}),
     });
-  },
-  "worktree.ready": (s, _ev, d) => {
-    if (typeof d.path === "string" && typeof d.branch === "string" && typeof d.baseRef === "string") {
-      s.worktree = { path: d.path, branch: d.branch, baseRef: d.baseRef, ...(typeof d.dirty === "boolean" ? { dirty: d.dirty } : {}) };
-    }
   },
   "intake.spec": (s, _ev, d) => {
     if (typeof d.goal === "string" && typeof d.qualityBar === "string" && typeof d.verification === "string") {

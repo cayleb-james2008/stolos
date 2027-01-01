@@ -23,8 +23,8 @@ All notable changes to this project are documented here. The format follows
   levels shows no level, and no tooltip stands where a menu opens (the keys are listed in search).
 - **The side panel stays put.** The tab you chose stays when you change runs, and New run no longer takes the panel away
   to bring it back when you send.
-- **Git speaks plainly.** A run in the project folder says its changes are already there and shows no Merge or Discard,
-  a click on a changed file shows what changed in it, and each request is listed under your own words.
+- **Git speaks plainly.** The drawer is the branch, the changed files and what each request changed. A click on a file
+  shows what changed in it, and each request is listed under your own words.
 - **The preview is never white and silent.** It says when nothing answers at an address and offers to try again, and it
   offers the project's own page by name.
 - **A server on this computer shows inside Stolos.** Click its address in a reply, or type it in Preview, and the page
@@ -72,7 +72,8 @@ All notable changes to this project are documented here. The format follows
   card. A card that asks for your yes takes no words; what you send then is added to the work as before.
 - **Every run works in your project folder.** A second run in a Git project no longer gets a hidden copy made
   from the last commit, where it said "done" and your app stayed as it was. It sees what you have not committed
-  yet, and what it writes is there. The wrap-up and the run's routes no longer merge or discard such copies.
+  yet, and what it writes is there. The wrap-up and the run's routes no longer merge or discard such copies, and
+  nothing on screen names them.
 - **A second run in the same folder starts at once.** The "is working in this folder" card and the wait are
   gone; the chat says in one line which run works there too, and that the result can include its changes.
 - **A pasted picture takes none of your words with it.** What you typed or said while it was being read stays,

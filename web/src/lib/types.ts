@@ -2,7 +2,6 @@
 
 export type EngineKind = "fx" | "claude" | "opencode" | "codex" | "pi" | "gemini";
 export type DrawerId = "files" | "terminal" | "preview" | "git";
-export type WorktreeInfo = { path: string; branch: string; baseRef: string; dirty?: boolean };
 export type IntakeSpec = { goal: string; qualityBar: string; checks: string[]; verification: string; ossBaseline?: string };
 export type SwarmPost = { seq: number; at: number; agent: string; text: string; role?: string; model?: string };
 export type QuotaMeter = { label: string; percent: number; resetsAt: string };
@@ -17,7 +16,6 @@ export type SessionRec = {
   updatedAt: number;
   status: SessionStatus;
   engine?: EngineKind;
-  worktree?: WorktreeInfo;
   model?: string;
   provider?: string;
   mode?: string;
@@ -156,7 +154,6 @@ export type Helper = {
   doing?: string;
   report?: string;
   steps: number;
-  worktreeBranch?: string;
   model?: string;
 };
 /** One row of a helper's own log, already in plain words. */

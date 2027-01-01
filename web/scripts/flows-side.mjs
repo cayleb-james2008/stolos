@@ -1,6 +1,6 @@
 // What he does with his hands beside the chat: the column edges, the tool drawer, the side panel and the menus.
 import assert from "node:assert/strict";
-import { box, flow, focused, go, panel } from "./flow-kit.mjs";
+import { box, flow, focused, go, panel, server } from "./flow-kit.mjs";
 
 /** The cursor arrives with the next frame, after what was already there to draw. */
 const cursorIn = (page, label) => page.waitForFunction((label) => document.activeElement?.getAttribute("aria-label") === label, label);
@@ -231,13 +231,14 @@ async function preview() {
   }, { expected: /EventSource|Failed to load resource/ });
 }
 async function git() {
-  await flow("Git speaks plainly: no Merge in the project folder, and a click on a changed file shows the change", "fix-verified", async (page) => {
-    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "main", ahead: 0, behind: 0, worktree: null, files: [{ path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false }, { path: ".env", code: "??", status: "untracked", staged: false, masked: true }] } }));
+  await flow("Git is the branch, the changed files and what each request changed: nothing about copies of the project", "fix-verified", async (page) => {
+    // A run from before every run worked in the project folder still has these in its history.
+    server.emit("worktree.ready", { path: "/home/you/Work/scratch/wt-1", branch: "stolos/old-copy", baseRef: "main" });
+    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "main", ahead: 0, behind: 0, files: [{ path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false }, { path: ".env", code: "??", status: "untracked", staged: false, masked: true }] } }));
     await page.route("**/git/diff*", (r) => r.fulfill({ json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "@@ -1 +1 @@" }, { t: "del", text: "const day = 0;" }, { t: "add", text: "const day = 1;" }] } }));
     await page.getByRole("button", { name: "Git", exact: true }).click();
     const drawer = page.getByRole("region", { name: "Git drawer" });
-    await drawer.getByText("This run works in the project folder itself, so its changes are already there.").waitFor();
-    assert.equal(await drawer.getByRole("button", { name: /Merge|Discard/ }).count(), 0);
+    await drawer.getByText("main", { exact: true }).waitFor();
     const row = drawer.getByRole("button", { name: /src\/dates\.ts/ });
     await row.click();
     await drawer.getByText("const day = 1;").waitFor();
@@ -245,11 +246,18 @@ async function git() {
     await row.click();
     await drawer.getByText("const day = 1;").waitFor({ state: "detached" });
     assert.equal(await drawer.getByRole("button", { name: /\.env/ }).count(), 0, "a hidden file cannot be opened");
+    assert.equal(await drawer.getByRole("button", { name: /Merge|Discard/ }).count(), 0);
     const words = await drawer.innerText();
-    for (const jargon of ["Worktree", "Shared folder", "Working tree", "Checkpoint", "repository"]) assert.ok(!words.includes(jargon), jargon);
+    for (const gone of ["Worktree", "Shared folder", "Working tree", "Checkpoint", "repository", "copy", "project folder"]) assert.ok(!words.includes(gone), gone);
+    // Nor do the columns name a copy.
+    await page.getByRole("button", { name: "Close drawer" }).click();
+    await panel(page);
+    for (const tab of ["Fleet", "Changes"]) {
+      await page.getByRole("tab", { name: new RegExp("^" + tab) }).click();
+      assert.equal(await page.getByText("stolos/old-copy").count(), 0, tab + " names a copy");
+    }
   }, { expected: /EventSource|Failed to load resource/ });
-}
-async function beside() {
+}async function beside() {
   const aside = (page) => page.getByRole("complementary", { name: "Fleet, changes and memory" });
   /** Notes every time the panel is taken off the screen from now on. */
   const watch = (page) => page.evaluate(() => {

@@ -151,7 +151,6 @@ export const SCENES = [
         branch: "feat/invoice-totals",
         ahead: 2,
         behind: 0,
-        worktree: { path: "/home/you/Work/scratch/wt-1", branch: "feat/invoice-totals", baseRef: "main" },
         files: [
           { path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false },
           { path: ".env", code: "??", status: "untracked", staged: false, masked: true },
@@ -162,7 +161,7 @@ export const SCENES = [
       json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "line 3" }, { t: "ctx", text: "export function weekOf(day: Date) {" }, { t: "del", text: "  return day.getDay();" }, { t: "add", text: "  return (day.getDay() + 6) % 7;" }] },
     }));
     await page.keyboard.press("Control+Shift+G");
-    await page.getByText("its own copy of the project").waitFor();
+    await page.getByRole("button", { name: /src\/dates\.ts/ }).waitFor();
     await page.getByRole("button", { name: /src\/dates\.ts/ }).click();
     await page.getByText("% 7;").waitFor();
   } },

@@ -1,7 +1,7 @@
 // The one reducer from a run's events to what the screen shows. Pure: the input state is never changed,
 // and items that did not change keep their identity so the chat only redraws what moved.
 import type {
-  Ask, AskDone, Changes, Check, ConfigOption, FleetEvent, Helper, IntakeSpec, Memory, Noted, PlanStep, PromptImage, Result, SwarmPost, ToolState, WorktreeInfo,
+  Ask, AskDone, Changes, Check, ConfigOption, FleetEvent, Helper, IntakeSpec, Memory, Noted, PlanStep, PromptImage, Result, SwarmPost, ToolState,
 } from "./types.ts";
 import { applyEvent } from "./run-events.ts";
 
@@ -49,7 +49,6 @@ export type RunState = {
   stopping: boolean;
   configOptions: ConfigOption[];
   swarmPosts: SwarmPost[];
-  worktree: WorktreeInfo | null;
   intakeSpec: IntakeSpec | null;
   wrappedUp: boolean;
   seq: number;
@@ -59,7 +58,7 @@ export function emptyRun(): RunState {
   return {
     items: [], toolAt: {}, asks: {}, helpers: {}, checks: [], changes: {},
     results: {}, plan: [], skills: [], memory: null, usage: null, noted: [], running: false, turnId: "", turnStartedAt: 0, heard: false, turns: 0,
-    stopped: false, aside: null, stopping: false, configOptions: [], swarmPosts: [], worktree: null, intakeSpec: null, wrappedUp: false, seq: 0,
+    stopped: false, aside: null, stopping: false, configOptions: [], swarmPosts: [], intakeSpec: null, wrappedUp: false, seq: 0,
   };
 }
 

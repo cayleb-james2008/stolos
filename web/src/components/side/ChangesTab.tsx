@@ -1,6 +1,5 @@
-// What his last request changed, what was checked, and quick access to the Git drawer when a worktree is active.
-import { Check, ChevronRight, CircleAlert, GitBranch, Minus, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+// What his last request changed and what was checked.
+import { Check, ChevronRight, CircleAlert, Minus, X } from "lucide-react";
 import { Chase } from "@/components/ui/Mark";
 import { Counts } from "@/components/DiffView";
 import { useUi } from "@/app/ui";
@@ -63,7 +62,7 @@ function CheckRow({ check }: { check: CheckRun }) {
 }
 
 export function ChangesTab({ run }: { run: RunState }) {
-  const { showDiff, openDrawer } = useUi();
+  const { showDiff } = useUi();
   const files = run.changes[run.turnId]?.files ?? [];
   const earlier = Object.values(run.changes).some((c) => c.turnId !== run.turnId && c.files.length > 0);
   const nothing = run.results[run.turnId]?.old
@@ -73,13 +72,6 @@ export function ChangesTab({ run }: { run: RunState }) {
 
   return (
     <div className="space-y-3">
-      {run.worktree && (
-        <section aria-label="Active worktree" className="card flex items-center gap-2 p-4">
-          <GitBranch className="size-4 shrink-0 text-icon" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink">{run.worktree.branch}</span>
-          <Button variant="ghost" size="sm" onClick={() => openDrawer("git")}>Git</Button>
-        </section>
-      )}
       {files.length > 0 ? (
         <section aria-label="Changes" className="card pb-1.5">
           <Heading note={plural(files.length, "file")}>Files</Heading>

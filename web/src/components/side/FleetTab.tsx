@@ -1,4 +1,4 @@
-// What waits for him, how far the plan is, the crew roster with model/worktree chips, and live swarm board posts.
+// What waits for him, how far the plan is, the crew roster with model chips, and live swarm board posts.
 import { Check, GitBranch } from "lucide-react";
 import { AskCard } from "@/components/chat/AskCard";
 import { HelperEnd, helperLine } from "@/components/chat/FleetCard";
@@ -63,12 +63,6 @@ function Member({ name, role, model, branch, line, end, working, expanded, onCli
           {model && <Badge tone="quiet" className="h-4.5 px-1.5">{model}</Badge>}
         </span>
         <span className="block truncate text-meta text-ink-2">{line}</span>
-        {branch && (
-          <span className="mt-0.5 inline-flex max-w-full items-center gap-1 font-mono text-xs text-ink-3">
-            <GitBranch className="size-3 shrink-0 text-icon" aria-hidden="true" />
-            <span className="truncate">{branch}</span>
-          </span>
-        )}
       </span>
       {end}
     </>
@@ -128,7 +122,6 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
         <Member
           name="coordinator"
           role="coordinator"
-          branch={run.worktree?.branch}
           working={run.running && !asks.length}
           line={liveLine(run) ?? "Standing by"}
           end={run.running ? <span className="nums shrink-0 text-ink-3">{ticking(now - run.turnStartedAt)}</span> : null}
@@ -139,7 +132,6 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
               name={h.name}
               role={h.role}
               model={h.model}
-              branch={h.worktreeBranch}
               working={h.state === "working"}
               line={helperLine(h)}
               end={<HelperEnd helper={h} now={now} />}

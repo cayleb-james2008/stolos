@@ -82,7 +82,6 @@ export function recordRunEvent(
           role: String(h?.role ?? "helper"),
           state: (h?.state as any) || "working",
           ...(typeof h?.model === "string" ? { model: h.model } : {}),
-          ...(typeof h?.worktreeBranch === "string" ? { worktree: h.worktreeBranch } : {}),
         });
       }
     } else if (type === "result") {

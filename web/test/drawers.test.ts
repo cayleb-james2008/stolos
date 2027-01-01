@@ -107,14 +107,3 @@ test("artifact extractor finds fenced ui, ui-html blocks, and tool pictures from
   assert.equal(artifacts[1]?.kind, "ui-html");
   assert.equal(artifacts[2]?.kind, "picture");
 });
-
-test("session.updated clears run.worktree after merge or discard", () => {
-  let s = applyEvents(emptyRun(), [
-    { seq: 1, at: 1, type: "worktree.ready", data: { path: "/wt/1", branch: "stolos/s1", baseRef: "main" } },
-  ]);
-  assert.equal(s.worktree?.branch, "stolos/s1");
-  s = applyEvents(s, [
-    { seq: 2, at: 2, type: "session.updated", data: { session: { id: "s1", projectId: "p1", status: "idle" } } },
-  ]);
-  assert.equal(s.worktree, null);
-});

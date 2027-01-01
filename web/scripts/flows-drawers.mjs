@@ -7,7 +7,7 @@ export async function drawersAndPanels() {
     await page.route("**/files/tree*", (r) => r.fulfill({ json: { dir: "", masked: false, truncated: false, entries: [{ name: "src", path: "src", kind: "dir", masked: false }, { name: ".env", path: ".env", kind: "file", masked: true }, { name: "README.md", path: "README.md", kind: "file", masked: false, size: 64 }] } }));
     await page.route("**/files/read*", (r) => r.fulfill({ json: { path: "README.md", masked: false, binary: false, truncated: false, size: 64, content: "# Hello\n" } }));
     await page.route("**/terminal/stream", (r) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: 'event: ready\ndata: {"pid":42,"cwd":"/home/you/Work/invoice-desk","boxed":true}\n\nevent: output\ndata: {"stream":"stdout","data":"boxed-ok\\n"}\n\nevent: exit\ndata: {"code":0,"signal":null}\n\n' }));
-    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "main", ahead: 0, behind: 0, files: [], worktree: null } }));
+    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "main", ahead: 0, behind: 0, files: [] } }));
     assert.equal(await page.getByRole("region", { name: /drawer$/ }).count(), 0, "drawers start closed");
     await page.keyboard.press("Control+b");
     await page.getByRole("button", { name: "README.md" }).click();

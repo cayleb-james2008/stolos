@@ -1,12 +1,11 @@
-// The Git drawer: where the run works, what has changed there, and Merge or Discard for a run with its own copy.
+// The Git drawer: the branch the project is on, the files that have changed, and what each request changed.
 import { useCallback, useEffect, useState } from "react";
-import { GitBranch, GitMerge, RefreshCw, Trash2 } from "lucide-react";
+import { GitBranch, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useUi } from "@/app/ui";
 import { api, errText, sessionUrl } from "@/lib/api";
 import type { RunState } from "@/lib/run-state";
-import type { SessionRec, WorktreeInfo } from "@/lib/types";
 import { GitFileRow, type GitFile } from "./GitFileRow.tsx";
 
 type GitStatus = {
@@ -15,26 +14,12 @@ type GitStatus = {
   ahead: number;
   behind: number;
   files: GitFile[];
-  worktree?: WorktreeInfo | null;
 };
 
-export function GitDrawer({
-  sessionId,
-  session,
-  run,
-  onRefreshState,
-}: {
-  sessionId: string;
-  session: SessionRec;
-  run: RunState;
-  onRefreshState: () => Promise<void>;
-}) {
+export function GitDrawer({ sessionId, run }: { sessionId: string; run: RunState }) {
   const { showDiff } = useUi();
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [round, setRound] = useState(0);
 
@@ -53,13 +38,10 @@ export function GitDrawer({
   }, [sessionId]);
 
   useEffect(() => {
-    setConfirmDiscard(false);
-    setNotice("");
     void load();
   }, [load]);
 
-  const worktree = run.worktree ?? session.worktree ?? status?.worktree ?? null;
-  const branch = worktree?.branch ?? status?.branch ?? null;
+  const branch = status?.branch ?? null;
   // Each request that changed files, under his own words for it.
   const asked = new Map<string, string>();
   let last = "A request";
@@ -68,24 +50,6 @@ export function GitDrawer({
     else if ("turnId" in item && !asked.has(item.turnId)) asked.set(item.turnId, last);
   }
   const requests = Object.values(run.changes).filter((c) => c.files.length > 0).slice(-5).reverse();
-
-  const actWorktree = async (action: "merge" | "discard") => {
-    if (!worktree) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await api(sessionUrl(sessionId, "worktree/" + action), {});
-      setConfirmDiscard(false);
-      setNotice(action === "merge" ? "Merged into " + worktree.baseRef + "." : "Its changes are thrown away.");
-      await onRefreshState();
-      await load();
-    } catch (e) {
-      setError(errText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -100,38 +64,6 @@ export function GitDrawer({
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {error && <p role="alert" className="rounded-control bg-bad-soft px-3 py-2 text-xs text-bad">{error}</p>}
-        {notice && <p role="status" className="rounded-control bg-good-soft px-3 py-2 text-xs text-good">{notice}</p>}
-
-        {!loading && status?.isRepo && (
-          <section aria-label="Where it works" className="card space-y-3 p-4">
-            {worktree ? (
-              <>
-                <p className="text-meta text-ink-2">
-                  This run works in its own copy of the project. Merge puts its changes into {worktree.baseRef}; Discard throws them away.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="primary" size="sm" disabled={busy} onClick={() => void actWorktree("merge")}>
-                    <GitMerge className="size-3.5" aria-hidden="true" />
-                    Merge
-                  </Button>
-                  {!confirmDiscard ? (
-                    <Button variant="danger" size="sm" disabled={busy} onClick={() => setConfirmDiscard(true)}>
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                      Discard
-                    </Button>
-                  ) : (
-                    <>
-                      <Button variant="danger" size="sm" disabled={busy} onClick={() => void actWorktree("discard")}>Confirm discard</Button>
-                      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmDiscard(false)}>Keep</Button>
-                    </>
-                  )}
-                </div>
-              </>
-            ) : (
-              <p className="text-meta text-ink-2">This run works in the project folder itself, so its changes are already there.</p>
-            )}
-          </section>
-        )}
 
         <section aria-label="Changed files" className="card space-y-2.5 p-4">
           <div className="flex items-baseline justify-between gap-2">

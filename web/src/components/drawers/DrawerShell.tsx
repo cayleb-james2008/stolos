@@ -28,7 +28,6 @@ export function DrawerShell({
   previewBase,
   onSelect,
   onClose,
-  onRefreshState,
 }: {
   active: DrawerId | null;
   overlay: boolean;
@@ -37,7 +36,6 @@ export function DrawerShell({
   previewBase: string | null;
   onSelect: (id: DrawerId) => void;
   onClose: () => void;
-  onRefreshState: () => Promise<void>;
 }) {
   if (!active || !session) return null;
   const current = TABS.find(([id]) => id === active)?.[1] ?? "Workspace";
@@ -70,7 +68,7 @@ export function DrawerShell({
         {active === "files" && <FileDrawer sessionId={session.id} />}
         {active === "terminal" && <TerminalDrawer sessionId={session.id} />}
         {active === "preview" && <PreviewDrawer sessionId={session.id} run={run} previewBase={previewBase} />}
-        {active === "git" && <GitDrawer sessionId={session.id} session={session} run={run} onRefreshState={onRefreshState} />}
+        {active === "git" && <GitDrawer sessionId={session.id} run={run} />}
       </div>
     </div>
   );

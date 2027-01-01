@@ -33,8 +33,8 @@ checked.
   says when one of your plans is running low.
 - **It finds the project.** Type with no folder open and the job goes to the project your words mean,
   by the names in your notes. [Fleet](https://github.com/cayleb-james2008/fleet) reads the same notes.
-- **Two jobs in one project stay apart.** In a git project the second one works on its own copy of the
-  files and comes back only when it is proven.
+- **Every job works in your project folder.** A second one in the same folder starts at once and sees what
+  the first has written; the chat says which run works there too.
 - **It remembers.** Your notes are plain Markdown files. Stolos searches them, your skills and earlier
   runs, and hands a job what fits. What it learned from a mistake is listed, and one click undoes it.
 - **A calm screen.** Runs on the left, the chat in the middle, helpers and changes on the right, each
