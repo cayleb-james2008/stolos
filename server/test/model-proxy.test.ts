@@ -36,8 +36,10 @@ async function world(t: TestContext) {
     }) as typeof fetch,
   });
   const server = createServer((req, res) => {
-    const [, rest] = /^\/m\/opencode-go\/v1\/(.*)$/.exec(req.url!)!;
-    void connections.proxy(req, res, { connection: 'opencode-go', rest: rest!, runId: String(req.headers['x-run'] ?? 'run-1'), tell: (text) => service.told.push(text) });
+    const rest = /^\/m\/opencode-go\/v1\/(.*)$/.exec(req.url!)?.[1];
+    // Another test that runs beside this one may still ask a server that had this port before.
+    if (rest === undefined) return void res.writeHead(404).end();
+    void connections.proxy(req, res, { connection: 'opencode-go', rest, runId: String(req.headers['x-run'] ?? 'run-1'), tell: (text) => service.told.push(text) });
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   t.after(async () => {
