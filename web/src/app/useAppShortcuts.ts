@@ -52,8 +52,9 @@ export function useAppShortcuts({
       const action = matchShortcut(e, drawerOpen);
       if (!action) return;
       if (action === "close-drawer") {
-        // Leave Escape to open modal dialogs, popover menus, or the slash command list.
-        if (document.querySelector("dialog[open], :popover-open, #slash")) return;
+        // Leave Escape to open modal dialogs, popover menus, or a list at the message box.
+        // A list that has just closed on this very key is already gone from the page.
+        if (e.defaultPrevented || document.querySelector("dialog[open], :popover-open, #slash, #at")) return;
         e.preventDefault();
         onCloseDrawer();
         return;

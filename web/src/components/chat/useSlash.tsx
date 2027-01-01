@@ -24,6 +24,24 @@ export function computeSlashLayout(rect: { top: number; bottom: number }, viewpo
   return { place, maxHeight: Math.max(96, Math.min(cap, room)) };
 }
 
+/** Where a list beside the message box goes, and how tall it may be. */
+export function useRoom(open: boolean, anchorRef: RefObject<HTMLElement | null> | undefined, text: string) {
+  const [layout, setLayout] = useState<SlashLayout>({ place: "above", maxHeight: 320 });
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const el = anchorRef?.current;
+      if (!el) return;
+      setLayout(computeSlashLayout(el.getBoundingClientRect(), window.innerHeight));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open, anchorRef, text]);
+  const place = layout.place === "above" ? "bottom-full mb-2" : "top-full mt-2";
+  return { style: { maxHeight: layout.maxHeight + "px" }, className: "absolute inset-x-0 z-10 flex overflow-hidden rounded-card bg-surface shadow-float " + place };
+}
+
 // Asked for once, the first time he types "/".
 let skills: Promise<Skill[]> | null = null;
 const loadSkills = () => (skills ??= api<{ skills: Skill[]; commands?: Skill[] }>("/api/skills").then((r) => {
@@ -39,7 +57,6 @@ export function useSlash(text: string, setText: (text: string) => void, anchorRe
   const [known, setKnown] = useState<Skill[]>([]);
   const [at, setAt] = useState(0);
   const [closed, setClosed] = useState("");
-  const [layout, setLayout] = useState<SlashLayout>({ place: "above", maxHeight: 320 });
 
   useEffect(() => {
     if (typed !== undefined) void loadSkills().then(setKnown);
@@ -53,18 +70,7 @@ export function useSlash(text: string, setText: (text: string) => void, anchorRe
   const picked = Math.min(at, Math.max(0, options.length - 1));
   const open = options.length > 0;
   const take = (o: { name: string }) => setText("/" + o.name + " ");
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const measure = () => {
-      const el = anchorRef?.current;
-      if (!el) return;
-      setLayout(computeSlashLayout(el.getBoundingClientRect(), window.innerHeight));
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [open, anchorRef, text]);
+  const frame = useRoom(open, anchorRef, text);
 
   /** True when the key was the list's. */
   const onKeyDown = (e: KeyboardEvent): boolean => {
@@ -84,9 +90,8 @@ export function useSlash(text: string, setText: (text: string) => void, anchorRe
   };
 
   const field = { "aria-autocomplete": "list" as const, "aria-controls": open ? "slash" : undefined, "aria-activedescendant": open ? "slash-" + picked : undefined };
-  const placeClass = layout.place === "above" ? "bottom-full mb-2" : "top-full mt-2";
   const list = open && (
-    <div style={{ maxHeight: layout.maxHeight + "px" }} className={"absolute inset-x-0 z-10 flex overflow-hidden rounded-card bg-surface shadow-float " + placeClass}>
+    <div {...frame}>
       <OptionList id="slash" label="Skills and commands" options={options} picked={picked} onMark={setAt} onPick={take} className="max-h-full w-full" />
     </div>
   );
