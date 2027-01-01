@@ -17,8 +17,8 @@ export async function drawersAndPanels() {
     await page.keyboard.press("Control+Backquote");
     await page.getByText("boxed-ok").waitFor();
     await page.keyboard.press("Control+Shift+G");
-    await page.getByText("Working tree is clean.").waitFor();
-    assert.ok(await page.getByRole("button", { name: "Merge" }).isDisabled());
+    await page.getByText("Nothing has changed since the last commit.").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Merge" }).count(), 0);
     await page.keyboard.press("Escape");
     await page.getByRole("region", { name: /drawer$/ }).waitFor({ state: "detached" });
     await page.keyboard.press("Control+Shift+P");

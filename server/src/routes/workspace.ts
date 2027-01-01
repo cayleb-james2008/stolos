@@ -207,12 +207,17 @@ function parseGitStatus(output: string, root: string): { branch: string | null; 
 
 async function gitStatus(root: string, session: SessionRec): Promise<[number, unknown]> {
   const run = (args: string[]) =>
-    execFileAsync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root, env: GIT_ENV, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
+    execFileAsync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", ...args], { cwd: root, env: GIT_ENV, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
   try {
     // A project can be a folder inside a repository: its own files only, named from its own folder.
     const prefix = (await run(["rev-parse", "--show-prefix"])).stdout.replace(/\n$/, "");
     const { stdout } = await run(["status", "--porcelain=v1", "-b", "--", "."]);
-    const own = stdout.split("\n").map((line) => (line.startsWith("## ") || !prefix ? line : line.replaceAll(prefix, ""))).join("\n");
+    // Only the start of a path: a folder further in may have the same name.
+    const inside = (name: string) => {
+      const quote = name.startsWith('"') ? '"' : "";
+      return name.startsWith(quote + prefix) ? quote + name.slice(quote.length + prefix.length) : name;
+    };
+    const own = stdout.split("\n").map((line) => (line.startsWith("## ") || !prefix ? line : line.slice(0, 3) + line.slice(3).split(" -> ").map(inside).join(" -> "))).join("\n");
     return [200, { isRepo: true, ...parseGitStatus(own, root), worktree: session.worktree ?? null }];
   } catch {
     return [200, { isRepo: false, branch: null, ahead: 0, behind: 0, files: [], worktree: session.worktree ?? null }];

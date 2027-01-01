@@ -159,9 +159,20 @@ export const SCENES = [
         ],
       },
     }));
+    await page.route("**/git/diff*", (route) => route.fulfill({
+      json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "line 3" }, { t: "ctx", text: "export function weekOf(day: Date) {" }, { t: "del", text: "  return day.getDay();" }, { t: "add", text: "  return (day.getDay() + 6) % 7;" }] },
+    }));
     await page.keyboard.press("Control+Shift+G");
-    await page.getByText("Isolated").waitFor();
-    await page.getByText("feat/invoice-totals into main").waitFor();
+    await page.getByText("its own copy of the project").waitFor();
+    await page.getByRole("button", { name: /src\/dates\.ts/ }).click();
+    await page.getByText("% 7;").waitFor();
+  } },
+  { name: "48-memory-and-permissions", fixture: "fix-verified", act: async (page, { server }) => {
+    await page.getByRole("button", { name: /^Mode:/ }).waitFor();
+    server.emit("usage", { used: 85_000, size: 100_000 });
+    await page.getByRole("button", { name: /^85% of its memory/ }).waitFor();
+    await page.getByRole("button", { name: /^Mode:/ }).click();
+    await page.getByRole("group", { name: /^Mode:/ }).waitFor();
   } },
   { name: "47-no-run-pickers", fixture: "fresh", act: async (page) => {
     await page.getByRole("textbox", { name: "Message" }).fill("Kairos: fix the login bug");
