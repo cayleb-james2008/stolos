@@ -53,9 +53,9 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
       if (!active) return;
       const { pid = null } = JSON.parse((raw as MessageEvent).data) as { pid?: number };
       change(sessionId, (now) => {
-        // The same shell sends all it has again. A new one starts under what the old one said, and says so.
-        if (now.pid === pid) return { lines: [] };
-        return { pid, lines: now.lines.length ? join(now.lines, "info", "\nA new shell started here.\n") : now.lines };
+        // The same shell went on meanwhile. A new one starts under what the old one said, and says so.
+        if (now.pid === pid) return {};
+        return { pid, seen: 0, lines: now.lines.length ? join(now.lines, "info", "\nA new shell started here.\n") : now.lines };
       });
       setStatus("ready");
       setProblem("");
@@ -63,8 +63,9 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
     source.addEventListener("output", (raw) => {
       if (!active) return;
       try {
-        const payload = JSON.parse((raw as MessageEvent).data) as { stream?: "stdout" | "stderr"; data?: string };
-        if (typeof payload.data === "string" && payload.data) append(payload.stream === "stderr" ? "stderr" : "stdout", payload.data);
+        const { stream, data, n = 0 } = JSON.parse((raw as MessageEvent).data) as { stream?: "stdout" | "stderr"; data?: string; n?: number };
+        if (typeof data !== "string" || !data || (n && n <= keptFor(sessionId).seen)) return;
+        change(sessionId, (now) => ({ seen: n, lines: join(now.lines, stream === "stderr" ? "stderr" : "stdout", data) }));
       } catch {}
     });
     source.addEventListener("exit", () => {

@@ -71,6 +71,10 @@ engines or loses a saved session, `run/handover.ts` tells the new one where thin
 - `routes/workspace.ts` and `routes/terminal.ts` serve the drawers: files, Git status and what changed in one
   file since the last commit (`routes/workspace-diff.ts`, which runs nothing the project's Git settings name),
   all read-only, and a terminal in the box.
+- A terminal's shell lives with its run (`run/shells.ts`), not with the screen that shows it. It ends on Stop,
+  when the run is removed, when Stolos ends, or after 30 minutes with nobody looking and nothing printed; four live
+  at most. It has its own way to open a port, so Preview reaches a server started there. What it printed is kept
+  (64 KB) and numbered, and a screen that looks again takes only what it has not seen.
 - "Wrap up" merges a run's worktree only when it has a check and every check passed (`run/wrap-up.ts`).
 ## Fleet's note on each message
 

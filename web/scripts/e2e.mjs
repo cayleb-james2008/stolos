@@ -210,7 +210,45 @@ try {
     await popup.getByText("the page itself").waitFor();
     await popup.close();
   });
-  assert.deepEqual(errors, []);
+  await step("a server he starts in the terminal outlives a look elsewhere", async () => {
+    const at = 30_000 + Math.floor(Math.random() * 10_000);
+    const terminal = page.getByRole("log", { name: "Terminal output" });
+    const command = page.getByRole("textbox", { name: "Terminal command" });
+    // A line of its own, not the words inside the command he typed.
+    const printed = (word) => page.waitForFunction((word) => new RegExp("^" + word, "m").test(document.querySelector('[role="log"][aria-label="Terminal output"]')?.innerText ?? ""), word);
+    // So that the Preview drawer finds a page of the project's own.
+    put("index.html", "<h1>Shop</h1>");
+    // Wide enough that the drawer stands beside the page, so that the list can be clicked while it is open.
+    await page.setViewportSize({ width: 1700, height: 1000 });
+    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    await page.getByText("Sandboxed", { exact: true }).waitFor();
+    const serve = "require('http').createServer((q, r) => r.end('from the terminal')).listen(" + at + ", '127.0.0.1')";
+    await command.fill('node -e "' + serve + '" >/dev/null 2>&1 & (sleep 2; echo printed-while-away) & sleep 0.5; echo started-it');
+    await command.press("Enter");
+    await printed("started-it");
+    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/ }).first().click();
+    await see(/Undone: 1 file put back/);
+    await page.waitForTimeout(2500);
+    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/ }).first().click();
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+    await printed("printed-while-away");
+    const said = await terminal.innerText();
+    assert.match(said, /\$ node -e/, "the command he typed is gone");
+    assert.equal(said.match(/^started-it/gm).length, 1, "the output is there twice");
+    assert.doesNotMatch(said, /A new shell started here/);
+    if (["/usr/bin/pesto", "/usr/local/bin/pesto"].some((p) => fs.existsSync(p))) {
+      await page.getByRole("tab", { name: "Preview", exact: true }).click();
+      await page.getByRole("textbox", { name: "Address of a page" }).fill("localhost:" + at);
+      await page.getByRole("button", { name: "Load" }).click();
+      const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Open it in a window" }).click()]);
+      await popup.getByText("from the terminal").waitFor();
+      await popup.close();
+      await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+    }
+    await page.getByRole("button", { name: "Stop terminal" }).click();
+    await page.getByText("Stopped", { exact: true }).waitFor();
+  });  assert.deepEqual(errors, []);
   console.log("All steps passed.");
 } catch (e) {
   process.exitCode = 1;

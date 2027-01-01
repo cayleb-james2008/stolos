@@ -2,13 +2,14 @@
 // control codes are taken out, four colours stay, and a line that was rewritten shows its last state.
 export type TermLine = { id: number; stream: "stdout" | "stderr" | "input" | "info"; text: string };
 export type Tone = "" | "good" | "bad" | "warn" | "blue";
-export type Kept = { lines: TermLine[]; cmd: string; history: string[]; at: number; pid: number | null };
+/** `seen` is the number of the last thing of this shell that is in `lines`. */
+export type Kept = { lines: TermLine[]; cmd: string; history: string[]; at: number; pid: number | null; seen: number };
 
 const kept = new Map<string, Kept>();
 /** The output, the half-typed command and the history of one run's terminal. It outlasts the drawer. */
 export function keptFor(run: string): Kept {
   let found = kept.get(run);
-  if (!found) kept.set(run, (found = { lines: [], cmd: "", history: [], at: -1, pid: null }));
+  if (!found) kept.set(run, (found = { lines: [], cmd: "", history: [], at: -1, pid: null, seen: 0 }));
   return found;
 }
 

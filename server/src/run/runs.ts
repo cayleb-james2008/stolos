@@ -7,6 +7,7 @@ import { uid } from "../util.ts";
 import { APP_VERSION } from "../version.ts";
 import { boxStatus } from "../box.ts";
 import { openPort } from "../box-port.ts";
+import { Shells } from "./shells.ts";
 import type { Snapshots } from "../snapshots.ts";
 import { forgetFolder } from "../claude/folder.ts";
 import { pickDefaultModel, type Connections } from "../connections.ts";
@@ -43,6 +44,8 @@ export class Runs {
   private watchers = 0;
   private closed = false;
   readonly learned: Learned;
+  /** His terminals, one for each run that has one. */
+  readonly shells: Shells;
   /** Recovery of the previous process's open turns; settles before a turn starts. The app answers while it runs. */
   readonly recovered: Promise<void>;
   private recovering = true;
@@ -59,6 +62,7 @@ export class Runs {
     this.fxPath = opts.fxPath || resolveFxPath();
     this.events = new Events(this.store);
     this.learned = new Learned(this.store.dir);
+    this.shells = new Shells(this.store.dir);
     this.learned.projectDir = (id) => this.store.getProject(id)?.path ?? null;
     this.shared = buildShared(opts, this.fxPath, this.events, this.learned, () => this.watchers > 0);
     clearPractice(this.store, this.shared.snapshots);
@@ -237,7 +241,8 @@ export class Runs {
 
   async openPort(id: string, port: number) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw Object.assign(new Error("Bad port"), { status: 400 });
-    return { port: await openPort(this.run(id).control, port) };
+    const terminal = this.shells.control(id);
+    return { port: await openPort(terminal ? [this.run(id).control, terminal] : [this.run(id).control], port) };
   }
 
   private trees(id: string): Trees {
@@ -267,6 +272,7 @@ export class Runs {
   async remove(id: string): Promise<boolean> {
     const run = this.runs.get(id);
     const hidden = this.store.getSession(id)?.hidden;
+    this.shells.stop(id);
     await Promise.all([run?.close(true), endRunChildren(id)]);
     this.runs.delete(id);
     forgetFolder(this.store.dir, id); forgetPictures(this.store.dir, id);
@@ -281,6 +287,7 @@ export class Runs {
     await this.beforeDispose();
     await this.recovered.catch(() => {});
     this.closed = true;
+    this.shells.dispose();
     await Promise.allSettled([...this.runs.values()].map((run) => run.close()));
     this.runs.clear();
     this.events.close();

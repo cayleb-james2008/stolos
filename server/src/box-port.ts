@@ -44,10 +44,10 @@ const change = (pesto: string, how: "--add" | "--delete", { control, host, insid
 
 let last: Promise<unknown> = Promise.resolve();
 
-/** The port on this computer where the server at `port` in the box answers; null when nothing answers.
+/** The port on this computer where the server at `port` in one of the boxes answers; null when nothing answers.
  *  One at a time, so that a second click finds what the first one opened. */
-export function openPort(control: string, port: number): Promise<number | null> {
-  const mine = last.then(() => open(control, port));
+export function openPort(control: string | string[], port: number): Promise<number | null> {
+  const mine = last.then(() => open([control].flat(), port));
   last = mine.catch(() => {});
   return mine;
 }
@@ -57,12 +57,12 @@ export function forgetPorts(control: string): void {
   for (const door of doors.values()) if (door.control === control) doors.delete(door.outside);
 }
 
-async function open(control: string, port: number): Promise<number | null> {
+async function open(controls: string[], port: number): Promise<number | null> {
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
   const pesto = which("pesto");
   if (!pesto) throw Object.assign(new Error("A server inside the box can only be opened with a newer passt, one that comes with pesto."), { status: 409 });
   for (const door of doors.values()) {
-    if (door.control !== control || door.inside !== port) continue;
+    if (!controls.includes(door.control) || door.inside !== port) continue;
     if (await answers(door.host, door.outside)) {
       door.opened = Date.now();
       return door.outside;
@@ -71,7 +71,8 @@ async function open(control: string, port: number): Promise<number | null> {
     await change(pesto, "--delete", door);
   }
   const taken = (await Promise.all(HOSTS.map((host) => answers(host, port)))).includes(true);
-  if (existsSync(control)) {
+  for (const control of controls) {
+    if (!existsSync(control)) continue;
     const outside = taken ? await freePort() : port;
     for (const host of HOSTS) {
       const door = { control, host, inside: port, outside, opened: Date.now() };

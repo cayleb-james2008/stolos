@@ -118,7 +118,7 @@ async function terminal() {
       const run = r.request().url().split("/sessions/")[1].split("/")[0];
       const said = run === "s1" ? "\u001b[32mgreen words\u001b[0m\n" + "a long line that goes on ".repeat(12) + "\nname    size\n" : "the other run\n";
       const frame = (event, data) => "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
-      return r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: frame("ready", { pid: run === "s1" ? 41 : 42 }) + frame("output", { stream: "stdout", data: said }) + frame("exit", { code: 0 }) });
+      return r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: frame("ready", { pid: run === "s1" ? 41 : 42 }) + frame("output", { stream: "stdout", data: said, n: 1 }) + frame("exit", { code: 0 }) });
     });
     await page.getByRole("button", { name: "Terminal", exact: true }).click();
     const log = page.getByRole("log", { name: "Terminal output" });
