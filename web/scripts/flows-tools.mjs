@@ -1,0 +1,158 @@
+// What the drawer's tools do for him: the terminal, the preview and Git.
+import assert from "node:assert/strict";
+import { flow, focused, go, panel, server } from "./flow-kit.mjs";
+
+/** The cursor arrives with the next frame, after what was already there to draw. */
+const cursorIn = (page, label) => page.waitForFunction((label) => document.activeElement?.getAttribute("aria-label") === label, label);
+
+async function terminal() {
+  await flow("the terminal opens with the cursor in its field, shows plain colours, and keeps each run its own output", "fix-verified", async (page) => {
+    await page.route("**/terminal/stream", (r) => {
+      const run = r.request().url().split("/sessions/")[1].split("/")[0];
+      const said = run === "s1" ? "\u001b[32mgreen words\u001b[0m\n" + "a long line that goes on ".repeat(12) + "\nname    size\n" : "the other run\n";
+      const frame = (event, data) => "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
+      return r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: frame("ready", { pid: run === "s1" ? 41 : 42 }) + frame("output", { stream: "stdout", data: said, n: 1 }) + frame("exit", { code: 0 }) });
+    });
+    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    const log = page.getByRole("log", { name: "Terminal output" });
+    const field = page.getByRole("textbox", { name: "Terminal command" });
+    await log.getByText("green words").waitFor();
+    await cursorIn(page, "Terminal command");
+    assert.ok(!(await log.innerText()).includes("[32m"), "a colour code is on the screen");
+    const color = (el) => getComputedStyle(el).color;
+    assert.notEqual(await log.getByText("green words").evaluate(color), await log.evaluate(color), "the green is not green");
+    assert.ok(await log.evaluate((el) => el.scrollWidth <= el.clientWidth), "a long line does not wrap at the drawer's width");
+    assert.ok((await log.innerText()).includes("name    size"), "the columns lost their shape");
+    await field.fill("npm test");
+    await go(page, "Why the PDF is cut off");
+    await log.getByText("the other run").waitFor();
+    assert.ok(!(await log.innerText()).includes("green words"), "the output of another run is on the screen");
+    assert.equal(await field.inputValue(), "");
+    assert.notEqual(await focused(page), "Terminal command", "another run took the cursor into the terminal");
+    await go(page, "Fix Sunday in the weekly report");
+    await log.getByText("green words").waitFor();
+    assert.equal((await log.innerText()).split("green words").length, 2, "the output is there twice");
+    assert.ok(!(await log.innerText()).includes("the other run"));
+    assert.equal(await field.inputValue(), "npm test");
+    // Away to another tab and back, it is all still there.
+    await page.getByRole("tab", { name: "Git", exact: true }).click();
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+    await log.getByText("green words").waitFor();
+    await cursorIn(page, "Terminal command");
+  }, { expected: /EventSource|Failed to load resource/ });
+}
+async function crowded() {
+  await flow("a shell that was stopped to make room for a newer one says so, looked at or not", "fix-verified", async (page) => {
+    let connects = 0;
+    await page.route("**/terminal/stream", (r) => {
+      const frame = (event, data) => "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
+      // First it goes while he looks at it; the next one finds that it went while he did not.
+      const body = ++connects === 1 ? frame("ready", { pid: 41 }) + frame("exit", { code: null, stopped: true, room: true }) : frame("ready", { pid: 43, room: true }) + frame("exit", { code: 0 });
+      return r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body });
+    });
+    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    const log = page.getByRole("log", { name: "Terminal output" });
+    await log.getByText("Stopped to make room for a newer one.").waitFor();
+    await page.getByRole("button", { name: "Restart terminal" }).click();
+    await log.getByText(/Stopped to make room for a newer one\. A new shell started here\./).waitFor();
+  }, { expected: /EventSource|Failed to load resource/ });
+}
+async function preview() {
+  await flow("the preview is never white and silent: it says that nothing answers, and offers the page by name", "fix-verified", async (page) => {
+    let there = false;
+    let asked = 0;
+    let built = true;
+    await page.route("**/open-port", (r) => {
+      const { port } = r.request().postDataJSON();
+      asked++;
+      return r.fulfill({ json: there ? { port, framed: port === 3000 } : { port: null } });
+    });
+    await page.route("http://localhost:3000/**", (r) => r.fulfill({ contentType: "text/html", body: "<p>the page at 3000</p>" }));
+    await page.route("**/preview/**", (r) => r.fulfill({ status: built ? 200 : 404, contentType: "text/html", body: built ? "<h1>Invoices</h1>" : "" }));
+    await page.evaluate(() => { window.__opened = []; window.open = (url) => void window.__opened.push(url); });
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    const drawer = page.getByRole("region", { name: "Preview drawer" });
+    const field = drawer.getByRole("textbox", { name: "Address of a page" });
+    await drawer.getByRole("button", { name: "Show index.html" }).waitFor();
+    assert.equal(await field.inputValue(), "", "an internal address is in the field");
+    assert.equal(await field.getAttribute("placeholder"), "Address of a page");
+    await cursorIn(page, "Address of a page");
+    await page.keyboard.type("localhost:3000");
+    await page.keyboard.press("Enter");
+    await drawer.getByText("Nothing answers at http://localhost:3000. Start it, then try again.").waitFor();
+    assert.equal(await drawer.locator("iframe").count(), 0);
+    await drawer.getByRole("button", { name: "Try again" }).click();
+    await page.waitForTimeout(200);
+    assert.equal(asked, 2);
+    // It answers now, and stands in the drawer: another origin than Stolos, with what a dev page needs.
+    there = true;
+    await drawer.getByRole("button", { name: "Try again" }).click();
+    const between = drawer.frameLocator('iframe[title="Live preview"]');
+    await between.frameLocator("iframe").getByText("the page at 3000").waitFor();
+    assert.equal(await between.locator("iframe").getAttribute("src"), "http://localhost:3000/");
+    assert.equal(await between.locator("iframe").getAttribute("sandbox"), "allow-scripts allow-forms allow-same-origin allow-popups allow-modals allow-downloads");
+    // A page that would not let itself be framed is said so, with a window of its own to open.
+    await field.fill("localhost:3001");
+    await page.keyboard.press("Enter");
+    await drawer.getByText("http://localhost:3001 is running, but it cannot be shown inside Stolos.").waitFor();
+    assert.equal(await drawer.locator("iframe").count(), 0);
+    await drawer.getByRole("button", { name: "Open it in a window" }).click();
+    assert.deepEqual(await page.evaluate(() => window.__opened), ["http://localhost:3001/"]);
+    // Stolos itself is never put inside itself, by any name.
+    const before = asked;
+    for (const name of ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]) {
+      await field.fill(name + ":" + new URL(page.url()).port);
+      await page.keyboard.press("Enter");
+      await drawer.getByRole("alert").getByText("That is Stolos itself.").waitFor();
+      assert.equal(await drawer.locator("iframe").count(), 0);
+    }
+    assert.equal(asked, before);    await drawer.getByRole("button", { name: "Show index.html" }).click();
+    await drawer.frameLocator("iframe").getByRole("heading", { name: "Invoices" }).waitFor();
+    // Gone since: said, with a way to try again.
+    built = false;
+    await drawer.getByRole("button", { name: "Reload preview" }).click();
+    await drawer.getByText("index.html is not there. Build it, then try again.").waitFor();
+    assert.equal(await drawer.locator("iframe").count(), 0);
+    built = true;
+    await drawer.getByRole("button", { name: "Try again" }).click();
+    await drawer.frameLocator("iframe").getByRole("heading", { name: "Invoices" }).waitFor();
+    // Another run starts with nothing of this one.
+    await go(page, "Why the PDF is cut off");
+    await drawer.getByRole("button", { name: "Show index.html" }).waitFor();
+    assert.equal(await drawer.locator("iframe").count(), 0);
+    assert.equal(await field.inputValue(), "");
+  }, { expected: /EventSource|Failed to load resource/ });
+}
+async function git() {
+  await flow("Git is the branch, the changed files and what each request changed: nothing about copies of the project", "fix-verified", async (page) => {
+    // A run from before every run worked in the project folder still has these in its history.
+    server.emit("worktree.ready", { path: "/home/you/Work/scratch/wt-1", branch: "stolos/old-copy", baseRef: "main" });
+    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "main", ahead: 0, behind: 0, files: [{ path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false }, { path: ".env", code: "??", status: "untracked", staged: false, masked: true }] } }));
+    await page.route("**/git/diff*", (r) => r.fulfill({ json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "@@ -1 +1 @@" }, { t: "del", text: "const day = 0;" }, { t: "add", text: "const day = 1;" }] } }));
+    await page.getByRole("button", { name: "Git", exact: true }).click();
+    const drawer = page.getByRole("region", { name: "Git drawer" });
+    await drawer.getByText("main", { exact: true }).waitFor();
+    const row = drawer.getByRole("button", { name: /src\/dates\.ts/ });
+    await row.click();
+    await drawer.getByText("const day = 1;").waitFor();
+    assert.equal(await row.getAttribute("aria-expanded"), "true");
+    await row.click();
+    await drawer.getByText("const day = 1;").waitFor({ state: "detached" });
+    assert.equal(await drawer.getByRole("button", { name: /\.env/ }).count(), 0, "a hidden file cannot be opened");
+    assert.equal(await drawer.getByRole("button", { name: /Merge|Discard/ }).count(), 0);
+    const words = await drawer.innerText();
+    for (const gone of ["Worktree", "Shared folder", "Working tree", "Checkpoint", "repository", "copy", "project folder"]) assert.ok(!words.includes(gone), gone);
+    // Nor do the columns name a copy.
+    await page.getByRole("button", { name: "Close drawer" }).click();
+    await panel(page);
+    for (const tab of ["Fleet", "Changes"]) {
+      await page.getByRole("tab", { name: new RegExp("^" + tab) }).click();
+      assert.equal(await page.getByText("stolos/old-copy").count(), 0, tab + " names a copy");
+    }
+  }, { expected: /EventSource|Failed to load resource/ });
+}export async function drawerTools() {
+  await terminal();
+  await crowded();
+  await preview();
+  await git();
+}

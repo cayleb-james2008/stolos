@@ -118,15 +118,16 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
     <div className="space-y-3">
       {asks.map((a) => <AskCard key={a.id} ask={a} compact />)}
       {run.plan.length > 0 && <PlanCard run={run} />}
-      <section aria-label="Crew" className="card p-1.5">
-        <Member
+      <section aria-label="Crew" className="space-y-1">
+        {/* Where things stand, not something to click: only a helper opens, so only helpers stand on a card. */}
+        <div className="px-1.5"><Member
           name="coordinator"
           role="coordinator"
           working={run.running && !asks.length}
           line={liveLine(run) ?? "Standing by"}
           end={run.running ? <span className="nums shrink-0 text-ink-3">{ticking(now - run.turnStartedAt)}</span> : null}
-        />
-        {helpers.map((h) => (
+        /></div>
+        {helpers.length > 0 && <div className="card p-1.5">{helpers.map((h) => (
           <div key={h.id}>
             <Member
               name={h.name}
@@ -140,7 +141,7 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
             />
             <Fold open={selected === h.id && Boolean(sessionId)}>{() => <HelperDetail sessionId={sessionId!} helper={h} />}</Fold>
           </div>
-        ))}
+        ))}</div>}
       </section>
       {run.swarmPosts.length > 0 && <SwarmBoardCard posts={run.swarmPosts} />}
       {!run.running && !helpers.length && !run.swarmPosts.length && (

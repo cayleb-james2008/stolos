@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The coordinator's line does not look like a button.** It says where things stand; only helpers, which open, stand on a
+  card.
 - **The terminal keeps running.** Looking at another tab or another run no longer ends its shell: a server you started
   there goes on, Preview reaches it, and what it printed meanwhile is there when you come back. It ends on Stop, with
   the run or when Stolos closes. Eight can run at once; a ninth stops the one longest unused, and that terminal says so.
