@@ -54,8 +54,12 @@ async function modeMenu() {
   });
 }
 async function memoryRing() {
-  await flow("a ring beside the model says how full its memory is, only once there are numbers, and a click sums up", "fix-verified", async (page, calls) => {
+  await flow("a ring beside the model says how full its memory is, and a click only opens what it says there", "fix-verified", async (page, calls) => {
     const ring = page.getByRole("button", { name: /of its memory is full/ });
+    const card = page.getByRole("group", { name: /of its memory is full/ });
+    const sum = card.getByRole("button", { name: "Sum up now" });
+    const summed = () => calls.filter(([path]) => path.endsWith("/compact")).length;
+    const inBox = () => page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Message", null, { timeout: 1000 });
     await page.getByRole("button", { name: /^Model:/ }).waitFor();
     assert.equal(await ring.count(), 0);
     server.emit("usage", { used: 42_000, size: 100_000 });
@@ -63,13 +67,30 @@ async function memoryRing() {
     const words = "42% of its memory is full. When it is full it sums up and goes on.";
     assert.equal(await ring.getAttribute("aria-label"), words);
     assert.equal(await ring.getAttribute("title"), words);
-    assert.equal(await ring.getAttribute("data-tone"), "quiet");
+    assert.equal(await ring.locator("[data-tone]").getAttribute("data-tone"), "quiet");
     await ring.click();
+    await card.getByText("42% full: 42,000 of 100,000 tokens").waitFor();
     await page.waitForTimeout(200);
-    assert.equal(calls.filter(([path]) => path.endsWith("/compact")).length, 1);
+    assert.equal(summed(), 0, "opening it sums nothing up");
+    await page.mouse.click(700, 200);
+    await card.waitFor({ state: "hidden" });
+    await inBox();
+    await ring.click();
+    await sum.click();
+    await card.waitFor({ state: "hidden" });
+    await inBox();
+    await page.waitForTimeout(200);
+    assert.equal(summed(), 1);
+    server.emit("turn.started", { turnId: "c1" });
+    await ring.click();
+    await card.getByText("It is working. It can sum up when it is done.").waitFor();
+    assert.equal(await sum.isDisabled(), true);
+    await page.keyboard.press("Escape");
+    await inBox();
+    server.emit("turn.ended", { turnId: "c1", stopReason: "end_turn" });
     server.emit("usage", { used: 85_000, size: 100_000 });
     await page.getByRole("button", { name: /^85%/ }).waitFor();
-    assert.equal(await ring.getAttribute("data-tone"), "warn");
+    assert.equal(await ring.locator("[data-tone]").getAttribute("data-tone"), "warn");
     // Numbers that are not numbers change nothing, and another run shows none of this one's.
     server.emit("usage", { used: null, size: null });
     await page.waitForTimeout(200);
