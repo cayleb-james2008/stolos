@@ -35,6 +35,15 @@ test("tool calls between two answers make one work line", () => {
   assert.equal(goal(s), "Fix the date bug");
 });
 
+test("an old run does not open with the engine's start-up warnings", () => {
+  const s = reduceEvents([
+    ...start(),
+    ev("message.delta", { role: "agent", messageId: "w", text: 'skill discovery warning: candidate "/a" was skipped because its link is broken' }),
+    ev("message.delta", { role: "agent", messageId: "m1", text: "I'll fix it." }),
+  ]);
+  assert.deepEqual(s.items.map((i) => (i.kind === "agent" ? i.text : i.kind)), ["you", "I'll fix it."]);
+});
+
 test("pictures a tool sent join the work line they came from", () => {
   const s = reduceEvents([
     ...start(),

@@ -100,6 +100,8 @@ const handlers: Record<string, Handler> = {
   "message.delta": (s, ev, d) => {
     const text = String(d.text ?? "");
     if (d.role !== "agent" || !text) return;
+    // Old runs have the engine's start-up warnings saved as if the agent had said them (server/src/skill-warnings.ts).
+    if (text.startsWith("skill discovery warning:")) return;
     const last = s.items[s.items.length - 1];
     const anon = !d.messageId && last?.kind === "agent" ? last.id : "";
     const id = anon || "m:" + s.turnId + ":" + (d.messageId || ev.seq);
