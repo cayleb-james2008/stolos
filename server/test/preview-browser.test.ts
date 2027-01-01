@@ -166,7 +166,26 @@ test("in a real browser a preview and a reply's HTML run, and reach nothing else
       assert.equal(other.hits(), 0);
       assert.equal(p.store.listProjects().length, 1);
     });
-  } finally {
+
+    await t.test("the page that frames a server does it for the app alone", async () => {
+      await page.evaluate(`got.length = 0; window.between = show("/page-frame.html", (frame) => (window.ready = true))`);
+      await until(`window.ready`);
+      // A page the agent wrote tells it where to go, and moves itself there: neither does anything.
+      const blank = `<!doctype html><script>
+        for (let i = 0; i < parent.frames.length; i++) parent.frames[i].postMessage({ type: "stolos:page", url: "${other.url}/told" }, "*");
+        location.href = "${app}/page-frame.html";
+      </` + "script>";
+      write(p.folder, "site/tell.html", blank);
+      const moved = page.waitForResponse(app + "/page-frame.html");
+      await page.evaluate(`window.fourth = show("${p.base}site/tell.html")`);
+      assert.equal((await moved).status(), 403);
+      await page.waitForTimeout(500);
+      assert.equal(other.hits(), 0, "a page the agent wrote reached another service");
+      // The app's own word does.
+      await page.evaluate(`between.contentWindow.postMessage({ type: "stolos:page", url: "${other.url}/asked" }, "${app}")`);
+      for (let i = 0; i < 100 && !other.hits(); i++) await page.waitForTimeout(50);
+      assert.equal(other.hits(), 1);
+    });  } finally {
     await browser.close();
   }
 });

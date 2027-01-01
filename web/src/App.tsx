@@ -5,6 +5,7 @@ import { useAppShortcuts, type Move } from "@/app/useAppShortcuts";
 import { useSeen } from "@/app/useRunList";
 import { useAppState } from "@/app/useAppState";
 import { useDrawers } from "@/app/useDrawers";
+import { useLocalLinks } from "@/lib/preview-ask";
 import { useRun } from "@/app/useRun";
 import { useActions } from "@/app/useActions";
 import { useBeside } from "@/app/useBeside";
@@ -187,7 +188,7 @@ export default function App() {
     requestAnimationFrame(toMessageBox);
   };
   const root = project?.path ?? null;
-  const { openLocal } = actions;
+  const openLocal = useLocalLinks(openId, drawers.open, actions.openLocal);
   const pieces = useMemo(() => ({ send: null, answered: null, base: files, root, openLocal }), [files, root, openLocal]);
 
   if (!state) return <Boot error={app.bootError} />;

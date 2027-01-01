@@ -24,8 +24,14 @@ process. It starts when you begin to type and closes after 10 idle minutes. Read
 nothing. Checks get boxes of their own.
 
 A click on a local address in a reply opens that one port of the box on this computer
-(`box-port.ts`), under another number when the port is taken here. While that server runs, the box
-stays, for up to 8 hours after the last click.
+(`box-port.ts`), under another number when the port is taken here, and shows the page in the Preview
+drawer beside the chat. While that server runs, the box stays, for up to 8 hours after the last click.
+The app's own window frames its own address only, which is what keeps a page the agent wrote there from
+moving to another service. A server on `127.0.0.1` or `localhost` stands inside `/page-frame.html`
+(`page-frame.ts`), which may frame them and does so for the app alone. Such a server is at another port,
+so it is another origin, and the request guard refuses it; Stolos's own port is never framed. The server reads
+the page's headers first (`local-page.ts`): one that forbids framing, or has a certificate of its own,
+is offered in a window instead.
 
 From inside the box the one host port reaches two things: Stolos's own tool server, and a proxy that adds
 the key for OpenCode Go, OpenRouter or NVIDIA NIM. The agent has `check`, `ask_him`, `run_outside` and `plan`
@@ -73,8 +79,9 @@ engines or loses a saved session, `run/handover.ts` tells the new one where thin
   all read-only, and a terminal in the box.
 - A terminal's shell lives with its run (`run/shells.ts`), not with the screen that shows it. It ends on Stop,
   when the run is removed, when Stolos ends, or to make room for a newer one (eight live at most, and its
-  terminal says so). Being quiet ends nothing. It has its own way to open a port, so Preview reaches a server started there. What it printed is kept
-  (64 KB) and numbered, and a screen that looks again takes only what it has not seen.
+  terminal says so). Being quiet ends nothing. It has its own way to open a port, so Preview reaches a server
+  started there. What it printed is kept (64 KB) and numbered, and a screen that looks again takes only what
+  it has not seen.
 - "Wrap up" merges a run's worktree only when it has a check and every check passed (`run/wrap-up.ts`).
 ## Fleet's note on each message
 

@@ -1,6 +1,7 @@
 // Uses the built app as a person would, against the fixture server, and times a very long run.
 //   node scripts/flows.mjs
 import assert from "node:assert/strict";
+import http from "node:http";
 import { box, done, flow, focused, panel, sent, server, url } from "./flow-kit.mjs";
 import { feel } from "./flows-feel.mjs";
 import { following } from "./flows-follow.mjs";
@@ -71,19 +72,48 @@ try {
     assert.ok(await page.getByRole("button", { name: /^Keep a ready-made copy/ }).isDisabled());
   });
 
-  await flow("a click on a local address opens the server in the box, or says that it is gone", "fix-verified", async (page, calls) => {
-    server.emit("message.delta", { role: "agent", messageId: "live", text: "It runs at http://localhost:5199/index.html, and `http://localhost:4000` was the old one." });
-    const opening = page.waitForEvent("popup");
-    await page.getByRole("link", { name: "http://localhost:5199/index.html" }).click();
-    const shown = await opening;
-    await shown.locator("textarea").waitFor();
-    assert.equal(shown.url(), "http://localhost:" + new URL(url).port + "/index.html");
-    assert.deepEqual(sent(calls, "/open-port"), { port: 5199 });
-    await shown.close();
-    await page.getByRole("link", { name: "http://localhost:4000" }).click();
-    await page.getByText("nothing answers at localhost:4000 now. Ask for the server to be started again.").waitFor();
+  await flow("a local address he clicks opens beside the chat, and in a window of its own with Ctrl or the middle button", "fix-verified", async (page, calls) => {
+    // A page on another port of this computer, as a dev server is.
+    const site = http.createServer((q, r) => r.writeHead(200, { "content-type": "text/html" }).end("<h1>Dev page</h1>"));
+    await new Promise((done) => site.listen(0, "127.0.0.1", done));
+    const there = "http://localhost:" + site.address().port + "/index.html";
+    try {
+      await page.setViewportSize({ width: 1700, height: 1000 });
+      await page.route("**/open-port", (r) => r.fulfill({ json: r.request().postDataJSON().port === 4000 ? { port: null } : { port: site.address().port, framed: true } }));
+      server.emit("message.delta", { role: "agent", messageId: "live", text: "It runs at http://localhost:5199/index.html, and `http://localhost:4000` was the old one." });
+      const link = page.getByRole("link", { name: "http://localhost:5199/index.html" });
+      await link.click();
+      const drawer = page.getByRole("region", { name: "Preview drawer" });
+      // The page stands in one of Stolos's own, which alone may frame it.
+      const dev = drawer.frameLocator('iframe[title="Live preview"]').frameLocator("iframe").getByRole("heading", { name: "Dev page" });
+      await dev.waitFor();
+      assert.equal(await drawer.getByRole("textbox", { name: "Address of a page" }).inputValue(), "http://localhost:5199/index.html");
+      assert.equal(await drawer.frameLocator('iframe[title="Live preview"]').locator("iframe").getAttribute("src"), there);
+      assert.deepEqual(sent(calls, "/open-port"), { port: 5199, url: "http://localhost:5199/index.html" });
+      assert.ok(await link.isVisible(), "the chat is gone");
+      const asWindow = async (open) => {
+        const [shown] = await Promise.all([page.context().waitForEvent("page"), open()]);
+        await shown.waitForURL(there);
+        await shown.close();
+      };
+      await asWindow(() => link.click({ modifiers: ["Control"] }));
+      await asWindow(() => link.click({ button: "middle" }));
+      await asWindow(() => drawer.getByRole("button", { name: "Open it in a window" }).click());
+      // The artifacts tab gives way, and what it showed is back after a look at another tab.
+      await drawer.getByRole("tab", { name: "Artifacts" }).click();
+      await link.click();
+      await dev.waitFor();
+      await page.getByRole("tab", { name: "Git", exact: true }).click();
+      await page.getByRole("tab", { name: "Preview", exact: true }).click();
+      await dev.waitFor();
+      await page.getByRole("link", { name: "http://localhost:4000" }).click();
+      await drawer.getByText("Nothing answers at http://localhost:4000. Start it, then try again.").waitFor();
+      assert.equal(await drawer.locator("iframe").count(), 0);
+    } finally {
+      site.closeAllConnections();
+      site.close();
+    }
   });
-
   await flow("a question with pictures is answered by a click", "question", async (page, calls) => {
     await page.getByRole("button", { name: "Open Two columns large" }).click();
     await page.keyboard.press("ArrowRight");

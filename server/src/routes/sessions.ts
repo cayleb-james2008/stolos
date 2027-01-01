@@ -7,6 +7,7 @@ import { readPicture } from "../run/pictures.ts";
 import { decodeParam, readJson, sendJson, type Sendable } from "../http-io.ts";
 import { ensurePrivateDir, uid } from "../util.ts";
 import { pagingMeta, parseSessionPageQuery, sendSessionEventsPage } from "../session-paging-http.ts";
+import { framable } from "../local-page.ts";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value.trim() : undefined);
 
@@ -87,8 +88,12 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
       case "undo":
         if (!text(body.turnId)) return bad("Missing turnId");
         return ok(await runs.undo(id, text(body.turnId)!, typeof body.path === "string" && body.path ? body.path : undefined));
-      case "open-port":
-        return ok(await runs.openPort(id, Number(body.port)));
+      case "open-port": {
+        const opened = await runs.openPort(id, Number(body.port));
+        // Asked with the address, it also says whether that page can stand inside the app.
+        if (!opened.port || typeof body.url !== "string") return ok(opened);
+        return ok({ ...opened, framed: await framable(body.url, opened.port, "http://" + req.headers.host) });
+      }
       case "rename":
         return typeof body.title === "string" ? ok(await runs.rename(id, body.title)) : bad("Missing title");
       case "seen":

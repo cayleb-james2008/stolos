@@ -26,8 +26,11 @@ All notable changes to this project are documented here. The format follows
 - **Git speaks plainly.** A run in the project folder says its changes are already there and shows no Merge or Discard,
   a click on a changed file shows what changed in it, and each request is listed under your own words.
 - **The preview is never white and silent.** It says when nothing answers at an address and offers to try again, and it
-  offers the project's own page by name. A server on this computer opens in a window of its own: the app lets no
-  other address into its window, so it never showed there.
+  offers the project's own page by name.
+- **A server on this computer shows inside Stolos.** Click its address in a reply, or type it in Preview, and the page
+  stands beside the chat, with reload and a window of its own in the bar. Ctrl or middle click opens the window
+  straight away. A page that refuses to be shown inside another says so and offers the window. Stolos itself is never
+  shown inside itself.
 - **The terminal is ready when it opens.** The cursor is in its field, control codes are gone and four colours stay,
   and each run keeps its own output, also while you look elsewhere. A new shell says so.
 - **The tool drawer can be dragged wide.** With the side panel open too, its edge takes room from the chat down to

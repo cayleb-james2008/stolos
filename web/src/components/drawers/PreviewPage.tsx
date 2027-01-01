@@ -1,16 +1,19 @@
-// The page part of the Preview drawer. It is never white and silent: it shows the project's own page, or says what
-// is at an address and what he can do. The app lets no other address into its own window (the policy in
-// server/src/static-serving.ts), so a server on this computer opens in a window of its own.
+// The page part of the Preview drawer. It is never white and silent: it shows the project's own page or a page on
+// this computer, or says what is at an address and what he can do. A server on another port is another origin: its
+// page runs with what a dev page needs and cannot reach Stolos. It stands inside a page of Stolos's that may frame
+// such servers (server/src/page-frame.ts); one that refuses to be framed opens in a window of its own.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ExternalLink, FileText, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { api, errText, sessionUrl } from "@/lib/api";
 import { useCursorHere } from "@/lib/cursor";
+import { keepPreview, previewOf, usePreviewClicks } from "@/lib/preview-ask";
 
-/** What is under the field: a page of the project, or a few words about an address and the one thing to do. */
+/** What is under the field: a page, or a few words about an address and the one thing to do. */
 type Shown =
   | { kind: "nothing" }
   | { kind: "page"; path: string; round: number }
+  | { kind: "local"; asked: string; url: string; round: number }
   | { kind: "silent"; asked: string; words: string }
   | { kind: "apart"; asked: string; url: string };
 
@@ -41,8 +44,9 @@ export function PreviewPage({ sessionId, previewBase }: { sessionId: string; pre
   const latest = useRef(0);
   const field = useRef<HTMLInputElement>(null);
   useCursorHere(field);
+  const clicks = usePreviewClicks();
 
-  // Another run has its own page, and nothing of the one before stays.
+  // Each run has its own page: nothing of another stays, and its own comes back.
   useEffect(() => {
     latest.current++;
     setInput("");
@@ -52,32 +56,42 @@ export function PreviewPage({ sessionId, previewBase }: { sessionId: string; pre
     setError("");
     let here = true;
     if (own) void there(own).then((ok) => here && setHasOwn(ok));
+    const kept = previewOf(sessionId);
+    if (kept) {
+      if (!kept.startsWith("/preview/")) setInput(kept);
+      void open(kept);
+    }
     return () => {
       here = false;
     };
-  }, [sessionId, own]);
+  }, [sessionId, own, clicks]);
 
   const open = async (asked: string) => {
     const mine = ++latest.current;
     const show = (next: Shown) => mine === latest.current && (setShown(next), setBusy(false));
     // Said or typed without "http://", it is still the same address.
-    const address = /^(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(asked) ? "http://" + asked : asked;
+    const full = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/]|$)/i.test(asked) ? "http://" + asked : asked;
+    // The browser's rules cannot name [::1]; "localhost" reaches the same server.
+    const address = full.replace(/^(https?:\/\/)(0\.0\.0\.0|\[::1\])(?=[:/?#]|$)/i, "$1localhost");
     if (!isSafePreviewUrl(address)) return setError("Only an address on this computer, such as http://localhost:3000, can open here.");
+    const itself = Number(window.location.port || 80);
+    const portOf = (url: URL) => Number(url.port || (url.protocol === "https:" ? 443 : 80));
+    const refused = () => (setShown({ kind: "nothing" }), setBusy(false), setError("That is Stolos itself."));
+    if (!address.startsWith("/preview/") && portOf(new URL(address)) === itself) return void refused();
     setError("");
     setBusy(true);
+    keepPreview(sessionId, asked);
     if (address.startsWith("/preview/")) {
       const name = address.split("/").slice(3).join("/") || "This page";
       return void show((await there(address)) ? { kind: "page", path: address, round: mine } : { kind: "silent", asked: address, words: name + " is not there. Build it, then try again." });
     }
     try {
       const url = new URL(address);
-      const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
-      if (String(port) !== window.location.port) {
-        const { port: here } = await api<{ port: number | null }>(sessionUrl(sessionId, "open-port"), { port });
-        if (here === null) return void show({ kind: "silent", asked: address, words: "Nothing answers at " + address + ". Start it, then try again." });
-        url.port = String(here);
-      }
-      show({ kind: "apart", asked: address, url: url.toString() });
+      const { port, framed } = await api<{ port: number | null; framed?: boolean }>(sessionUrl(sessionId, "open-port"), { port: portOf(url), url: address });
+      if (port === null) return void show({ kind: "silent", asked: address, words: "Nothing answers at " + address + ". Start it, then try again." });
+      if (port === itself) return void (mine === latest.current && refused());
+      url.port = String(port);
+      show(framed ? { kind: "local", asked: address, url: url.toString(), round: mine } : { kind: "apart", asked: address, url: url.toString() });
     } catch (err) {
       if (mine === latest.current) {
         setBusy(false);
@@ -96,12 +110,12 @@ export function PreviewPage({ sessionId, previewBase }: { sessionId: string; pre
       <form onSubmit={submit} className="flex shrink-0 items-center gap-2 border-b border-hairline p-2.5">
         <input ref={field} value={input} onChange={(e) => setInput(e.target.value)} aria-label="Address of a page" placeholder="Address of a page" spellCheck={false} autoCapitalize="off" className="field font-mono text-xs" />
         <Button type="submit" size="sm" variant="primary" disabled={busy || !input.trim()}>Load</Button>
-        {shown.kind === "page" && (
+        {(shown.kind === "page" || shown.kind === "local") && (
           <>
-            <Button variant="ghost" size="icon" aria-label="Reload preview" onClick={() => void open(shown.path)}>
+            <Button type="button" variant="ghost" size="icon" aria-label="Reload preview" onClick={() => void open(shown.kind === "page" ? shown.path : shown.asked)}>
               <RefreshCw className="size-3.5" aria-hidden="true" />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Open preview in new tab" onClick={() => window.open(shown.path, "_blank", "noopener,noreferrer")}>
+            <Button type="button" variant="ghost" size="icon" aria-label="Open it in a window" onClick={() => window.open(shown.kind === "page" ? shown.path : shown.url, "_blank", "noopener,noreferrer")}>
               <ExternalLink className="size-3.5" aria-hidden="true" />
             </Button>
           </>
@@ -110,6 +124,14 @@ export function PreviewPage({ sessionId, previewBase }: { sessionId: string; pre
       {error && <p role="alert" className="border-b border-hairline bg-bad-soft px-3 py-2 text-xs text-bad">{error}</p>}
       {shown.kind === "page" ? (
         <iframe key={shown.round} src={shown.path} title="Live preview" sandbox="allow-scripts allow-forms" className="min-h-0 w-full flex-1 border-0 bg-surface" />
+      ) : shown.kind === "local" ? (
+        <iframe
+          key={shown.round}
+          src="/page-frame.html"
+          title="Live preview"
+          onLoad={(e) => e.currentTarget.contentWindow?.postMessage({ type: "stolos:page", url: shown.url }, window.location.origin)}
+          className="min-h-0 w-full flex-1 border-0 bg-white"
+        />
       ) : (
         <div role="status" className="space-y-3 p-4 text-meta text-ink-2">
           {shown.kind === "silent" && (

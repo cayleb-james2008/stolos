@@ -12,12 +12,14 @@ const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=[:/?#]|
 
 function Link({ href, text }: { href: string; text: React.ReactNode }) {
   const { openLocal } = useContext(PieceContext);
-  const open = (e: React.MouseEvent) => {
+  // A server in the box answers only once its port is opened, so the browser's own ways to follow are taken over.
+  const local = openLocal && LOCAL.test(href);
+  const open = (e: React.MouseEvent, apart: boolean) => {
     e.preventDefault();
-    openLocal!(href);
+    openLocal!(href, apart);
   };
   return (
-    <a href={href} target="_blank" rel="noreferrer noopener" onClick={openLocal && LOCAL.test(href) ? open : undefined}>
+    <a href={href} target="_blank" rel="noreferrer noopener" onClick={local ? (e) => open(e, e.ctrlKey || e.metaKey || e.shiftKey) : undefined} onAuxClick={local ? (e) => e.button === 1 && open(e, true) : undefined}>
       {text}
     </a>
   );

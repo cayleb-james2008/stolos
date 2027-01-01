@@ -169,7 +169,12 @@ async function preview() {
     let there = false;
     let asked = 0;
     let built = true;
-    await page.route("**/open-port", (r) => (asked++, r.fulfill({ json: { port: there ? 3000 : null } })));
+    await page.route("**/open-port", (r) => {
+      const { port } = r.request().postDataJSON();
+      asked++;
+      return r.fulfill({ json: there ? { port, framed: port === 3000 } : { port: null } });
+    });
+    await page.route("http://localhost:3000/**", (r) => r.fulfill({ contentType: "text/html", body: "<p>the page at 3000</p>" }));
     await page.route("**/preview/**", (r) => r.fulfill({ status: built ? 200 : 404, contentType: "text/html", body: built ? "<h1>Invoices</h1>" : "" }));
     await page.evaluate(() => { window.__opened = []; window.open = (url) => void window.__opened.push(url); });
     await page.getByRole("button", { name: "Preview", exact: true }).click();
@@ -186,13 +191,29 @@ async function preview() {
     await drawer.getByRole("button", { name: "Try again" }).click();
     await page.waitForTimeout(200);
     assert.equal(asked, 2);
-    // It answers now. The app lets no other address into its own window, so it opens in one of its own.
+    // It answers now, and stands in the drawer: another origin than Stolos, with what a dev page needs.
     there = true;
     await drawer.getByRole("button", { name: "Try again" }).click();
-    await drawer.getByText("http://localhost:3000 is running, but it cannot be shown inside Stolos.").waitFor();
+    const between = drawer.frameLocator('iframe[title="Live preview"]');
+    await between.frameLocator("iframe").getByText("the page at 3000").waitFor();
+    assert.equal(await between.locator("iframe").getAttribute("src"), "http://localhost:3000/");
+    assert.equal(await between.locator("iframe").getAttribute("sandbox"), "allow-scripts allow-forms allow-same-origin allow-popups allow-modals allow-downloads");
+    // A page that would not let itself be framed is said so, with a window of its own to open.
+    await field.fill("localhost:3001");
+    await page.keyboard.press("Enter");
+    await drawer.getByText("http://localhost:3001 is running, but it cannot be shown inside Stolos.").waitFor();
+    assert.equal(await drawer.locator("iframe").count(), 0);
     await drawer.getByRole("button", { name: "Open it in a window" }).click();
-    assert.deepEqual(await page.evaluate(() => window.__opened), ["http://localhost:3000/"]);
-    await drawer.getByRole("button", { name: "Show index.html" }).click();
+    assert.deepEqual(await page.evaluate(() => window.__opened), ["http://localhost:3001/"]);
+    // Stolos itself is never put inside itself, by any name.
+    const before = asked;
+    for (const name of ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]) {
+      await field.fill(name + ":" + new URL(page.url()).port);
+      await page.keyboard.press("Enter");
+      await drawer.getByRole("alert").getByText("That is Stolos itself.").waitFor();
+      assert.equal(await drawer.locator("iframe").count(), 0);
+    }
+    assert.equal(asked, before);    await drawer.getByRole("button", { name: "Show index.html" }).click();
     await drawer.frameLocator("iframe").getByRole("heading", { name: "Invoices" }).waitFor();
     // Gone since: said, with a way to try again.
     built = false;

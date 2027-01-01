@@ -18,6 +18,7 @@ import { createRequestGuard, serveStatic } from "./static-serving.ts";
 import { openEventStream } from "./event-stream.ts";
 import { createPreview } from "./preview.ts";
 import { servePiece } from "./piece-page.ts";
+import { servePageFrame } from "./page-frame.ts";
 import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-search.ts";
 import { createSessionRoutes } from "./routes/sessions.ts";
 import { createConnectionRoutes } from "./routes/connections.ts";
@@ -92,6 +93,7 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       if (answered(req, res)) return;
       if (pathname.startsWith("/preview/")) return preview.serve(req, res, url);
       if (pathname === "/piece.html") return servePiece(req, res);
+      if (pathname === "/page-frame.html") return servePageFrame(req, res);
 
       if (pathname === "/api/events" && method === "GET") return openEventStream(runs, req, res);
       if (pathname === "/api/health" && method === "GET") {

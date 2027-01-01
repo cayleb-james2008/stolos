@@ -1,8 +1,9 @@
 // The Preview drawer: a page (PreviewPage.tsx), or what the agent drew and the pictures its tools sent.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Piece } from "@/components/pieces/Piece";
 import { Button } from "@/components/ui/Button";
 import { sessionUrl } from "@/lib/api";
+import { previewOf, usePreviewClicks } from "@/lib/preview-ask";
 import type { RunState } from "@/lib/run-state";
 import { cn } from "@/lib/utils";
 import { PreviewPage } from "./PreviewPage.tsx";
@@ -35,7 +36,12 @@ export function extractArtifacts(run: RunState): RunArtifact[] {
 
 export function PreviewDrawer({ sessionId, run, previewBase }: { sessionId: string; run: RunState; previewBase: string | null }) {
   const artifacts = useMemo(() => extractArtifacts(run), [run]);
-  const [mode, setMode] = useState<Mode>(() => (artifacts.length > 0 && !previewBase ? "artifacts" : "page"));
+  const [mode, setMode] = useState<Mode>(() => (artifacts.length > 0 && !previewBase && !previewOf(sessionId) ? "artifacts" : "page"));
+  // An address clicked in the chat shows, whichever tab was open.
+  const clicks = usePreviewClicks();
+  useEffect(() => {
+    if (previewOf(sessionId)) setMode("page");
+  }, [clicks]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
