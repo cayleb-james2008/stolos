@@ -6,163 +6,75 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
+## [0.16.0] — 2027-01-01
 
-- **Nothing moves under your pointer.** Helpers in the Fleet tab stay in the order they set out, this request's first.
-  Runs in the list keep their places while the mouse is over it and glide to their new ones when it leaves. A click
-  on a run no longer scrolls the list. A team's card in the chat stays open when its helpers finish and folds with
-  your next message.
-- **Your words stay yours.** Opening a tab on the right, by click or key, no longer takes the cursor: only a click
-  into a field does, and on a narrow window the side makes way for what you say. What you say while Settings is open
-  is in the message box when you close it. A model or a level picked with the mouse leaves the menu open with the
-  cursor in the message box, and your next key closes it and lands there.
-- **Each run keeps its own tab**, also after a reload and when the first message of a new run goes out. A run you
-  never chose a tab in shows Fleet.
-- **At a glance.** A folded project shows the most urgent state inside it: a question, then work, then what finished.
-  Above two or more helpers stands how many are done, and one that has ended says the first sentence of its report.
-  A command you stopped says “Stopped”. “New run” brings the empty one back to the top. The run list starts 300 px
-  wide, and every link in Settings brings its part to the top.
-- **Plain words.** Summing up is “Sum up this chat” everywhere, and the screens no longer say workspace, shell,
-  context, compact or sandboxed. A signed-out Claude says what to type.
-- **The terminal says what runs.** A running command has a clock and a Stop beside it, and Ctrl+C in the command line
-  (with nothing marked) ends that command alone: what you started with `&` goes on and the shell stays. A command
-  typed behind it says that it waits; you can drop it, or give it to a program that is asking you something.
-- **Nothing is silent.** “Sum up this chat” says at once that it began and then that it is done, in the row or the
-  open chat. A helper that was stopped no longer shows a square that looks like a box to tick, and an opened one
-  says its task once. That another run works in the same folder is said once per run, not on every message.
-- **“Message” a helper arrives.** What you send as “to NAME: …” stands with that helper, the agent is told whom you
-  mean, and the button stays for a helper that has finished. Words said right after pressing it no longer land in
-  the middle of “to NAME:”.
-- **You are told when a run is done or asks** while no Stolos window is in front: one desktop notification with the
-  run's title, through `notify-send`. Settings switches it off.
-- **What you do sticks.** A side you closed in a run stays closed there until you open it. The run list can be pulled
-  wider while the side is wide.
-- **One side instead of two columns.** Fleet, Changes, Files, Preview, Terminal and Memory are tabs of one side with
-  one edge and one width, and one button in the top right corner opens and closes it. Git is part of Changes: your last
-  request, the earlier ones, then what is not committed yet. A run list you dragged keeps its width; the chat gives way
-  to 640 px, then the side to 360 px. Escape in the message box stops the work whatever is open, and after a click on
-  a tab what you type goes into the message box.
-- **Helpers run on the model for their job, and the screen no longer guesses it.** Looking things up goes to a smaller
-  model of your chat's own connection, building to the middle one, review stays on the chat's, and none is dearer than
-  the chat's. A helper shows a model only once the engine has said which one it is.
-- **Memory says how many notes there are**, without milliseconds, and a connection whose program is not installed says
-  “Not installed” instead of “Signed out”.
-- **Your own messages have Copy**, on hover or from the keyboard.
-- **No more “Thinking” while it writes** when a message of yours is waiting.
-- **The time under an answer** counts from the message it answers, not from the start of all the work.
-- **A waiting message can be taken back** while it has not left for the agent yet; its words return to the box.
-- **Questions are harder to answer by accident.** Choices look like buttons, the message box is the one place for your
-  own words (with several open, one card says it is the one they answer), and a question can be skipped.
-- **Stop stays.** While it works Stop is its own button left of Send, also with words in the box; Send never moves
-  or turns into anything else.
-- **Talking at Settings types nowhere.** It opens with the cursor in no field, and a key box is hidden as you type
-  without being a password field, so no browser offers to save the key.
-- **A click on the memory ring no longer sums up.** It opens a small card that says how full the memory is, and only
-  its button sums up.
-- **`@` finds a file.** Type it anywhere in a message and the project's files are listed by name, best match first;
-  arrows, Enter or Tab put the path in, Escape or a click elsewhere closes the list. Secrets and files Git ignores
-  are never listed, and an e-mail address or a package name does not open it.
+A calmer screen that behaves like the chat apps you already know, on the new, smaller Fleet.
 
-- **The coordinator's line does not look like a button.** It says where things stand; only helpers, which open, stand on a
-  card.
-- **The terminal keeps running.** Looking at another tab or another run no longer ends its shell: a server you started
-  there goes on, Preview reaches it, and what it printed meanwhile is there when you come back. It ends on Stop, with
-  the run or when Stolos closes. Eight can run at once; a ninth stops the one longest unused, and that terminal says so.
-- **Choosing is instant.** Menus stand there in full at once, and the model, the thinking level and the permission you
-  pick show the moment you pick them; one the server refuses goes back and says why.
-- **Every gap beside an edge can be grabbed.** The strips cover the whole empty room between two parts of the window, so a
-  press there drags the edge instead of selecting the text beside it.
-- **A thin ring beside the model says how full its memory is**, once the engine has said. It turns warm at 70%, and a
-  click sums the conversation up now.
-- **The permission menu keeps its place.** It stands over the message box without covering it, and its choices are where
-  they were whether or not something runs, so "Whole computer" is never where "Ask first" was a moment ago.
-- **The model menu is as tall as what is in it** and stands clear of the message you are typing. A model without thinking
-  levels shows no level, and no tooltip stands where a menu opens (the keys are listed in search).
-- **The side panel stays put.** The tab you chose stays when you change runs, and New run no longer takes the panel away
-  to bring it back when you send.
-- **Git speaks plainly.** It shows the branch, the changed files and what each request changed. A click on a file
-  shows what changed in it, and each request is listed under your own words.
-- **The preview is never white and silent.** It says when nothing answers at an address and offers to try again, and it
-  offers the project's own page by name.
-- **A server on this computer shows inside Stolos.** Click its address in a reply, or type it in Preview, and the page
-  stands beside the chat, with reload and a window of its own in the bar. Ctrl or middle click opens the window
-  straight away. A page that refuses to be shown inside another says so and offers the window. Stolos itself is never
-  shown inside itself.
-- **The terminal is ready when it opens.** The cursor is in its field, control codes are gone and four colours stay,
-  and each run keeps its own output, also while you look elsewhere. A new shell says so.
-- The app no longer uses the old second memory service; your notes, skills and earlier runs are searched as before.
-- **Works with the rebuilt Fleet.** Every message you type gets the project's note and your rules for that
-  kind of work, and they come back after a summary or an engine switch. "Keep for every agent" and the
-  automatic trust for a `fleet` tool server are gone with the parts of Fleet they used.
-- **OpenCode's keys.** `Ctrl+Shift+D` thinking, `Ctrl+.` Auto or Ask first, `Ctrl+Shift+B` run list,
-  `Ctrl+Shift+F` search, `Alt+↑/↓` previous and next run, `Esc` or `Ctrl+G` stop, `Ctrl+Shift+S` new run.
-  `Ctrl+K` shows every key beside what it does. The run list can be hidden.
-- **The chat keeps its room.** It stays at least 640 px wide while the side can still give way, and the side comes
-  back when there is room.
-- **A calmer window.** Thin scrollbars (in the run list only while you are over it or it moves), a short fade
-  where the list ends, the open run scrolls into view by itself, and the message box keeps the same hairline
-  when you type in it.
-- **Change the model while it works.** Model, thinking and mode can be picked at any time; the turn that is
-  running is left alone and your next message uses the new pick.
-- **The project is found by what you call it** (the `aka:` of its note), not by guessing at spellings.
-  Fewer requests are missed and fewer go to the wrong project.
-- **One model picker.** `Ctrl+'` or one click opens it with the search box ready, favourites and recently
-  used models first, then each signed-in service. The thinking level is set in the same place. The box keeps
-  one size while you type, and Escape returns to the message box.
-- Hover, press and coming-and-going take 120 to 180 ms. Typing after a click on the page goes into the
-  message box, and closing Settings returns there.
+### Talking to it
 
-### Added
+- **Your words land in the message box.** After a click anywhere, on a tab, or while Settings is open, what you type or
+  dictate goes on at the end of what is there, and no Space or Enter presses the button you clicked before. Only a field
+  you click into takes the cursor. With Tab and the arrows, keys press buttons as they always did.
+- **Say more while it works.** Your message stands in the chat at once, says “Still waits” until the agent has it, and
+  can be taken back until then. Pictures too. If you press Stop first, it goes out by itself as your next message. Stop
+  is a button of its own beside Send.
+- **A waiting question takes what you say as its answer,** the oldest one first. Its choices look like buttons and it can
+  be skipped. A card that asks for your yes takes no words.
+- **“to NAME: …” reaches that helper,** by its name or the first word of it, and “Message” on a helper starts it for you.
+- **`@` finds a file** of the project by name. Secrets and files Git ignores are never listed.
+- **Copy** is on your messages, on answers and on every block of code. Beside an answer it says quietly which model gave
+  it and how long it took.
+- **Change the model, the thinking level or the permission at any time.** What runs is left alone; your next message
+  uses the new pick.
 
-- Every column can be dragged, remembered and put back with a double click: the run list, the side panel,
-  the file list, and the two columns Settings now has.
+### The window
+
+- **Every column can be dragged,** keeps its width and goes back with a double click: the run list, the side, the file
+  list and both columns of Settings. The whole gap beside an edge can be grabbed.
+- **No line round the window** when you click something and then press a key.
+- **One menu for model and thinking level.** One click or `Ctrl+'` opens it, ready to search: favourites and the ones you
+  used last first, then each signed-in service. What you pick shows at once.
+- **One side instead of two columns:** Fleet, Changes, Files, Preview, Terminal and Memory are its tabs, one button opens
+  and closes it, and each run keeps the tab you chose. The chat keeps at least 640 px.
+- **The chat stays with what you send** and holds still while you read further up.
+- **OpenCode's keys:** `Ctrl+Shift+S` new run, `Ctrl+Shift+F` search, `Alt+↑/↓` other runs, `Esc` stop, `Ctrl+Shift+B` run
+  list, `Ctrl+Shift+D` thinking, `Ctrl+.` Auto or Ask first. `Ctrl+K` lists every one.
+- **A ring beside the model** says how full the chat's memory is. Its card can sum the chat up so it can go on.
+- **Changes** shows the branch, what each of your requests changed and what is not saved in Git yet.
+- **Preview** shows a page or a server on this computer beside the chat, and says so when nothing answers.
+- **Terminal** keeps running while you look elsewhere, shows what runs and for how long, and can end one command alone.
+
+### Your runs
+
+- **The run list holds still.** Only your message, or the end of a piece of work, moves a run up. Each one says whether it
+  asks you something, works, or finished while you were away, and so does a folded project; a pencil marks words you have
+  not sent.
+- **You are told when a run is done or asks** while no Stolos window is in front. Settings switches it off.
+- **Every run works in your project folder.** A second run no longer gets a hidden copy, where it said “done” and your app
+  stayed as it was. The chat says in one line which other run works there.
+- **Helpers say how far they are:** how many are done, what each one does now and, once it has ended, what it found.
+- **Plain words.** The screens no longer say workspace, shell, context or compact, and a signed-out Claude tells you what
+  to type.
+- **No heap of empty runs.** One you never used is opened again instead of adding another.
+
+### With Fleet 4
+
+- Every message gets your project's note and your rules for that kind of work, and they come back after a summary or a
+  change of engine. The project is found by what you call it.
+- Helpers run on a model for their job, never a dearer one than the chat's, and the screen names a model only once the
+  engine has said it.
+
+### Removed
+
+- The second memory service. Your notes, skills and earlier runs are searched as before.
+- “Keep for every agent”, the automatic trust for a `fleet` tool server, and `GET /api/memory/search`, which nothing used.
 
 ### Fixed
 
-- **What you say after a click lands in the message box.** Letters, spaces, Backspace and paste go to the end
-  of what is there, and no Space or Enter presses the button you clicked before. Menus and dialogs give the
-  keyboard back to the box when they close, Rename selects the old name, and a half-written message goes on
-  at its end. With Tab and the arrows, Space and Enter press buttons as before.
-- **What you say while a question waits is the answer to it,** the oldest question first. It stands on the
-  card. A card that asks for your yes takes no words; what you send then is added to the work as before.
-- **Every run works in your project folder.** A second run in a Git project no longer gets a hidden copy made
-  from the last commit, where it said "done" and your app stayed as it was. It sees what you have not committed
-  yet, and what it writes is there. The wrap-up and the run's routes no longer merge or discard such copies, and
-  nothing on screen names them.
-- **A second run in the same folder starts at once.** The "is working in this folder" card and the wait are
-  gone; the chat says in one line which run works there too, and that the result can include its changes.
-- **A pasted picture takes none of your words with it.** What you typed or said while it was being read stays,
-  and the paperclip is no longer greyed out while it works.
-- **Copy an answer or a block of code with one press.** Beside the answer's button it says quietly which model
-  gave it, and in how long.
-- **You see what finished while you were away.** Its run has a dot in the list until you open it, also after a
-  reload, and a run with words you typed and did not send has a small pencil.
-- **You can add a picture while it works.** Claude Code takes it in the middle; with other engines it says
-  "Still waits" and goes out when the work ends, also after a Stop.
-- **Stop no longer swallows what you added.** A message typed while it works stands in the chat at once and
-  says "Still waits" until the agent has it. If you press Stop first, it goes out by itself as your next
-  message; before, it sat there until you wrote something else.
-- **The answer to a long message no longer lands out of sight.** A line that arrived just as the chat
-  reached your message switched following off, without even a "Go to the newest" button.
-- **The line about a changed mode is true.** It names the mode the running work started in, there is one line
-  however often you change your mind, and none when you end where you began.
-- **A long chat stays with what you send.** On very long runs your message and its answer could end up below the
-  window and stay there. While you read further up, your line still holds still.
-- **`GET /api/memory/search` is gone.** No screen and no agent asked it; the agent's own search is unchanged.
-- **Enter in the search works at once.** Pressed before the words said in your runs have been found, it opens the
-  first hit when it arrives; typing on or leaving takes it back. The field is empty every time it opens.
-- **A new run has what you picked last.** A thinking level changed on its own now carries over too, and a
-  waiting unused run taken from the start screen gets your last model.
-- **No more heap of empty runs.** A run you asked for and never used is not in the list, the search or the arrow
-  keys; asking again opens the same one, and old ones go when Stolos starts. One with words you have not sent
-  stays, named by how they begin.
-- **The run list holds still.** A new name, mode, thinking level or model no longer jumps a run to the top; only
-  your message, or the end of a piece of work, moves it up.
-- The first time here, the run list starts at its top instead of part way down.
-- Dictated text could lose letters in a long chat: each letter drew the whole chat again. 900 letters now stand there
-  in 0.4 s with none missing; before, the window stood still for a second and 16 were gone.
-- Clicking on a message, a panel or in Settings and then pressing a key drew a blue line round the whole
-  chat or dialog.
+- Dictated text lost letters in a long chat. 900 letters now stand there in 0.4 s with none missing.
+- A pasted picture no longer takes what you typed while it was being read.
+- Enter in the search waits for the words said in your runs and opens the first hit.
+- `scripts/update-live.sh` no longer needs the Rattle compiler while the core is the same.
 
 ## [0.15.0] — 2026-12-27
 
@@ -781,7 +693,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.16.0
 [0.15.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.15.0
 [0.14.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.14.0
 [0.13.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.13.0

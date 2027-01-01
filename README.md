@@ -38,8 +38,9 @@ checked.
 - **It remembers.** Your notes are plain Markdown files. Stolos searches them, your skills and earlier
   runs, and hands a job what fits. What it learned from a mistake is listed, and one click undoes it.
 - **A calm screen.** Runs on the left, the chat in the middle, one side on the right with tabs for
-  the helpers, what changed, your files, a preview, a terminal that works only inside the project and what Stolos remembers. The keys
-  are OpenCode's where a browser window allows it, and `Ctrl+K` lists them all.
+  the helpers, what changed, your files, a preview, a terminal that works only inside the project, and
+  what Stolos remembers. The keys are OpenCode's where a browser window allows it, and `Ctrl+K` lists
+  them all.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-dark.png">
