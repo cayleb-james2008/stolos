@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Stop stays.** While it works Stop is its own button left of Send, also with words in the box; Send never moves
+  or turns into anything else.
 - **Talking at Settings types nowhere.** It opens with the cursor in no field, and a key box is hidden as you type
   without being a password field, so no browser offers to save the key.
 - **A click on the memory ring no longer sums up.** It opens a small card that says how full the memory is, and only

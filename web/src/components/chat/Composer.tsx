@@ -1,4 +1,4 @@
-// The one box he types into. While the agent works it steers; with nothing typed its button stops.
+// The one box he types into. While the agent works it steers, and a button of its own stops the work.
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { Button, oneClick } from "@/components/ui/Button";
@@ -40,7 +40,6 @@ export function Composer({ session, folder = null, running, question, options, c
   const { text, images } = useDraft(id);
   const put = (next: Parameters<typeof setDraft>[1]) => setDraft(id, next);
   const empty = !text.trim() && !images.length;
-  const stops = running && empty;
   const setText = (next: string) => put((now) => ({ ...now, text: next }));
   const slash = useSlash(text, setText, root);
   const names = useFileNames(text, setText, folder, box, root);
@@ -141,20 +140,22 @@ export function Composer({ session, folder = null, running, question, options, c
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
         <Pickers session={session} running={running} options={options} connections={connections} pending={pending} onPending={onPending} />
+        {/* Its own button, there for as long as it works: what he types never turns Send or this into the other. */}
+        {running && (
+          <Button variant="outline" size="icon" aria-label="Stop" title={"Stop (Esc or " + KEY.stop + ")"} {...oneClick} onClick={() => void actions.stop()} className="rounded-card">
+            <Square className="size-3 fill-current" aria-hidden="true" />
+          </Button>
+        )}
         <Button
-          variant={empty && !running ? "ghost" : "primary"}
+          variant={empty ? "ghost" : "primary"}
           size="icon"
-          aria-label={stops ? "Stop" : "Send"}
-          title={stops ? "Stop (Esc or " + KEY.stop + ")" : undefined}
-          disabled={empty && !running}
+          aria-label="Send"
+          disabled={empty}
           {...oneClick}
-          onClick={() => void (stops ? actions.stop() : send())}
-          className={cn("rounded-card", empty && !running && "bg-track disabled:opacity-100")}
+          onClick={() => void send()}
+          className={cn("rounded-card", empty && "bg-track disabled:opacity-100")}
         >
-          <span className="turn grid place-items-center">
-            <ArrowUp data-off={stops || undefined} className={cn("size-4", empty && !running && "text-ink-3")} aria-hidden="true" />
-            <Square data-off={!stops || undefined} className="size-3 fill-current" aria-hidden="true" />
-          </span>
+          <ArrowUp className={cn("size-4", empty && "text-ink-3")} aria-hidden="true" />
         </Button>
       </div>
     </div>

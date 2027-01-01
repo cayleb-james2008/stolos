@@ -45,7 +45,7 @@ export async function following() {
       await slow.send("Emulation.setCPUThrottlingRate", { rate });
       const hidden = [];
       for (round = 0; round < AFTER.length; round++) {
-        await page.getByRole("button", { name: "Send" }).waitFor({ timeout: 10_000 });
+        await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached", timeout: 10_000 });
         await box(page).fill(LONG + " " + round);
         await box(page).press("Enter");
         await page.getByText("The last line of answer " + rate + "." + round + ".").waitFor({ timeout: 10_000, state: "attached" });
@@ -80,7 +80,7 @@ export async function following() {
     await page.waitForTimeout(700);
     const behind = [];
     for (round = 0; round < 14; round++) {
-      await page.getByRole("button", { name: "Send" }).waitFor();
+      await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
       await box(page).fill(round % 2 ? LONG : "And the next one " + round);
       await box(page).press("Enter");
       await page.waitForTimeout(1200);

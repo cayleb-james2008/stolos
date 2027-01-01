@@ -89,9 +89,6 @@ dialog.sheet:not([open]), .menu:not(:popover-open), [data-how="leaving"] { point
 .beside { position: relative; width: var(--size-panel, 380px); min-width: 300px; margin-left: -8px; }
 /* While one look fades into the other he can already press things. */
 ::view-transition { pointer-events: none; }
-/* Two signs in one place, of which one shows. */
-.turn > * { grid-area: 1 / 1; }
-.turn > [data-off] { opacity: 0; }
 /* Holds what opens under a line, with its margins inside. */
 .fold { display: flow-root; }
 

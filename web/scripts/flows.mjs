@@ -41,7 +41,7 @@ try {
     await page.getByText("Use March as the example").first().waitFor();
     assert.equal(sent(calls, "/steer").text, "Use March as the example");
     await page.getByRole("button", { name: "Stop" }).click();
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     assert.ok(calls.some(([p]) => p.endsWith("/cancel")));
   });
 

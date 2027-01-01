@@ -60,7 +60,7 @@ export async function feel() {
     await page.getByRole("button", { name: "Stop" }).click();
     await page.getByText("Stopping", { exact: true }).first().waitFor({ timeout: 900 });
     await answer.continue();
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     assert.equal(calls.filter(([p]) => p.endsWith("/undo")).length, 1);
   });
 
@@ -203,5 +203,40 @@ export async function feel() {
     await page.getByRole("option", { name: /zebra crossing/ }).waitFor();
     await page.waitForTimeout(300);
     assert.match(await open(), /^Fix Sunday/);
+  });
+
+  await flow("Stop stands beside Send for as long as it works, and Send never moves or turns into anything else", "fix-verified", async (page, calls) => {
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const stop = page.getByRole("button", { name: "Stop", exact: true });
+    const posted = (end) => calls.filter(([p]) => p.endsWith(end)).length;
+    await page.locator("[data-row]").first().waitFor();
+    const at = await send.boundingBox();
+    assert.equal(await stop.count(), 0);
+    server.emit("user.message", { text: "Work" });
+    server.emit("turn.started", { turnId: "x1" });
+    await stop.waitFor();
+    const still = async (when) => {
+      assert.deepEqual(await send.boundingBox(), at, "Send moved " + when);
+      const beside = await stop.boundingBox();
+      assert.ok(beside.x + beside.width <= at.x && at.x - beside.x - beside.width < 12, "Stop is just left of Send " + when);
+    };
+    await still("with nothing typed");
+    assert.equal(await send.isDisabled(), true);
+    await box(page).fill("also the totals");
+    await still("with words typed");
+    assert.equal(await send.isDisabled(), false);
+    assert.equal(posted("/cancel"), 0);
+    await stop.click();
+    await page.waitForTimeout(200);
+    assert.equal(posted("/cancel"), 1);
+    assert.equal(await box(page).inputValue(), "also the totals", "what he typed stays");
+    server.emit("turn.ended", { turnId: "x1", stopReason: "cancelled" });
+    await stop.waitFor({ state: "detached" });
+    assert.deepEqual(await send.boundingBox(), at);
+    // A double click on Send sends once and stops nothing.
+    await send.dblclick();
+    await page.waitForTimeout(300);
+    assert.equal(posted("/prompt"), 1);
+    assert.equal(posted("/cancel"), 1);
   });
 }
