@@ -4,7 +4,8 @@ import { RotateCw, Square, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { api, errText, sessionUrl } from "@/lib/api";
-import { join, keptFor, paint, type Kept, type TermLine, type Tone } from "@/lib/term";
+import { join, keptFor, paint, type Job, type Kept, type TermLine, type Tone } from "@/lib/term";
+import { Running, Waiting } from "./TerminalJobs.tsx";
 
 type Status = "connecting" | "ready" | "stopped" | "error";
 
@@ -26,6 +27,11 @@ const Said = memo(({ line }: { line: TermLine }) => (
   </span>
 ));
 
+/** The line of the command that runs, with its clock. */
+const Asked = ({ line, job, onStop }: { line: TermLine; job: Job; onStop: () => void }) => (
+  <span className={"whitespace-pre-wrap " + STREAM.input}>{line.text.trimEnd()}<Running job={job} onStop={onStop} />{"\n"}</span>
+);
+
 export function TerminalDrawer({ sessionId }: { sessionId: string }) {
   const [status, setStatus] = useState<Status>("connecting");
   const [nonce, setNonce] = useState(0);
@@ -34,17 +40,22 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
   const logRef = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const { lines, cmd, history, at } = keptFor(sessionId);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const running = jobs.find((job) => job.startedAt);
 
   /** What arrives late for a run goes to that run, whichever one he looks at by then. */
   const change = (run: string, next: (now: Kept) => Partial<Kept>) => {
     Object.assign(keptFor(run), next(keptFor(run)));
     redraw();
   };
-  const append = (stream: TermLine["stream"], text: string) => change(sessionId, (now) => ({ lines: join(now.lines, stream, text) }));
+  const append = (stream: TermLine["stream"], text: string, job?: number) => change(sessionId, (now) => ({ lines: join(now.lines, stream, text, job) }));
+  /** A command gets its line when its turn comes. */
+  const began = (job: Job) => keptFor(sessionId).lines.some((line) => line.job === job.n) || append("input", "$ " + job.command + "\n", job.n);
 
   useEffect(() => {
     setStatus("connecting");
     setProblem("");
+    setJobs([]);
     let active = true;
     const source = new EventSource(sessionUrl(sessionId, "terminal/stream"));
 
@@ -68,8 +79,15 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
         change(sessionId, (now) => ({ seen: n, lines: join(now.lines, stream === "stderr" ? "stderr" : "stdout", data) }));
       } catch {}
     });
+    source.addEventListener("jobs", (raw) => {
+      if (!active) return;
+      const next = JSON.parse((raw as MessageEvent).data) as Job[];
+      next.filter((job) => job.startedAt).forEach(began);
+      setJobs(next);
+    });
     source.addEventListener("exit", (raw) => {
       if (!active) return;
+      setJobs([]);
       if ((JSON.parse((raw as MessageEvent).data) as { room?: boolean }).room) append("info", "\n" + MADE_ROOM + "\n");
       setStatus("stopped");
       source.close();
@@ -96,9 +114,11 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
     const clean = cmd.trim();
     if (!clean || status !== "ready") return;
     change(sessionId, (now) => ({ cmd: "", at: -1, history: [clean, ...now.history.slice(0, 49)] }));
-    append("input", "$ " + clean + "\n");
+    const job = Date.now();
+    // Nothing before it: its line stands at once. Behind another it shows as waiting.
+    if (!jobs.length) append("input", "$ " + clean + "\n", job);
     try {
-      await api(sessionUrl(sessionId, "terminal/input"), { command: clean });
+      await api(sessionUrl(sessionId, "terminal/input"), { command: clean, job });
       setProblem("");
     } catch (err) {
       setProblem(errText(err));
@@ -115,7 +135,18 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
     }
   };
 
+  const tell = (what: "interrupt" | "give", job: Job) => {
+    field.current?.focus();
+    void api(sessionUrl(sessionId, "terminal/" + what), { job: job.n }).catch((err) => setProblem(errText(err)));
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    // Ctrl+C with nothing marked is the terminal's; with something marked it copies.
+    if (running && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && selectionStart === selectionEnd) {
+      e.preventDefault();
+      return tell("interrupt", running);
+    }
     if (!history.length || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
     const next = e.key === "ArrowUp" ? Math.min(history.length - 1, at + 1) : Math.max(-1, at - 1);
@@ -155,9 +186,10 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
                 : "Ready inside the project sandbox. Run a command below."}
           </p>
         ) : (
-          lines.map((line) => <Said key={line.id} line={line} />)
+          lines.map((line) => (running && line.job === running.n ? <Asked key={line.id} line={line} job={running} onStop={() => tell("interrupt", running)} /> : <Said key={line.id} line={line} />))
         )}
       </div>
+      <Waiting jobs={jobs.filter((job) => !job.startedAt)} onDrop={(job) => tell("interrupt", job)} onGive={(job) => tell("give", job)} />
       <form onSubmit={(e) => void send(e)} className="flex shrink-0 items-center gap-2 border-t border-hairline p-2.5">
         <input
           ref={field}

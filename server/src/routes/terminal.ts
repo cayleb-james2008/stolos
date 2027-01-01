@@ -32,7 +32,7 @@ export function createTerminalRoutes({ runs, store }: { runs: Runs; store: Store
   return async (req: http.IncomingMessage, res: http.ServerResponse, method: string, _url: URL, parts: string[]): Promise<boolean> => {
     if (parts[0] !== "api" || parts[1] !== "sessions" || parts[3] !== "terminal" || parts.length !== 5) return false;
     const action = parts[4];
-    if (!["stream", "input", "stop", "resize"].includes(action!)) return false;
+    if (!["stream", "input", "stop", "resize", "interrupt", "give"].includes(action!)) return false;
     const id = decodeParam(parts[2]!);
     if (!id) {
       sendJson(res, 400, { error: "Bad session id" });
@@ -69,6 +69,7 @@ export function createTerminalRoutes({ runs, store }: { runs: Runs; store: Store
       // Looking away leaves the shell running.
       const detach = runs.shells.attach(id, {
         output: (chunk) => sendFrame(res, "output", chunk),
+        jobs: (jobs) => sendFrame(res, "jobs", jobs),
         exit: (said) => {
           sendFrame(res, "exit", said);
           res.end();
@@ -97,7 +98,17 @@ export function createTerminalRoutes({ runs, store }: { runs: Runs; store: Store
       sendJson(res, 200, { ok: true });
       return true;
     }
-    const raw = typeof body.data === "string" ? body.data : typeof body.command === "string" ? (body.command.endsWith("\n") ? body.command : body.command + "\n") : null;
+    // Ctrl+C for one command, or a waiting line given to the program that asks.
+    if (action === "interrupt" || action === "give") {
+      sendJson(res, 200, { ok: runs.shells[action](id, Number(body.job)) });
+      return true;
+    }
+    if (typeof body.command === "string" && Buffer.byteLength(body.command) <= MAX_INPUT_BYTES) {
+      const ran = runs.shells.run(id, body.command.replace(/\n+$/, ""), Number(body.job) || Date.now());
+      sendJson(res, ran ? 200 : 409, ran ? { ok: true } : { error: "Terminal is not running" });
+      return true;
+    }
+    const raw = typeof body.data === "string" ? body.data : typeof body.command === "string" ? body.command : null;
     if (raw === null) {
       sendJson(res, 400, { error: "Missing terminal input" });
       return true;

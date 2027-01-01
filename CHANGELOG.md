@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   Runs in the list keep their places while the mouse is over it and glide to their new ones when it leaves. A click
   on a run no longer scrolls the list. A team's card in the chat stays open when its helpers finish and folds with
   your next message.
+- **The terminal says what runs.** A running command has a clock and a Stop beside it, and Ctrl+C in the command line
+  (with nothing marked) ends that command alone: what you started with `&` goes on and the shell stays. A command
+  typed behind it says that it waits; you can drop it, or give it to a program that is asking you something.
 - **Nothing is silent.** “Free up its memory” says at once that it began and then that it is done, in the row or the
   open chat. A helper that was stopped no longer shows a square that looks like a box to tick, and an opened one
   says its task once. That another run works in the same folder is said once per run, not on every message.

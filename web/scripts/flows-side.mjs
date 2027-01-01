@@ -107,7 +107,7 @@ async function still() {
 }
 
 async function room() {
-  await flow("the list keeps its width, the chat gives way to 640 px, then the side to 360 px, and an edge moves only its neighbours", "fix-verified", async (page) => {
+  await flow("the list keeps its width, the chat gives way to 640 px, then the side to 360 px, and the list pulled wider takes from both", "fix-verified", async (page) => {
     await fresh(page, 1700, 1000);
     const shut = await widths(page);
     await panel(page);
@@ -126,9 +126,10 @@ async function room() {
     }
     await page.setViewportSize({ width: 1350, height: 1000 });
     await settle(page);
-    // The chat is at its least: the list's edge has nothing to take, and the side is not its neighbour.
+    // The chat is at its least: the side gives the list what it has above its own.
     await drag(page, "Resize the run list", 100);
-    assert.deepEqual(await widths(page), { list: shut.list, chat: 640, side: 448 });
+    assert.deepEqual(await widths(page), { list: shut.list + 88, chat: 640, side: 360 });
+    await page.getByRole("separator", { name: "Resize the run list" }).dblclick();
     await page.setViewportSize({ width: 1700, height: 1000 });
     await settle(page);
     await drag(page, "Resize the run list", 100);

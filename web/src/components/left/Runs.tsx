@@ -40,7 +40,7 @@ function RunRow({ run, open, unsent, now, onOpen, onEdit }: { run: SessionRec; o
   const free = useFreeing(run.id);
   return (
     <li data-id={run.id} className={cn("row group relative gap-0", open && "bg-surface shadow-sheet hover:bg-surface")}>
-      <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className={cn("flex h-8 min-w-0 flex-1 items-center rounded-control pl-2 text-left pointer-coarse:h-11", free ? "pr-36 pointer-coarse:pr-45" : "pr-10 pointer-coarse:pr-21")}>
+      <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className={cn("flex h-8 min-w-0 flex-1 items-center rounded-control pl-2 text-left pointer-coarse:h-11", free ? "pr-32 pointer-coarse:pr-42" : "pr-10 pointer-coarse:pr-21")}>
         <span className="grid w-6 shrink-0 place-items-start"><RunMark status={run.status} unseen={run.unseen && !open} /></span>
         <span className={cn("min-w-0 flex-1 truncate", open ? "text-ink" : "text-ink-2", run.unseen && !open && "font-medium text-ink")}>{title}</span>
         {unsent && <Pencil role="img" aria-label="Not sent yet" className="ml-1.5 size-3.5 shrink-0 text-icon" />}

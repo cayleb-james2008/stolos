@@ -1,6 +1,8 @@
 // What the terminal keeps for each run, and how it shows what a command wrote: there is no terminal behind it, so
 // control codes are taken out, four colours stay, and a line that was rewritten shows its last state.
-export type TermLine = { id: number; stream: "stdout" | "stderr" | "input" | "info"; text: string };
+export type TermLine = { id: number; stream: "stdout" | "stderr" | "input" | "info"; text: string; /** The command of this line, by the name it was sent under. */ job?: number };
+/** A command the shell has: it runs once it has a time it began, and waits until then. */
+export type Job = { n: number; command: string; startedAt?: number };
 export type Tone = "" | "good" | "bad" | "warn" | "blue";
 /** `seen` is the number of the last thing of this shell that is in `lines`. */
 export type Kept = { lines: TermLine[]; cmd: string; history: string[]; at: number; pid: number | null; seen: number };
@@ -17,10 +19,10 @@ const MOST = 200_000;
 const PART = 8_000;
 
 /** Adds what arrived. Chunks of one stream stay together, so that a code split between two is still read. */
-export function join(lines: TermLine[], stream: TermLine["stream"], text: string): TermLine[] {
+export function join(lines: TermLine[], stream: TermLine["stream"], text: string, job?: number): TermLine[] {
   const last = lines.at(-1);
   const joins = last?.stream === stream && stream !== "input" && (last.text.length < PART || (!last.text.endsWith("\n") && last.text.length < MOST / 4));
-  const next = joins ? [...lines.slice(0, -1), { ...last!, text: last!.text + text }] : [...lines, { id: (last?.id ?? 0) + 1, stream, text }];
+  const next = joins ? [...lines.slice(0, -1), { ...last!, text: last!.text + text }] : [...lines, { id: (last?.id ?? 0) + 1, stream, text, ...(job ? { job } : {}) }];
   let size = next.reduce((n, line) => n + line.text.length, 0);
   let from = 0;
   while (size > MOST && from < next.length - 1) size -= next[from++]!.text.length;

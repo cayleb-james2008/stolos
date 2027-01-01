@@ -1,4 +1,4 @@
-// Stand-ins for what only the real server serves: /piece.html, /page-frame.html and the files of a project.
+// Stand-ins for what only the real server serves: /piece.html, /page-frame.html, the files of a project and a shell.
 import { FRAME_PAGE } from "../../server/src/page-frame.ts";
 
 // Like the real one: it takes one message and writes the document anew, which loads the frame a second time.
@@ -15,3 +15,39 @@ const files = { "shots/wide.svg": picture(960, 540), "shots/tall.svg": picture(3
 export const BASE = "/preview/demo/";
 /** The stand-in for a path, or undefined. */
 export const standIn = (pathname) => (pathname === "/piece.html" ? piece : pathname === "/page-frame.html" ? FRAME_PAGE : pathname.startsWith(BASE) ? files[decodeURIComponent(pathname.slice(BASE.length))] : undefined);
+/** A shell like the real one's for one run: "sleep" goes on until he ends it, and what follows waits for it. */
+export function standInShell() {
+  let jobs = [];
+  let seen = 0;
+  const lookers = new Set();
+  const frame = (event, data) => lookers.forEach((res) => res.write("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
+  const next = () => {
+    const job = jobs[0];
+    if (!job || job.startedAt) return frame("jobs", jobs);
+    job.startedAt = Date.now();
+    frame("jobs", jobs);
+    if (!job.command.startsWith("sleep")) end(job.n, "ran " + job.command);
+  };
+  const end = (n, said) => {
+    if (said) frame("output", { stream: "stdout", data: said + "\n", n: ++seen });
+    jobs = jobs.filter((job) => job.n !== n);
+    next();
+  };
+  return {
+    stream(req, res) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      lookers.add(res);
+      req.on("close", () => lookers.delete(res));
+      res.write('event: ready\ndata: {"pid":7}\n\n');
+      res.write("event: jobs\ndata: " + JSON.stringify(jobs) + "\n\n");
+    },
+    tell(what, body) {
+      if (what === "input") {
+        jobs.push({ n: body.job, command: body.command });
+        next();
+      } else if (what === "interrupt") end(body.job);
+      else if (what === "give") end(body.job, "answered with " + jobs.find((job) => job.n === body.job)?.command);
+      return { ok: true };
+    },
+  };
+}

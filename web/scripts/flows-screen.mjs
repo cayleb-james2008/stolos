@@ -169,7 +169,7 @@ export async function screen() {
     await page.evaluate(() => localStorage.clear());
   });
 
-  await flow("by mouse in three clicks, in a box that stays inside a short window and does not jump", "fix-verified", async (page, calls) => {
+  await flow("by mouse, in a box that stays inside a short window and does not jump", "fix-verified", async (page, calls) => {
     await page.setViewportSize({ width: 1280, height: 640 });
     await page.getByRole("button", { name: /^Model:/ }).click();
     const picker = page.locator("#model-menu");
@@ -181,7 +181,10 @@ export async function screen() {
     await search.fill("sol");
     assert.deepEqual(await picker.boundingBox(), shown, "the picker jumps as he types");
     await search.fill("");
+    // A level picked by mouse is all he came for: the menu closes, and the model is a second visit.
     await page.getByRole("radio", { name: "Medium" }).click();
+    await picker.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: /^Model:/ }).click();
     await page.getByRole("option", { name: /GPT-6 Sol/ }).click();
     await page.waitForTimeout(200);
     const last = calls.filter(([p]) => p.endsWith("/model")).at(-1)[1];

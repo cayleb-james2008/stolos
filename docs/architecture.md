@@ -86,7 +86,8 @@ engines or loses a saved session, `run/handover.ts` tells the new one where thin
   when the run is removed, when Stolos ends, or to make room for a newer one (eight live at most, and its
   terminal says so). Being quiet ends nothing. It has its own way to open a port, so Preview reaches a server
   started there. What it printed is kept (64 KB) and numbered, and a screen that looks again takes only what
-  it has not seen.
+  it has not seen. His commands go to it one at a time (`run/shell-jobs.ts`), so that it is known which one
+  runs: Ctrl+C or its Stop signals that one's programs and the shell, never what he started with `&`.
 - "Wrap up" lists what a check after the last change passed and what it did not (`run/wrap-up.ts`).
 ## Fleet's note on each message
 
@@ -305,7 +306,7 @@ POST bodies must be `application/json`.
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/git/diff`, `/terminal/stream` |
-| `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `takeback`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/stop` |
+| `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `takeback`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/interrupt`, `terminal/give`, `terminal/stop` |
 | `/api/front` | POST `{window, front}`: whether that page is in front. `window` is the name it opened `/api/events?window=` with. |
 
 ## Your data

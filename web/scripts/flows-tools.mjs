@@ -42,6 +42,44 @@ async function terminal() {
     await cursorIn(page, "Terminal command");
   }, { expected: /EventSource|Failed to load resource/ });
 }
+async function running() {
+  await flow("a command that runs says so with a clock, Ctrl+C ends it, and the next one says that it waits", "fix-verified", async (page, calls) => {
+    await tool(page, "Terminal");
+    const log = page.getByRole("log", { name: "Terminal output" });
+    const field = page.getByRole("textbox", { name: "Terminal command" });
+    const waiting = page.getByRole("list", { name: "Waiting commands" });
+    await cursorIn(page, "Terminal command");
+    await page.getByText("Sandboxed").waitFor();
+    await field.fill("sleep 30");
+    await field.press("Enter");
+    await log.getByRole("button", { name: "Stop this command" }).waitFor();
+    await log.getByText("0:01").waitFor();
+    await field.fill("echo after");
+    await field.press("Enter");
+    await waiting.getByText("Waits").waitFor();
+    assert.ok(!(await log.innerText()).includes("echo after"), "it is not in the log before its turn");
+    // With words marked in the field, Ctrl+C copies and ends nothing.
+    await field.fill("keep this");
+    await field.selectText();
+    await field.press("Control+c");
+    await page.waitForTimeout(200);
+    assert.equal(calls.filter(([p]) => p.endsWith("terminal/interrupt")).length, 0);
+    await field.fill("");
+    await field.press("Control+c");
+    await log.getByText("ran echo after").waitFor();
+    assert.equal(await log.getByRole("button", { name: "Stop this command" }).count(), 0);
+    assert.equal(await waiting.count(), 0);
+    // The Stop beside it does the same, and a waiting line can answer the one that runs.
+    await field.fill("sleep 31");
+    await field.press("Enter");
+    await field.fill("yes");
+    await field.press("Enter");
+    await waiting.getByRole("button", { name: "Answer with it" }).click();
+    await log.getByText("answered with yes").waitFor();
+    await log.getByRole("button", { name: "Stop this command" }).click();
+    await log.getByRole("button", { name: "Stop this command" }).waitFor({ state: "detached" });
+  });
+}
 async function crowded() {
   await flow("a shell that was stopped to make room for a newer one says so, looked at or not", "fix-verified", async (page) => {
     let connects = 0;
@@ -207,6 +245,7 @@ async function chatLink() {
 export async function sideTools() {
   await chatLink();
   await terminal();
+  await running();
   await crowded();
   await preview();
   await git();
