@@ -195,5 +195,13 @@ export async function feel() {
     for (const route of answers) await route.fulfill({ json: { results: [{ sessionId: "o1", sessionTitle: "Why the PDF is cut off", seq: 4, kind: "Fleet", snippet: "overlaps" }] } }).catch(() => {});
     await page.waitForTimeout(400);
     assert.match(await open(), /^Fix Sunday/);
+    // An Enter that found nothing is over: what turns up later is not opened by it.
+    await page.unroute("**/api/search/runs*");
+    await search("zebra");
+    await page.getByText("Nothing matches.").waitFor();
+    server.emit("session.created", { session: { id: "z1", projectId: "p1", title: "zebra crossing", status: "idle", createdAt: 1, updatedAt: 1, turns: 1 } }, "z1");
+    await page.getByRole("option", { name: /zebra crossing/ }).waitFor();
+    await page.waitForTimeout(300);
+    assert.match(await open(), /^Fix Sunday/);
   });
 }
