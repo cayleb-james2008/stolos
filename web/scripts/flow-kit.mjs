@@ -20,8 +20,8 @@ export async function flow(name, fixture, run, { still = false, expected = /$^/ 
   server.use(fixture);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  // Each begins with its own run, whichever one was open last, and no tab chosen in any.
-  await page.addInitScript(() => window !== window.top || sessionStorage.length || (localStorage.removeItem("stolos.run"), localStorage.removeItem("stolos.panel-tabs"), sessionStorage.setItem("begun", "yes")));
+  // Each begins with its own run, whichever one was open last, no tab chosen in any and nothing typed.
+  await page.addInitScript(() => window !== window.top || sessionStorage.length || (localStorage.removeItem("stolos.run"), localStorage.removeItem("stolos.panel-tabs"), localStorage.removeItem("stolos.unsent"), sessionStorage.setItem("begun", "yes")));
   if (still) await page.emulateMedia({ reducedMotion: "reduce" });
   const errors = [];
   page.on("console", (m) => m.type() === "error" && !expected.test(m.text()) && errors.push(m.text()));

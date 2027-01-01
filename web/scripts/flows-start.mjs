@@ -98,7 +98,9 @@ export async function starting() {
     await folderButton(page, "weather-board").waitFor();
     await page.keyboard.type("fix the footer");
     assert.equal(await box(page).inputValue(), "fix the footer", "without a click");
-    await page.keyboard.press("Enter");
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("textarea[aria-label=Message]")?.value === "fix the footer");
+    await box(page).press("Enter");
     await page.locator('[data-row="you"]').getByText("fix the footer").waitFor();
     assert.deepEqual(sent(calls, "/api/sessions"), { projectId: "p1" });
     assert.equal(sent(calls, "/prompt").text, "fix the footer");

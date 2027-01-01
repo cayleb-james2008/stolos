@@ -186,6 +186,29 @@ export async function talking() {
     assert.equal(await pdf.getByRole("img", { name: "Not sent yet" }).count(), 0, "taken out, the pencil goes");
   });
 
+  await flow("words he has not sent are still there when he closes the window and comes back", "big-job", async (page) => {
+    const holds = (words) => page.waitForFunction((words) => document.querySelector("textarea[aria-label=Message]")?.value === words, words);
+    const pdf = page.getByRole("navigation").locator("li", { hasText: "Why the PDF is cut off" });
+    const opened = async (title) => {
+      await go(page, title);
+      await page.waitForFunction((title) => document.querySelector("main header")?.textContent.startsWith(title), title);
+    };
+    await opened("Why the PDF is cut off");
+    await say(page, "and the margins");
+    await opened("Add CSV export to reports");
+    await say(page, "with a header line");
+    await page.reload();
+    await holds("with a header line");
+    await pdf.getByRole("img", { name: "Not sent yet" }).waitFor();
+    await box(page).press("Enter");
+    await holds("");
+    await page.reload();
+    await pdf.getByRole("img", { name: "Not sent yet" }).waitFor();
+    await holds("");
+    await go(page, "Why the PDF is cut off");
+    await holds("and the margins");
+  });
+
   await flow("the run he has open is always in view, and the first time the list starts at its top", "fix-verified", async (page) => {
     const list = page.locator(".run-scroll");
     const inView = async (title) => {
