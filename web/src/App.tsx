@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppShortcuts, type Move } from "@/app/useAppShortcuts";
+import { useSeen } from "@/app/useRunList";
 import { useAppState } from "@/app/useAppState";
 import { useDrawers } from "@/app/useDrawers";
 import { useRun } from "@/app/useRun";
@@ -83,6 +84,7 @@ export default function App() {
 
   const state = app.state;
   const session = state?.sessions.find((s) => s.id === openId) ?? null;
+  useSeen(session);
   const projectId = session ? (session.noProject ? null : session.projectId) : fallbackProject ?? state?.projects[0]?.id ?? null;
   const project = state?.projects.find((p) => p.id === projectId) ?? null;
   const startTarget = useStartTarget({

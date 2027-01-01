@@ -159,4 +159,27 @@ export async function talking() {
     assert.ok(!calls.some(([p]) => p.endsWith("/answer")));
     assert.equal(sent(calls, "/steer").text, "and hurry");
   });
+
+  await flow("a run that finished while he was away has a dot until he opens it, and one with unsent words a pencil", "big-job", async (page, calls) => {
+    const row = (title) => page.getByRole("navigation").locator("li", { hasText: title });
+    const pdf = row("Why the PDF is cut off");
+    await pdf.waitFor();
+    assert.equal(await pdf.getByRole("img").count(), 0);
+    server.emit("session.updated", { session: { id: "o1", projectId: "p1", unseen: true } }, "o1");
+    await pdf.getByRole("img", { name: "Finished" }).waitFor();
+    await page.reload();
+    await pdf.getByRole("img", { name: "Finished" }).waitFor();
+    await go(page, "Why the PDF is cut off");
+    await pdf.getByRole("img", { name: "Finished" }).waitFor({ state: "detached" });
+    assert.ok(calls.some(([p]) => p === "/api/sessions/o1/seen"));
+    await say(page, "and the margins");
+    assert.equal(await pdf.getByRole("img", { name: "Not sent yet" }).count(), 0, "he sees them in the box");
+    await go(page, "Add CSV export to reports");
+    await pdf.getByRole("img", { name: "Not sent yet" }).waitFor();
+    await go(page, "Why the PDF is cut off");
+    await box(page).fill("");
+    await go(page, "Add CSV export to reports");
+    await page.waitForTimeout(150);
+    assert.equal(await pdf.getByRole("img", { name: "Not sent yet" }).count(), 0);
+  });
 }

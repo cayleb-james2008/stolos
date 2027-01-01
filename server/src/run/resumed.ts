@@ -80,7 +80,7 @@ async function endResume(run: ResumeRun, info: ResumeTurn, why: string): Promise
   if (from !== to || files.length) run.emit("changes", { turnId: info.turnId, from, to, files });
   run.emit("result", { turnId: info.turnId, word: "STOPPED", line, reason: line + " Your next message carries on from there.", source: "ts", seconds: 0, undo: { ready: canUndo(files, false) } });
   run.emit("turn.ended", { turnId: info.turnId, stopReason: "connection_lost", usage: null, recovered: true, unheard: info.unheard });
-  run.syncStatus({ status: "error", lastStopReason: "connection_lost" });
+  run.syncStatus({ status: "error", lastStopReason: "connection_lost", unseen: true });
 }
 
 async function resumeBlocks(run: ResumeRun, info: ResumeTurn): Promise<Block[]> {

@@ -1,5 +1,19 @@
 // The list of runs: the open one comes into view by itself, and the list says when it is moving.
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { api, sessionUrl } from "@/lib/api";
+import type { SessionRec } from "@/lib/types";
+
+/** Tells the server he has the run in front of him, so that its dot goes. Not while the window is out of sight. */
+export function useSeen(run: SessionRec | null): void {
+  const id = run?.unseen ? run.id : null;
+  useEffect(() => {
+    if (!id) return;
+    const look = () => void (document.visibilityState === "visible" && api(sessionUrl(id, "seen"), {}).catch(() => {}));
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [id]);
+}
 
 /** How far above the lower edge a row has to end to be clear of the fade. */
 const CLEAR = 36;

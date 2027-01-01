@@ -85,6 +85,8 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
         return ok(await runs.openPort(id, Number(body.port)));
       case "rename":
         return typeof body.title === "string" ? ok(await runs.rename(id, body.title)) : bad("Missing title");
+      case "seen":
+        return ok(runs.seen(id));
       case "warm":
         return ok(runs.warm(id));
       case "attach":

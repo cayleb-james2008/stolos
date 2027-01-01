@@ -29,6 +29,8 @@ export type SessionRec = {
   /** A run with no project: shown under "No project". */
   noProject?: true;
   lastStopReason?: string | null;
+  /** Work ended in it that he has not opened it for since. */
+  unseen?: boolean;
 };
 
 /** [times right, times tried] */

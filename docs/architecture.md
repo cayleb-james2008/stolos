@@ -285,7 +285,7 @@ POST bodies must be `application/json`.
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/terminal/stream` |
-| `/api/sessions/:id/` | POST `warm`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `worktree/merge`, `worktree/discard`, `terminal/input`, `terminal/stop` |
+| `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `worktree/merge`, `worktree/discard`, `terminal/input`, `terminal/stop` |
 
 ## Your data
 

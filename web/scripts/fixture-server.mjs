@@ -62,6 +62,8 @@ export function fixtureServer() {
   function emit(type, data, sessionId = "s1") {
     const ev = { seq: (events.at(-1)?.seq || 0) + 1, at: Date.now(), sessionId, type, data };
     events.push(ev);
+    // As the real one: what it says about a run is what it answers with from then on.
+    if (type === "session.updated" && data.session) Object.assign(sessions.find((s) => s.id === data.session.id) ?? {}, data.session);
     send(ev);
   }
 
@@ -134,6 +136,11 @@ export function fixtureServer() {
       if (action === "helpers") return { steps: base.helperSteps[decodeURIComponent(name)] || [] };
     }
     if (action === "attach") return { configOptions: base.config };
+    if (action === "seen") {
+      const session = sessions.find((s) => s.id === id);
+      Object.assign(session, { unseen: false });
+      emit("session.updated", { session }, id);
+    }
     // As the real server: a pick is on the run at once.
     if (action === "model" || action === "config") {
       const session = sessions.find((s) => s.id === id);

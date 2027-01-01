@@ -76,6 +76,8 @@ export type SessionRec = {
   /** A practice run: the rules it is given (and no others) and the project it practises for. */
   practice?: { rules: string[]; memoryOf: string; hide: string[]; bare?: true; form?: { kind: "lesson" | "check" | "skill" | "tool" | "role"; text: string; path: string } };
   lastStopReason?: string | null;
+  /** Work ended in it that he has not opened it for since. */
+  unseen?: boolean;
 };
 
 /** Whether his runs may use one of his tool servers. */

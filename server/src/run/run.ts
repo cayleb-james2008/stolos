@@ -209,7 +209,7 @@ export class Run extends Session {
     this.move("closing");
     this.move("idle");
     const failed = outcome.stopReason === "error" || outcome.stopReason === "connection_lost";
-    this.syncStatus({ status: failed ? "error" : "idle", lastStopReason: outcome.stopReason });
+    this.syncStatus({ status: failed ? "error" : "idle", lastStopReason: outcome.stopReason, unseen: true });
     try { this.shared.store.compactSessionLog(this.id); } catch { /* only upkeep */ }
     this.scheduleIdle();
     if (again.length && !this.closed) this.sendOn(asNext(again));

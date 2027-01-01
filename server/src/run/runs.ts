@@ -208,6 +208,15 @@ export class Runs {
     return this.run(id).rename(title);
   }
 
+  /** He has it in front of him now. That moves it nowhere in the list. */
+  seen(id: string) {
+    if (this.store.getSession(id)?.unseen) {
+      const session = this.store.updateSession(id, { unseen: false })!;
+      this.events.emit(id, "session.updated", { session });
+    }
+    return { ok: true };
+  }
+
   warm(id: string) {
     this.onAsked();
     return this.run(id).warm();
