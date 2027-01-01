@@ -57,6 +57,8 @@ function closeTurn(s: RunState, at: number): void {
   s.running = false;
   s.writing = false;
   s.stopping = false;
+  // What never left stays "Waiting", but there is no longer a queue to take it from.
+  s.items = s.items.map((i) => (i.kind === "you" && i.held ? { ...i, held: false } : i));
   for (const [id, ask] of Object.entries(s.asks)) if (!ask.done) delete s.asks[id];
   for (const h of Object.values(s.helpers)) if (h.state === "working") putHelper(s, { ...h, state: "stopped", endedAt: at });
   s.checks = s.checks.map((c) => (c.state === "running" ? { ...c, state: "failed", line: "Did not finish" } : c));

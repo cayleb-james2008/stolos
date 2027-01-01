@@ -267,5 +267,12 @@ export async function feel() {
     assert.equal(await box(page).inputValue(), "also the cart\nand soon");
     server.emit("turn.taken", { ids: ["k3"] });
     await back("too late").waitFor({ state: "detached" });
+    // The work ends with one that never left: it still waits, and there is nothing left to take it from.
+    server.emit("turn.steered", { text: "never left", id: "k4" });
+    server.emit("turn.held", { turnId: "k", id: "k4" });
+    await back("never left").waitFor();
+    server.emit("turn.ended", { turnId: "k", stopReason: "connection_lost", unheard: ["k4"] });
+    await back("never left").waitFor({ state: "detached" });
+    await row("never left").getByText("Waiting", { exact: true }).waitFor();
   }, { expected: /Failed to load resource/ });
 }
