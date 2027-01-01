@@ -245,7 +245,7 @@ export default function App() {
             <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} run={run} narrow={phone} runsAway={phone || listHidden} sideShown={side.shown && !narrow} onMenu={toggleList} onSide={side.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
-              <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onNewRun={newRun} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />
+              <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />
             ) : (
               <>
                 {empty ? (

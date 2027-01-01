@@ -92,6 +92,29 @@ export async function starting() {
     await page.getByRole("navigation").getByRole("button", { name: /No project/ }).waitFor();
   });
 
+  await flow("a project without a run has the message box too, and his first words start one there", "fresh", async (page, calls) => {
+    await page.evaluate(() => fetch("/api/projects", { method: "POST", body: JSON.stringify({ path: "/home/you/Work/weather-board" }) }));
+    await page.reload();
+    await folderButton(page, "weather-board").waitFor();
+    await page.keyboard.type("fix the footer");
+    assert.equal(await box(page).inputValue(), "fix the footer", "without a click");
+    await page.keyboard.press("Enter");
+    await page.locator('[data-row="you"]').getByText("fix the footer").waitFor();
+    assert.deepEqual(sent(calls, "/api/sessions"), { projectId: "p1" });
+    assert.equal(sent(calls, "/prompt").text, "fix the footer");
+  });
+
+  await flow("when the last run is deleted he can go on talking", "fix-verified", async (page, calls) => {
+    const ids = await page.evaluate(() => fetch("/api/state").then((r) => r.json()).then((s) => s.sessions.map((x) => x.id)));
+    for (const id of ids) server.emit("session.removed", { id }, id);
+    await folderButton(page, "invoice-desk").waitFor();
+    await page.keyboard.type("weather-board: count Sunday as the last day");
+    await folderButton(page, "weather-board").waitFor();
+    await page.keyboard.press("Enter");
+    await page.locator('[data-row="you"]').getByText("count Sunday as the last day").waitFor();
+    assert.deepEqual(sent(calls, "/api/sessions"), { projectId: "p2" }, "in the folder his words name");
+  });
+
   await flow("a waiting unused run that the start screen takes has the model he picked last", "empty", async (page, calls) => {
     await page.evaluate(() => fetch("/api/settings", { method: "POST", body: JSON.stringify({ model: { connection: "chatgpt", model: "gpt-6-sol", effort: "low" } }) }));
     server.emit("session.created", { session: { id: "e1", projectId: "p2", title: "Untitled run", status: "idle", createdAt: 1, updatedAt: 1, turns: 0, mode: "auto", connection: "chatgpt", model: "gpt-6-luna" } }, "e1");
