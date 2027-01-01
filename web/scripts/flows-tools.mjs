@@ -1,6 +1,7 @@
-// What the drawer's tools do for him: the terminal, the preview and Git.
+// What the drawer's tools do for him: the terminal, the preview (also from a link in the chat) and Git.
 import assert from "node:assert/strict";
-import { flow, focused, go, panel, server } from "./flow-kit.mjs";
+import http from "node:http";
+import { flow, focused, go, panel, sent, server } from "./flow-kit.mjs";
 
 /** The cursor arrives with the next frame, after what was already there to draw. */
 const cursorIn = (page, label) => page.waitForFunction((label) => document.activeElement?.getAttribute("aria-label") === label, label);
@@ -150,7 +151,55 @@ async function git() {
       assert.equal(await page.getByText("stolos/old-copy").count(), 0, tab + " names a copy");
     }
   }, { expected: /EventSource|Failed to load resource/ });
-}export async function drawerTools() {
+}
+
+async function chatLink() {
+  await flow("a local address he clicks opens beside the chat, and in a window of its own with Ctrl or the middle button", "fix-verified", async (page, calls) => {
+    // A page on another port of this computer, as a dev server is.
+    const site = http.createServer((q, r) => r.writeHead(200, { "content-type": "text/html" }).end("<h1>Dev page</h1>"));
+    await new Promise((done) => site.listen(0, "127.0.0.1", done));
+    const there = "http://localhost:" + site.address().port + "/index.html";
+    try {
+      await page.setViewportSize({ width: 1700, height: 1000 });
+      await page.route("**/open-port", (r) => r.fulfill({ json: r.request().postDataJSON().port === 4000 ? { port: null } : { port: site.address().port, framed: true } }));
+      server.emit("message.delta", { role: "agent", messageId: "live", text: "It runs at http://localhost:5199/index.html, and `http://localhost:4000` was the old one." });
+      const link = page.getByRole("link", { name: "http://localhost:5199/index.html" });
+      await link.click();
+      const drawer = page.getByRole("region", { name: "Preview drawer" });
+      // The page stands in one of Stolos's own, which alone may frame it.
+      const dev = drawer.frameLocator('iframe[title="Live preview"]').frameLocator("iframe").getByRole("heading", { name: "Dev page" });
+      await dev.waitFor();
+      assert.equal(await drawer.getByRole("textbox", { name: "Address of a page" }).inputValue(), "http://localhost:5199/index.html");
+      assert.equal(await drawer.frameLocator('iframe[title="Live preview"]').locator("iframe").getAttribute("src"), there);
+      assert.deepEqual(sent(calls, "/open-port"), { port: 5199, url: "http://localhost:5199/index.html" });
+      assert.ok(await link.isVisible(), "the chat is gone");
+      const asWindow = async (open) => {
+        const [shown] = await Promise.all([page.context().waitForEvent("page"), open()]);
+        await shown.waitForURL(there);
+        await shown.close();
+      };
+      await asWindow(() => link.click({ modifiers: ["Control"] }));
+      await asWindow(() => link.click({ button: "middle" }));
+      await asWindow(() => drawer.getByRole("button", { name: "Open it in a window" }).click());
+      // The artifacts tab gives way, and what it showed is back after a look at another tab.
+      await drawer.getByRole("tab", { name: "Artifacts" }).click();
+      await link.click();
+      await dev.waitFor();
+      await page.getByRole("tab", { name: "Git", exact: true }).click();
+      await page.getByRole("tab", { name: "Preview", exact: true }).click();
+      await dev.waitFor();
+      await page.getByRole("link", { name: "http://localhost:4000" }).click();
+      await drawer.getByText("Nothing answers at http://localhost:4000. Start it, then try again.").waitFor();
+      assert.equal(await drawer.locator("iframe").count(), 0);
+    } finally {
+      site.closeAllConnections();
+      site.close();
+    }
+  });
+}
+
+export async function drawerTools() {
+  await chatLink();
   await terminal();
   await crowded();
   await preview();
