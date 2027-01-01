@@ -123,7 +123,7 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
 
   return (
     <div data-chat className="relative min-h-0 flex-1">
-      <div ref={view} className="h-full overflow-y-auto overflow-x-clip" tabIndex={0} role="region" aria-label="Conversation" onScroll={onScroll} onClickCapture={onClickCapture}>
+      <div ref={view} className="h-full overflow-y-auto overflow-x-clip [overflow-anchor:none]" tabIndex={0} role="region" aria-label="Conversation" onScroll={onScroll} onClickCapture={onClickCapture}>
         <div className="scroll-edge" aria-hidden="true" />
         <div ref={body} data-live={watching ? (began ? "began" : "") : undefined} className="mx-auto flex w-full max-w-190 flex-col gap-4 px-5 pt-4 pb-8">
           {(hasEarlier || run.items.length > shown) && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}

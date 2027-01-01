@@ -65,6 +65,8 @@ export async function feel() {
   });
 
   await flow("nothing jumps: words that stream in, a row that opens and closes, another run", "fix-verified", async (page) => {
+    // A run that was just opened finds its heights at once. What must not jump is what arrives after that.
+    await page.waitForTimeout(600);
     const wide = await steps(page, "scrollTop", async () => {
       server.emit("user.message", { text: "Why was it wrong?" });
       server.emit("turn.started", { turnId: "t9" });

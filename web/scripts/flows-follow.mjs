@@ -58,6 +58,72 @@ export async function following() {
     });
   }
 
+  // Several hundred rows, most of them far above and only standing in for their height. The browser must not move
+  // the view on its own there: that was taken for his hand, and the chat stayed behind.
+  await flow("on a very long run the chat stays at the end, message after message", "long-run", async (page) => {
+    const view = page.getByRole("region", { name: "Conversation" });
+    let round = 0;
+    await page.route("**/prompt", async (route) => {
+      const turnId = "l" + round;
+      const { text } = route.request().postDataJSON();
+      await route.fulfill({ json: { turnId } });
+      server.emit("user.message", { text });
+      server.emit("turn.started", { turnId });
+      for (let line = 1; line <= 4; line++) {
+        server.emit("message.delta", { role: "agent", messageId: turnId, text: "Step " + line + " is done and checked.\n\nNothing else moved.\n\n" });
+        await new Promise((done) => setTimeout(done, 45));
+      }
+      server.emit("turn.ended", { turnId, stopReason: "end_turn" });
+    });
+    await page.locator("[data-row]").first().waitFor();
+    server.emit("turn.ended", { stopReason: "end_turn" });
+    await page.waitForTimeout(700);
+    const behind = [];
+    for (round = 0; round < 14; round++) {
+      await page.getByRole("button", { name: "Send" }).waitFor();
+      await box(page).fill(round % 2 ? LONG : "And the next one " + round);
+      await box(page).press("Enter");
+      await page.waitForTimeout(1200);
+      const px = await view.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+      if (px > 2) behind.push("round " + round + ": " + px + " px");
+    }
+    assert.deepEqual(behind, []);
+  });
+  await flow("reading further up on a very long run, his line stays put as rows above get their height and new ones arrive", "long-run", async (page) => {
+    const view = page.getByRole("region", { name: "Conversation" });
+    await page.locator("[data-row]").first().waitFor();
+    server.emit("turn.started", { turnId: "o3" });
+    await page.waitForTimeout(700);
+    await view.hover();
+    await page.mouse.wheel(0, -300);
+    await page.getByRole("button", { name: "Go to the newest" }).waitFor();
+    // A row in the middle of the view, and how far down it stands.
+    const mark = () => view.evaluate((el) => {
+      const mid = el.getBoundingClientRect().top + el.clientHeight / 2;
+      window.__row = [...el.querySelectorAll("[data-row]")].find((r) => r.getBoundingClientRect().bottom > mid);
+      return [window.__row.getBoundingClientRect().top, el.scrollTop];
+    });
+    const now = () => view.evaluate((el) => [window.__row.getBoundingClientRect().top, el.scrollTop]);
+    const off = [];
+    for (let i = 0; i < 15; i++) {
+      await page.waitForTimeout(250);
+      const [top, at] = await mark();
+      await page.mouse.wheel(0, -200);
+      await page.waitForTimeout(350);
+      const [after] = await now();
+      // It comes down by what he turned the wheel, whatever happened above it.
+      if (at > 200 && Math.abs(after - top - 200) > 3) off.push("step " + i + ": " + Math.round(after - top) + " px for 200");
+    }
+    const [top] = await mark();
+    for (let i = 0; i < 8; i++) {
+      server.emit("message.delta", { role: "agent", messageId: "new" + i, text: "Another line arrives below.\n\n" });
+      server.emit("tool.call", { tool: { toolCallId: "new" + i, kind: "read", status: "completed", rawInput: { path: "src/new" + i + ".ts" } } });
+      await page.waitForTimeout(120);
+    }
+    const [later] = await now();
+    if (Math.abs(later - top) > 3) off.push("as new rows arrived: " + Math.round(later - top) + " px");
+    assert.deepEqual(off, []);
+  });
   await flow("a long folded line he opens leaves him at its first line, also while words stream in", "fix-verified", async (page) => {
     const view = page.getByRole("region", { name: "Conversation" });
     server.emit("user.message", { text: "Look at them all" });
