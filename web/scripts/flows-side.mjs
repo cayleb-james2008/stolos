@@ -38,7 +38,7 @@ async function edges() {
       const edge = side === "left" ? at.x : at.x + at.width;
       const grip = await handle(page, name).boundingBox();
       assert.ok(grip.width >= 12, name + " is " + grip.width + " px wide");
-      assert.ok(Math.abs(grip.x + grip.width / 2 - edge) <= 1, name + " is not on the edge: " + (grip.x + grip.width / 2) + " for " + edge);
+      assert.ok(grip.x <= edge - 5 && grip.x + grip.width >= edge + 5, name + " is not on the edge: " + grip.x + " to " + (grip.x + grip.width) + " for " + edge);
       for (const off of [-5, 5]) {
         const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.getAttribute("aria-label"), [edge + off, 500]);
         assert.equal(hit, name, name + " is not under the pointer " + off + " px from the edge");

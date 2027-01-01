@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Every gap beside an edge can be grabbed.** The strips cover the whole empty room between two parts of the window, so a
+  press there drags the edge instead of selecting the text beside it.
 - **A thin ring beside the model says how full its memory is**, once the engine has said. It turns warm at 70%, and a
   click sums the conversation up now.
 - **The permission menu keeps its place.** Its choices stand where they stood whether or not something runs, so "Whole

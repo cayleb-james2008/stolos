@@ -13,7 +13,9 @@ it, and a panel on the screen stays through New run. Below 1148 px it is a
 sheet; below 760 px the left part is a drawer, and `Ctrl+Shift+B` hides or shows it at any width.
 
 Every column has the same drag handle (`components/ui/ResizeHandle.tsx`): the list, the panel, the
-drawers, both columns of Settings and the split in Files. Its strip is 12 px wide on the edge he sees, a
+drawers, both columns of Settings and the split in Files. Its strip is at least 12 px wide on the edge he
+sees, and between two parts of the window it covers the whole empty room there without lying on a scrollbar
+or a button (`columns.css`): a press beside a strip would select text. A
 double click puts the width back and arrow keys move it. A narrow window takes from the columns before the
 chat, which keeps 640 px, and a tool drawer lies over the page where it no longer fits beside it. Dragging
 a column takes from the chat down to 420 px, then from the panel, the drawer and the list in that order, and
