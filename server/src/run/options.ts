@@ -84,7 +84,7 @@ export function startRecovery(
       console.error("[fleet-ide] recovery failed:", String((err as Error)?.message || err));
       // Nothing may stay marked as working when recovery did not settle it.
       for (const s of shared.store.listSessions(undefined, true)) {
-        if (s.status !== "running" && s.status !== "attention") continue;
+        if (s.inOpenCode || (s.status !== "running" && s.status !== "attention")) continue;
         const updated = shared.store.updateSession(s.id, { status: "idle", updatedAt: Date.now() });
         if (updated) shared.events.emit(s.id, "session.updated", { session: updated });
       }

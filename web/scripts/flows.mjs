@@ -257,7 +257,8 @@ try {
     assert.ok(!atEnd.includes("calc(100% - 32px)"), "the right fade is gone at the end: " + atEnd);
     await region.evaluate((el) => (el.scrollLeft = 0));
     await page.waitForFunction(() => document.querySelector('[aria-label="Invoices, scrolls sideways"]')?.getAttribute("data-fade") === "right");
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // Half his screen has room for all of it, also beside an open side.
+    await page.setViewportSize({ width: 1720, height: 900 });
     await page.waitForFunction(() => {
       const el = document.querySelector('[aria-label="Invoices, scrolls sideways"]');
       return el && el.getAttribute("data-fade") === "none";
