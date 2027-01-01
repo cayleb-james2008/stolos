@@ -280,12 +280,20 @@ async function glance() {
   });
 
   await flow("where no terminal can open it says why, and in the home folder that it is like any other", "fix-verified", async (page) => {
-    let body = 'event: cannot\ndata: {"why":"The terminal cannot start here: bubblewrap (bwrap) is not installed"}\n\n';
+    const body = 'event: cannot\ndata: {"why":"The terminal cannot start here: bubblewrap (bwrap) is not installed"}\n\n';
     await page.route("**/terminal/stream", (r) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body }));
     await tool(page, "Terminal");
     await sideOf(page).getByText("The terminal cannot start here: bubblewrap (bwrap) is not installed").waitFor();
-    body = 'event: ready\ndata: {"pid":1,"boxed":false}\n\n';
-    await page.getByRole("button", { name: "Restart terminal" }).click();
+    await page.unroute("**/terminal/stream");
+    await page.addInitScript(() => {
+      // One that stays open, as the real one does.
+      window.EventSource = class extends EventTarget {
+        constructor() { super(); setTimeout(() => this.dispatchEvent(new MessageEvent("ready", { data: '{"pid":1,"boxed":false}' })), 50); }
+        close() {}
+      };
+    });
+    await page.reload();
+    await tool(page, "Terminal");
     await sideOf(page).getByText("It works in your home folder, like any terminal.").waitFor();
     await plain(sideOf(page), "Terminal");
   });

@@ -17,6 +17,8 @@ let failed = 0;
 
 /** One thing he does, start to end. Fails on an error in the console too, unless it is `expected`. */
 export async function flow(name, fixture, run, { still = false, expected = /$^/ } = {}) {
+  // ONLY="a part of its name|another" runs just those.
+  if (process.env.ONLY && !process.env.ONLY.split("|").some((part) => name.includes(part))) return;
   server.use(fixture);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
@@ -36,7 +38,7 @@ export async function flow(name, fixture, run, { still = false, expected = /$^/ 
     console.log("ok   " + name + (note ? " (" + note + ")" : ""));
   } catch (e) {
     failed++;
-    console.log("FAIL " + name + ": " + e.message.split("\n").slice(0, 3).join(" "));
+    console.log("FAIL " + name + ": " + e.message.split("\n").slice(0, process.env.ONLY ? 30 : 3).join(" "));
   }
   // A request a flow left unanswered must not hold up the rest.
   await page.unrouteAll({ behavior: "ignoreErrors" });

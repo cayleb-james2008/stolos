@@ -236,7 +236,7 @@ async function coordinator() {
   await flow("the line on how it stands brings up what was said last, and is no button before anything was", "fix-verified", async (page) => {
     await tool(page, "Fleet");
     const crew = aside(page).getByRole("region", { name: "Crew" }), view = page.getByRole("region", { name: "Conversation" });
-    const line = crew.getByRole("button", { name: /^Finished/ });
+    const line = crew.getByRole("button", { name: /Finished/ });
     await line.waitFor();
     await view.evaluate((el) => (el.scrollTop = 0));
     await line.click();
@@ -247,7 +247,7 @@ async function coordinator() {
     server.emit("user.message", { text: "Look at the rest too" });
     server.emit("turn.started", { turnId: "k1" });
     await crew.getByText("Working", { exact: true }).waitFor();
-    assert.equal(await crew.getByRole("button", { name: /^Working/ }).count(), 0, "it has said nothing yet: nothing to press");
+    assert.equal(await crew.getByRole("button", { name: /Working/ }).count(), 0, "it has said nothing yet: nothing to press");
     server.emit("helper", { id: "helper_Iris", name: "Iris", role: "scout", task: "Look", state: "working", startedAt: Date.now(), steps: 0 });
     await crew.getByRole("button", { name: /Iris/ }).waitFor();
   });

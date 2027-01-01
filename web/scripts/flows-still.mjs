@@ -15,7 +15,7 @@ export async function still() {
     await panel(page);
     const side = page.getByRole("complementary");
     await side.getByRole("tab", { name: /^Fleet/ }).click();
-    const names = () => side.getByRole("region", { name: "Crew" }).locator(".card button span.font-medium").allInnerTexts();
+    const names = () => side.getByRole("region", { name: "Crew" }).locator(".card button[aria-expanded] span.font-medium").allInnerTexts();
     await page.getByText("Write the CSV export").first().waitFor();
     assert.deepEqual(await names(), ["Mara", "Theo", "Iris"]);
     helper("h1", "Mara", "done", { endedAt: Date.now() });
