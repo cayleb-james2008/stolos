@@ -4,6 +4,7 @@ import { preloadPromptFiles } from "../preload.ts";
 import type { Agent } from "./agent.ts";
 import { canUndo, keptLater } from "./changes.ts";
 import type { Delivery } from "./delivery.ts";
+import { notesSaid } from "./fleet-note.ts";
 import { alongWith } from "./heard.ts";
 import { beside } from "./message.ts";
 import type { ResumeTurn } from "./recover.ts";
@@ -79,7 +80,7 @@ async function endResume(run: ResumeRun, info: ResumeTurn, why: string): Promise
   if (from !== to || files.length) run.emit("changes", { turnId: info.turnId, from, to, files });
   run.emit("result", { turnId: info.turnId, word: "STOPPED", line, reason: line + " Your next message carries on from there.", source: "ts", seconds: 0, undo: { ready: canUndo(files, false) } });
   run.emit("turn.ended", { turnId: info.turnId, stopReason: "connection_lost", usage: null, recovered: true, unheard: info.unheard });
-  run.syncStatus({ status: "error", lastStopReason: "connection_lost" });
+  run.syncStatus({ status: "error", lastStopReason: "connection_lost", unseen: true });
 }
 
 async function resumeBlocks(run: ResumeRun, info: ResumeTurn): Promise<Block[]> {
@@ -88,11 +89,13 @@ async function resumeBlocks(run: ResumeRun, info: ResumeTurn): Promise<Block[]> 
   const rec = run.shared.store.getSession(info.sessionId);
   const project = agent.project();
   const texts = [
-    agent.story(false, info.turnId),
+    await agent.story(false, info.turnId),
     RESUME_NOTE,
     alongWith(info.unheard),
     info.message ? preloadPromptFiles(project.path, info.message) : null,
     ...(rec ? await beside(run.shared, agent, rec, info.message) : []),
+    // The kill may have taken them before the engine saved them.
+    info.unheard.length ? notesSaid(run.shared.events.eventsFor(info.sessionId)) : null,
   ];
   return texts.filter((text): text is string => Boolean(text)).map((text) => ({ type: "text", text }));
 }

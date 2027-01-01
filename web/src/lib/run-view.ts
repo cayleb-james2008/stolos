@@ -4,8 +4,19 @@ import type { Check, Helper, PlanStep, Result, Rule, Word } from "./types.ts";
 import { stepWords } from "./tool-text.ts";
 
 export const pendingAsks = (s: RunState): AskState[] => Object.values(s.asks).filter((a) => !a.done);
+/** Questions that wait and take words of his own, the oldest first. A card that asks for permission takes none. */
+export const openQuestions = (s: RunState): AskState[] => pendingAsks(s).filter((a) => a.kind === "question" && a.freeText);
+/** What "Skip" on a question answers for him. */
+export const SKIPPED = "I closed this question without answering. That is not a yes: go on with what does not need it.";
 export const helperList = (s: RunState): Helper[] => Object.values(s.helpers);
 export const workingHelpers = (s: RunState): Helper[] => helperList(s).filter((h) => h.state === "working");
+
+/** As the Fleet tab lists them: in the order they set out, those of this request first. None moves when it finishes. */
+export function crewOrder(s: RunState): Helper[] {
+  const here = (h: Helper) => h.state === "working" || h.startedAt >= s.turnStartedAt || (h.endedAt ?? 0) >= s.turnStartedAt;
+  const all = helperList(s);
+  return [...all.filter(here), ...all.filter((h) => !here(h))];
+}
 
 /** What a helper is for, in one line: the first sentence of its brief, without a label such as "Slice:". */
 export function helperTask(h: Helper): string {
@@ -44,13 +55,14 @@ export function liveLine(s: RunState): string | null {
   if (!s.running) return checking;
   if (pendingAsks(s).length) return "Waiting for your answer";
   if (checking) return checking;
-  const last = s.items[s.items.length - 1];
+  // What he added stands last while it waits; what the agent is doing stands above it.
+  const last = s.items.findLast((i) => !(i.kind === "you" && i.steer));
   if (last?.kind === "work") {
     const step = last.steps.findLast((t) => t.status !== "completed" && t.status !== "failed");
     if (step) return stepWords(step, true);
   }
   if (workingHelpers(s).length) return WAITING;
-  return last?.kind === "agent" ? "Writing" : "Thinking";
+  return s.writing ? "Writing" : "Thinking";
 }
 
 export function goal(s: RunState): string {

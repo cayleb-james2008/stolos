@@ -33,7 +33,6 @@ export const SCENES = [
   { name: "08-outside-ask", fixture: "outside-ask" },
   { name: "09-outside-ask-panel", fixture: "outside-ask", sizes: ["mid", "phone"], act: panel },
   { name: "36-outside-done", fixture: "outside-done", act: tab(/Changes/) },
-  { name: "37-same-folder", fixture: "same-folder" },
   { name: "38-same-folder-done", fixture: "same-folder-done" },
   { name: "10-ask-first-diff", fixture: "ask-diff" },
   { name: "11-failed", fixture: "failed-check", act: async (page) => {
@@ -47,11 +46,11 @@ export const SCENES = [
   { name: "18-plan-used-up", fixture: "plan-used-up" },
   { name: "19-model-picker", fixture: "go-usage", act: async (page) => {
     await page.getByRole("button", { name: /^Model:/ }).click();
-    await page.getByRole("textbox", { name: "Search models" }).waitFor();
+    await page.getByRole("combobox", { name: "Search models" }).waitFor();
   } },
   { name: "20-model-picker-connect", fixture: "go-missing", act: async (page) => {
     await page.getByRole("button", { name: /^Model:/ }).click();
-    await page.getByRole("button", { name: "Connect" }).waitFor();
+    await page.getByRole("button", { name: "Add a service" }).waitFor();
   } },
   { name: "21-settings-go-usage", fixture: "go-usage", act: async (page, { size }) => {
     if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
@@ -109,14 +108,14 @@ export const SCENES = [
     if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByText("37 tools").waitFor();
-    await page.getByText("Connected tools").scrollIntoViewIfNeeded();
+    await page.getByRole("heading", { name: "Connected tools" }).scrollIntoViewIfNeeded();
   } },
   { name: "28-add-project", fixture: "empty", act: async (page, { size }) => {
     if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
     await page.getByRole("button", { name: "Add a project" }).click();
     await page.getByText("Documents").waitFor();
   } },
-  { name: "44-drawer-files", fixture: "fix-verified", act: async (page) => {
+  { name: "44-files", fixture: "fix-verified", act: async (page) => {
     await page.route("**/files/tree*", (route) => route.fulfill({
       json: {
         dir: "",
@@ -136,7 +135,7 @@ export const SCENES = [
     await page.getByRole("button", { name: "README.md" }).click();
     await page.getByText("# Invoice Desk").waitFor();
   } },
-  { name: "45-drawer-terminal", fixture: "fix-verified", act: async (page) => {
+  { name: "45-terminal", fixture: "fix-verified", act: async (page) => {
     await page.route("**/terminal/stream", (route) => route.fulfill({
       status: 200,
       headers: { "content-type": "text/event-stream" },
@@ -145,23 +144,34 @@ export const SCENES = [
     await page.keyboard.press("Control+Backquote");
     await page.getByText("/home/you/Work/invoice-desk").waitFor();
   } },
-  { name: "46-drawer-git", fixture: "fix-verified", act: async (page) => {
+  { name: "46-not-committed", fixture: "fix-verified", act: async (page) => {
     await page.route("**/git/status", (route) => route.fulfill({
       json: {
         isRepo: true,
         branch: "feat/invoice-totals",
         ahead: 2,
         behind: 0,
-        worktree: { path: "/home/you/Work/scratch/wt-1", branch: "feat/invoice-totals", baseRef: "main" },
         files: [
           { path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false },
           { path: ".env", code: "??", status: "untracked", staged: false, masked: true },
         ],
       },
     }));
+    await page.route("**/git/diff*", (route) => route.fulfill({
+      json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "line 3" }, { t: "ctx", text: "export function weekOf(day: Date) {" }, { t: "del", text: "  return day.getDay();" }, { t: "add", text: "  return (day.getDay() + 6) % 7;" }] },
+    }));
     await page.keyboard.press("Control+Shift+G");
-    await page.getByText("Isolated").waitFor();
-    await page.getByText("feat/invoice-totals into main").waitFor();
+    const row = page.getByRole("region", { name: "Not committed yet" }).getByRole("button", { name: /src\/dates\.ts/ });
+    await row.waitFor();
+    await row.click();
+    await page.getByText("% 7;").waitFor();
+  } },
+  { name: "48-memory-and-permissions", fixture: "fix-verified", act: async (page, { server }) => {
+    await page.getByRole("button", { name: /^Mode:/ }).waitFor();
+    server.emit("usage", { used: 85_000, size: 100_000 });
+    await page.getByRole("button", { name: /^85% of its memory/ }).waitFor();
+    await page.getByRole("button", { name: /^Mode:/ }).click();
+    await page.getByRole("group", { name: /^Mode:/ }).waitFor();
   } },
   { name: "47-no-run-pickers", fixture: "fresh", act: async (page) => {
     await page.getByRole("textbox", { name: "Message" }).fill("Kairos: fix the login bug");

@@ -92,7 +92,7 @@ export const ResultCard = memo(function ResultCard({ result, after, before, miss
           {line && <p className="break-words text-ink-2">{line}</p>}
           {before && result.word === "FAILED_BEFORE" && <p className="break-words text-ink-2">Before your change: {before.line}</p>}
           {!!result.outside && <p className="text-ink-2">{plural(result.outside, "command")} you approved ran outside the box.</p>}
-          {!!result.shared?.length && <p className="break-words text-ink-2">{result.shared.map((title) => "“" + title + "”").join(" and ")} worked in this folder at the same time, so its changes are in here too.</p>}
+          {!!result.shared?.length && !result.sharedSaid && <p className="break-words text-ink-2">{result.shared.map((title) => "“" + title + "”").join(" and ")} worked in this folder at the same time, so its changes are in here too.</p>}
         </div>
       </div>
       <Fold open={Boolean(done)}>{() => (

@@ -1,6 +1,6 @@
 // What the start screen does with his first words: picks the folder, lets him change it, adds one from his notes.
 import assert from "node:assert/strict";
-import { box, flow, sent } from "./flow-kit.mjs";
+import { box, flow, sent, server } from "./flow-kit.mjs";
 
 const folderButton = (page, name) => page.getByRole("heading", { name: /What should we do in/ }).getByRole("button", { name, exact: true });
 
@@ -72,5 +72,19 @@ export async function starting() {
     assert.deepEqual(sent(calls, "/api/sessions"), {});
     assert.equal(sent(calls, "/prompt").text, "hello");
     await page.getByRole("navigation").getByRole("button", { name: /No project/ }).waitFor();
+  });
+
+  await flow("a waiting unused run that the start screen takes has the model he picked last", "empty", async (page, calls) => {
+    await page.evaluate(() => fetch("/api/settings", { method: "POST", body: JSON.stringify({ model: { connection: "chatgpt", model: "gpt-6-sol", effort: "low" } }) }));
+    server.emit("session.created", { session: { id: "e1", projectId: "p2", title: "Untitled run", status: "idle", createdAt: 1, updatedAt: 1, turns: 0, mode: "auto", connection: "chatgpt", model: "gpt-6-luna" } }, "e1");
+    await page.reload();
+    await box(page).fill("weather-board: count Sunday as the last day");
+    await page.getByRole("button", { name: /weather-board/ }).first().waitFor();
+    await page.waitForTimeout(700);
+    await box(page).press("Enter");
+    await page.waitForFunction(() => document.querySelector('[data-row="you"]'));
+    assert.deepEqual(sent(calls, "/e1/model"), { connection: "chatgpt", model: "gpt-6-sol", effort: "low" });
+    assert.equal(sent(calls, "/e1/prompt").text, "weather-board: count Sunday as the last day");
+    assert.ok(calls.findIndex(([p]) => p.endsWith("/e1/model")) < calls.findIndex(([p]) => p.endsWith("/e1/prompt")), "the model first");
   });
 }

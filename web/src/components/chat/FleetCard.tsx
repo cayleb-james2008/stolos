@@ -1,9 +1,10 @@
 // The helpers of one turn. While they work each has a row with what it does this moment; afterwards one line is enough.
 import { memo, useState } from "react";
-import { Check, ChevronRight, Square, X } from "lucide-react";
+import { Check, ChevronRight, CircleSlash, X } from "lucide-react";
 import { RankAvatar } from "@/components/avatar/RankAvatar";
 import { Fold } from "@/components/ui/Fold";
 import { useUi } from "@/app/ui";
+import { withoutMarks } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
 import { helperNow, helperTask } from "@/lib/run-view";
@@ -14,7 +15,8 @@ import { cn } from "@/lib/utils";
 const ENDED = {
   done: [Check, "text-good", "Finished"],
   failed: [X, "text-bad", "Could not finish"],
-  stopped: [Square, "text-icon", "Was stopped"],
+  // Not a square: an empty one reads as a box to tick.
+  stopped: [CircleSlash, "text-icon", "Was stopped"],
 } as const;
 
 /** How a helper stands: a mark once it is over, its own clock until then. */
@@ -24,7 +26,17 @@ export function HelperEnd({ helper, now }: { helper: Helper; now: number }) {
   return <Icon className={"size-4 shrink-0 " + color} role="img" aria-label={word} />;
 }
 
-export const helperLine = (h: Helper): string => (h.state === "working" ? helperNow(h) : h.state === "failed" ? "Could not finish: " + helperTask(h) : helperTask(h));
+/** The first sentence of what it reported, in plain text; headings are not one. */
+const reported = (report = ""): string => {
+  const first = withoutMarks(report.replace(/^\s*#{1,6}\s.*$/gm, "")).split("\n")[0] ?? "";
+  return /^.*?[.!?](?=\s|$)/.exec(first)?.[0] ?? first;
+};
+/** What it does this moment, and once it has ended what it found, or else its task. */
+export const helperLine = (h: Helper): string => (h.state === "working" ? helperNow(h) : (h.state === "failed" ? "Could not finish: " : "") + (reported(h.report) || helperTask(h)));
+/** What it does is one line; what it found may take two. */
+export const lineCut = (h: Helper): string => (h.state === "working" ? "block truncate" : "line-clamp-2 break-words");
+/** The line of a helper that is open: how it stands. Its task is just below. */
+export const helperStands = (h: Helper): string => (h.state === "working" ? h.doing || "At work" : ENDED[h.state][2]);
 
 function headline(helpers: Helper[], working: number): string {
   if (working) return working === helpers.length ? plural(working, "helper") + " at work" : working + " of " + helpers.length + " helpers at work";
@@ -33,11 +45,21 @@ function headline(helpers: Helper[], working: number): string {
   return plural(helpers.length, "helper") + (left ? ", " + left + " did not finish" : " finished");
 }
 
-export const FleetCard = memo(function FleetCard({ helpers }: { helpers: Helper[] }) {
+/** `past`: he has sent a message since. Open while they work, it stays so until then; found later it is folded. */
+export const FleetCard = memo(function FleetCard({ helpers, past }: { helpers: Helper[]; past: boolean }) {
   const { showHelper } = useUi();
   const working = helpers.filter((h) => h.state === "working").length;
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const open = chosen ?? working > 0;
+  const [stays, setStays] = useState(working > 0);
+  const [sent, setSent] = useState(past);
+  if (sent !== past) {
+    setSent(past);
+    if (past) {
+      setStays(false);
+      setChosen(null);
+    }
+  } else if (working && !stays) setStays(true);
+  const open = chosen ?? (working > 0 || stays);
   const now = useNow(working > 0);
   const began = Math.min(...helpers.map((h) => h.startedAt));
   const took = (working ? now : Math.max(...helpers.map((h) => h.endedAt ?? h.startedAt))) - began;
@@ -62,7 +84,7 @@ export const FleetCard = memo(function FleetCard({ helpers }: { helpers: Helper[
                 <RankAvatar name={h.name} role={h.role} working={h.state === "working"} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{crewName(h.name)}</span>
-                  <span className="block truncate text-meta text-ink-2">{helperLine(h)}</span>
+                  <span className={lineCut(h) + " text-meta text-ink-2"}>{helperLine(h)}</span>
                 </span>
                 <HelperEnd helper={h} now={now} />
               </button>

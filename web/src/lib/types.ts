@@ -1,11 +1,10 @@
 // What the server sends: server/src/types.ts, run/*.ts, routes/*.ts and connections.ts.
 
 export type EngineKind = "fx" | "claude" | "opencode" | "codex" | "pi" | "gemini";
-export type DrawerId = "files" | "terminal" | "preview" | "git";
-export type WorktreeInfo = { path: string; branch: string; baseRef: string; dirty?: boolean };
+/** The tabs of the side beside the chat. */
+export type SideTab = "fleet" | "changes" | "files" | "preview" | "terminal" | "memory";
 export type IntakeSpec = { goal: string; qualityBar: string; checks: string[]; verification: string; ossBaseline?: string };
 export type SwarmPost = { seq: number; at: number; agent: string; text: string; role?: string; model?: string };
-export type HindsightFact = { text: string; type?: string; score?: number; source?: string };
 export type QuotaMeter = { label: string; percent: number; resetsAt: string };
 
 export type ProjectRec = { id: string; path: string; name: string; addedAt: number };
@@ -18,16 +17,19 @@ export type SessionRec = {
   updatedAt: number;
   status: SessionStatus;
   engine?: EngineKind;
-  worktree?: WorktreeInfo;
   model?: string;
   provider?: string;
   mode?: string;
   connection?: ConnectionId;
   effort?: string;
+  /** What he picked while it worked: from his next message. */
+  next?: { connection?: ConnectionId; model?: string; effort?: string };
   turns: number;
   /** A run with no project: shown under "No project". */
   noProject?: true;
   lastStopReason?: string | null;
+  /** Work ended in it that he has not opened it for since. */
+  unseen?: boolean;
 };
 
 /** [times right, times tried] */
@@ -86,6 +88,7 @@ export type AppState = {
     practice?: boolean;
     intake?: boolean;
     codeMode?: boolean;
+    notify?: boolean;
   };
   home?: string;
   learned?: Learned;
@@ -153,23 +156,23 @@ export type Helper = {
   doing?: string;
   report?: string;
   steps: number;
-  worktreeBranch?: string;
-  model?: string;
+  /** The model it runs on, by name, once the engine has said. */
+  ran?: string;
+  /** What he said to it with "to NAME:". `add` names what he added to running work, which he may take back. */
+  said?: { text: string; add?: string }[];
 };
 /** One row of a helper's own log, already in plain words. */
 export type HelperStep = { tool: string; text: string };
 /** What the engine loaded from memory for this run. */
 export type Memory = {
   project?: string;
-  lessons: number;
   skills: number;
   notes: string[];
-  hindsight?: HindsightFact[];
   indexStats?: { docs: number; ms: number };
 };
 
-/** A line the agent left for the next one; `kept` when he wants every agent to have it. */
-export type Noted = { text: string; where?: string; kept?: boolean };
+/** A line the agent left for the next one. */
+export type Noted = { text: string; where?: string };
 
 export type AskOption = { id: string; label: string; tone: "primary" | "plain" | "danger"; text?: string; pick?: boolean };
 export type Ask = {
@@ -231,6 +234,8 @@ export type Result = {
   outside?: number;
   /** Runs he let work in the folder at the same time, by title. */
   shared?: string[];
+  /** The chat has said all of that already. The screen's own note. */
+  sharedSaid?: boolean;
 };
 
 export type ToolUse = "ask" | "always" | "off";
@@ -252,6 +257,8 @@ export type ConnectionInfo = {
   id: ConnectionId;
   name: string;
   state: "ready" | "needs-key" | "signed-out" | "error";
+  /** The program it runs on is not on this computer. */
+  missing?: boolean;
   note?: string;
   models: ModelInfo[];
   usage?: QuotaMeter[];

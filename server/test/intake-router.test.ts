@@ -1,4 +1,4 @@
-// Lane 2 tests: 20-prompt voice project router (6/6 recall, 0/14 FP), zero-FP Effort x Merge-Danger intake,
+// Lane 2 tests: 20-prompt project router (6/6 recall, 0/14 FP), zero-FP Effort x Merge-Danger intake,
 // Task Spec synthesis, OSS Scout SPDX/security vetting, and removal of anti-research prompt sabotage.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,6 @@ import path from "node:path";
 import { classifyIntent } from "../src/intake/classifier.ts";
 import { formatIntakeSpec, synthesizeSpec } from "../src/intake/spec.ts";
 import { isPermissiveSpdx, runOssScout, vetLocalTarget } from "../src/intake/oss-scout.ts";
-import { loadVoiceAliases, normalizeVoiceText } from "../src/intake/voice-aliases.ts";
 import { whichProject, type KnownProject } from "../src/run/which-project.ts";
 import { instructions, LOOK_NUDGE, LOOK_STOP, REMINDER } from "../src/run/prompt.ts";
 import { LookWatch } from "../src/run/look.ts";
@@ -18,9 +17,9 @@ import type { Shared } from "../src/run/shared.ts";
 import type { SessionRec } from "../src/types.ts";
 
 const KNOWN_20: KnownProject[] = [
-  { name: "stolos", path: "/home/u/Desktop/Stolos" },
-  { name: "open-ro", path: "/home/u/Work/projects/open-ro" },
-  { name: "bounce-radar", path: "/home/u/Work/projects/bounce-radar" },
+  { name: "stolos", path: "/home/u/Desktop/Stolos", aka: ["stolas", "solos"] },
+  { name: "open-ro", path: "/home/u/Work/projects/open-ro", aka: ["openrail", "openrow"] },
+  { name: "bounce-radar", path: "/home/u/Work/projects/bounce-radar", aka: ["kairos", "kyros"] },
   { name: "icarus", path: "/home/u/Desktop/Icarus" },
   { name: "drip-or-drop-anime", path: "/home/u/Work/projects/drip-or-drop-anime" },
   { name: "apotheka-studios", path: "/home/u/Work/vault/projects/apotheka-studios.md" },
@@ -50,7 +49,7 @@ const PROMPTS_20: Array<{ prompt: string; expectedProject: string | null; trivia
   { prompt: "check my Apotheka Studios project and plan the next anime episode", expectedProject: "apotheka-studios", trivial: false },
 ];
 
-test("20-prompt voice project router achieves 6/6 recall and 0/14 false positives", () => {
+test("20-prompt project router achieves 6/6 recall and 0/14 false positives", () => {
   let tp = 0;
   let totalPos = 0;
   let fp = 0;
@@ -71,18 +70,8 @@ test("20-prompt voice project router achieves 6/6 recall and 0/14 false positive
   assert.equal(totalPos, 6);
   assert.equal(fp, 0);
   assert.equal(totalNeg, 14);
-  // Kyros voice alias maps cleanly to bounce-radar when kairos is absent
+  // What the note says he also calls it counts as its name.
   assert.equal(whichProject("check Kyros trading logs", KNOWN_20)?.name, "bounce-radar");
-});
-
-test("voice-aliases loads optional vault voice-aliases.json and normalizes spoken text", (t) => {
-  const vault = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-voice-"));
-  t.after(() => fs.rmSync(vault, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(vault, "voice-aliases.json"), JSON.stringify({ MyCustomApp: "custom-app" }));
-  const aliases = loadVoiceAliases(vault);
-  assert.equal(aliases.solos, "stolos");
-  assert.equal(aliases.mycustomapp, "custom-app");
-  assert.equal(normalizeVoiceText("fix Solos and OpenRail now", aliases), "fix stolos and open-ro now");
 });
 
 test("Effort x Merge-Danger classifier hits 0/3 trivial FP and routes Pro-Output asks", () => {
@@ -197,7 +186,7 @@ test("LookWatch does not nudge or stop active research tool calls", async () => 
   assert.equal(cancelled, false);
 });
 
-test("messageBlocks skips skills/picker/memory on trivial prompts and runs voice-normalized memory + intake.spec on Pro-Output tasks", async (t) => {
+test("messageBlocks skips skills/picker/memory on trivial prompts and runs memory + intake.spec on Pro-Output tasks", async (t) => {
   const proj = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-msg-intake-"));
   t.after(() => fs.rmSync(proj, { recursive: true, force: true }));
   fs.writeFileSync(path.join(proj, "package.json"), JSON.stringify({ scripts: { test: "node --test" } }));
@@ -211,7 +200,6 @@ test("messageBlocks skips skills/picker/memory on trivial prompts and runs voice
     hooks: {
       resolveMemory: async (ctx: { prompt: string }) => {
         memPrompts.push(ctx.prompt);
-        return { lessons: 1, skills: 2, notes: [], extraBlocks: ["EPISODIC MEMORY: remembered Solos fix"] };
       },
     },
   } as unknown as Shared;
@@ -227,7 +215,6 @@ test("messageBlocks skips skills/picker/memory on trivial prompts and runs voice
   const proBlocks = await messageBlocks(shared, agent, rec, "build a new open-source workflow dashboard for Solos with live metrics and tests", [], [], "t2");
   const proText = proBlocks.map((b) => b.text ?? "").join("\n");
   assert.ok(proText.includes("[Stolos Task Spec]"), "Pro-Output ask receives compact Task Spec");
-  assert.ok(proText.includes("EPISODIC MEMORY: remembered Solos fix"), "Pro-Output ask injects parallel memory block");
-  assert.match(String(memPrompts[0] ?? ""), /\bstolos\b/, "memory query voice-normalizes Solos -> stolos");
+  assert.match(String(memPrompts[0] ?? ""), /dashboard for Solos/, "memory is asked in his words");
   assert.ok(emitted.some((e) => e.type === "intake.spec" && e.data.spec.checks.includes("npm test") && typeof e.data.goal === "string"));
 });

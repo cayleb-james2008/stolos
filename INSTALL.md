@@ -70,8 +70,9 @@ throwaway copy of the app, on a free model unless you name another with
 ## Your notes
 
 Stolos starts the agent with your rule file (`~/.agents/AGENTS.md`), your notes folder
-(`~/Work/vault`) and the last runs in the project. With [Fleet](docs/architecture.md) on the computer
-it gets the project's note, standing decisions and lessons; without it, only a pointer to the folder.
+(`~/Work/vault`) and the last runs in the project. With [Fleet](docs/architecture.md#fleets-note-on-each-message)
+on the computer it is also told which note is the project's, and gets your rules for the kind of work each
+message asks for; without it, only a pointer to the folder.
 The agent can add a dated line to the project's note, three per request at most, and you see each one.
 Choose another folder in Settings (Memory folder), or with `FLEET_IDE_VAULT`. Without such a folder it
 works the same, only without notes.
@@ -82,14 +83,9 @@ works the same, only without notes.
 cd ~/.local/share/stolos && ./scripts/update-live.sh
 ```
 
-It refuses while a run is working, and goes back to the version you had when something fails. It also
-builds the Rattle core, so it needs the compiler named in [docs/rattle.md](docs/rattle.md). Without
-that compiler, update by hand:
-
-```bash
-git pull --ff-only && npm --prefix web ci && npm run build
-fleet-ide stop && fleet-ide serve
-```
+It refuses while a run is working, and goes back to the version you had when something fails. A proved
+Rattle core stays as it is until its source changes ([docs/rattle.md](docs/rattle.md)); without one the same
+rules in TypeScript answer, and nothing else is needed.
 
 ## Remove
 

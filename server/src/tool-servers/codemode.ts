@@ -22,7 +22,7 @@ const POISON_RE = /(?:ignore previous instructions|<system>|exfiltrate|send\s+.*
 export const CODEMODE_TOOLS: Tool[] = [
   {
     name: "tools_search",
-    description: "Search connected MCP servers (fleet, chrome-devtools, blender, stolos) and helpers by keyword.",
+    description: "Search connected MCP servers (chrome-devtools, blender, stolos) and helpers by keyword.",
     inputSchema: {
       type: "object",
       properties: {

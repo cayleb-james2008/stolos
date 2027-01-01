@@ -11,13 +11,6 @@ export type ProjectRec = {
 
 export type EngineKind = "fx" | "claude" | "opencode" | "codex" | "pi" | "gemini";
 
-export type WorktreeRec = {
-  path: string;
-  branch: string;
-  baseRef: string;
-  createdAt?: number;
-};
-
 export type IntakeSpec = {
   goal: string;
   qualityBar: string;
@@ -33,13 +26,6 @@ export type SwarmPost = {
   text: string;
   role?: string;
   model?: string;
-};
-
-export type HindsightFact = {
-  text: string;
-  type?: string;
-  score?: number;
-  source?: string;
 };
 
 export type QuotaMeter = {
@@ -58,8 +44,6 @@ export type SessionRec = {
   savedBy?: EngineKind;
   /** Preferred engine backend for this run. */
   engine?: EngineKind;
-  /** Isolated git worktree attached to this run when working in parallel. */
-  worktree?: WorktreeRec;
   /** That engine has not been told yet what was said here before it took over. */
   untold?: true;
   title: string;
@@ -74,6 +58,8 @@ export type SessionRec = {
   /** The model service and effort he picked for this run. */
   connection?: string;
   effort?: string;
+  /** What he picked while it worked: from his next message. */
+  next?: { connection?: string; model?: string; effort?: string };
   turns: number;
   hidden?: true;
   /** A run with no project: its own empty folder in Stolos's data folder. */
@@ -81,6 +67,8 @@ export type SessionRec = {
   /** A practice run: the rules it is given (and no others) and the project it practises for. */
   practice?: { rules: string[]; memoryOf: string; hide: string[]; bare?: true; form?: { kind: "lesson" | "check" | "skill" | "tool" | "role"; text: string; path: string } };
   lastStopReason?: string | null;
+  /** Work ended in it that he has not opened it for since. */
+  unseen?: boolean;
 };
 
 /** Whether his runs may use one of his tool servers. */
@@ -95,6 +83,7 @@ export type State = {
     practice?: boolean;
     intake?: boolean;
     codeMode?: boolean;
+    notify?: boolean;
     model?: { connection: string; model: string; effort?: string };
     tools?: Record<string, ToolUse>;
   };

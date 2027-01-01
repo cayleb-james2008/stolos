@@ -1,53 +1,30 @@
 // One handler per event type. Each writes into the draft that applyEvents made; unknown types do nothing.
 import type { Item, RunState } from "./run-state.ts";
-import type { FleetEvent, Helper, PromptImage, ToolState } from "./types.ts";
+import { drop, push, saidHandlers, type Handler } from "./run-said.ts";
+import type { FleetEvent, Helper, ToolState } from "./types.ts";
 import { applyTool } from "./run-tool.ts";
 import { rightLine } from "./run-view.ts";
 import { applyOldGate, oldPlan } from "./run-old.ts";
-
-type Handler = (s: RunState, ev: FleetEvent, d: any) => void;
-
-export function push(s: RunState, item: Item): void {
-  s.items.push(item);
-}
 
 function lastIndex(items: Item[], id: string): number {
   for (let i = items.length - 1; i >= 0; i--) if (items[i].id === id) return i;
   return -1;
 }
 
-/** Where his message stands that the server does not have yet, or -1. */
-const onItsWay = (s: RunState): number => s.items.findLastIndex((i) => i.kind === "you" && i.sent);
 const checking = (s: RunState): boolean => s.checks.some((c) => c.state === "running");
 
-const IMAGE = /^image\/(png|jpeg|webp|gif)$/;
-const images = (raw: unknown): PromptImage[] =>
-  Array.isArray(raw)
-    ? raw.filter((i) => i && typeof i.data === "string" && IMAGE.test(i.mimeType) && /^[A-Za-z0-9+/]+={0,2}$/.test(i.data))
-    : [];
-
-function said(s: RunState, ev: FleetEvent, text: unknown, raw: unknown, steered: boolean): void {
-  if (typeof text !== "string") return;
-  const pics = images(raw);
-  const at = steered ? -1 : onItsWay(s);
-  const mine = s.items[at];
-  if (mine?.kind === "you" && mine.text === text) {
-    // It stands there since he sent it; now the server has it too.
-    s.aside = null;
-    s.items[at] = { kind: "you", id: mine.id, text, ...(pics.length ? { images: pics } : {}) };
-    return;
+function notice(s: RunState, ev: FleetEvent, text: string, tone: "info" | "warn" | "error", about?: string): void {
+  // Only the newest line about one thing stands; with no words it just takes the old one away.
+  if (about) {
+    for (let i = s.items.length - 1; i >= 0; i--) {
+      const item = s.items[i]!;
+      if (item.kind === "you" && !item.steer) break;
+      if (item.kind === "notice" && item.about === about) drop(s, i);
+    }
   }
-  // With one of his on its way, this one began the work: it comes from another window of his.
-  const steer = steered || (s.running && s.heard && !mine);
-  if (!steer) s.plan = [];
-  s.heard = true;
-  push(s, { kind: "you", id: "u" + ev.seq, text, ...(pics.length ? { images: pics } : {}), ...(steer ? { steer: true } : {}) });
-}
-
-function notice(s: RunState, ev: FleetEvent, text: string, tone: "info" | "warn" | "error"): void {
   // The same line twice in a row (each reopen with a broken engine) says nothing new.
   const last = s.items[s.items.length - 1];
-  if (text && !(last?.kind === "notice" && last.text === text)) push(s, { kind: "notice", id: "n" + ev.seq, text, tone });
+  if (text && !(last?.kind === "notice" && last.text === text)) push(s, { kind: "notice", id: "n" + ev.seq, text, tone, ...(about ? { about } : {}) });
 }
 
 /** One card per turn holds its helpers, in the order they set out. */
@@ -61,36 +38,38 @@ function putHelper(s: RunState, h: Helper): void {
   s.items[at] = { ...item, helpers: known ? item.helpers.map((x) => (x.id === h.id ? h : x)) : [...item.helpers, h] };
 }
 
+/** The last words of the answer that just ended get its model and time. */
+function answered(s: RunState, at: number, d: any): void {
+  for (let i = s.items.length - 1; i >= 0; i--) {
+    const item = s.items[i]!;
+    if (item.kind === "you" && !item.steer) return;
+    if (item.kind !== "agent") continue;
+    // From the message these words answer: one he added counts from when the agent took it in, if all of them came after.
+    const asked = s.items.slice(0, i).findLast((x) => x.kind === "you" && (!x.steer || x.takenAt));
+    const from = (asked?.kind === "you" && asked.takenAt) || s.turnStartedAt;
+    s.items[i] = { ...item, end: { ms: from ? at - from : 0, ...(d.model ? { model: String(d.model), connection: String(d.connection ?? "") } : {}) } };
+    return;
+  }
+}
+
 /** The turn is over: nothing may still look busy or waiting. */
 function closeTurn(s: RunState, at: number): void {
   s.running = false;
+  s.writing = false;
   s.stopping = false;
+  // What never left stays "Waiting", but there is no longer a queue to take it from.
+  s.items = s.items.map((i) => (i.kind === "you" && i.held ? { ...i, held: false } : i));
   for (const [id, ask] of Object.entries(s.asks)) if (!ask.done) delete s.asks[id];
   for (const h of Object.values(s.helpers)) if (h.state === "working") putHelper(s, { ...h, state: "stopped", endedAt: at });
   s.checks = s.checks.map((c) => (c.state === "running" ? { ...c, state: "failed", line: "Did not finish" } : c));
 }
 
 const handlers: Record<string, Handler> = {
-  // These three are the screen's own: his message the moment he sends it, taken back when it could not be sent, and his Stop.
-  sent: (s, ev, d) => {
-    s.aside = { plan: s.plan, heard: s.heard, stopped: s.stopped, running: s.running, turnStartedAt: s.turnStartedAt };
-    Object.assign(s, { plan: [], heard: true, running: true, stopped: false, turnStartedAt: ev.at });
-    const pics = images(d.images);
-    push(s, { kind: "you", id: "s" + ev.at, text: d.text, sent: true, ...(pics.length ? { images: pics } : {}) });
-  },
-  unsent: (s) => {
-    const mine = onItsWay(s);
-    if (mine < 0) return;
-    s.items.splice(mine, 1);
-    // Unless other work has begun since, all is as it was before he sent it.
-    Object.assign(s, s.aside, { aside: null });
-  },
+  ...saidHandlers,
+  // The screen's own too: his Stop.
   stopping: (s, _ev, d) => {
     s.stopping = Boolean(d.on) && (s.running || checking(s));
   },
-  "user.message": (s, ev, d) => said(s, ev, d.text, d.images, false),
-  "turn.steered": (s, ev, d) => said(s, ev, d.text, null, true),
-
   "turn.started": (s, ev, d) => {
     s.running = true;
     s.stopped = false;
@@ -103,6 +82,7 @@ const handlers: Record<string, Handler> = {
   },
   "turn.ended": (s, ev, d) => {
     closeTurn(s, ev.at);
+    answered(s, ev.at, d);
     if (d.stopReason === "cancelled") s.stopped = true;
     const why = d.error ?? (d.stopReason === "connection_lost" ? "The engine stopped before the request was finished." : "");
     if (!why) return;
@@ -120,6 +100,8 @@ const handlers: Record<string, Handler> = {
   "message.delta": (s, ev, d) => {
     const text = String(d.text ?? "");
     if (d.role !== "agent" || !text) return;
+    // Old runs have the engine's start-up warnings saved as if the agent had said them (server/src/skill-warnings.ts).
+    if (text.startsWith("skill discovery warning:")) return;
     const last = s.items[s.items.length - 1];
     const anon = !d.messageId && last?.kind === "agent" ? last.id : "";
     const id = anon || "m:" + s.turnId + ":" + (d.messageId || ev.seq);
@@ -127,9 +109,13 @@ const handlers: Record<string, Handler> = {
     const item = s.items[i];
     if (item?.kind === "agent") s.items[i] = { ...item, text: item.text + text };
     else push(s, { kind: "agent", id, text });
+    s.writing = true;
   },
 
-  "tool.call": (s, ev, d) => applyTool(s, ev, d.tool as ToolState),
+  "tool.call": (s, ev, d) => {
+    s.writing = false;
+    applyTool(s, ev, d.tool as ToolState);
+  },
   "tool.update": (s, ev, d) => applyTool(s, ev, d.tool as ToolState),
   "tool.pictures": (s, _ev, d) => {
     const names = Array.isArray(d.names) ? d.names.filter((n: unknown) => typeof n === "string") : [];
@@ -139,22 +125,24 @@ const handlers: Record<string, Handler> = {
     s.items[at] = { ...item, pictures: [...(item.pictures ?? []), ...names] };
   },
 
+  usage: (s, _ev, d) => {
+    // An engine that knows only one of the two says nothing he can read, so what stood stays.
+    if (d.used > 0 && d.size > 0) s.usage = { used: d.used, size: d.size };
+  },
+
   memory: (s, _ev, d) => {
     s.memory = {
       project: d.project,
-      lessons: d.lessons ?? 0,
       skills: d.skills ?? 0,
       notes: d.notes ?? [],
-      ...(Array.isArray(d.hindsight) ? { hindsight: d.hindsight } : {}),
       ...(d.indexStats ? { indexStats: d.indexStats } : {}),
     };
   },
 
   "memory.recalled": (s, _ev, d) => {
-    const prev = s.memory ?? { lessons: 0, skills: 0, notes: [] };
+    const prev = s.memory ?? { skills: 0, notes: [] };
     s.memory = {
       ...prev,
-      ...(Array.isArray(d.hindsight) ? { hindsight: d.hindsight } : {}),
       ...(d.indexStats ? { indexStats: d.indexStats } : {}),
     };
   },
@@ -162,9 +150,10 @@ const handlers: Record<string, Handler> = {
   noted: (s, ev, d) => {
     const text = String(d.text ?? "").trim();
     if (!text) return;
-    const known = s.noted.some((n) => n.text === text);
-    s.noted = known ? s.noted.map((n) => (n.text === text ? { ...n, ...d, text } : n)) : [...s.noted, { ...d, text }];
-    if (!known && d.where) notice(s, ev, "Written down in " + d.where + " for next time: " + text, "info");
+    // Old logs say a line twice: the second time when he had it kept for every agent.
+    if (s.noted.some((n) => n.text === text)) return;
+    s.noted = [...s.noted, { text, where: d.where }];
+    if (d.where) notice(s, ev, "Written down in " + d.where + " for next time: " + text, "info");
   },
 
   // Comes long after the turn it is about, once practice has shown that the rule makes the difference.
@@ -204,23 +193,26 @@ const handlers: Record<string, Handler> = {
   },
   result: (s, ev, d) => {
     const known = s.results[d.turnId];
-    s.results[d.turnId] = { at: known?.at ?? ev.at, ...d, undo: d.undo ?? { ready: false } };
+    // Said already, by the line when it began or by an earlier card: this card does not repeat it.
+    const shared: string[] = Array.isArray(d.shared) ? d.shared : [];
+    const sharedSaid = known?.sharedSaid ?? (shared.length > 0 && shared.every((title) => s.beside.includes(title)));
+    if (shared.length) s.beside = shared;
+    s.results[d.turnId] = { at: known?.at ?? ev.at, ...d, undo: d.undo ?? { ready: false }, ...(shared.length ? { sharedSaid } : {}) };
     // The card says the refusal itself, so the notice that announced it goes.
     if (d.limit) s.items = s.items.filter((i) => i.kind !== "notice" || i.text !== d.line);
     if (!s.items.some((i) => i.kind === "result" && i.turnId === d.turnId) && (d.word !== "ANSWERED" || d.limit)) push(s, { kind: "result", id: "r" + d.turnId, turnId: d.turnId });
   },
 
-  notice: (s, ev, d) => notice(s, ev, String(d.text || ""), d.tone === "error" || d.tone === "danger" ? "error" : d.tone === "warn" || d.tone === "warning" ? "warn" : "info"),
+  notice: (s, ev, d) => {
+    if (Array.isArray(d.beside)) s.beside = d.beside;
+    notice(s, ev, String(d.text || ""), d.tone === "error" || d.tone === "danger" ? "error" : d.tone === "warn" || d.tone === "warning" ? "warn" : "info", typeof d.about === "string" ? d.about : undefined);
+  },
 
   config: (s, _ev, d) => {
     if (Array.isArray(d.configOptions)) s.configOptions = d.configOptions;
   },
   "session.created": (s, _ev, d) => {
     if (Array.isArray(d.configOptions) && !s.configOptions.length) s.configOptions = d.configOptions;
-    if (d.session && typeof d.session === "object" && d.session.worktree) s.worktree = d.session.worktree;
-  },
-  "session.updated": (s, _ev, d) => {
-    if (d.session && typeof d.session === "object") s.worktree = d.session.worktree ?? null;
   },
 
   "swarm.post": (s, ev, d) => {
@@ -235,11 +227,6 @@ const handlers: Record<string, Handler> = {
       ...(typeof d.role === "string" ? { role: d.role } : {}),
       ...(typeof d.model === "string" ? { model: d.model } : {}),
     });
-  },
-  "worktree.ready": (s, _ev, d) => {
-    if (typeof d.path === "string" && typeof d.branch === "string" && typeof d.baseRef === "string") {
-      s.worktree = { path: d.path, branch: d.branch, baseRef: d.baseRef, ...(typeof d.dirty === "boolean" ? { dirty: d.dirty } : {}) };
-    }
   },
   "intake.spec": (s, _ev, d) => {
     if (typeof d.goal === "string" && typeof d.qualityBar === "string" && typeof d.verification === "string") {

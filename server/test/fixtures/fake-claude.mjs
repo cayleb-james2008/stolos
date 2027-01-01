@@ -49,8 +49,8 @@ const state = (value) => out({ type: "system", subtype: "session_state_changed",
 const life = (id, value) => out({ type: "command_lifecycle", command_uuid: id, state: value });
 const usage = { input_tokens: 900, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 
-/** One reply of the model, piece by piece and then whole. `inside`: the call of the helper that says it. */
-function reply(content, inside = null) {
+/** One reply of the model, piece by piece and then whole. `inside`: the call of the helper that says it, `agent` its number. */
+function reply(content, inside = null, agent = undefined) {
   const id = "msg_" + process.pid + "_" + ++seq;
   const event = (e) => !inside && out({ type: "stream_event", event: e, parent_tool_use_id: null });
   event({ type: "message_start", message: { id, usage } });
@@ -59,12 +59,12 @@ function reply(content, inside = null) {
     if (part.type === "text") for (const text of part.text.match(/[\s\S]{1,12}/g) ?? []) event({ type: "content_block_delta", index, delta: { type: "text_delta", text } });
     if (part.type === "thinking") event({ type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: part.thinking } });
     if (part.type === "tool_use") for (const text of JSON.stringify(part.input).match(/[\s\S]{1,40}/g)) event({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: text } });
-    out({ type: "assistant", message: { id, role: "assistant", content: [part], usage }, parent_tool_use_id: inside });
+    out({ type: "assistant", message: { id, role: "assistant", model: inside ? "claude-haiku-5-5-20251001" : "claude-sonnet-5-5", content: [part], usage }, parent_tool_use_id: inside, agent_id: agent });
     event({ type: "content_block_stop", index });
   });
   event({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { ...usage, output_tokens: 100 } });
 }
-const say = (text, inside) => reply([{ type: "text", text }], inside);
+const say = (text, inside, agent) => reply([{ type: "text", text }], inside, agent);
 
 function request(body) {
   const id = "ask_" + ++seq;
@@ -133,12 +133,33 @@ const door = (name, args, server = "stolos") =>
     return { text };
   });
 
+const agents = path.join(config, "projects", "fake", sessionId, "subagents");
+const HAND_BACK = "[Subagent hand-back] The text below is the final report.\n";
+const began = (task_id, tool_use_id, description) => out({ type: "system", subtype: "task_started", task_id, tool_use_id, description, task_type: "local_agent" });
+
 const helper = ({ name, role, task, sh, output }) =>
   tool("Agent", { description: name, subagent_type: role, prompt: task }, async (id) => {
+    const agent = "a" + randomUUID().slice(0, 8);
+    fs.mkdirSync(agents, { recursive: true });
+    fs.writeFileSync(path.join(agents, "agent-" + agent + ".meta.json"), JSON.stringify({ agentType: role, description: name, toolUseId: id }));
+    began(agent, id, name);
     if (sh) await shell(sh, id);
     say(output, id);
-    return { text: "[Subagent hand-back] The text below is the final report.\n" + output, made: { status: "completed", content: [{ type: "text", text: output }] } };
+    return { text: HAND_BACK + output, made: { status: "completed", agentId: agent, content: [{ type: "text", text: output }] } };
   });
+
+/** More words to a helper that has ended: it wakes, and what it says still carries the call it began with. */
+function more(name, message) {
+  const [file, meta] = fs.readdirSync(agents).map((f) => [f, JSON.parse(fs.readFileSync(path.join(agents, f), "utf8"))]).findLast(([, m]) => m.description === name);
+  const to = /^agent-(.+)\.meta\.json$/.exec(file)[1];
+  const output = "Got it: " + message;
+  if (!given("--tools").split(",").includes("SendMessage")) throw new Error("no tool for this");
+  return tool("SendMessage", { to, summary: "More words", message }, async (id) => {
+    began(to, id, name);
+    say(output, meta.toolUseId, to);
+    return { text: '{"success":true,"message":"Resumed agent."}\n' + HAND_BACK + output, made: { success: true, message: "Resumed agent.", inlineHandback: { content: [{ type: "text", text: output }] } } };
+  });
+}
 
 /** Words of Claude Code itself, which it sends as if the model had said them. */
 const own = (text, error) => ({ type: "assistant", message: { id: randomUUID(), model: "<synthetic>", role: "assistant", content: [{ type: "text", text }] }, parent_tool_use_id: null, error });
@@ -166,6 +187,7 @@ async function step(s) {
   if (s.door) return door(...s.door);
   if (s.helper) return helper(s.helper);
   if (s.helpers) return Promise.all(s.helpers.map(helper));
+  if (s.more) return more(...s.more);
   if (s.refuse) return refuse(s.refuse);
   if (s.system) return fs.writeFileSync(path.join(cwd, s.system), fs.readFileSync(given("--append-system-prompt-file"), "utf8"));
   if (s.emit) return out(s.emit);
@@ -213,6 +235,10 @@ async function work({ id, texts, images }) {
   if (script) ({ do: steps = [], then: later = [] } = JSON.parse(script[1]));
   else if (prompt === "/compact") steps = flag("no-compact") ? [{ emit: own("Error: No messages to compact") }] : [{ emit: { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", post_tokens: 50 } } }];
   else if (later.length) steps = later.shift();
+  // Stolos says "to NAME:" meant a helper: his words go to it, and one line says what came back.
+  const name = /He means the helper "([^"]+)"/.exec(texts.join("\n"))?.[1];
+  const words = prompt.replace(/^to [^:]+:\s*/i, "");
+  if (name) steps = [{ more: [name, words] }, { say: name + " says: Got it: " + words }];
   for (const s of steps) {
     await step(s);
     if (mine.stopped) return;
@@ -268,6 +294,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const mail = { id: msg.uuid, texts, images: msg.message.content.length - texts.length };
   if (!turn) return void work(mail);
   life(mail.id, "queued");
-  note("steer", { text: texts[0], blocks: texts, priority: msg.priority });
+  note("steer", { text: texts[0], blocks: texts, images: mail.images, priority: msg.priority });
   queue.push(mail);
 }).on("close", () => process.exit(0));

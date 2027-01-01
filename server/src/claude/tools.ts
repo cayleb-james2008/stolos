@@ -17,6 +17,7 @@ const NAMES: Record<string, [name: string, kind: string]> = {
   Skill: ["skill", "other"],
   Agent: ["subagent", "other"],
   Task: ["subagent", "other"],
+  SendMessage: ["subagent", "other"],
 };
 const DOOR = "mcp__stolos__";
 const MAX_LINES = 400;
@@ -34,7 +35,7 @@ export function shown(project: string, file: unknown): string | undefined {
 }
 
 function inputOf({ tool, input, helper }: Call, project: string): Record<string, unknown> {
-  if (isHelper(tool)) return { action: "message", agent: helper, profile: input.subagent_type, message: input.prompt };
+  if (isHelper(tool)) return { action: "message", agent: helper, profile: input.subagent_type, message: input.prompt ?? input.message };
   const { file_path, ...rest } = input;
   return file_path === undefined ? input : { path: shown(project, file_path), ...rest };
 }
@@ -95,7 +96,7 @@ export function resultUpdate(call: Call, result: { content?: unknown; is_error?:
     return update({ output, ...(late ? { rawOutput: { timed_out: true } } : exit === undefined ? {} : { rawOutput: { exit_code: Number(exit) } }) }, end(output, CARD_OUTPUT));
   }
   if (isHelper(call.tool)) {
-    const output = textOf(made?.content) || text;
+    const output = textOf(made?.content) || textOf(made?.inlineHandback?.content) || text;
     return update({}, "Subagent report\n" + JSON.stringify({ outcome: failed ? "failed" : "completed", output }));
   }
   if (call.tool === "Write" || call.tool === "Edit") {

@@ -1,11 +1,16 @@
 // Each model connection in words, its allowance meters when known, and a key box when one is missing.
-import { useState, type FormEvent } from "react";
+import { useState, type CSSProperties, type FormEvent } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { resetsIn } from "@/lib/format";
 import { errText } from "@/lib/api";
 import type { Connections } from "@/app/useConnections";
 import type { ConnectionInfo, QuotaMeter } from "@/lib/types";
+
+// Hidden as it is typed without being a password field, so no browser offers to keep the key.
+const MASKED = typeof CSS !== "undefined" && CSS.supports("-webkit-text-security", "disc")
+  ? { type: "text", style: { WebkitTextSecurity: "disc" } as CSSProperties }
+  : { type: "password" };
 
 const STATES = {
   ready: ["Connected", "good"],
@@ -37,7 +42,7 @@ function Connection({ c, connections }: { c: ConnectionInfo; connections: Connec
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const [word, tone] = STATES[c.state] ?? STATES.error;
+  const [word, tone] = c.missing && c.state !== "ready" ? (["Not installed", "quiet"] as const) : (STATES[c.state] ?? STATES.error);
   const needsKey = c.state === "needs-key" || (c.state !== "ready" && !SIGN_IN.includes(c.id));
   const meters = metersFor(c);
 
@@ -72,7 +77,7 @@ function Connection({ c, connections }: { c: ConnectionInfo; connections: Connec
       {needsKey && (
         <form onSubmit={connect} className="space-y-1.5">
           <div className="flex gap-2">
-            <input className="field" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} aria-label={c.name + " key"} placeholder="Paste your key" />
+            <input className="field" {...MASKED} autoComplete="off" spellCheck={false} autoCapitalize="off" value={key} onChange={(e) => setKey(e.target.value)} aria-label={c.name + " key"} placeholder="Paste your key" />
             <Button size="md" variant="primary" type="submit" disabled={!key.trim() || busy}>{busy ? "Checking" : "Connect"}</Button>
           </div>
           {WHERE[c.id] && <p className="text-xs text-ink-3">Find it at {WHERE[c.id]}</p>}

@@ -59,7 +59,7 @@ test("settings API exposes the vault default, refuses bad paths and stores a val
 
     const ok = await postSettings({ vaultPath: vault });
     assert.equal(ok.status, 200);
-    assert.deepEqual(JSON.parse(ok.text).settings, { vaultPath: vault, defaultVaultPath: defaultPath, source: "setting", model: null, practice: true, intake: true, codeMode: true });
+    assert.deepEqual(JSON.parse(ok.text).settings, { vaultPath: vault, defaultVaultPath: defaultPath, source: "setting", model: null, practice: true, notify: true, intake: true, codeMode: true });
     const after = await getState();
     assert.equal(after.settings.vaultPath, vault);
     assert.equal(after.settings.source, "setting");

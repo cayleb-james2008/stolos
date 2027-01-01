@@ -1,12 +1,12 @@
-// What his last request changed, what was checked, and quick access to the Git drawer when a worktree is active.
-import { Check, ChevronRight, CircleAlert, GitBranch, Minus, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+// What his last request changed and what was checked, what earlier ones changed, and what is not committed yet.
+import { Check, ChevronRight, CircleAlert, Minus, X } from "lucide-react";
 import { Chase } from "@/components/ui/Mark";
 import { Counts } from "@/components/DiffView";
 import { useUi } from "@/app/ui";
 import { duration, plural } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
 import type { Check as CheckRun, FileChange } from "@/lib/types";
+import { Uncommitted } from "./Uncommitted.tsx";
 
 const Heading = ({ children, note }: { children: string; note?: string }) => (
   <div className="flex items-baseline justify-between gap-2 px-4 pt-3.5 pb-1.5">
@@ -62,10 +62,17 @@ function CheckRow({ check }: { check: CheckRun }) {
   );
 }
 
-export function ChangesTab({ run }: { run: RunState }) {
-  const { showDiff, openDrawer } = useUi();
+export function ChangesTab({ run, sessionId }: { run: RunState; sessionId: string | null }) {
+  const { showDiff } = useUi();
   const files = run.changes[run.turnId]?.files ?? [];
-  const earlier = Object.values(run.changes).some((c) => c.turnId !== run.turnId && c.files.length > 0);
+  // Each earlier request that changed files, under his own words for it.
+  const asked = new Map<string, string>();
+  let last = "A request";
+  for (const item of run.items) {
+    if (item.kind === "you") last = item.text || last;
+    else if ("turnId" in item && !asked.has(item.turnId)) asked.set(item.turnId, last);
+  }
+  const earlier = Object.values(run.changes).filter((c) => c.turnId !== run.turnId && c.files.length > 0).reverse();
   const nothing = run.results[run.turnId]?.old
     ? "This run is from before version 0.11. Its changes are not listed here."
     : "Your last request changed no files.";
@@ -73,13 +80,6 @@ export function ChangesTab({ run }: { run: RunState }) {
 
   return (
     <div className="space-y-3">
-      {run.worktree && (
-        <section aria-label="Active worktree" className="card flex items-center gap-2 p-4">
-          <GitBranch className="size-4 shrink-0 text-icon" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink">{run.worktree.branch}</span>
-          <Button variant="ghost" size="sm" onClick={() => openDrawer("git")}>Git</Button>
-        </section>
-      )}
       {files.length > 0 ? (
         <section aria-label="Changes" className="card pb-1.5">
           <Heading note={plural(files.length, "file")}>Files</Heading>
@@ -94,12 +94,26 @@ export function ChangesTab({ run }: { run: RunState }) {
           <div className="px-1.5">{checks.map((c) => <CheckRow key={c.id} check={c} />)}</div>
         </section>
       )}
-      {earlier && (
-        <button type="button" onClick={() => showDiff("all")} className="row min-h-9 px-2.5 text-meta text-accent">
-          Everything this run changed
-          <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
-        </button>
+      {earlier.length > 0 && (
+        <section aria-label="Changes by request" className="card pb-1.5">
+          <Heading>What each request changed</Heading>
+          <ul className="px-1.5">
+            {earlier.slice(0, 5).map((c) => (
+              <li key={c.turnId}>
+                <button type="button" onClick={() => showDiff(c.turnId)} className="row min-h-8 px-2.5 text-meta">
+                  <span className="min-w-0 flex-1 truncate">{asked.get(c.turnId) ?? "A request"}</span>
+                  <span className="nums shrink-0 text-ink-3">{plural(c.files.length, "file")}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => showDiff("all")} className="row mx-1.5 min-h-8 px-2.5 text-meta text-accent">
+            Everything this run changed
+            <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+          </button>
+        </section>
       )}
+      {sessionId && <Uncommitted sessionId={sessionId} stamp={run.turnId + (run.running ? " at work" : "")} />}
     </div>
   );
 }

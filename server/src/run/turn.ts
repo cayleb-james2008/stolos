@@ -1,4 +1,7 @@
 import { uid } from "../util.ts";
+import type { PromptImage } from "../types.ts";
+import { Additions } from "./added.ts";
+import { retold } from "./heard.ts";
 import { holdUnstored, reopenHold, withLost, type Hold } from "../attic.ts";
 import { verdict, type Facts } from "../verdict.ts";
 import type { FileChange } from "../snapshots.ts";
@@ -23,6 +26,8 @@ export type TurnHost = EvidenceHost & {
   send: (blocks: Block[], signal: AbortSignal, left: () => void) => Promise<{ stopReason?: string; usage?: unknown }>;
   /** Whether the engine still has the message it was sent last. */
   had: () => boolean;
+  /** Resolves when what he added has reached the engine or is queued. */
+  steered: () => Promise<void>;
   /** Ask fx to stop; closes it when it does not answer in time. */
   cancel: () => Promise<void>;
   outsideCount: () => number;
@@ -49,7 +54,10 @@ export class Turn {
   readonly words: string[];
   /** What was checked, and on which files. */
   readonly evidence: Evidence;
-  private queued: string[] = [];
+  /** What he added while it worked. */
+  readonly added: Additions;
+  /** He pressed Stop, as against a run that is closed or lost its engine. */
+  his = false;
   /** His words in the message that goes out next or is with the engine, until it is known to have them. */
   private going: string[];
   /** The engine has a message in hand. */
@@ -77,6 +85,7 @@ export class Turn {
     this.words = [words];
     this.going = going;
     this.evidence = new Evidence(host, this.id, this.signal);
+    this.added = new Additions(this.id, (type, data) => host.emit(type, data));
   }
 
   get signal(): AbortSignal {
@@ -95,18 +104,19 @@ export class Turn {
   }
 
   /** His steering that fx did not take; it goes out as the next prompt of this turn. */
-  queue(text: string): void {
-    this.queued.push(text);
+  queue(text: string, id?: string, images: PromptImage[] = []): void {
+    this.added.queue(text, id, images);
   }
 
   /** What he added and the engine took into its work. */
-  taken(text: string): void {
-    if (this.out) this.going.push(text);
+  taken(text: string, id: string, images: PromptImage[] = []): void {
+    if (this.out) this.going.push(retold(text, images));
+    this.added.took(id);
   }
 
   /** What he said and no engine is known to have. */
   get unheard(): string[] {
-    return [...this.going, ...this.queued].filter(Boolean);
+    return [...this.going, ...this.added.queuedTexts].filter(Boolean);
   }
 
   /** `first` is asked once the folder is ours: another run may have changed files or the mode. */
@@ -162,6 +172,7 @@ export class Turn {
         if (wrapping()) break;
         host.phase("checking");
         const check = await this.evidence.proof(end, changed);
+        await host.steered();
         beforeExit = null;
         if (this.stopped || wrapping()) break;
         if ((next = this.waiting())) continue;
@@ -221,14 +232,15 @@ export class Turn {
   }
 
   private waiting(): Block[] | null {
-    const words = this.queued.splice(0);
-    this.going.push(...words);
-    return words.length ? words.map(textBlock) : null;
+    const words = this.added.drain();
+    this.going.push(...words.map((word) => retold(word.text, word.images)));
+    const blocks = words.flatMap((word) => [...(word.text ? [textBlock(word.text)] : []), ...word.images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }))]);
+    return words.length ? blocks : null;
   }
 
   /** The prompt, but a stop must end the wait even when fx does not answer. */
   private async send(blocks: Block[]) {
-    const sent = this.host.send(blocks, this.signal, () => (this.out = true));
+    const sent = this.host.send(blocks, this.signal, () => ((this.out = true), this.added.left()));
     sent.catch(() => {});
     let onAbort = () => {};
     const stopped = new Promise<null>((resolve) => {

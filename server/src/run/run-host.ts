@@ -1,14 +1,14 @@
-import fs from "node:fs";
 import type { FleetEvent, SessionRec } from "../types.ts";
 import type { FileChange } from "../snapshots.ts";
 import type { Agent } from "./agent.ts";
+import type { PromptImage } from "../types.ts";
 import type { Asks } from "./asks.ts";
 import type { Delivery } from "./delivery.ts";
 import type { Outside } from "./outside.ts";
 import { askCheck, type TurnGrant } from "./permission.ts";
 import { boxOf } from "./launch.ts";
 import { modeOf } from "./mode.ts";
-import type { About } from "./folders.ts";
+import { besideLine, toldBeside, type About } from "./folders.ts";
 import type { Turn, TurnHost } from "./turn.ts";
 import { commandOf, exitOf, isShell, type CardChange } from "./cards.ts";
 import { looksLikeCheck } from "../checks.ts";
@@ -19,7 +19,6 @@ import { rememberTurn, reviewRequest } from "./crew.ts";
 import { fireHook } from "./hooks.ts";
 import { SwarmBoard } from "./swarm-board.ts";
 import { executeWrapUp, hasWrapUpInLog, type WrapUpCheck } from "./wrap-up.ts";
-import { canIsolateWorktree, createWorktree } from "./worktrees.ts";
 import type { CheckFact } from "./proof.ts";
 
 /** Forward a finished or started shell check card into the active turn's Evidence. */
@@ -41,17 +40,21 @@ export function sendSteerToEngine(
   delivery: Delivery,
   phase: string,
   sent: string,
+  id: string,
+  images: PromptImage[] = [],
 ): void {
   const engine = agent.engine;
-  if (!turn.begun || phase !== "working" || !engine?.alive || !engine.steering) {
-    turn.queue(sent);
+  turn.added.as(id, sent);
+  // A picture an engine cannot take in the middle of its work waits, and goes out when that work ends.
+  if (!turn.begun || phase !== "working" || !engine?.alive || !engine.steering || (images.length && !engine.takesPictures)) {
+    turn.queue(sent, id, images);
     return;
   }
   delivery.steers.push(
-    engine.steer(sent, 0).then(
-      (how) => (how === "dropped" ? turn.queue(sent) : turn.taken(sent)),
+    engine.steer(sent, 0, images).then(
+      (how) => (how === "dropped" ? turn.queue(sent, id, images) : turn.taken(sent, id, images)),
       // The engine's turn ended before it took the message: it goes out as the next prompt.
-      () => turn.queue(sent),
+      () => turn.queue(sent, id, images),
     ),
   );
 }
@@ -79,7 +82,6 @@ export function recordRunEvent(
           role: String(h?.role ?? "helper"),
           state: (h?.state as any) || "working",
           ...(typeof h?.model === "string" ? { model: h.model } : {}),
-          ...(typeof h?.worktreeBranch === "string" ? { worktree: h.worktreeBranch } : {}),
         });
       }
     } else if (type === "result") {
@@ -108,26 +110,6 @@ export type TurnHostDeps = {
   phase: TurnHost["phase"];
   cancel: () => Promise<void>;
 };
-
-/** Pre-isolate a concurrent run in its own git worktree before engine boot when the base repo is busy. */
-export function prepareWorktreeIfBlocked(
-  shared: Shared,
-  sessionId: string,
-  emit: (type: string, data: Record<string, unknown>) => void,
-): void {
-  const rec = shared.store.getSession(sessionId);
-  if (!rec || rec.practice || (rec.worktree?.path && fs.existsSync(rec.worktree.path))) return;
-  const base = shared.store.getProject(rec.projectId)?.path;
-  if (!base || !shared.folders.blocker(base) || !canIsolateWorktree(base).ok) return;
-  try {
-    const wt = createWorktree(base, rec.id);
-    const updated = shared.store.updateSession(rec.id, { worktree: wt });
-    emit("worktree.ready", { ...wt, dirty: false });
-    if (updated) emit("session.updated", { session: updated });
-  } catch {
-    // Fall back to takeOrWorktree / folder lock if pre-isolation fails.
-  }
-}
 
 /** Combine prior session check/change events with current-turn evidence so Turn-2+ wrap-up sees only final-tree proof. */
 export function sessionWrapUpHistory(
@@ -184,32 +166,18 @@ export function sessionWrapUpHistory(
 /** Wire a Turn's callbacks to the Run that owns it. */
 export function buildTurnHost(deps: TurnHostDeps): TurnHost {
   const { shared, agent, asks, delivery } = deps;
-  let activeProject = agent.project().path;
-  const baseFolder = () => shared.store.getProject(deps.rec().projectId)?.path ?? activeProject;
-  const projectPath = (): string => {
-    const wt = deps.rec().worktree?.path;
-    if (wt) {
-      try { activeProject = fs.realpathSync(wt); } catch { activeProject = wt; }
-    }
-    return activeProject;
-  };
+  const project = agent.project().path;
+  const baseFolder = () => shared.store.getProject(deps.rec().projectId)?.path ?? project;
   return {
-    get project() { return projectPath(); },
+    project,
     folder: async (signal) => {
-      const existingWt = deps.rec().worktree;
-      if (existingWt?.path && fs.existsSync(existingWt.path)) {
-        const rel = await shared.folders.take(existingWt.path, deps.about, signal);
-        if (rel) rel.worktree = existingWt;
-        return rel;
-      }
-      return shared.folders.takeOrWorktree(baseFolder(), deps.rec().id, deps.about, signal, asks, (wt) => {
-        const updated = shared.store.updateSession(deps.rec().id, { worktree: wt });
-        deps.emit("worktree.ready", { ...wt, dirty: false });
-        if (updated) deps.emit("session.updated", { session: updated });
-      });
+      const release = await shared.folders.take(baseFolder(), deps.about, signal);
+      const beside = release && besideLine(release.others, toldBeside(deps.log()));
+      if (beside) deps.emit("notice", { text: beside, tone: "info", beside: [...release.others] });
+      return release;
     },
     snapshots: shared.snapshots,
-    get box() { return boxOf(shared, deps.rec(), projectPath()); },
+    get box() { return boxOf(shared, deps.rec(), project); },
     get agentTmp() { return agent.boxed ? "/tmp" : agent.tmp; },
     mayRun: async (command) => (modeOf(deps.rec()) === "ask" ? askCheck(command, asks, deps.grant()) : null),
     emit: (type, data) => {
@@ -224,6 +192,7 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
     phase: deps.phase,
     send: (blocks, signal, left) => delivery.send(blocks, signal, left),
     had: () => delivery.had,
+    steered: () => delivery.steered(),
     cancel: deps.cancel,
     outsideCount: () => deps.outside()?.count ?? 0,
     review: (files) => {
@@ -248,17 +217,7 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
       const rec = deps.rec();
       if (rec.practice) return;
       const hist = sessionWrapUpHistory(deps.log(), files, checks);
-      const ledger = executeWrapUp({
-        project: baseFolder(),
-        worktree: rec.worktree,
-        files: hist.files,
-        checks: hist.checks,
-        emit: deps.emit,
-      });
-      if (ledger.merged && rec.worktree) {
-        const updated = shared.store.updateSession(rec.id, { worktree: undefined });
-        if (updated) deps.emit("session.updated", { session: updated });
-      }
+      executeWrapUp({ files: hist.files, checks: hist.checks, emit: deps.emit });
       fireHook(() => shared.hooks.onWrapUp({ sessionId: rec.id, turnId: "", project: baseFolder(), prompt: "wrap up", rec }));
     },
   };

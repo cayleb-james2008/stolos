@@ -16,6 +16,7 @@ export type UpdateOptions = {
   onConfig: (options: any[]) => void;
   onRefused: (no: Refusal) => void;
   onHelperStep: (helper: string, step: HelperStep) => void;
+  onHelperModel: (helper: string, model: string) => void;
   /** What he typed for the turn that runs now. */
   said: () => string;
 };
@@ -61,6 +62,8 @@ export class Updates {
       }
       case "refused":
         return this.opts.onRefused({ line: String(u.text), limit: u.limit === true, words: false });
+      case "helper_model":
+        return this.opts.onHelperModel(String(u.agent), String(u.model));
       case "helper_step":
         return this.opts.onHelperStep(String(u.agent), { tool: String(u.tool), text: String(u.text) });
       case "agent_thought_chunk":
@@ -94,7 +97,7 @@ export class Updates {
         });
       case "notice": {
         const note = String(u.text ?? u.message ?? "");
-        if (note && !this.skillWarning(note)) emit("notice", { text: note, tone: u.tone || "info" });
+        if (note && !this.skillWarning(note)) emit("notice", { text: note, tone: u.tone || "info", ...(u.summed ? { summed: true } : {}) });
         return;
       }
       default: {

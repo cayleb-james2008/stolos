@@ -3,9 +3,10 @@ import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type R
 import { flushSync } from "react-dom";
 import { usePresence } from "@/lib/motion";
 
-export function Menu({ trigger, label, triggerClass, below, id: given, onOpen, children }: {
+export function Menu({ trigger, label, title, triggerClass, below, id: given, onOpen, children }: {
   trigger: ReactNode;
   label: string;
+  title?: string;
   triggerClass: string;
   below?: boolean;
   id?: string;
@@ -29,7 +30,7 @@ export function Menu({ trigger, label, triggerClass, below, id: given, onOpen, c
   };
   return (
     <>
-      <button type="button" id={id + "-trigger"} popoverTarget={id} aria-label={label} aria-haspopup="true" className={triggerClass} style={{ anchorName: "--" + id } as CSSProperties}>
+      <button type="button" id={id + "-trigger"} popoverTarget={id} aria-label={label} title={title} aria-haspopup="true" className={triggerClass} style={{ anchorName: "--" + id } as CSSProperties}>
         {trigger}
       </button>
       <div

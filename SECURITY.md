@@ -11,6 +11,9 @@ what is kept from it and where the protection stops. Read the gaps before you ru
 - **Previews** of project files and of HTML in a reply are sandboxed pages: they cannot use the app's API, and hidden
   and secret-named files are not served. A built page can load from the internet, but it cannot open windows or reach
   another plain-http service on your computer. HTML in a reply can load nothing.
+- **A server on your computer** that you open in Preview (a dev server) runs in a frame as the page it is: its own
+  origin, its own storage, no way into Stolos's API or window. It can do what it could do in a browser window of its
+  own, except take over the Stolos window.
 - **The agent** (`fx`, or your own Claude Code on a Claude model), its commands and the checks run in a sealed box:
   bubblewrap, with a private network from pasta. "Whole computer" mode and a computer where no box can start are the exceptions.
 - **Model keys** you add stay outside the box, in your keyring or in a private file under

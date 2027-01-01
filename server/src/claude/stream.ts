@@ -10,10 +10,12 @@ export type StreamOptions = {
   emit: (update: Record<string, unknown>) => void;
   /** The end of an output that was too long to be sent along, from the file Claude Code kept it in. */
   kept: (file: string) => string | undefined;
+  /** What a helper was called, by its number, from the files Claude Code keeps: this program may have started since. */
+  called: (id: string) => string | undefined;
 };
 
 const WINDOWS: Record<string, string> = { five_hour: "5-hour", seven_day: "weekly", seven_day_opus: "weekly Opus", seven_day_sonnet: "weekly Sonnet" };
-const SIGNED_OUT = "Claude Code is signed out. Run `claude` in a terminal, sign in there, and send your message again.";
+const SIGNED_OUT = "Claude is signed out. Open a terminal, type claude, press Enter and sign in there. Then send your message again.";
 const SIGN_IN = new Set(["authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required"]);
 const TELL_AFTER = 3;
 
@@ -34,6 +36,8 @@ export class ClaudeStream {
   private writing = new Map<number, { id: string; tool: string; json: string }>();
   private calls = new Map<string, Call>();
   private helpers = new Set<string>();
+  /** Claude Code's numbers for its helpers, and their names here. */
+  private numbers = new Map<string, string>();
   private limit: any = null;
   private told = new Set<string>();
 
@@ -102,8 +106,11 @@ export class ClaudeStream {
 
   private said(msg: any): void {
     const { id, content } = msg.message ?? {};
-    const inside = msg.parent_tool_use_id ? this.calls.get(msg.parent_tool_use_id)?.helper : undefined;
+    // One that goes on with new words still carries the call it began with.
+    const inside = msg.parent_tool_use_id ? this.calls.get(msg.parent_tool_use_id)?.helper ?? this.numbers.get(msg.agent_id) : undefined;
     if (msg.error && !msg.parent_tool_use_id) return this.no(String(msg.error), textOf(content));
+    const ran = String(msg.message?.model ?? "");
+    if (inside && ran && !ran.startsWith("<")) this.opts.emit({ sessionUpdate: "helper_model", agent: inside, model: ran });
     for (const part of Array.isArray(content) ? content : []) {
       if (part.type === "tool_use") {
         if (!msg.parent_tool_use_id) this.call(part);
@@ -116,7 +123,8 @@ export class ClaudeStream {
 
   private call(part: any): void {
     const call: Call = { id: String(part.id), tool: String(part.name), input: part.input ?? {} };
-    if (isHelper(call.tool)) call.helper = this.nameHelper(String(call.input.description || call.input.subagent_type || "Helper"));
+    if (call.tool === "SendMessage") call.helper = this.known(String(call.input.to));
+    else if (isHelper(call.tool)) call.helper = this.nameHelper(String(call.input.description || call.input.subagent_type || "Helper"));
     this.calls.set(call.id, call);
     this.opts.emit(callUpdate(call, this.opts.project));
   }
@@ -126,6 +134,13 @@ export class ClaudeStream {
     const base = oneLine(wanted, 50);
     let name = base;
     for (let n = 2; this.helpers.has(name); n++) name = base + " " + n;
+    this.helpers.add(name);
+    return name;
+  }
+
+  /** The helper new words go to: it keeps its row. */
+  private known(to: string): string {
+    const name = this.numbers.get(to) ?? oneLine(this.opts.called(to) ?? to, 50);
     this.helpers.add(name);
     return name;
   }
@@ -152,10 +167,13 @@ export class ClaudeStream {
   private system(msg: any): void {
     if (msg.subtype === "compact_boundary") {
       const { trigger, post_tokens } = msg.compact_metadata ?? {};
-      if (trigger === "auto") this.opts.emit({ sessionUpdate: "notice", text: "The conversation had grown long, so Claude summed it up and goes on from there.", tone: "info" });
+      if (trigger === "auto") this.opts.emit({ sessionUpdate: "notice", text: "Summed up. It goes on from here.", tone: "info", summed: true });
       this.used(post_tokens ?? 0);
     } else if (/^model_refusal/.test(msg.subtype) && msg.content) {
       this.opts.emit({ sessionUpdate: "notice", text: String(msg.content), tone: "warn" });
+    } else if (msg.subtype === "task_started") {
+      const helper = this.calls.get(msg.tool_use_id)?.helper;
+      if (helper) this.numbers.set(String(msg.task_id), helper);
     } else if (msg.subtype === "api_retry" && msg.attempt >= TELL_AFTER && !SIGN_IN.has(String(msg.error))) {
       this.once("busy", "Claude is busy. Trying again.");
     }

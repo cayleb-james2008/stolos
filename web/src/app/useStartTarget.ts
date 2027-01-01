@@ -1,6 +1,7 @@
 // Which folder the start screen's words mean: asked after a short pause and once more on Enter.
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { draftOf, watchDrafts } from "@/lib/drafts";
 
 export type Known = { name: string; path: string };
 const PAUSE_MS = 250;
@@ -13,36 +14,38 @@ const ask = (text: string): Promise<Answer> =>
 
 type State = { sessionId: string | null; matched: Known | null; manual: Known | null };
 
-export function useStartTarget({ sessionId, text, enabled, current }: {
-  sessionId: string | null;
-  text: string;
-  enabled: boolean;
-  current: Known | null;
-}) {
+export function useStartTarget({ sessionId, enabled, current }: { sessionId: string | null; enabled: boolean; current: Known | null }) {
   const [state, setState] = useState<State>({ sessionId: null, matched: null, manual: null });
   const now: State = state.sessionId === sessionId ? state : { sessionId, matched: null, manual: null };
-  const words = text.trim();
 
   useEffect(() => {
     setState({ sessionId, matched: null, manual: null });
   }, [sessionId]);
 
   useEffect(() => {
-    if (!enabled || now.manual || !words) {
-      setState((s) => (s.sessionId === sessionId && s.matched ? { ...s, matched: null } : s));
-      return;
-    }
+    const match = (project: (before: Known | null) => Known | null) =>
+      setState((s) => (s.sessionId === sessionId && !s.manual && project(s.matched) !== s.matched ? { ...s, matched: project(s.matched) } : s));
+    if (!enabled || now.manual || !sessionId) return match(() => null);
+    let timer = 0;
     let gone = false;
-    const timer = window.setTimeout(() => {
-      void ask(words).then((a) => {
-        if (!gone) setState((s) => (s.sessionId === sessionId && !s.manual ? { ...s, matched: a.ok ? a.project : s.matched } : s));
-      });
-    }, PAUSE_MS);
+    let heard: string | null = null;
+    const words = () => draftOf(sessionId).text.trim();
+    const listen = () => {
+      const what = words();
+      if (what === heard) return;
+      heard = what;
+      window.clearTimeout(timer);
+      if (!what) return match(() => null);
+      timer = window.setTimeout(() => void ask(what).then((a) => !gone && what === words() && match((before) => (a.ok ? a.project : before))), PAUSE_MS);
+    };
+    listen();
+    const deaf = watchDrafts(listen);
     return () => {
       gone = true;
+      deaf();
       window.clearTimeout(timer);
     };
-  }, [sessionId, words, enabled, now.manual]);
+  }, [sessionId, enabled, now.manual]);
 
   const pick = (project: Known) => setState({ sessionId, matched: null, manual: project });
 

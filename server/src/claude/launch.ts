@@ -13,7 +13,7 @@ import { NOT_HERE } from "./account.ts";
 import { findClaude, plainEnv } from "./program.ts";
 import { forClaude, projectRules } from "./prompt.ts";
 
-const TOOLS = "Bash,Read,Edit,Write,Glob,Grep,Agent,WebSearch,WebFetch,Skill,ToolSearch";
+const TOOLS = "Bash,Read,Edit,Write,Glob,Grep,Agent,SendMessage,WebSearch,WebFetch,Skill,ToolSearch";
 export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 const DAY_MS = String(24 * 3600_000);
@@ -58,6 +58,7 @@ export async function claudeEngine(shared: Shared, setup: EngineSetup): Promise<
     ...(boxed ? { CLAUDE_CODE_TMPDIR: "/tmp" } : {}),
   };
   fillFolder(folder, {
+    chat: rec.model ?? "",
     boxed,
     ask: setup.permission === "ask",
     rules: ownRules(),

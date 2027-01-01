@@ -1,6 +1,5 @@
-// Connected tool servers with Code-Mode token savings meter, Fleet auto-trust indicator, and Ask/Always/Off switches.
+// Connected tool servers with Code-Mode token savings meter and Ask/Always/Off switches.
 import { useCallback, useEffect, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { api, errText } from "@/lib/api";
 import { compactNumber } from "@/lib/format";
 import { plural } from "@/lib/tool-text";
@@ -63,12 +62,12 @@ export function ConnectedTools() {
             <span className="font-medium text-ink">On-demand tool loading</span>
             <span className="tabular-nums text-good">{Math.round(saved)}% fewer tokens</span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-track" role="meter" aria-label="Tool context saved" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(saved)}>
+          <div className="h-1.5 overflow-hidden rounded-full bg-track" role="meter" aria-label="Saved by loading tools only when needed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(saved)}>
             <div className="h-full rounded-full bg-dot-green" style={{ width: Math.min(100, Math.max(0, saved)) + "%" }} />
           </div>
           {loadedTokens !== undefined && codeMode?.rawSchemaTokens !== undefined && (
             <p className="text-xs text-ink-3 tabular-nums">
-              {compactNumber(loadedTokens)} tokens loaded instead of {compactNumber(codeMode.rawSchemaTokens)} across all tool schemas.
+              {compactNumber(loadedTokens)} tokens loaded instead of {compactNumber(codeMode.rawSchemaTokens)} for every tool at once.
             </p>
           )}
         </div>
@@ -79,7 +78,6 @@ export function ConnectedTools() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h4 className="font-medium">{t.title}</h4>
-                {t.name === "fleet" && t.use === "always" && <Badge tone="good">Auto-trusted</Badge>}
               </div>
               <p className="break-words text-meta text-ink-2">{t.tools === null ? t.note || "It does not answer." : plural(t.tools, "tool")}</p>
             </div>

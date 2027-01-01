@@ -1,24 +1,25 @@
-// What goes to the engine with one message of his: Intake Classifier + Task Spec + Zero-FP Skill/Picker Routing.
+// What goes to the engine with one message of his: intake and task spec, the picker, and what Fleet says about it.
 import path from "node:path";
 import { commandFile } from "../commands.ts";
 import { preloadPromptFiles } from "../preload.ts";
 import type { PromptImage, SessionRec } from "../types.ts";
 import type { Agent } from "./agent.ts";
-import { alongWith } from "./heard.ts";
+import { alongWith, once, unheardIn } from "./heard.ts";
 import { splitRequest } from "./crew.ts";
 import { takeCompacted } from "./session.ts";
 import { asksAboutProject, learnedPart, LOOK_FIRST, REMINDER } from "./prompt.ts";
 import type { Shared } from "./shared.ts";
-import { autoSkillNote, skillAccess } from "./skills.ts";
+import { skillAccess } from "./skills.ts";
+import { fleetAgain, notesSaid } from "./fleet-note.ts";
 import { pickerNote } from "../picker.ts";
 import { pickForMessage } from "../picker-sources.ts";
 import { logOffered } from "../picker-log.ts";
 import { hostOf, keptForSession } from "../picker-search.ts";
 import type { Block } from "./turn.ts";
 import { ensureForm, formNote } from "../practice/forms.ts";
+import { helperNote } from "./to-helper.ts";
 import { classifyIntent } from "../intake/classifier.ts";
 import { formatIntakeSpec, synthesizeSpec } from "../intake/spec.ts";
-import { loadVoiceAliases, normalizeVoiceText } from "../intake/voice-aliases.ts";
 import { continuityBlock } from "./handover.ts";
 import { hasWrapUpInLog, isWrapUpIntent } from "./wrap-up.ts";
 
@@ -51,7 +52,7 @@ function orderLine(shared: Shared, rec: SessionRec, project: string, message: st
   } catch {
     log = [];
   }
-  const seen = log.filter((e) => e.type === "user.message" || e.type === "turn.steered");
+  const seen = once(log).filter((e) => e.type === "user.message" || e.type === "turn.steered");
   const current = message.trim();
   for (let i = seen.length - 1; i >= 0; i--) {
     if (seen[i]!.type === "user.message" && String(seen[i]!.data.text ?? "").trim() === current) {
@@ -95,8 +96,7 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
       : null;
   const skipSkills = Boolean(hookIntake?.skipSkills ?? cls?.skipSkills);
   const skipMemory = Boolean(hookIntake?.skipMemory ?? cls?.skipMemory);
-  const vault = store?.getVaultPath?.() ?? null;
-  const queryPrompt = hookIntake?.normalizedPrompt || (message && !skipSkills ? normalizeVoiceText(message, loadVoiceAliases(vault)) : message);
+  const queryPrompt = hookIntake?.normalizedPrompt || message;
 
   let specBlock = "";
   if (message && !practice && intakeEnabled && (hookIntake?.spec || cls?.needsSpec)) {
@@ -110,15 +110,9 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   }
 
   const order = orderLine(shared, rec, project.path, message);
-  const [note, memoryCtx] = await Promise.all([
-    message && !practice && !skipSkills
-      ? autoSkillNote({ prompt: queryPrompt, sessionId: id, project: project.path, boxed: agent.boxed, reads: agent.box().reads ?? [] })
-      : Promise.resolve(""),
-    message && !practice && !skipMemory && shared.hooks?.resolveMemory
-      ? shared.hooks.resolveMemory({ sessionId: id, turnId, project: project.path, prompt: queryPrompt, rec }).catch(() => null)
-      : Promise.resolve(null),
-  ]);
-  const memoryBlocks = memoryCtx?.extraBlocks?.filter(Boolean) ?? [];
+  if (message && !practice && !skipMemory) {
+    await shared.hooks?.resolveMemory?.({ sessionId: id, turnId, project: project.path, prompt: queryPrompt, rec }).catch(() => {});
+  }
 
   let picked = "";
   if (message && !practice && !skipSkills) {
@@ -154,6 +148,7 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
     }
   }
 
+  const toOne = practice ? null : helperNote(sessionEvents, message);
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
   const modelKey = rec.connection && rec.model ? rec.connection + "/" + rec.model : undefined;
   const wrapped = isWrapUpIntent(message) || hasWrapUpInLog(sessionEvents);
@@ -163,20 +158,34 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
   return [
     ...(message ? [reminder] : []),
     ...(specBlock ? [specBlock] : []),
-    ...memoryBlocks,
     ...(kept ? [kept] : []),
     ...(rules ? [rules] : []),
     ...(form ? [form] : []),
     ...(order ? [order] : []),
-    ...(note ? [note] : []),
     ...(split ? [split] : []),
+    ...(toOne ? [toOne] : []),
   ];
 }
 
-/** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up. */
-export async function messageBlocks(shared: Shared, agent: Agent, rec: SessionRec, message: string, images: PromptImage[], unheard: string[], turnId = ""): Promise<Block[]> {
+/** What the engine may have lost of what Fleet said: all of it after a summary, the notes after a message it never got. */
+async function lostNotes(shared: Shared, sessionId: string): Promise<string> {
+  const log = shared.events?.eventsFor?.(sessionId) ?? [];
+  // Since the message before this one.
+  const before = log.slice(0, Math.max(0, log.findLastIndex((e) => e.type === "user.message")));
+  const since = log.slice(before.findLastIndex((e) => e.type === "user.message") + 1);
+  if (since.some((e) => e.type === "notice" && e.data.summed)) return fleetAgain(shared, sessionId);
+  return unheardIn(log).length ? notesSaid(log) : "";
+}
+
+/** `unheard`: what he said before and no engine is known to have. A story, when one is told, only sums that up.
+ *  `asked`: Fleet's note on this message. */
+export async function messageBlocks(shared: Shared, agent: Agent, rec: SessionRec, message: string, images: PromptImage[], unheard: string[], turnId = "", asked: Promise<string> | null = null): Promise<Block[]> {
   const files = message ? preloadPromptFiles(agent.project().path, message) : null;
-  const texts = [agent.story(false, turnId), alongWith(unheard), message && agent.typed(message), files, ...(await beside(shared, agent, rec, message, turnId))];
+  const say = (await asked) ?? "";
+  const story = await agent.story(false, turnId);
+  const again = story ? "" : await lostNotes(shared, rec.id);
+  const fleet = [again, (story ?? again).includes(say) ? "" : say];
+  const texts = [story, alongWith(unheard), message && agent.typed(message), files, ...(await beside(shared, agent, rec, message, turnId)), ...fleet];
   return [
     ...texts.filter((text): text is string => Boolean(text)).map((text) => ({ type: "text", text })),
     ...images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType })),

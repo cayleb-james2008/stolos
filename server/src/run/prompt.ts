@@ -13,7 +13,7 @@ const forHere = (notes: boolean): string => `
 The user's rules${notes ? " and notes" : ""}
 - ${notes ? "Loaded notes are already below; add one-line durable notes via tools_run(tool='mcp_stolos_note') at the end." : "Follow the loaded rules."}
 - External actions (push, deploy, outside edits) go through mcp_stolos_run_outside, which asks.
-- External MCP servers (fleet, browser, blender, oss_scout) are available via tools_search and tools_run.`;
+- External MCP servers (browser, blender, oss_scout) are available via tools_search and tools_run.`;
 
 // Kept strictly < 600 chars: general habits only, zero anti-research or task-specific rules.
 export const REMINDER =
@@ -101,13 +101,16 @@ export const PROFILES: Record<string, { description: string; tools?: string[]; p
   reviewer: { description: "Reviews changes without editing. Reads files only; cannot run commands or edit.", tools: READ_ONLY, prompt: "Compare the change with the request. You can read files, but cannot run commands, tests or edit files. List concrete gaps with file and line. Do not edit." },
 };
 
-/** Write the helper roles as fx agent profiles; mounted read-only at ~/.fx/agents. */
-export function writeProfiles(dir: string): string {
-  const root = path.join(dir, "agents");
+/** Write the helper roles as fx agent profiles, with the model each role gets on that connection; the folder is mounted
+ *  read-only at ~/.fx/agents. One folder per choice of models, so runs that choose alike share it. */
+export function writeProfiles(dir: string, connection: string, models: { scout?: string; builder?: string }): string {
+  const key = [connection, models.scout, models.builder].map((part) => (part ?? "own").replace(/[^\w.-]/g, "_")).join("+");
+  const root = path.join(dir, "agents", key);
   for (const [name, { prompt, ...profile }] of Object.entries(PROFILES)) {
     const folder = path.join(root, name);
     ensurePrivateDir(folder);
-    for (const [file, text] of [["profile.json", JSON.stringify(profile)], ["prompt.md", prompt + "\n"]]) {
+    const model = name === "scout" ? models.scout : name === "builder" ? models.builder : undefined;
+    for (const [file, text] of [["profile.json", JSON.stringify({ ...profile, ...(model ? { model } : {}) })], ["prompt.md", prompt + "\n"]]) {
       const target = path.join(folder, file);
       if (!fs.existsSync(target) || fs.readFileSync(target, "utf8") !== text) writePrivateFileSync(target, text);
     }

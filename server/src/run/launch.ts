@@ -11,7 +11,9 @@ import type { EngineKind, SessionRec } from "../types.ts";
 import { ensurePrivateDir, writePrivateFileSync } from "../util.ts";
 import { resolveVaultPath } from "../vault-path.ts";
 import { FxEngine, type Engine, type Unboxed } from "./engine.ts";
+import { helperModels } from "./helper-models.ts";
 import { INSIDE_PORT } from "./listener.ts";
+import { writeProfiles } from "./prompt.ts";
 import type { Shared } from "./shared.ts";
 import type { SkillAccess } from "./skills.ts";
 
@@ -84,7 +86,7 @@ async function settings(shared: Shared, rec: SessionRec, skills: SkillAccess, se
 export async function engineBox(shared: Shared, rec: SessionRec, project: string, token: string, skills: SkillAccess, servers: string[] = []): Promise<BoxSpec> {
   const port = await shared.listener.ready();
   const fx = path.join(os.homedir(), ".fx");
-  const extraReadOnly = [{ from: shared.profiles, to: path.join(fx, "agents") }, ...skills.mounts];
+  const extraReadOnly = [...skills.mounts];
   if (path.isAbsolute(shared.fxPath) && !shared.fxPath.startsWith(path.join(os.homedir(), ".local", "bin"))) extraReadOnly.push({ from: shared.fxPath, to: shared.fxPath });
   const rules = rulesFile();
   if (rules) extraReadOnly.push({ from: rules, to: path.join(fx, "AGENTS.md") });
@@ -94,6 +96,13 @@ export async function engineBox(shared: Shared, rec: SessionRec, project: string
     writePrivateFileSync(file, JSON.stringify(json));
     extraReadOnly.push({ from: file, to: path.join(fx, "settings.json") });
   }
+  // The helper roles, with their models from the service this chat runs on.
+  const service = serviceOf(rec) ?? "chatgpt";
+  const chat = rec.model || json?.models?.codex;
+  // Naming a helper's model must never stop a run: without the list, the helpers take the chat's.
+  const known = chat ? await Promise.resolve().then(() => shared.connections!.catalog(service)).catch(() => []) : [];
+  const models = helperModels(service, chat ?? "", known);
+  extraReadOnly.push({ from: writeProfiles(shared.store.dir, service, models), to: path.join(fx, "agents") });
   const auth = path.join(fx, "chatgpt-auth.json");
   if (otherService(rec) && fs.existsSync(auth)) extraReadOnly.push({ from: "/dev/null", to: auth });
   ensurePrivateDir(path.join(shared.store.dir, "c"));

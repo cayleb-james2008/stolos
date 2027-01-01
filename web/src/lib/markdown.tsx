@@ -1,4 +1,5 @@
 import React from "react";
+import { Copy } from "../components/ui/Copy.tsx";
 import { Piece } from "@/components/pieces/Piece";
 import { Table } from "@/components/pieces/Table";
 import { isRemote } from "./project-url.ts";
@@ -65,9 +66,12 @@ export function Markdown({ text }: { text: string }) {
         lang === "ui" || lang === "ui-html" ? (
           <Piece key={k()} kind={lang} source={buf.join("\n")} open={open} />
         ) : (
-          <pre key={k()} data-lang={lang || undefined}>
-            <code>{buf.join("\n")}</code>
-          </pre>
+          <div key={k()} className="code-block">
+            <pre data-lang={lang || undefined}>
+              <code>{buf.join("\n")}</code>
+            </pre>
+            <Copy text={() => buf.join("\n")} label="Copy this code" />
+          </div>
         ),
       );
       continue;

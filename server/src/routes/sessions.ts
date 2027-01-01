@@ -7,6 +7,7 @@ import { readPicture } from "../run/pictures.ts";
 import { decodeParam, readJson, sendJson, type Sendable } from "../http-io.ts";
 import { ensurePrivateDir, uid } from "../util.ts";
 import { pagingMeta, parseSessionPageQuery, sendSessionEventsPage } from "../session-paging-http.ts";
+import { framable } from "../local-page.ts";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value.trim() : undefined);
 
@@ -59,9 +60,18 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
         }
       }
       case "steer":
-        return typeof body.text === "string" ? ok(await runs.steer(id, body.text)) : bad("Missing text");
+        if (typeof body.text !== "string") return bad("Missing text");
+        try {
+          return ok(await runs.steer(id, body.text, body.images));
+        } catch (err: any) {
+          if (/image/i.test(String(err?.message)) && !err.status) return bad(err.message);
+          throw err;
+        }
       case "cancel":
         return ok(runs.cancel(id));
+      case "takeback":
+        if (typeof body.id !== "string") return bad("Missing id");
+        return ok(runs.takeBack(id, body.id));
       case "answer":
         if (typeof body.id !== "string" || typeof body.choice !== "string") return bad("Missing id or choice");
         return ok(runs.answer(id, body.id, body.choice, text(body.text)));
@@ -81,14 +91,23 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
       case "undo":
         if (!text(body.turnId)) return bad("Missing turnId");
         return ok(await runs.undo(id, text(body.turnId)!, typeof body.path === "string" && body.path ? body.path : undefined));
-      case "open-port":
-        return ok(await runs.openPort(id, Number(body.port)));
+      case "open-port": {
+        const opened = await runs.openPort(id, Number(body.port));
+        // Asked with the address, it also says whether that page can stand inside the app.
+        if (!opened.port || typeof body.url !== "string") return ok(opened);
+        return ok({ ...opened, framed: await framable(body.url, opened.port, "http://" + req.headers.host) });
+      }
       case "rename":
         return typeof body.title === "string" ? ok(await runs.rename(id, body.title)) : bad("Missing title");
-      case "keep":
-        return typeof body.note === "string" ? ok(await runs.keep(id, body.note)) : bad("Missing note");
+      case "seen":
+        return ok(runs.seen(id));
       case "warm":
         return ok(runs.warm(id));
+      // He asked for a new run and this empty one is it: it counts as made now.
+      case "again": {
+        if (!store.getSession(id)!.turns) runs.events.emit(id, "session.updated", { session: store.updateSession(id, { updatedAt: Date.now() })! });
+        return ok({ ok: true });
+      }
       case "attach":
         return ok(await runs.attach(id));
       case "remove": {

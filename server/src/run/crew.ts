@@ -1,8 +1,7 @@
 // Dynamic swarms: ON by default for high-stakes diffs (>= 3 files or >= 60 lines -> cross-family cold verifier)
-// and multi-part tasks (>= 3 separate items -> parallel builders in isolated worktrees), with By-Job model routing.
+// and multi-part tasks (>= 3 separate items -> parallel builders). They name roles; the engine gives each role its model.
 import type { FileChange } from "../snapshots.ts";
 import { helperAllowed, rememberRun } from "./helper-record.ts";
-import { routeHelper, routingHint } from "./routing.ts";
 
 /** A big job changes at least three files, or sixty lines in all. */
 const BIG_FILES = 3;
@@ -33,21 +32,14 @@ export function reviewRequest(files: FileChange[], dataDir: string, modelKey?: s
   if (!bigJob(files) || !helperAllowed(dataDir, BIG, modelKey)) return null;
   const lines = files.reduce((n, file) => n + (file.added || 0) + (file.removed || 0), 0);
   const names = files.slice(0, 12).map((file) => file.path).join(", ");
-  const route = routeHelper("verifier", { authorModel: modelKey });
-  const familyNote = route.crossFamily ? ` (cross-family model: ${route.model})` : ` (model: ${route.model})`;
-  return `[Stolos, not the user] This is a big job (${files.length} files changed, ${lines} lines). The work is ready to check. Start ONE fresh reviewer helper now${familyNote} on strictly this turn's changed files compared with the user's request, with no shared history and without scanning untouched code; use the reviewer role. Wait for its report. Fix any real gap it finds and run the covering tests again. Start no other helper. Changed files: ${names}.`;
+  return `[Stolos, not the user] This is a big job (${files.length} files changed, ${lines} lines). The work is ready to check. Start ONE fresh reviewer helper now on strictly this turn's changed files compared with the user's request, with no shared history and without scanning untouched code; use the reviewer role. Wait for its report. Fix any real gap it finds and run the covering tests again. Start no other helper. Changed files: ${names}.`;
 }
 
-/** What Stolos tells the agent when the request lists separate parts, with By-Job routing and worktree guidance. */
+/** What Stolos tells the agent when the request lists separate parts, with roles and worktree guidance. */
 export function splitRequest(message: string, dataDir: string, modelKey?: string): string | null {
   const parts = separateParts(message);
   if (!parts.length || !helperAllowed(dataDir, SEPARATE, modelKey)) return null;
-  const hints = [
-    routingHint("scout", { authorModel: modelKey }),
-    routingHint("builder", { authorModel: modelKey }),
-    routingHint("verifier", { authorModel: modelKey }),
-  ].join("; ");
-  return `[Stolos, not the user] This request lists ${parts.length} separate parts. Split them across builder helpers now: one helper for each part, each in its own files/worktree with its own runnable check. Routing by job: ${hints}. Verify each helper's proof before merging.`;
+  return `[Stolos, not the user] This request lists ${parts.length} separate parts. Split them across builder helpers now: one helper for each part, each in its own files with its own runnable check. By job: a scout for finding, builders for the parts, one reviewer at the end. Verify each helper's proof. Whatever a helper made in a copy is brought back into this folder before you say it is done.`;
 }
 
 /** Save how one finished turn went under each shape it had as non-blocking telemetry. */

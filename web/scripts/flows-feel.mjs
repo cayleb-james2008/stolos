@@ -1,6 +1,6 @@
 // How it feels: what he does is answered at once, nothing jumps, and who asks for less movement gets none.
 import assert from "node:assert/strict";
-import { box, flow, go, server, steps } from "./flow-kit.mjs";
+import { box, flow, go, sent, server, steps } from "./flow-kit.mjs";
 
 export async function feel() {
   await flow("a check goes on while he looks at another run, and says that it is being stopped", "unchecked", async (page) => {
@@ -60,11 +60,13 @@ export async function feel() {
     await page.getByRole("button", { name: "Stop" }).click();
     await page.getByText("Stopping", { exact: true }).first().waitFor({ timeout: 900 });
     await answer.continue();
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     assert.equal(calls.filter(([p]) => p.endsWith("/undo")).length, 1);
   });
 
   await flow("nothing jumps: words that stream in, a row that opens and closes, another run", "fix-verified", async (page) => {
+    // A run that was just opened finds its heights at once. What must not jump is what arrives after that.
+    await page.waitForTimeout(600);
     const wide = await steps(page, "scrollTop", async () => {
       server.emit("user.message", { text: "Why was it wrong?" });
       server.emit("turn.started", { turnId: "t9" });
@@ -138,4 +140,139 @@ export async function feel() {
     await page.keyboard.press("Escape");
     await moving("the dialog closed");
   }, { still: true });
+
+  await flow("the Working time is right after he has looked at another run", "fix-verified", async (page) => {
+    const time = async () => {
+      const [m, s] = (await page.getByRole("banner").or(page.locator("main header")).first().innerText()).match(/Working\s+(\d+):(\d\d)/).slice(1);
+      return Number(m) * 60 + Number(s);
+    };
+    server.emit("user.message", { text: "A long one" });
+    server.emit("turn.started", { turnId: "w1" });
+    const began = Date.now();
+    await page.getByText("Working").first().waitFor();
+    await page.waitForTimeout(1500);
+    await go(page, "Why the PDF is cut off");
+    await page.waitForTimeout(3000);
+    await go(page, "Fix Sunday in the weekly report");
+    await page.waitForTimeout(400);
+    const passed = (Date.now() - began) / 1000;
+    const shown = await time();
+    assert.ok(Math.abs(shown - passed) <= 1.5, shown + " s shown after " + passed.toFixed(1) + " s");
+  });
+
+  await flow("Enter in the search right after typing opens the first hit, also one only said in a run", "fix-verified", async (page) => {
+    const open = () => page.locator("[aria-current=true]").innerText();
+    const opened = (title) => page.waitForFunction((t) => document.querySelector("[aria-current=true]")?.textContent.startsWith(t), title, { timeout: 2000 });
+    const search = async (words) => {
+      await page.keyboard.press("Control+k");
+      await page.keyboard.type(words);
+      await page.keyboard.press("Enter");
+    };
+    await page.locator("[data-row]").first().waitFor();
+    await search("why the pdf");
+    await opened("Why the PDF");
+    await go(page, "Fix Sunday in the weekly report");
+    // No title, action or project says "overlaps": only what was said in that run, which the server is asked for.
+    await search("overlaps");
+    await opened("Why the PDF");
+    assert.equal(await page.getByRole("combobox", { name: /^Search/ }).count(), 0, "the search closed");
+    // Typing on after Enter takes that Enter back.
+    await go(page, "Fix Sunday in the weekly report");
+    const answers = [];
+    await page.route("**/api/search/runs*", (route) => { answers.push(route); });
+    await search("overlaps");
+    await page.keyboard.type(" and more");
+    await page.waitForTimeout(400);
+    for (const route of answers) await route.fulfill({ json: { results: [{ sessionId: "o1", sessionTitle: "Why the PDF is cut off", seq: 4, kind: "Fleet", snippet: "overlaps and more" }] } }).catch(() => {});
+    await page.getByRole("option", { name: /overlaps and more/ }).waitFor();
+    assert.match(await open(), /^Fix Sunday/);
+    await page.keyboard.press("Escape");
+    // So does leaving.
+    answers.length = 0;
+    await search("overlaps");
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Escape");
+    for (const route of answers) await route.fulfill({ json: { results: [{ sessionId: "o1", sessionTitle: "Why the PDF is cut off", seq: 4, kind: "Fleet", snippet: "overlaps" }] } }).catch(() => {});
+    await page.waitForTimeout(400);
+    assert.match(await open(), /^Fix Sunday/);
+    // An Enter that found nothing is over: what turns up later is not opened by it.
+    await page.unroute("**/api/search/runs*");
+    await search("zebra");
+    await page.getByText("Nothing matches.").waitFor();
+    server.emit("session.created", { session: { id: "z1", projectId: "p1", title: "zebra crossing", status: "idle", createdAt: 1, updatedAt: 1, turns: 1 } }, "z1");
+    await page.getByRole("option", { name: /zebra crossing/ }).waitFor();
+    await page.waitForTimeout(300);
+    assert.match(await open(), /^Fix Sunday/);
+  });
+
+  await flow("Stop stands beside Send for as long as it works, and Send never moves or turns into anything else", "fix-verified", async (page, calls) => {
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const stop = page.getByRole("button", { name: "Stop", exact: true });
+    const posted = (end) => calls.filter(([p]) => p.endsWith(end)).length;
+    await page.locator("[data-row]").first().waitFor();
+    const at = await send.boundingBox();
+    assert.equal(await stop.count(), 0);
+    server.emit("user.message", { text: "Work" });
+    server.emit("turn.started", { turnId: "x1" });
+    await stop.waitFor();
+    const still = async (when) => {
+      assert.deepEqual(await send.boundingBox(), at, "Send moved " + when);
+      const beside = await stop.boundingBox();
+      assert.ok(beside.x + beside.width <= at.x && at.x - beside.x - beside.width < 12, "Stop is just left of Send " + when);
+    };
+    await still("with nothing typed");
+    assert.equal(await send.isDisabled(), true);
+    await box(page).fill("also the totals");
+    await still("with words typed");
+    assert.equal(await send.isDisabled(), false);
+    assert.equal(posted("/cancel"), 0);
+    await stop.click();
+    await page.waitForTimeout(200);
+    assert.equal(posted("/cancel"), 1);
+    assert.equal(await box(page).inputValue(), "also the totals", "what he typed stays");
+    server.emit("turn.ended", { turnId: "x1", stopReason: "cancelled" });
+    await stop.waitFor({ state: "detached" });
+    assert.deepEqual(await send.boundingBox(), at);
+    // A double click on Send sends once and stops nothing.
+    await send.dblclick();
+    await page.waitForTimeout(300);
+    assert.equal(posted("/prompt"), 1);
+    assert.equal(posted("/cancel"), 1);
+  });
+
+  await flow("a message that still waits here can be taken back into the box; one the agent has cannot", "fix-verified", async (page, calls) => {
+    const row = (text) => page.locator('[data-row="you"]').filter({ hasText: text });
+    const back = (text) => row(text).getByRole("button", { name: "Take back" });
+    await page.locator("[data-row]").first().waitFor();
+    server.emit("user.message", { text: "Work" });
+    server.emit("turn.started", { turnId: "k" });
+    server.emit("turn.steered", { text: "already with it", id: "k1" });
+    server.emit("turn.steered", { text: "also the cart", id: "k2" });
+    server.emit("turn.held", { turnId: "k", id: "k2" });
+    await back("also the cart").waitFor();
+    await row("also the cart").getByText("Waiting", { exact: true }).waitFor();
+    assert.equal(await back("already with it").count(), 0);
+    await box(page).fill("and soon");
+    await back("also the cart").click();
+    await row("also the cart").waitFor({ state: "detached" });
+    assert.deepEqual(sent(calls, "/takeback"), { id: "k2" });
+    await page.waitForFunction(() => document.activeElement?.value === "also the cart\nand soon");
+    // Gone meanwhile: the server says so, and nothing moves.
+    server.emit("turn.steered", { text: "too late", id: "k3" });
+    server.emit("turn.held", { turnId: "k", id: "k3" });
+    await page.route("**/takeback", (route) => route.fulfill({ status: 409, json: { error: "It has already gone to the agent." } }));
+    await back("too late").click();
+    await page.getByText("It has already gone to the agent.").first().waitFor();
+    assert.equal(await row("too late").count(), 1);
+    assert.equal(await box(page).inputValue(), "also the cart\nand soon");
+    server.emit("turn.taken", { ids: ["k3"] });
+    await back("too late").waitFor({ state: "detached" });
+    // The work ends with one that never left: it still waits, and there is nothing left to take it from.
+    server.emit("turn.steered", { text: "never left", id: "k4" });
+    server.emit("turn.held", { turnId: "k", id: "k4" });
+    await back("never left").waitFor();
+    server.emit("turn.ended", { turnId: "k", stopReason: "connection_lost", unheard: ["k4"] });
+    await back("never left").waitFor({ state: "detached" });
+    await row("never left").getByText("Waiting", { exact: true }).waitFor();
+  }, { expected: /Failed to load resource/ });
 }

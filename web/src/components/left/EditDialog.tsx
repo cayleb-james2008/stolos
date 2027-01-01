@@ -34,7 +34,7 @@ export function EditDialog({ edit, onClose }: { edit: Edit | null; onClose: () =
           <DialogHead title={TITLES[edit.how]} onClose={onClose} />
           <form onSubmit={confirm} className="space-y-5 px-5 pb-5">
             {edit.how === "rename" ? (
-              <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Run title" />
+              <input className="field" autoFocus onFocus={(e) => e.currentTarget.select()} value={name} onChange={(e) => setName(e.target.value)} aria-label="Run title" />
             ) : (
               <p className="break-words text-ink-2">
                 {"run" in edit ? "“" + runTitle(edit.run.title) + "” and its history go away. Files in the project stay." : edit.project.name + " and its runs leave Stolos. The folder and its files stay."}

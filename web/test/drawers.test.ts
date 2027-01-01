@@ -1,9 +1,8 @@
-// Unit tests for progressive-disclosure drawers, global shortcuts, slash-menu viewport safety, and preview URL guards.
+// Unit tests for global shortcuts, slash-menu viewport safety, and preview URL guards.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { createServer } from "vite";
-import { nextDrawer } from "../src/app/useDrawers.ts";
 import { matchShortcut, type KeyLike } from "../src/app/useAppShortcuts.ts";
 import { applyEvents, emptyRun } from "../src/lib/run-state.ts";
 
@@ -30,31 +29,28 @@ const key = (overrides: Partial<KeyLike>): KeyLike => ({
   ...overrides,
 });
 
-test("drawer state starts closed and toggles, switches, and closes cleanly", () => {
-  let state = nextDrawer(null, { type: "close" });
-  assert.equal(state, null);
-  state = nextDrawer(state, { type: "toggle", id: "files" });
-  assert.equal(state, "files");
-  state = nextDrawer(state, { type: "toggle", id: "terminal" });
-  assert.equal(state, "terminal");
-  state = nextDrawer(state, { type: "toggle", id: "terminal" });
-  assert.equal(state, null);
-  state = nextDrawer(state, { type: "open", id: "git" });
-  assert.equal(state, "git");
-  state = nextDrawer(state, { type: "close" });
-  assert.equal(state, null);
-});
-
-test("global shortcuts map Cmd/Ctrl combos to drawers, palette, and Escape close", () => {
+test("global shortcuts map Cmd/Ctrl combos to the side's tabs and the palette, and Escape from inside the side", () => {
   assert.equal(matchShortcut(key({ key: "b", ctrlKey: true }), false), "files");
   assert.equal(matchShortcut(key({ key: "B", metaKey: true }), false), "files");
   assert.equal(matchShortcut(key({ key: "`", ctrlKey: true }), false), "terminal");
   assert.equal(matchShortcut(key({ key: "~", code: "Backquote", metaKey: true }), false), "terminal");
-  assert.equal(matchShortcut(key({ key: "G", ctrlKey: true, shiftKey: true }), false), "git");
+  assert.equal(matchShortcut(key({ key: "G", ctrlKey: true, shiftKey: true }), false), "changes");
   assert.equal(matchShortcut(key({ key: "k", ctrlKey: true }), false), "palette");
   assert.equal(matchShortcut(key({ key: "P", metaKey: true, shiftKey: true }), false), "palette");
-  assert.equal(matchShortcut(key({ key: "Escape" }), true), "close-drawer");
+  assert.equal(matchShortcut(key({ key: "Escape" }), true), "leave-side");
   assert.equal(matchShortcut(key({ key: "Escape" }), false), null);
+  // The keys OpenCode's desktop app has for the same things.
+  const ctrl = (k: string, more: Partial<KeyLike> = {}) => matchShortcut(key({ key: k, ctrlKey: true, ...more }), false);
+  const shift = { shiftKey: true };
+  assert.deepEqual(
+    [ctrl("'"), ctrl("D", shift), ctrl("."), ctrl(">", { ...shift, code: "Period" }), ctrl("B", shift), ctrl("F", shift), ctrl("g"), ctrl("S", shift)],
+    ["models", "effort", "mode", "mode", "run-list", "palette", "stop", "new-run"],
+  );
+  assert.equal(matchShortcut(key({ key: "ArrowUp", altKey: true }), false), "previous");
+  assert.equal(matchShortcut(key({ key: "ArrowDown", altKey: true }), false), "next");
+  // The window's own stay the window's.
+  for (const own of ["n", "t", "w", "l", "r"]) assert.equal(ctrl(own), null, own);
+  assert.equal(ctrl("T", shift), null);
   assert.equal(matchShortcut(key({ key: "b", ctrlKey: true, altKey: true }), false), null);
   assert.equal(matchShortcut(key({ key: "b" }), false), null);
 });
@@ -94,15 +90,4 @@ test("artifact extractor finds fenced ui, ui-html blocks, and tool pictures from
   assert.equal(artifacts[0]?.kind, "ui");
   assert.equal(artifacts[1]?.kind, "ui-html");
   assert.equal(artifacts[2]?.kind, "picture");
-});
-
-test("session.updated clears run.worktree after merge or discard", () => {
-  let s = applyEvents(emptyRun(), [
-    { seq: 1, at: 1, type: "worktree.ready", data: { path: "/wt/1", branch: "stolos/s1", baseRef: "main" } },
-  ]);
-  assert.equal(s.worktree?.branch, "stolos/s1");
-  s = applyEvents(s, [
-    { seq: 2, at: 2, type: "session.updated", data: { session: { id: "s1", projectId: "p1", status: "idle" } } },
-  ]);
-  assert.equal(s.worktree, null);
 });

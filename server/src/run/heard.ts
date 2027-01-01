@@ -21,9 +21,28 @@ export function leftOver(log: FleetEvent[], words: string[], flagged: boolean): 
   return { ...(unheard.length ? { unheard } : {}), ...(flagged ? { flagged } : {}) };
 }
 
+/** The additions that are not to be counted: those that went out again as his next message after Stop, which
+ *  counts once, as that; and those he took back. */
+const spent = (log: Array<{ type: string; data: Record<string, unknown> }>): Set<string> =>
+  new Set(log.flatMap((e) => (e.type === "user.message" ? ((e.data.again as string[] | undefined) ?? []) : e.type === "turn.withdrawn" ? [String(e.data.id)] : [])));
+
+export function once<E extends { type: string; data: Record<string, unknown> }>(log: E[]): E[] {
+  const gone = spent(log);
+  return gone.size ? log.filter((e) => e.type !== "turn.steered" || !gone.has(String(e.data.id))) : log;
+}
+
+/** What he added and no engine has been said to have. */
+export function untaken(log: FleetEvent[]): string[] {
+  const had = spent(log);
+  for (const e of log) if (e.type === "turn.taken") for (const id of e.data.ids as string[]) had.add(id);
+  return log.flatMap((e) => (e.type === "turn.steered" && typeof e.data.id === "string" && !had.has(e.data.id) ? [e.data.id] : []));
+}
+
 /** The log breaks off in the middle of a turn. How much of it the engine still got is not known, so it is all of it. */
 export function cutOff(log: FleetEvent[]): string[] {
   const from = log.findLastIndex((e) => e.type === "user.message");
-  const said = log.slice(from).filter((e) => e.type === "user.message" || e.type === "turn.steered");
-  return [...unheardIn(log.slice(0, from)), ...said.map(({ data }) => retold(String(data.text ?? ""), data.images as PromptImage[]))].filter(Boolean);
+  const said = once(log.slice(from)).filter((e) => e.type === "user.message" || e.type === "turn.steered");
+  const carried = (log[from]?.data.carried as string[] | undefined) ?? [];
+  const before = unheardIn(log.slice(0, from)).filter((words) => !carried.includes(words));
+  return [...before, ...said.map(({ data }) => retold(String(data.text ?? ""), data.images as PromptImage[]))].filter(Boolean);
 }

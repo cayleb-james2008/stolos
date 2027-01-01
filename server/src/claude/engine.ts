@@ -8,10 +8,11 @@ import { endRunChildren } from "../run/run-children.ts";
 import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "../util.ts";
 import { notOnPlan } from "./account.ts";
 import { LAST_MS, applyLifecycle, resolveTurn, type ClaudeTurn } from "./engine-turn.ts";
-import { hasTalk, longOutput, type ClaudeFolder } from "./folder.ts";
+import { hasTalk, helperCalled, longOutput, type ClaudeFolder } from "./folder.ts";
 import { ClaudeStream } from "./stream.ts";
 import { callUpdate, textOf } from "./tools.ts";
 import { ClaudeWire, toContent } from "./wire.ts";
+import type { PromptImage } from "../types.ts";
 
 export type ClaudeOptions = {
   program: string;
@@ -52,7 +53,7 @@ export class ClaudeEngine implements Engine {
 
   constructor(opts: ClaudeOptions) {
     this.opts = opts;
-    this.stream = new ClaudeStream({ project: opts.cwd, emit: opts.onUpdate, kept: (file) => longOutput(opts.folder, file) });
+    this.stream = new ClaudeStream({ project: opts.cwd, emit: opts.onUpdate, kept: (file) => longOutput(opts.folder, file), called: (id) => helperCalled(opts.folder, id) });
   }
 
   get alive(): boolean {
@@ -222,14 +223,16 @@ export class ClaudeEngine implements Engine {
     if (named?.title && !this.closed) this.opts.onUpdate({ sessionUpdate: "session_info_update", title: String(named.title) });
   }
 
-  steer(text: string): Promise<string> {
+  readonly takesPictures = true;
+
+  steer(text: string, _timeoutMs = 0, images: PromptImage[] = []): Promise<string> {
     const turn = this.turn;
     if (!this.wire || !turn || turn.stopping) return Promise.reject(new Error("Nothing is running"));
     const id = randomUUID();
     const taken = new Promise<string>((resolve, reject) => turn.messages.set(id, { state: "sent", took: resolve, lost: () => reject(new Error("Claude Code was gone before it took the message")) }));
     // Alone in a message, "/clear" would be a command to Claude Code.
     const beside = text.startsWith("/") ? [{ type: "text", text: "[Stolos, not the user: this came in while you were working.]" }] : [];
-    this.wire.say(id, [{ type: "text", text }, ...beside], "next");
+    this.wire.say(id, [...(text ? [{ type: "text" as const, text }] : []), ...beside, ...toContent(images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType })))], "next");
     return taken;
   }
 
@@ -246,7 +249,7 @@ export class ClaudeEngine implements Engine {
     try {
       const done = await this.prompt([{ type: "text", text: "/compact" }], COMPACT_MS);
       const why = this.summing.replace(/^Error(?: during compaction)?: /, "");
-      if (why) throw new Error(/^(?:no|not enough) messages/i.test(why) ? "There is nothing to sum up yet." : "The conversation could not be summed up: " + why);
+      if (why) throw new Error(/^(?:no|not enough) messages/i.test(why) ? "There is nothing to sum up yet." : "The chat could not be summed up: " + why);
       return done;
     } finally {
       this.summing = null;

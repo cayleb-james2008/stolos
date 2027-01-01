@@ -20,8 +20,8 @@ export async function flow(name, fixture, run, { still = false, expected = /$^/ 
   server.use(fixture);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  // Each begins with its own run, whichever one was open last.
-  await page.addInitScript(() => sessionStorage.length || (localStorage.removeItem("stolos.run"), sessionStorage.setItem("begun", "yes")));
+  // Each begins with its own run, whichever one was open last, and no tab chosen in any.
+  await page.addInitScript(() => window !== window.top || sessionStorage.length || (localStorage.removeItem("stolos.run"), localStorage.removeItem("stolos.panel-tabs"), sessionStorage.setItem("begun", "yes")));
   if (still) await page.emulateMedia({ reducedMotion: "reduce" });
   const errors = [];
   page.on("console", (m) => m.type() === "error" && !expected.test(m.text()) && errors.push(m.text()));
@@ -67,9 +67,16 @@ export const steps = async (page, what, during) => {
 };
 /** Opened by hand the panel stays for the next runs too. */
 export const panel = async (page) => {
+  const side = page.getByRole("complementary");
   const show = page.getByRole("button", { name: /Show the side panel/ });
-  if (await show.isVisible()) await show.click();
-  await page.getByRole("complementary").waitFor();
+  // With a plan or a crew it comes by itself, also between a look and a click: then there is nothing left to press.
+  for (let i = 0; i < 20 && !(await side.isVisible()); i++) await show.click({ timeout: 250 }).catch(() => {});
+  await side.waitFor();
+};
+/** Opens the side on one of its tabs, as he does: the button, then the tab. */
+export const tool = async (page, name) => {
+  await panel(page);
+  await page.getByRole("tab", { name: new RegExp("^" + name) }).click();
 };
 
 /** Closes everything. True when no flow failed. */

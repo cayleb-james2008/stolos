@@ -6,6 +6,76 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] — 2027-01-01
+
+A calmer screen that behaves like the chat apps you already know, on the new, smaller Fleet.
+
+### Talking to it
+
+- **Your words land in the message box.** After a click anywhere, on a tab, or while Settings is open, what you type or
+  dictate goes on at the end of what is there, and no Space or Enter presses the button you clicked before. Only a field
+  you click into takes the cursor. With Tab and the arrows, keys press buttons as they always did.
+- **Say more while it works.** Your message stands in the chat at once, says “Still waits” until the agent has it, and
+  can be taken back until then. Pictures too. If you press Stop first, it goes out by itself as your next message. Stop
+  is a button of its own beside Send.
+- **A waiting question takes what you say as its answer,** the oldest one first. Its choices look like buttons and it can
+  be skipped. A card that asks for your yes takes no words.
+- **“to NAME: …” reaches that helper,** by its name or the first word of it, and “Message” on a helper starts it for you.
+- **`@` finds a file** of the project by name. Secrets and files Git ignores are never listed.
+- **Copy** is on your messages, on answers and on every block of code. Beside an answer it says quietly which model gave
+  it and how long it took.
+- **Change the model, the thinking level or the permission at any time.** What runs is left alone; your next message
+  uses the new pick.
+
+### The window
+
+- **Every column can be dragged,** keeps its width and goes back with a double click: the run list, the side, the file
+  list and both columns of Settings. The whole gap beside an edge can be grabbed.
+- **No line round the window** when you click something and then press a key.
+- **One menu for model and thinking level.** One click or `Ctrl+'` opens it, ready to search: favourites and the ones you
+  used last first, then each signed-in service. What you pick shows at once.
+- **One side instead of two columns:** Fleet, Changes, Files, Preview, Terminal and Memory are its tabs, one button opens
+  and closes it, and each run keeps the tab you chose. The chat keeps at least 640 px.
+- **The chat stays with what you send** and holds still while you read further up.
+- **OpenCode's keys:** `Ctrl+Shift+S` new run, `Ctrl+Shift+F` search, `Alt+↑/↓` other runs, `Esc` stop, `Ctrl+Shift+B` run
+  list, `Ctrl+Shift+D` thinking, `Ctrl+.` Auto or Ask first. `Ctrl+K` lists every one.
+- **A ring beside the model** says how full the chat's memory is. Its card can sum the chat up so it can go on.
+- **Changes** shows the branch, what each of your requests changed and what is not saved in Git yet.
+- **Preview** shows a page or a server on this computer beside the chat, and says so when nothing answers.
+- **Terminal** keeps running while you look elsewhere, shows what runs and for how long, and can end one command alone.
+
+### Your runs
+
+- **The run list holds still.** Only your message, or the end of a piece of work, moves a run up. Each one says whether it
+  asks you something, works, or finished while you were away, and so does a folded project; a pencil marks words you have
+  not sent.
+- **You are told when a run is done or asks** while no Stolos window is in front. Settings switches it off.
+- **Every run works in your project folder.** A second run no longer gets a hidden copy, where it said “done” and your app
+  stayed as it was. The chat says in one line which other run works there.
+- **Helpers say how far they are:** how many are done, what each one does now and, once it has ended, what it found.
+- **Plain words.** The screens no longer say workspace, shell, context or compact, and a signed-out Claude tells you what
+  to type.
+- **No heap of empty runs.** One you never used is opened again instead of adding another.
+
+### With Fleet 4
+
+- Every message gets your project's note and your rules for that kind of work, and they come back after a summary or a
+  change of engine. The project is found by what you call it.
+- Helpers run on a model for their job, never a dearer one than the chat's, and the screen names a model only once the
+  engine has said it.
+
+### Removed
+
+- The second memory service. Your notes, skills and earlier runs are searched as before.
+- “Keep for every agent”, the automatic trust for a `fleet` tool server, and `GET /api/memory/search`, which nothing used.
+
+### Fixed
+
+- Dictated text lost letters in a long chat. 900 letters now stand there in 0.4 s with none missing.
+- A pasted picture no longer takes what you typed while it was being read.
+- Enter in the search waits for the words said in your runs and opens the first hit.
+- `scripts/update-live.sh` no longer needs the Rattle compiler while the core is the same.
+
 ## [0.15.0] — 2026-12-27
 
 ### Added
@@ -623,7 +693,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.16.0
 [0.15.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.15.0
 [0.14.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.14.0
 [0.13.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.13.0

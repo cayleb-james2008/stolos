@@ -8,7 +8,8 @@ import { Figure, useSend } from "./Figure.tsx";
 
 export const wasChosen = (title: string, answered: string | null, many: boolean) => !!answered && (answered.trim() === title || (many && ("; " + answered.trim() + "; ").includes("; " + title + "; ")));
 
-/** Answers under each other, each with its reason. A click picks one; with "many" it ticks several. */
+/** Answers under each other, each with its reason. A click on one is the answer, so it looks like a button;
+ *  with "many" it ticks several. */
 export function OptionRows({ options, many = false, picked, settled = false, off, onPick }: {
   options: Option[];
   many?: boolean;
@@ -19,14 +20,16 @@ export function OptionRows({ options, many = false, picked, settled = false, off
   onPick: (o: Option, i: number) => void;
 }) {
   return (
-    <ul className="-mx-2 -my-1">
+    <ul className="space-y-1.5">
       {options.map((o, i) => {
         const on = picked(o, i);
         const body = (
           <>
-            <span aria-hidden="true" className={cn("mt-0.5 grid size-4 shrink-0 place-items-center border", many ? "rounded-[4px]" : "rounded-full", on ? "border-accent bg-accent text-surface" : "border-icon")}>
-              {on && <Check className="size-3 [stroke-width:2.5]" />}
-            </span>
+            {many && (
+              <span aria-hidden="true" className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-[4px] border", on ? "border-accent bg-accent text-surface" : "border-icon")}>
+                {on && <Check className="size-3 [stroke-width:2.5]" />}
+              </span>
+            )}
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className={cn("font-medium", settled && !on && "text-ink-2")}>{o.title}</span>
@@ -34,11 +37,12 @@ export function OptionRows({ options, many = false, picked, settled = false, off
               </span>
               {o.text && <span className="mt-0.5 block text-meta text-ink-2">{o.text}</span>}
             </span>
+            {!many && on && <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />}
           </>
         );
-        const row = cn("flex min-h-11 w-full items-start gap-3 rounded-control px-2 py-2.5 text-left transition-colors duration-(--press)", !off && "hover:bg-board active:bg-track");
+        const row = cn("flex min-h-11 w-full items-start gap-3 rounded-control border px-3 py-2.5 text-left transition-colors duration-(--press)", on ? "border-accent" : "border-hairline-strong", !off && "hover:border-icon hover:bg-board active:bg-track");
         return (
-          <li key={i} className="relative pt-px before:absolute before:inset-x-2 before:top-0 before:border-t before:border-hairline first:pt-0 first:before:hidden">
+          <li key={i}>
             {many ? (
               <label className={cn(row, !off && "cursor-pointer", "has-focus-visible:outline-2 has-focus-visible:outline-accent")}>
                 <input type="checkbox" className="sr-only" checked={on} disabled={off} onChange={() => onPick(o, i)} />

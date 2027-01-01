@@ -3,14 +3,42 @@
 import assert from "node:assert/strict";
 import { box, done, flow, focused, panel, sent, server, url } from "./flow-kit.mjs";
 import { feel } from "./flows-feel.mjs";
+import { following } from "./flows-follow.mjs";
 import { sending } from "./flows-send.mjs";
 import { starting } from "./flows-start.mjs";
+import { talking } from "./flows-words.mjs";
+import { atFiles } from "./flows-at.mjs";
+import { asking } from "./flows-ask.mjs";
+import { chat } from "./flows-chat.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
+import { screen } from "./flows-screen.mjs";
+import { side } from "./flows-side.mjs";
+import { sideTools } from "./flows-tools.mjs";
+import { menus } from "./flows-menus.mjs";
+import { drags } from "./flows-drag.mjs";
+import { still } from "./flows-still.mjs";
+import { sticks } from "./flows-sticks.mjs";
+import { said } from "./flows-said.mjs";
+import { last } from "./flows-last.mjs";
 
 try {
   await sending();
+  await following();
   await feel();
   await starting();
+  await talking();
+  await atFiles();
+  await asking();
+  await chat();
+  await screen();
+  await side();
+  await sideTools();
+  await menus();
+  await drags();
+  await still();
+  await sticks();
+  await said();
+  await last();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {
     assert.equal(await focused(page), "Message");
@@ -25,7 +53,7 @@ try {
     await page.getByText("Use March as the example").first().waitFor();
     assert.equal(sent(calls, "/steer").text, "Use March as the example");
     await page.getByRole("button", { name: "Stop" }).click();
-    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
     assert.ok(calls.some(([p]) => p.endsWith("/cancel")));
   });
 
@@ -57,19 +85,6 @@ try {
     assert.equal(sent(calls, "/prompt").text, "Read only the last 30 days");
     assert.equal(await box(page).inputValue(), "half a thought");
     assert.ok(await page.getByRole("button", { name: /^Keep a ready-made copy/ }).isDisabled());
-  });
-
-  await flow("a click on a local address opens the server in the box, or says that it is gone", "fix-verified", async (page, calls) => {
-    server.emit("message.delta", { role: "agent", messageId: "live", text: "It runs at http://localhost:5199/index.html, and `http://localhost:4000` was the old one." });
-    const opening = page.waitForEvent("popup");
-    await page.getByRole("link", { name: "http://localhost:5199/index.html" }).click();
-    const shown = await opening;
-    await shown.locator("textarea").waitFor();
-    assert.equal(shown.url(), "http://localhost:" + new URL(url).port + "/index.html");
-    assert.deepEqual(sent(calls, "/open-port"), { port: 5199 });
-    await shown.close();
-    await page.getByRole("link", { name: "http://localhost:4000" }).click();
-    await page.getByText("nothing answers at localhost:4000 now. Ask for the server to be started again.").waitFor();
   });
 
   await flow("a question with pictures is answered by a click", "question", async (page, calls) => {
@@ -126,18 +141,16 @@ try {
     await page.getByText("Loaded for this run", { exact: true }).waitFor();
   });
 
-  await flow("keep a line for every agent, and pick another effort and mode", "fix-verified", async (page, calls) => {
+  await flow("see the project note that was loaded, and pick another effort and mode", "fix-verified", async (page, calls) => {
     await panel(page);
     await page.getByRole("tab", { name: /Memory/ }).click();
     await page.getByText("Project note, ~/Work/vault/projects/harbor.md").waitFor();
-    await page.getByRole("button", { name: "Keep for every agent" }).click();
-    await page.getByText("Every agent starts with this now.").waitFor();
-    await page.getByRole("button", { name: /^Effort:/ }).click();
-    await page.getByRole("button", { name: "Low", exact: true }).click();
+    await page.getByRole("button", { name: /^Model:/ }).click();
+    await page.getByRole("radio", { name: "Low", exact: true }).click();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /^Mode:/ }).click();
     await page.getByRole("button", { name: /^Ask first/ }).click();
     await page.waitForTimeout(200);
-    assert.deepEqual(sent(calls, "/keep"), { note: "Run the date tests with TZ=UTC or they fail at night." });
     assert.equal(sent(calls, "/model").effort, "low");
     assert.deepEqual(sent(calls, "/config"), { configId: "mode", value: "ask" });
   });
@@ -162,8 +175,8 @@ try {
 
   await flow("the used-up plan opens the model picker", "plan-used-up", async (page, calls) => {
     await page.getByRole("button", { name: "Pick another model" }).click();
-    await page.getByRole("textbox", { name: "Search models" }).fill("sol");
-    await page.getByRole("button", { name: "GPT-6 Sol" }).click();
+    await page.getByRole("combobox", { name: "Search models" }).fill("sol");
+    await page.getByRole("option", { name: "GPT-6 Sol" }).click();
     await page.waitForTimeout(200);
     assert.equal(sent(calls, "/model").connection, "chatgpt");
   });

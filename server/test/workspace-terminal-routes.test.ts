@@ -110,6 +110,66 @@ test("workspace routes enforce read-only access, block path traversal, and mask 
   }
 });
 
+test("a changed file shows what changed in it, by the last commit, and a secret one shows nothing", async () => {
+  const ctx = await setupSession(true);
+  try {
+    const diff = async (file: string) => {
+      const res = await request(ctx.port, "GET", `/api/sessions/${ctx.sessionId}/git/diff?path=${encodeURIComponent(file)}`, { headers: getHeaders(ctx.port) });
+      return { status: res.status, text: res.text, body: JSON.parse(res.text) };
+    };
+    const shown = (body: any) => body.lines.map((l: any) => l.t + " " + l.text);
+    const changed = await diff("src/hello.ts");
+    assert.equal(changed.status, 200);
+    assert.deepEqual(shown(changed.body), ["hunk line 1", "del export const answer = 42;", "add export const answer = 99;"]);
+    fs.writeFileSync(path.join(ctx.project, "new.txt"), "one\ntwo\n");
+    assert.deepEqual(shown((await diff("new.txt")).body).slice(1), ["add one", "add two"]);
+    fs.rmSync(path.join(ctx.project, "src", "hello.ts"));
+    assert.deepEqual(shown((await diff("src/hello.ts")).body).slice(1), ["del export const answer = 42;"]);
+    assert.match(shown((await diff("bin.dat")).body)[0], /not text/);
+    for (const secret of [".env", "secrets/token.txt", "alias.txt"]) {
+      const res = await diff(secret);
+      assert.doesNotMatch(res.text, /super-secret|HIDDEN_TOKEN/);
+      assert.match(shown(res.body)[0], /Hidden to protect/);
+    }
+    for (const escape of ["../escape.txt", "link-escape.txt"]) {
+      const res = await diff(escape);
+      assert.equal(res.status, 403);
+      assert.doesNotMatch(res.text, /OUTSIDE_SECRET_DATA/);
+    }
+    // What a project asks git to run for a diff is not run on his computer.
+    const ran = path.join(ctx.outside, "ran");
+    execFileSync("git", ["config", "diff.external", "touch " + ran], { cwd: ctx.project });
+    execFileSync("git", ["config", "filter.evil.clean", "touch " + ran], { cwd: ctx.project });
+    fs.writeFileSync(path.join(ctx.project, ".gitattributes"), "* filter=evil diff=evil\n");
+    await diff("new.txt");
+    assert.equal(fs.existsSync(ran), false, "a command from the project's git settings ran");
+  } finally {
+    ctx.cleanup();
+  }
+});
+test("a project that is a folder inside a repository shows its own files under their own names", async () => {
+  const ctx = await setupSession();
+  try {
+    const repo = ctx.project + "-repo";
+    execFileSync("git", ["init", "-q", "-b", "main", repo], { stdio: "ignore" });
+    const project = path.join(repo, "app");
+    fs.mkdirSync(path.join(project, "webapp"), { recursive: true });
+    fs.writeFileSync(path.join(project, "webapp", "café notes.txt"), "one\n");
+    fs.writeFileSync(path.join(repo, "outside.txt"), "not this project's\n");
+    const added = await request(ctx.port, "POST", "/api/projects", { headers: jsonHeaders(ctx.port), body: JSON.stringify({ path: project }) });
+    const made = await request(ctx.port, "POST", "/api/sessions", { headers: jsonHeaders(ctx.port), body: JSON.stringify({ projectId: JSON.parse(added.text).project.id }) });
+    const base = `/api/sessions/${JSON.parse(made.text).session.id}/git/`;
+    execFileSync("git", ["add", "app"], { cwd: repo, stdio: "ignore" });
+    fs.appendFileSync(path.join(project, "webapp", "café notes.txt"), "two\n");
+    const status = JSON.parse((await request(ctx.port, "GET", base + "status", { headers: getHeaders(ctx.port) })).text);
+    assert.deepEqual(status.files.map((f: any) => f.path), ["webapp/café notes.txt"]);
+    const diff = JSON.parse((await request(ctx.port, "GET", base + "diff?path=" + encodeURIComponent(status.files[0].path), { headers: getHeaders(ctx.port) })).text);
+    assert.ok(diff.lines.some((l: any) => l.t === "add" && l.text === "two"));
+  } finally {
+    ctx.cleanup();
+    fs.rmSync(ctx.project + "-repo", { recursive: true, force: true });
+  }
+});
 test("boxed terminal executes inside bwrap and stops exact child PID cleanly", { skip: !boxStatus().ready }, async () => {
   const ctx = await setupSession(false);
   try {

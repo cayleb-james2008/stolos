@@ -25,14 +25,22 @@ checked.
   request. The list of changes, the diffs and Undo come from those, whatever command made the change.
   Undo leaves alone what you changed afterwards. A file you edit yourself while the agent is working
   counts as part of that request.
-- **Universal engines & models.** Runs on `fx`, Claude Code, OpenCode, Codex, Gemini CLI, and Pi over ACP/JSON streams inside a sealed `bubblewrap` + `pasta` box with live quota meters and effort/model pickers.
-- **Voice-first intake & 4+2 Code-Mode MCP.** Normalizes spoken project names, routes trivial asks with zero skill/memory noise, synthesizes a compact 4-line Task Spec + OSS baseline check for substantive jobs, and collapses external MCP tools behind `tools_search` + `tools_run` (saving ~95% schema tokens) with `fleet` auto-trusted.
-- **3-tier memory & event-triggered learning.** Combines vault notes (Tier 1), a local `node:sqlite` FTS5 index over skills/vault/runs (Tier 2), and live Hindsight episodic recall (Tier 3). Learning is event-triggered (zero background polling timers) with ACE working notes, falsifiable AHE manifests, 7 RRSI anti-memorization regularizers, and 1-click revert.
-- **Worktree-isolated dynamic swarms & wrap-up continuity.** Concurrent runs on committed git repos automatically isolate in `~/Work/scratch/worktrees/`, big/multi-part jobs use By-Job helper routing and a shared swarm board, and `"wrap up"` merges proven work and pins `[Continuity]` across compactions.
-- **Calm UI with progressive-disclosure IDE drawers.** Starts clean with chat, GenUI blocks, and the Fleet/Memory/Changes side panel; on-demand drawers (`Ctrl+B` Files with secret masking, ``Ctrl+` `` boxed Terminal, `Ctrl+Shift+G` Git/worktrees, Preview/Artifacts) stay closed until needed.
 - **"Done and checked" means something.** It appears only when a check (tests, types, lint, build)
   passed on exactly the final files. If the check fails, Stolos runs it on the files from before too,
   so you know whether your change broke it.
+- **The models you already pay for.** Claude Code, OpenCode, Codex, Gemini CLI, Pi and `fx` run inside
+  the same box. `Ctrl+'` changes the model and how hard it thinks, also in the middle of a job, and
+  says when one of your plans is running low.
+- **It finds the project.** Type with no folder open and the job goes to the project your words mean,
+  by the names in your notes. [Fleet](https://github.com/cayleb-james2008/fleet) reads the same notes.
+- **Every job works in your project folder.** A second one in the same folder starts at once and sees what
+  the first has written; the chat says which run works there too.
+- **It remembers.** Your notes are plain Markdown files. Stolos searches them, your skills and earlier
+  runs, and hands a job what fits. What it learned from a mistake is listed, and one click undoes it.
+- **A calm screen.** Runs on the left, the chat in the middle, one side on the right with tabs for
+  the helpers, what changed, your files, a preview, a terminal that works only inside the project, and
+  what Stolos remembers. The keys are OpenCode's where a browser window allows it, and `Ctrl+K` lists
+  them all.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-dark.png">
@@ -64,10 +72,17 @@ enters the box.
 
 ## Use
 
-1. Add a folder and type what you want, in your own words. `/` lists your skills and your commands. An
+1. Add a folder and type what you want, in your own words. `/` lists your skills and your commands, and
+   `@` finds a file of the project by name and puts its path in (never a secret or a file Git ignores). An
    order you begin with `/NAME` stays in force on later messages, also after a summary, until you say
    "normal mode" or "stop NAME".
-2. Watch, or do something else. What you type while it works is passed on to it.
+2. Watch, or do something else. What you type while it works is passed on to it, and says "Waiting" until
+   the agent has taken it in; while it has not left for the agent yet you can take it back. Stop stands
+   beside Send for as long as it works, and what still waits then is sent on by itself as your next
+   message. If a question waits, what you send is your answer to it, or you can skip it. Start a message
+   with "to NAME:" and it is handed to that helper, also one that has finished. While no Stolos window is in
+   front, a desktop notification says that a run has finished, asks you something or stopped with an error
+   (only its title; Settings switches it off).
 3. Read the result line. Open the changes, see the check's output, or undo the whole thing. `Ctrl K`
    finds any run.
 
@@ -92,9 +107,8 @@ the agent reads go to the model service you chose.
 ## Limits
 
 - Linux only, one user, one computer.
-- A second job on a committed git repo automatically isolates in its own worktree under
-  `~/Work/scratch/worktrees/` (merging back only when proven). In a non-git or uncommitted folder it
-  waits for the first unless you start it anyway, in which case neither result can be undone.
+- Every job works in the project folder itself. Two jobs in one folder run side by side: each says so once, and
+  neither can be undone, because Stolos cannot tell whose change is whose.
 - A passing check is as good as your tests. Stolos cannot know what they do not cover.
 - The rule that picks the result word is a small program written in Rattle, a research preview. A
   fresh clone uses the same rule in TypeScript until you build it: [docs/rattle.md](docs/rattle.md).

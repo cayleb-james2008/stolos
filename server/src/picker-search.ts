@@ -2,7 +2,7 @@
 import { logOffered } from "./picker-log.ts";
 import { pickForMessage, type PickOptions, type PickStore } from "./picker-sources.ts";
 import { isFollowUp, type Offered } from "./picker.ts";
-import { MemoryIndex, type IndexHit } from "./memory-index.ts";
+import { once } from "./run/heard.ts";
 import type { FleetEvent } from "./types.ts";
 import type { Shared } from "./run/shared.ts";
 
@@ -65,14 +65,9 @@ export function searchForRun(query: string, host: PickHost): string {
   }
 }
 
-/** Direct Tier-2 FTS5 search over vault, skills, lessons, and recent runs for API/UI callers. */
-export function searchIndex(index: MemoryIndex, query: string, limit = 8): IndexHit[] {
-  const clean = query.replace(/\s+/g, " ").trim().slice(0, 300);
-  return clean ? index.search(clean, { limit }) : [];
-}
-
 /** The newest request of the run that asks for something, not a short answer to it. */
-export function runWords(log: FleetEvent[]): string {
+export function runWords(all: FleetEvent[]): string {
+  const log = once(all);
   for (let i = log.length - 1; i >= 0; i--) {
     const ev = log[i]!;
     if (ev.type !== "user.message" && ev.type !== "turn.steered") continue;

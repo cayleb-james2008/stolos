@@ -1,7 +1,7 @@
-// What waits for him, how far the plan is, the crew roster with model/worktree chips, and live swarm board posts.
+// What waits for him, how far the plan is, the crew roster with model chips, and live swarm board posts.
 import { Check, GitBranch } from "lucide-react";
 import { AskCard } from "@/components/chat/AskCard";
-import { HelperEnd, helperLine } from "@/components/chat/FleetCard";
+import { HelperEnd, helperLine, helperStands, lineCut } from "@/components/chat/FleetCard";
 import { inferRank, RANK_META, RankAvatar, type AgentRank } from "@/components/avatar/RankAvatar";
 import { Badge } from "@/components/ui/Badge";
 import { Fold } from "@/components/ui/Fold";
@@ -9,10 +9,10 @@ import { Blocks, Chase } from "@/components/ui/Mark";
 import { timeAgo } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
-import { goal, helperList, liveLine, pendingAsks, planDone } from "@/lib/run-view";
+import { crewOrder, goal, liveLine, pendingAsks, planDone } from "@/lib/run-view";
 import { ticking } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
-import type { SwarmPost } from "@/lib/types";
+import type { Helper, PlanStep, SwarmPost } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { HelperDetail } from "./HelperDetail.tsx";
 
@@ -42,12 +42,25 @@ function PlanCard({ run }: { run: RunState }) {
   );
 }
 
-function Member({ name, role, model, branch, line, end, working, expanded, onClick }: {
+/** How far the helpers are, at a glance, drawn as the plan is. */
+function HelperCount({ helpers, over }: { helpers: Helper[]; over: boolean }) {
+  const steps: PlanStep[] = helpers.map((h) => ({ text: h.name, state: h.state === "done" ? "done" : h.state === "working" ? "doing" : "todo" }));
+  const words = planDone(steps) + " of " + helpers.length + " helpers done";
+  return (
+    <div className="space-y-1.5 px-2.5 pt-1 pb-1.5">
+      <p className="text-meta text-ink-2">{words}</p>
+      <Blocks plan={steps} over={over} label={words} />
+    </div>
+  );
+}
+
+function Member({ name, role, model, branch, line, cut = "block truncate", end, working, expanded, onClick }: {
   name: string;
   role?: string;
   model?: string;
   branch?: string;
   line: string;
+  cut?: string;
   end: React.ReactNode;
   working: boolean;
   expanded?: boolean;
@@ -57,18 +70,13 @@ function Member({ name, role, model, branch, line, end, working, expanded, onCli
     <>
       <RankAvatar name={name} role={role} working={working} />
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-1.5">
+        {/* One line, whatever the names are: the model's is the first to be cut. */}
+        <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate font-medium">{crewName(name)}</span>
           {role !== "coordinator" && <span className="shrink-0 text-xs text-ink-3">{RANK_META[inferRank(name, role)].label}</span>}
-          {model && <Badge tone="quiet" className="h-4.5 px-1.5">{model}</Badge>}
+          {model && <Badge tone="quiet" className="block h-4.5 min-w-0 shrink-[3] truncate px-1.5 leading-4.5">{model}</Badge>}
         </span>
-        <span className="block truncate text-meta text-ink-2">{line}</span>
-        {branch && (
-          <span className="mt-0.5 inline-flex max-w-full items-center gap-1 font-mono text-xs text-ink-3">
-            <GitBranch className="size-3 shrink-0 text-icon" aria-hidden="true" />
-            <span className="truncate">{branch}</span>
-          </span>
-        )}
+        <span className={cut + " text-meta text-ink-2"}>{line}</span>
       </span>
       {end}
     </>
@@ -118,37 +126,38 @@ function Nobody() {
 export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState; sessionId: string | null; selected: string | null; onSelect: (id: string | null) => void }) {
   const asks = pendingAsks(run);
   const now = useNow(run.running);
-  const helpers = helperList(run).sort((a, b) => Number(b.state === "working") - Number(a.state === "working"));
+  const helpers = crewOrder(run);
   if (!run.running && !run.items.length && !run.swarmPosts.length) return <Nobody />;
   return (
     <div className="space-y-3">
       {asks.map((a) => <AskCard key={a.id} ask={a} compact />)}
       {run.plan.length > 0 && <PlanCard run={run} />}
-      <section aria-label="Crew" className="card p-1.5">
-        <Member
+      <section aria-label="Crew" className="space-y-1">
+        {/* Where things stand, not something to click: only a helper opens, so only helpers stand on a card. */}
+        <div className="px-1.5"><Member
           name="coordinator"
           role="coordinator"
-          branch={run.worktree?.branch}
           working={run.running && !asks.length}
           line={liveLine(run) ?? "Standing by"}
           end={run.running ? <span className="nums shrink-0 text-ink-3">{ticking(now - run.turnStartedAt)}</span> : null}
-        />
-        {helpers.map((h) => (
+        /></div>
+        {helpers.length > 1 && <HelperCount helpers={helpers} over={!run.running} />}
+        {helpers.length > 0 && <div className="card p-1.5">{helpers.map((h) => (
           <div key={h.id}>
             <Member
               name={h.name}
               role={h.role}
-              model={h.model}
-              branch={h.worktreeBranch}
+              model={h.ran}
               working={h.state === "working"}
-              line={helperLine(h)}
+              line={selected === h.id ? helperStands(h) : helperLine(h)}
+              cut={selected === h.id ? undefined : lineCut(h)}
               end={<HelperEnd helper={h} now={now} />}
               expanded={selected === h.id}
               onClick={() => onSelect(selected === h.id ? null : h.id)}
             />
             <Fold open={selected === h.id && Boolean(sessionId)}>{() => <HelperDetail sessionId={sessionId!} helper={h} />}</Fold>
           </div>
-        ))}
+        ))}</div>}
       </section>
       {run.swarmPosts.length > 0 && <SwarmBoardCard posts={run.swarmPosts} />}
       {!run.running && !helpers.length && !run.swarmPosts.length && (

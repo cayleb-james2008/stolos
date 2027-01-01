@@ -1,4 +1,4 @@
-// All his tool servers: what each one offers, auto-trust for `fleet`, and Code-Mode token savings stats.
+// All his tool servers: what each one offers, and Code-Mode token savings stats.
 import fs from "node:fs";
 import path from "node:path";
 import type { Store } from "../store.ts";
@@ -13,9 +13,6 @@ export type ServerInfo = { name: string; title: string; use: ToolUse; tools: num
 
 /** A run does not wait longer than this for one that was never asked before. */
 const FIRST_MS = 4000;
-
-/** Trusted first-party local servers that default to `always` unless the user switches them to `ask`/`off`. */
-const AUTO_TRUSTED = new Set(["fleet"]);
 
 /** `chrome-devtools` as he would write it. */
 export const titleOf = (name: string): string =>
@@ -42,7 +39,7 @@ export class ToolServers {
   }
 
   use(name: string): ToolUse {
-    return this.store.toolUse(name) ?? (AUTO_TRUSTED.has(name) ? "always" : "ask");
+    return this.store.toolUse(name) ?? "ask";
   }
 
   /** What a run is told about: every server he has not switched off and that is known to work. */

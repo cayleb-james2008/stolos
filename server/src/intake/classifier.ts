@@ -1,5 +1,5 @@
-// Zero-FP Effort x Merge-Danger intake classifier: routes trivial tasks to Fast Path (0 skills, 0 Hindsight)
-// and substantive / vague / ambitious / 1-way-door asks to the Pro-Output Path.
+// Sorts each message by its size and by how hard it is to take back. A trivial one gets no skills and no memory
+// lookup; a bigger or vague one also gets the short task note from spec.ts.
 export type EffortLevel = "trivial" | "small" | "medium" | "large";
 export type MergeDanger = "two-way" | "one-way";
 

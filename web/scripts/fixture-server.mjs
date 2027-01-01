@@ -3,7 +3,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { BASE, standIn } from "./stand-ins.mjs";
+import { BASE, standIn, standInShell } from "./stand-ins.mjs";
 
 const WEB = path.join(import.meta.dirname, "..");
 const DIST = path.join(WEB, "dist");
@@ -21,6 +21,8 @@ function longEvents(count) {
   return out.slice(0, count);
 }
 
+const FILES = ["src/app.ts", "src/App.test.ts", "src/routes.ts", "docs/app-notes.md", "types.ts", "README.md"];
+
 export function fixtureServer() {
   const base = read("_base");
   const clients = new Set();
@@ -28,7 +30,7 @@ export function fixtureServer() {
 
   function use(name) {
     fixture = read(name);
-    projects = structuredClone(base.projects);
+    projects = structuredClone(fixture.projects ?? base.projects);
     const now = Date.now();
     const raw = fixture.generate ? longEvents(fixture.generate) : fixture.events;
     events = raw.map(([type, data], i) => ({
@@ -41,7 +43,7 @@ export function fixtureServer() {
     const rec = (id, projectId, title, status, age, extra = {}) => ({ id, projectId, title, status, createdAt: now - age * 1000, updatedAt: now - age * 1000, turns: 1, mode: "auto", model: "gpt-6-luna", ...extra });
     sessions = [
       rec("s1", "p1", fixture.title, fixture.status, 0, { turns: events.length ? 1 : 0, mode: fixture.mode || "auto", model: fixture.model || "gpt-6-luna", connection: fixture.connection || "chatgpt", effort: "high" }),
-      ...base.others.map((o) => rec(o.id, o.projectId, o.title, o.status, o.age)),
+      ...(fixture.others ?? base.others).map((o) => rec(o.id, o.projectId, o.title, o.status, o.age)),
     ];
     if (fixture.noProjects) {
       projects = [];
@@ -58,10 +60,14 @@ export function fixtureServer() {
     for (const c of connections) for (const u of c.usage || []) u.resetsAt = new Date(now + Number(u.resetsAt) * 1000).toISOString();
   }
 
+  const shell = standInShell();
   const send = (ev) => clients.forEach((res) => res.write("event: fleet\ndata: " + JSON.stringify(ev) + "\n\n"));
   function emit(type, data, sessionId = "s1") {
     const ev = { seq: (events.at(-1)?.seq || 0) + 1, at: Date.now(), sessionId, type, data };
     events.push(ev);
+    // As the real one: what it says about a run is what it answers with from then on.
+    if (type === "session.created") sessions.push(data.session);
+    if (type === "session.updated" && data.session) Object.assign(sessions.find((s) => s.id === data.session.id) ?? {}, data.session);
     send(ev);
   }
 
@@ -85,6 +91,12 @@ export function fixtureServer() {
       return method === "POST" ? { ok: true } : learned;
     }
     if (url.pathname === "/api/skills") return { skills: base.skills, commands: base.commands ?? [] };
+    // The real one ranks better; this is enough to drive the list.
+    if (p[0] === "projects" && p[2] === "files") {
+      const q = (url.searchParams.get("q") || "").toLowerCase();
+      const named = (f) => f.split("/").pop().toLowerCase().startsWith(q);
+      return { files: FILES.filter((f) => f.toLowerCase().includes(q)).sort((a, b) => named(b) - named(a)) };
+    }
     if (url.pathname === "/api/projects/for") {
       const text = (url.searchParams.get("text") || "").toLowerCase();
       const known = [...projects.map((x) => ({ name: x.name, path: x.path })), { name: "Kairos", path: "/home/you/Work/kairos" }];
@@ -119,6 +131,7 @@ export function fixtureServer() {
     if (url.pathname === "/api/fs/list") return { path: "/home/you", home: "/home/you", parent: null, dirs: ["Desktop", "Documents", "Work"].map((name) => ({ name, path: "/home/you/" + name })) };
     if (p[0] !== "sessions") return { ok: true };
     const [, id, action, name] = p;
+    if (action === "terminal") return shell.tell(name, body);
     if (!id) return { session: sessions[0] };
     if (method === "GET") {
       const session = sessions.find((s) => s.id === id);
@@ -134,14 +147,43 @@ export function fixtureServer() {
       if (action === "helpers") return { steps: base.helperSteps[decodeURIComponent(name)] || [] };
     }
     if (action === "attach") return { configOptions: base.config };
+    if (action === "again") {
+      const session = sessions.find((s) => s.id === id);
+      Object.assign(session, { updatedAt: Date.now() });
+      emit("session.updated", { session }, id);
+    }
+    if (action === "seen") {
+      const session = sessions.find((s) => s.id === id);
+      Object.assign(session, { unseen: false });
+      emit("session.updated", { session }, id);
+    }
+    // As the real server: a pick is on the run at once.
+    if (action === "model" || action === "config") {
+      const session = sessions.find((s) => s.id === id);
+      Object.assign(session, action === "model" ? body : { [body.configId]: body.value });
+      emit("session.updated", { session }, id);
+    }
     if (action === "open-port") return { port: body.port === 5199 ? server.address().port : null };
     if (action === "answer") emit("ask.done", { id: body.id, choice: body.choice, text: body.text, by: "you" });
     if (action === "prompt") {
       emit("user.message", { text: body.text, images: body.images }, id);
       emit("turn.started", { turnId: "t" + events.length }, id);
     }
-    if (action === "keep") emit("noted", { text: body.note, kept: true });
-    if (action === "steer") emit("user.message", { text: body.text }, id);
+    // As the real one: the run has the new model from now on.
+    if (action === "model") Object.assign(sessions.find((s) => s.id === id), { connection: body.connection, model: body.model, ...(body.effort ? { effort: body.effort } : {}) });
+    // As the real one: an addition gets its own name, and here it is taken at once.
+    if (action === "steer") {
+      const added = "add" + events.length;
+      emit("turn.steered", { text: body.text, id: added, images: body.images }, id);
+      emit("turn.taken", { ids: [added] }, id);
+    }
+    if (action === "takeback") emit("turn.withdrawn", { id: body.id }, id);
+    // As the real one: it says that it began, and answers when it is done.
+    if (action === "compact") {
+      emit("notice", { text: "Summing up the chat so it can go on.", tone: "info", about: "memory" }, id);
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      emit("notice", { text: "Summed up. It goes on from here.", tone: "info", about: "memory", summed: true }, id);
+    }
     if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" }, id);
     // As the real one: it answers when the check is over.
     if (action === "check") {
@@ -172,6 +214,7 @@ export function fixtureServer() {
       req.on("close", () => clients.delete(res));
       return;
     }
+    if (url.pathname.endsWith("/terminal/stream")) return shell.stream(req, res);
     if (url.pathname.startsWith("/api/")) {
       let text = "";
       for await (const chunk of req) text += chunk;

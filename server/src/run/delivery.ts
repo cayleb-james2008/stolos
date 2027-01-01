@@ -77,7 +77,7 @@ export class Delivery {
         await this.agent.ensure().catch(() => {});
         const worked = this.limit.worked();
         // Another engine has not seen any of it, not even the request.
-        const story = this.agent.story(worked);
+        const story = await this.agent.story(worked);
         const next = worked ? [{ type: "text", text: "The model was changed. Go on where you stopped." }] : blocks;
         return this.send(story ? [{ type: "text", text: story }, ...next] : next, stop, left);
       }
@@ -106,7 +106,13 @@ export class Delivery {
 
   /** Every steering message has been taken or refused. */
   async steered(): Promise<void> {
-    if (this.steers.length) await Promise.race([Promise.all(this.steers.splice(0)), pause(this.steerMs)]);
+    // One that waited for Fleet's note first is only handed to the engine then, and joins the list.
+    // They stay in the list until then, so that a second one who waits for them waits too.
+    while (this.steers.length) {
+      const now = [...this.steers];
+      await Promise.race([Promise.all(now), pause(this.steerMs)]);
+      this.steers = this.steers.filter((one) => !now.includes(one));
+    }
   }
 
   /** Ask fx to stop. False when it did not answer in time and has to be closed. */

@@ -154,32 +154,3 @@ test("removing a workspace through the API removes its runs and logs, and runs c
     server.close();
   }
 });
-
-test("a line kept for every agent goes through Fleet and is marked in its run", async () => {
-  const { runs, store, server, port } = await boot();
-  const prev = process.env.FLEET_IDE_FLEET_REPO;
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-repo-"));
-  const log = path.join(repo, "calls.log");
-  fs.mkdirSync(path.join(repo, "scripts"));
-  fs.writeFileSync(path.join(repo, "scripts", "lessons.py"), "import sys\nopen(" + JSON.stringify(log) + ", 'a').write('|'.join(sys.argv[1:]) + '\\n')\n");
-  process.env.FLEET_IDE_FLEET_REPO = repo;
-  try {
-    const p = store.addProject(repo);
-    store.addSession({ id: "ses_k", projectId: p.id, fxSessionId: null, title: "Old", createdAt: 1, updatedAt: 2, status: "idle", turns: 0 });
-    const post = (id: string, body: string) => request(port, "POST", "/api/sessions/" + id + "/keep", { headers: { host: "127.0.0.1:" + port, "content-type": "application/json" }, body });
-    for (const body of ["null", "{bad", "{}", JSON.stringify({ note: "  " }), JSON.stringify({ note: "x".repeat(700) })]) {
-      assert.equal((await post("ses_k", body)).status, 400, "body " + body.slice(0, 40));
-    }
-    assert.equal((await post("ses_none", JSON.stringify({ note: "a" }))).status, 404);
-    assert.equal((await post("ses_k", JSON.stringify({ note: "  check licences first  " }))).status, 200);
-    assert.equal(fs.readFileSync(log, "utf8"), "add|check licences first\n");
-    const marked = store.readCompactedEvents("ses_k").filter((e) => e.type === "noted").map((e) => e.data);
-    assert.deepEqual(marked, [{ text: "  check licences first  ", kept: true }]);
-  } finally {
-    if (prev === undefined) delete process.env.FLEET_IDE_FLEET_REPO;
-    else process.env.FLEET_IDE_FLEET_REPO = prev;
-    fs.rmSync(repo, { recursive: true, force: true });
-    runs.dispose();
-    server.close();
-  }
-});

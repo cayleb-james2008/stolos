@@ -3,8 +3,10 @@ import { boxStatus, type BoxSpec } from "../box.ts";
 import { forgetPorts } from "../box-port.ts";
 import { claudeEngine } from "../claude/launch.ts";
 import type { ConfigOption, SessionRec } from "../types.ts";
+import { helperKey } from "./helper-models.ts";
 import type { Engine } from "./engine.ts";
 import { handover } from "./handover.ts";
+import { fleetAgain } from "./fleet-note.ts";
 import { hostOf, keptForSession } from "../picker-search.ts";
 import { boxOf, controlOf, engineOf, fxEngine, otherService, serviceOf } from "./launch.ts";
 import { freshLogin } from "./login.ts";
@@ -34,6 +36,8 @@ export type AgentHandlers = {
 /** The engine of one run, fx or Claude Code, and everything it is started with. */
 export class Agent {
   engine: Engine | null = null;
+  /** The mode the engine that runs now was started with. A pick made since counts from the next message. */
+  startedIn: string | null = null;
   configOptions: ConfigOption[] = [];
   /** What of his memory and skills the running fx was given. */
   memory: (Loaded & { skills: number }) | null = null;
@@ -65,11 +69,10 @@ export class Agent {
     const rec = this.rec();
     const project = this.shared.store.getProject(rec.projectId);
     if (!project) throw new Error("Unknown project for this run");
-    const target = rec.worktree?.path && fs.existsSync(rec.worktree.path) ? rec.worktree.path : project.path;
     try {
-      return { ...project, path: fs.realpathSync(target) };
+      return { ...project, path: fs.realpathSync(project.path) };
     } catch {
-      throw Object.assign(new Error(folderGone(target)), { status: 409 });
+      throw Object.assign(new Error(folderGone(project.path)), { status: 409 });
     }
   }
 
@@ -92,8 +95,8 @@ export class Agent {
   }
 
   private launchKey(): string {
-    // Another service or isolated worktree means a fresh box root, so the engine restarts cleanly.
-    return [modeOf(this.rec()), this.boxed, otherService(this.rec()), engineOf(this.rec()), this.rec().worktree?.path ?? ""].join("|");
+    // Another service means a fresh box, so the engine restarts cleanly.
+    return [modeOf(this.rec()), this.boxed, otherService(this.rec()), engineOf(this.rec()), helperKey(engineOf(this.rec()), this.rec(), this.shared.connections)].join("|");
   }
 
   /** A running engine in the run's current mode; restarts and resumes it when the mode changed. */
@@ -112,7 +115,7 @@ export class Agent {
     // A login that cannot be renewed is reported on the turn that needs it.
     if (!otherService(rec)) await this.login().catch(() => {});
     const boxed = this.boxed;
-    const mode = modeOf(rec);
+    const mode = (this.startedIn = modeOf(rec));
     if (!boxed && mode !== "full-access" && !this.warnedNoBox) {
       this.warnedNoBox = true;
       this.handlers.emit("notice", { text: "The sealed box cannot start on this computer (" + boxStatus().missing.join("; ") + "), so Stolos will ask before each edit and command.", tone: "warn" });
@@ -176,7 +179,7 @@ export class Agent {
 
   /** For an engine that knows nothing of this run yet: what was said and done. `all`: also in the turn that runs now;
    *  otherwise that request follows by itself. */
-  story(all: boolean, turnId = ""): string | null {
+  async story(all: boolean, turnId = ""): Promise<string | null> {
     const rec = this.rec();
     if (!rec.untold) return null;
     const log = this.shared.events.eventsFor(this.sessionId);
@@ -189,7 +192,9 @@ export class Agent {
         kept = "";
       }
     }
-    return handover(used, kept);
+    const told = handover(used, kept);
+    const again = told ? await fleetAgain(this.shared, this.sessionId) : "";
+    return again ? told + "\n\n" + again : told;
   }
 
   /** The engine has had a message, and the story with it. */

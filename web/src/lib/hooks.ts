@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
@@ -32,10 +32,12 @@ export function useFocusKept(part: RefObject<HTMLElement | null>): void {
   });
 }
 
-/** Puts the cursor into the message box; on a phone only into the chat, where no keyboard comes up. */
+/** Puts the cursor at the end of the message box; on a phone only into the chat, where no keyboard comes up. */
 export function toMessageBox(): void {
   const box = window.matchMedia("(pointer: fine)").matches ? "textarea[aria-label=Message]" : "[aria-label=Conversation]";
-  document.querySelector<HTMLElement>(box)?.focus({ preventScroll: true });
+  const at = document.querySelector<HTMLElement>(box);
+  at?.focus({ preventScroll: true });
+  if (at instanceof HTMLTextAreaElement) at.setSelectionRange(at.value.length, at.value.length);
 }
 
 /** A value kept in this browser across reloads. */
@@ -48,13 +50,14 @@ export function useStored<T>(key: string, fallback: T): [T, (next: T) => void] {
       return fallback;
     }
   });
-  const set = (next: T) => {
+  // The same function for as long as the key is: what is handed this one is not made again with every render.
+  const set = useCallback((next: T) => {
     setValue(next);
     try {
       localStorage.setItem(key, JSON.stringify(next));
     } catch {
       /* private window: keep it for this page only */
     }
-  };
+  }, [key]);
   return [value, set];
 }

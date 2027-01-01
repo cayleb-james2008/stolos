@@ -96,3 +96,9 @@ export async function switchFallback(opts: {
   emit(why + ". No other free model could be used, so the run stopped.");
   return false;
 }
+
+/** A free model on a keyed service, from which a run may move to another free one. */
+export function freeElsewhere(rec: SessionRec): boolean {
+  const connection = serviceOf(rec);
+  return Boolean(rec.model && (connection === "opencode-go" ? /(-|:)free$/.test(rec.model) : connection === "openrouter" && rec.model.endsWith(":free")));
+}

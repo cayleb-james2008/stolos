@@ -1,11 +1,16 @@
 // Everything he can ask the server to do. A failure is said once, in plain words.
 import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { api, errText, NoAnswer, sessionUrl } from "@/lib/api";
+import { setDraft } from "@/lib/drafts";
+import { toMessageBox } from "@/lib/hooks";
+import { freeing } from "@/lib/freeing";
 import type { AppState, ConfigOption, ConnectionId, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 
 type Deps = {
   openId: string | null;
   running: MutableRefObject<boolean>;
+  /** The questions that wait for words of his, by id. */
+  asked: MutableRefObject<string[]>;
   open: (id: string | null) => Promise<void>;
   putSession: (s: SessionRec) => void;
   setState: Dispatch<SetStateAction<AppState | null>>;
@@ -13,12 +18,12 @@ type Deps = {
   setConfig: (c: ConfigOption[]) => void;
   /** Shows his message at once. What it returns is told how the sending went, null when no answer came, and says whether
    *  the server has it. */
-  say: (id: string, text: string, images: PromptImage[]) => (sent: boolean | null) => Promise<boolean>;
+  say: (id: string, text: string, images: PromptImage[], steer?: boolean) => (sent: boolean | null) => Promise<boolean>;
   stopping: (id: string, on: boolean) => void;
   onError: (text: string) => void;
 };
 
-export function useActions({ openId, running, open, putSession, setState, refresh, setConfig, say, stopping, onError }: Deps) {
+export function useActions({ openId, running, asked, open, putSession, setState, refresh, setConfig, say, stopping, onError }: Deps) {
   return useMemo(() => {
     /** Run a request; true when it worked. */
     const attempt = async (what: string, work: () => Promise<unknown>): Promise<boolean> => {
@@ -40,10 +45,14 @@ export function useActions({ openId, running, open, putSession, setState, refres
         await open(r.session.id);
       });
 
-    const deliver = async (id: string, clean: string, images: PromptImage[]): Promise<boolean> => {
-      const settle = say(id, clean, images);
+    const answer = (id: string, choice: string, text?: string) => post("Could not answer", "answer", { id, choice, ...(text ? { text } : {}) });
+    /** Questions he has answered, before the server says so. */
+    const answering = new Set<string>();
+    /** `steer`: added to the work that is running. */
+    const deliver = async (id: string, clean: string, images: PromptImage[], steer = false): Promise<boolean> => {
+      const settle = say(id, clean, images, steer);
       try {
-        await api(sessionUrl(id, "prompt"), { text: clean, ...(images.length ? { images } : {}) });
+        await api(sessionUrl(id, steer ? "steer" : "prompt"), { text: clean, ...(images.length ? { images } : {}) });
         return await settle(true);
       } catch (e) {
         if (await settle(e instanceof NoAnswer ? null : false)) return true;
@@ -56,12 +65,19 @@ export function useActions({ openId, running, open, putSession, setState, refres
       newRun,
       async send(text: string, images: PromptImage[]): Promise<boolean> {
         const clean = text.trim();
-        if (clean === "/compact") return post("Could not compact", "compact");
+        if (clean === "/compact") return openId ? freeing(openId, () => post("Could not sum up the chat", "compact", {}, openId)) : false;
         const rename = /^\/rename\s+(.+)$/.exec(clean);
         if (rename) return post("Could not rename", "rename", { title: rename[1] });
-        if (running.current) return post("Could not send", "steer", { text: clean });
         if (!openId) return false;
-        return deliver(openId, clean, images);
+        // What he says while a question waits is the answer to it. Words with a picture go as a message.
+        const question = images.length ? undefined : asked.current.find((id) => !answering.has(id));
+        if (question) {
+          answering.add(question);
+          const heard = await answer(question, "reply", clean);
+          if (!heard) answering.delete(question);
+          return heard;
+        }
+        return deliver(openId, clean, images, running.current);
       },
       /** Sends his first words to a run the start screen has just picked. */
       sendTo: (id: string, text: string, images: PromptImage[]): Promise<boolean> =>
@@ -75,7 +91,7 @@ export function useActions({ openId, running, open, putSession, setState, refres
         if (!(await post("Could not stop", "cancel"))) stopping(openId, false);
       },
       // Words of his own are the choice "reply".
-      answer: (id: string, choice: string, text?: string) => post("Could not answer", "answer", { id, choice, ...(text ? { text } : {}) }),
+      answer,
       undo: (turnId: string) => post("Could not undo", "undo", { turnId }),
       check: () => post("Could not run the check", "check"),
       /** A server the agent started answers only inside its box until its port is opened. */
@@ -104,7 +120,13 @@ export function useActions({ openId, running, open, putSession, setState, refres
             })
           : Promise.resolve(false),
       rename: (id: string, title: string) => post("Could not rename", "rename", { title }, id).then(() => refresh()),
-      compact: (id: string) => post("Could not compact", "compact", {}, id),
+      compact: (id: string) => freeing(id, () => post("Could not sum up the chat", "compact", {}, id)),
+      /** A message that still waits comes back into the box, before what stands there. */
+      async takeBack(id: string, add: string, text: string, images: PromptImage[] = []): Promise<void> {
+        if (!(await post("Could not take it back", "takeback", { id: add }, id))) return;
+        setDraft(id, (now) => ({ text: [text, now.text].filter(Boolean).join("\n"), images: [...images, ...now.images] }));
+        requestAnimationFrame(toMessageBox);
+      },
       remove: (id: string) =>
         attempt("Could not delete the run", async () => {
           await api(sessionUrl(id, "remove"), {});

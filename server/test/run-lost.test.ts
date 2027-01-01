@@ -153,11 +153,12 @@ test("another engine gets every word it has to act on", { skip }, async (t) => {
   await f.until(() => f.said(), "the work");
   run(f).agent.engine.steer = () => Promise.reject(new Error("not taken"));
   await f.runs.steer(f.id, long("THE-MIDDLE"));
-  f.runs.cancel(f.id);
+  // Closed, not stopped: after his Stop the words would go out by themselves.
+  await f.runs.close(f.id);
   await done;
   f.store.updateSession(f.id, { connection: undefined, model: undefined });
   await f.go("Go on.");
-  assert.match(sent(f).at(-1)!, new RegExp("going on without you[^]*" + WHY + "a a [^]*THE-MIDDLE[^]*\\nGo on\\."));
+  assert.match(sent(f).at(-1)!, new RegExp("going on without you[^]*" + WHY + "go [^\\n]*\\n\\na a [^]*THE-MIDDLE[^]*\\nGo on\\."));
   await f.go("Thanks.");
   assert.doesNotMatch(sent(f).at(-1)!, /THE-MIDDLE/);
 });

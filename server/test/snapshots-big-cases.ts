@@ -140,7 +140,8 @@ test("a folder with far too many files is refused in words, repositories inside 
   for (let i = 0; i < 9; i++) put(dir, "flat/" + i, "x\n");
   await assert.rejects(snaps.fits(path.join(dir, "flat")), /too many/);
   await snaps.fits(path.join(dir, "one"));
-  // A listing that takes too long says the same.
-  Object.assign(snaps.limits, { names: 100, listing: 1 });
+  // A listing that takes too long says the same. With this many files it takes longer than a millisecond on any computer.
+  for (let i = 0; i < 2000; i++) put(dir, "many/" + i, "");
+  Object.assign(snaps.limits, { names: 100_000, listing: 1 });
   await assert.rejects(snaps.fits(dir), /too many/);
 });

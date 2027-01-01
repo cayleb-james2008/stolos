@@ -21,6 +21,11 @@ test("stopped before it left: the next message brings it along, once", { skip },
   f.runs.cancel(f.id);
   await run(f).finished;
   assert.equal(sent(f).length, 1, "nothing has left");
+  // What he added went on by itself; a second Stop ends that too.
+  await new Promise((done) => setTimeout(done, 200));
+  f.runs.cancel(f.id);
+  await f.until(() => f.of("turn.ended").length === 3, "the end of that");
+  assert.equal(sent(f).length, 1, "it had not left either");
   await f.runs.prompt(f.id, "Third.");
   await new Promise((done) => setTimeout(done, 200));
   f.runs.cancel(f.id);
@@ -33,20 +38,6 @@ test("stopped before it left: the next message brings it along, once", { skip },
   assert.match(fourth!, /^\[Stolos, not the user\][^\n]*may not have reached you[^\n]*\n\nSecond\.\n\nAnd this\.\n\nThird\.\nFourth\./);
   assert.match(fifth!, /^Fifth\./);
   assert.deepEqual(f.of("notice"), [], "he stopped it himself, so there is nothing to tell him");
-});
-
-test("words that Stop overtook go along with the next message", { skip }, async (t) => {
-  const f = await claudeRun(t);
-  const done = f.go({ do: [{ say: "Working." }, { sleep: 60_000 }] });
-  await f.until(() => f.said(), "the work");
-  await f.runs.steer(f.id, "Use the blue one.");
-  await f.until(() => f.notes("steer").length, "his words");
-  f.runs.cancel(f.id);
-  await done;
-  await f.go("Go on.");
-  assert.match(sent(f).at(-1)!, /may not have reached you[^\n]*\n\nUse the blue one\.\nGo on\./);
-  await f.go("And now?");
-  assert.doesNotMatch(sent(f).at(-1)!, /blue/);
 });
 
 test("what he adds after Stop is his next message", { skip }, async (t) => {

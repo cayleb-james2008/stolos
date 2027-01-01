@@ -1,18 +1,13 @@
-// Regression tests (Part 1: Tests 1-5) for Cold Stranger findings: oss_scout, worktrees, wrap-up, /compact, helpers.
+// Regression tests (Part 1: Tests 1-5) for Cold Stranger findings: oss_scout, wrap-up, /compact, helpers.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runOssScout, vetLocalTarget } from "../src/intake/oss-scout.ts";
-import { familyOf } from "../src/run/routing.ts";
 import { sessionWrapUpHistory } from "../src/run/run-host.ts";
 import { executeWrapUp } from "../src/run/wrap-up.ts";
-import { createWorktree, removeWorktree } from "../src/run/worktrees.ts";
 import { fixture, skip } from "./run-harness.ts";
-
-const GIT_ENV = { PATH: process.env.PATH, HOME: os.homedir(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
 test("1. oss_scout strictly confines vetLocalTarget inside projectRoot and blocks outside dirs, symlinks, and .ssh", async (t) => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "stolos-oss-sec-")));
@@ -76,45 +71,7 @@ test("1. oss_scout strictly confines vetLocalTarget inside projectRoot and block
   assert.equal(symPkgText.includes("OUTSIDE_LEAK_CANARY_PKG_777"), false, "symlinked package.json must never leak");
 });
 
-test("2. Concurrent sessions isolate Session 2 edits strictly inside its worktree, never mutating main repo", { skip }, async (t) => {
-  const f = await fixture(t);
-  const wtRoot = path.join(f.root, "wts");
-  fs.mkdirSync(wtRoot, { recursive: true });
-  const prevWtRoot = process.env.STOLOS_WORKTREE_ROOT;
-  process.env.STOLOS_WORKTREE_ROOT = wtRoot;
-  let s2Id = "";
-  t.after(() => {
-    if (prevWtRoot === undefined) delete process.env.STOLOS_WORKTREE_ROOT;
-    else process.env.STOLOS_WORKTREE_ROOT = prevWtRoot;
-    const wt = s2Id ? f.store.getSession(s2Id)?.worktree : undefined;
-    if (wt) removeWorktree(f.project, wt, true);
-  });
-
-  // Ensure main repo has a real commit so git worktree isolation activates.
-  execFileSync("git", ["add", "-A"], { cwd: f.project, env: GIT_ENV });
-  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=t@local", "commit", "-qm", "base"], { cwd: f.project, env: GIT_ENV });
-
-  // Session 1 holds main repo open on an ask card.
-  const s1Turn = f.go({ do: [{ door: ["ask_him", { question: "Hold main repo?" }] }] });
-  const askCard = await f.until(() => f.of("ask").find((a) => a.kind === "question"), "session 1 ask card");
-
-  // Session 2 runs concurrently on the same project and writes from_s2.txt.
-  const s2 = await f.runs.create(f.projectId);
-  s2Id = s2.session.id;
-  await f.runs.prompt(s2Id, f.script({ do: [{ write: ["from_s2.txt", "only-in-worktree\n"] }] }));
-  await f.until(() => f.events.some((e) => e.sessionId === s2Id && e.type === "turn.ended"), "session 2 turn end");
-
-  const s2Rec = f.store.getSession(s2Id)!;
-  assert.ok(s2Rec.worktree?.path, "session 2 got an isolated worktree");
-  assert.equal(fs.existsSync(path.join(f.project, "from_s2.txt")), false, "main repo MUST stay untouched");
-  assert.equal(fs.readFileSync(path.join(s2Rec.worktree.path, "from_s2.txt"), "utf8"), "only-in-worktree\n");
-
-  // Release session 1 cleanly.
-  f.runs.answer(f.id, askCard.id, "reply", "done");
-  await s1Turn;
-});
-
-test("3 & 4. Wrap-up suppresses checks/splits, Turn-2 wrap-up merges Turn-1 proof, and /compact keeps [Continuity] + WRAP-UP PINNED", { skip }, async (t) => {
+test("3 & 4. Wrap-up suppresses checks/splits, Turn-2 wrap-up sees Turn-1 proof, and /compact keeps [Continuity] + WRAP-UP PINNED", { skip }, async (t) => {
   const f = await fixture(t);
   await f.go({ do: [{ write: ["a.js", "export const a = 1;\n"] }, { sh: "node --test" }] });
   // Mid-turn wrap up on a REAL file edit must NOT trigger a new stolos check.
@@ -138,102 +95,29 @@ test("3 & 4. Wrap-up suppresses checks/splits, Turn-2 wrap-up merges Turn-1 proo
   assert.match(sent, /WRAP-UP PINNED/, "compact must preserve WRAP-UP PINNED");
   assert.doesNotMatch(sent, /Split them across builder helpers now/, "follow-up after wrap-up must not spawn helper splits");
 
-  // Turn-2 wrap-up after Turn-1 VERIFIED check sees Turn-1 proof via sessionWrapUpHistory & merges worktree cleanly.
-  const wtRoot = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-wt-wrap-"));
-  t.after(() => fs.rmSync(wtRoot, { recursive: true, force: true }));
-  const repo = path.join(wtRoot, "repo");
-  fs.mkdirSync(repo, { recursive: true });
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo, env: GIT_ENV });
-  fs.writeFileSync(path.join(repo, "README.md"), "# base\n");
-  execFileSync("git", ["add", "README.md"], { cwd: repo, env: GIT_ENV });
-  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=t@local", "commit", "-qm", "init"], { cwd: repo, env: GIT_ENV });
-  const wt = createWorktree(repo, "ses_turn2_wrap", { rootDir: path.join(wtRoot, "wts") });
-  fs.writeFileSync(path.join(wt.path, "proven.txt"), "ok\n");
-  const hist = sessionWrapUpHistory(
-    [
-      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree1" } },
-      { seq: 2, at: 2, type: "changes", data: { turnId: "t1", to: "tree1", files: [{ path: "proven.txt", status: "added", added: 1, removed: 0, binary: false, size: 3 }] } },
-    ],
-    [],
-    [],
-  );
-  const ledger = executeWrapUp({ project: repo, worktree: wt, files: hist.files, checks: hist.checks });
-  assert.equal(ledger.merged, true, "Turn-2 wrap-up merges Turn-1 verified worktree");
-  assert.equal(fs.readFileSync(path.join(repo, "proven.txt"), "utf8"), "ok\n");
+  // A wrap-up calls only that proven which was checked after the last change. Turn-2 sees Turn-1's proof.
+  const passed = (turnId: string, to: string) => ({ type: "check", data: { turnId, when: "after", command: "npm test", state: "passed", exit: 0, to } });
+  const changed = (turnId: string, to: string, file: string) => ({ type: "changes", data: { turnId, to, files: [{ path: file, status: "added", added: 1, removed: 0, binary: false, size: 3 }] } });
+  const history = (events: { type: string; data: Record<string, unknown> }[], files: any[] = []) =>
+    sessionWrapUpHistory(events.map((e, i) => ({ seq: i + 1, at: i + 1, ...e })), files, []);
+  const proven = (h: ReturnType<typeof history>) => executeWrapUp(h).proven.filter((line) => line.startsWith("check passed"));
+  assert.deepEqual(proven(history([passed("t1", "tree1"), changed("t1", "tree1", "proven.txt")])), ["check passed: npm test"]);
+  // A pass from before the work never covers a failure after it.
+  const broken = history([
+    { type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "failed", exit: 1, to: "tree_bad" } },
+    { type: "check", data: { turnId: "t1", when: "before", command: "npm test", state: "passed", exit: 0 } },
+    changed("t1", "tree_bad", "broken.txt"),
+  ]);
+  assert.deepEqual(proven(broken), []);
+  // Nor does an old pass cover what was changed afterwards, in this turn or a later one.
+  const unchecked = { path: "unchecked.txt", status: "added", added: 1, removed: 0, binary: false, size: 5 };
+  assert.deepEqual(proven(history([passed("t1", "tree1"), changed("t1", "tree1", "proven.txt")], [unchecked])), []);
+  assert.deepEqual(proven(history([passed("t1", "tree1"), changed("t1", "tree1", "proven.txt"), changed("t2", "tree2", "unchecked.txt")])), []);
+  const both = history([passed("t1", "tree1"), changed("t1", "tree1", "part1.js"), passed("t2", "tree2"), changed("t2", "tree2", "part2.js")]);
+  assert.deepEqual(proven(both), ["check passed: npm test"]);
 
-  // Round-2 data safety (a): Turn-1 FAILED with baseline when:"before" pass must NEVER auto-merge broken worktree.
-  const wtFail = createWorktree(repo, "ses_turn2_fail", { rootDir: path.join(wtRoot, "wts") });
-  fs.writeFileSync(path.join(wtFail.path, "broken.txt"), "bad\n");
-  const failHist = sessionWrapUpHistory(
-    [
-      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "failed", exit: 1, to: "tree_bad" } },
-      { seq: 2, at: 2, type: "check", data: { turnId: "t1", when: "before", command: "npm test", state: "passed", exit: 0 } },
-      { seq: 3, at: 3, type: "changes", data: { turnId: "t1", to: "tree_bad", files: [{ path: "broken.txt", status: "added", added: 1, removed: 0, binary: false, size: 4 }] } },
-    ],
-    [],
-    [],
-  );
-  const failLedger = executeWrapUp({ project: repo, worktree: wtFail, files: failHist.files, checks: failHist.checks });
-  assert.equal(failLedger.merged, false, "baseline when:'before' pass must NEVER overwrite 'after' failure");
-  assert.equal(fs.existsSync(path.join(repo, "broken.txt")), false, "broken worktree must NOT merge into main");
-  removeWorktree(repo, wtFail, true);
-
-  // Round-2 data safety (b): Turn-1 VERIFIED + Turn-2 unchecked broken edit must NEVER merge via stale Turn-1 pass.
-  const wtStale = createWorktree(repo, "ses_turn2_stale", { rootDir: path.join(wtRoot, "wts") });
-  fs.writeFileSync(path.join(wtStale.path, "unchecked.txt"), "bad2\n");
-  const staleTurn2 = sessionWrapUpHistory(
-    [
-      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree1" } },
-      { seq: 2, at: 2, type: "changes", data: { turnId: "t1", to: "tree1", files: [{ path: "proven.txt", status: "added", added: 1, removed: 0, binary: false, size: 3 }] } },
-    ],
-    [{ path: "unchecked.txt", status: "added", added: 1, removed: 0, binary: false, size: 5 }],
-    [],
-  );
-  const staleLedger = executeWrapUp({ project: repo, worktree: wtStale, files: staleTurn2.files, checks: staleTurn2.checks });
-  assert.equal(staleLedger.merged, false, "Turn-2 unchecked edit must NOT merge via stale Turn-1 check");
-  assert.equal(fs.existsSync(path.join(repo, "unchecked.txt")), false);
-
-  // Round-2 data safety (c): Turn-1 VERIFIED -> Turn-2 unchecked changes -> Turn-3 wrap up must also stay unmerged.
-  const staleTurn3 = sessionWrapUpHistory(
-    [
-      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree1" } },
-      { seq: 2, at: 2, type: "changes", data: { turnId: "t1", to: "tree1", files: [{ path: "proven.txt", status: "added", added: 1, removed: 0, binary: false, size: 3 }] } },
-      { seq: 3, at: 3, type: "changes", data: { turnId: "t2", to: "tree2", files: [{ path: "unchecked.txt", status: "added", added: 1, removed: 0, binary: false, size: 5 }] } },
-    ],
-    [],
-    [],
-  );
-  assert.equal(staleTurn3.checks.length, 0, "later turn changes must invalidate earlier turn checks");
-  removeWorktree(repo, wtStale, true);
-
-  // Round-3 data safety (d): 2-turn verified worktree (Turn 1 part1.js -> Turn 2 part2.js -> Turn 3 wrap up) MUST merge both!
-  const wtMulti = createWorktree(repo, "ses_multi_verified", { rootDir: path.join(wtRoot, "wts") });
-  fs.writeFileSync(path.join(wtMulti.path, "part1.js"), "export const p1 = 1;\n");
-  fs.writeFileSync(path.join(wtMulti.path, "part2.js"), "export const p2 = 2;\n");
-  const multiHist = sessionWrapUpHistory(
-    [
-      { seq: 1, at: 1, type: "check", data: { turnId: "t1", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree1" } },
-      { seq: 2, at: 2, type: "changes", data: { turnId: "t1", to: "tree1", files: [{ path: "part1.js", status: "added", added: 1, removed: 0, binary: false, size: 21 }] } },
-      { seq: 3, at: 3, type: "check", data: { turnId: "t2", when: "after", command: "npm test", state: "passed", exit: 0, to: "tree2" } },
-      { seq: 4, at: 4, type: "changes", data: { turnId: "t2", to: "tree2", files: [{ path: "part2.js", status: "added", added: 1, removed: 0, binary: false, size: 21 }] } },
-    ],
-    [],
-    [],
-  );
-  assert.equal(multiHist.checks.length, 1, "Turn-2 verified check must survive Turn-1 changes");
-  assert.equal(multiHist.checks[0]!.exit, 0);
-  const multiLedger = executeWrapUp({ project: repo, worktree: wtMulti, files: multiHist.files, checks: multiHist.checks });
-  assert.equal(multiLedger.merged, true, "2-turn verified worktree must merge cleanly");
-  assert.equal(fs.readFileSync(path.join(repo, "part1.js"), "utf8"), "export const p1 = 1;\n");
-  assert.equal(fs.readFileSync(path.join(repo, "part2.js"), "utf8"), "export const p2 = 2;\n");
-
-  // Round-3 data safety (e): Same-turn stale check (write valid -> pass -> write BROKEN -> mid-turn wrap up) MUST NOT merge!
+  // The same within one turn: a good edit, a pass, a broken edit, then "wrap up".
   const fSame = await fixture(t);
-  execFileSync("git", ["add", "-A"], { cwd: fSame.project, env: GIT_ENV });
-  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=t@local", "commit", "-qm", "base"], { cwd: fSame.project, env: GIT_ENV });
-  const wtSame = createWorktree(fSame.project, fSame.id, { rootDir: path.join(fSame.root, "wts") });
-  t.after(() => removeWorktree(fSame.project, wtSame, true));
-  fSame.store.updateSession(fSame.id, { worktree: wtSame });
   await fSame.runs.prompt(fSame.id, fSame.script({
     do: [
       { write: ["value.js", 'export const value = "good"; // ok\n'] },
@@ -245,14 +129,11 @@ test("3 & 4. Wrap-up suppresses checks/splits, Turn-2 wrap-up merges Turn-1 proo
   await fSame.until(() => fSame.of("check").some((c) => c.state === "passed"), "same-turn passing check");
   await fSame.runs.steer(fSame.id, "please wrap up now");
   await fSame.until(() => fSame.of("turn.ended").length >= 1, "same-turn wrap-up end");
-  assert.equal(fs.readFileSync(path.join(wtSame.path, "value.js"), "utf8"), 'export const value = "BROKEN_SAME_TURN";\n');
+  assert.equal(fSame.read("value.js"), 'export const value = "BROKEN_SAME_TURN";\n');
   assert.equal(fSame.of("result").at(-1)?.word, "UNCHECKED");
-  const sameWrap = fSame.of("wrapup.done").at(-1);
-  assert.equal(sameWrap?.merged, false, "same-turn stale check before later edit must NEVER auto-merge");
-  assert.equal(fs.readFileSync(path.join(fSame.project, "value.js"), "utf8"), 'export const value = "good";\n');
+  assert.deepEqual(fSame.of("wrapup.done").at(-1)?.proven.filter((line: string) => line.startsWith("check passed")), []);
 });
-
-test("5. Run passes live authorModel into Helpers for cross-family reviewer routing", { skip }, async (t) => {
+test("5. A helper the engine has said nothing about is shown with no model", { skip }, async (t) => {
   const f = await fixture(t);
   f.store.updateSession(f.id, { connection: "claude", model: "claude-opus-4-6" });
   const runInst = (f.runs as any).run(f.id);
@@ -261,6 +142,6 @@ test("5. Run passes live authorModel into Helpers for cross-family reviewer rout
     started: true, finished: false, output: "",
   });
   const helperEv = f.of("helper").find((h) => h.name === "cold-rev");
-  assert.ok(helperEv?.model, "helper emitted with routed model");
-  assert.notEqual(familyOf(helperEv.model), "anthropic", `expected cross-family model vs claude-opus-4-6, got ${helperEv.model}`);
+  assert.ok(helperEv, "helper emitted");
+  assert.equal(helperEv.ran, undefined);
 });

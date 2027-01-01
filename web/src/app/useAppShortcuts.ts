@@ -1,8 +1,14 @@
-// App-wide keyboard shortcuts: palette, workspace drawers, and Escape to close an active drawer.
+// App-wide keyboard shortcuts: the palette, the side's tabs, and Escape from inside the side back to the message box.
 import { useEffect } from "react";
-import type { DrawerId } from "@/lib/types";
+import { MODEL_MENU } from "../components/chat/picker-place.ts";
+import { toMessageBox } from "../lib/hooks.ts";
+import type { SideTab } from "@/lib/types";
+import { cycle } from "./shortcuts.ts";
+import { useWords } from "./words.ts";
 
-export type ShortcutAction = "palette" | "close-drawer" | DrawerId;
+/** What the screen does itself; the keys that need the run list, the pickers or the run. */
+export type Move = "new-run" | "run-list" | "previous" | "next" | "stop";
+export type ShortcutAction = "palette" | "models" | "leave-side" | "effort" | "mode" | Move | Extract<SideTab, "files" | "terminal" | "preview" | "changes">;
 
 export type KeyLike = {
   key: string;
@@ -13,46 +19,53 @@ export type KeyLike = {
   altKey: boolean;
 };
 
-export function matchShortcut(e: KeyLike, drawerOpen: boolean): ShortcutAction | null {
+export function matchShortcut(e: KeyLike, inSide: boolean): ShortcutAction | null {
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
-  if (e.altKey) return null;
-  if (mod && !e.shiftKey && key === "k") return "palette";
-  if (mod && e.shiftKey && key === "p") return "palette";
-  if (mod && !e.shiftKey && key === "b") return "files";
-  if (mod && !e.shiftKey && (key === "`" || e.code === "Backquote")) return "terminal";
-  if (mod && e.shiftKey && key === "g") return "git";
-  if (!mod && !e.shiftKey && e.key === "Escape" && drawerOpen) return "close-drawer";
-  return null;
+  if (e.altKey) return mod || e.shiftKey ? null : key === "arrowup" ? "previous" : key === "arrowdown" ? "next" : null;
+  if (!mod) return !e.shiftKey && e.key === "Escape" && inSide ? "leave-side" : null;
+  // With Shift the sign on the key is another one, so the key itself is asked.
+  if (e.code === "Period" || key === ".") return "mode";
+  if (e.shiftKey) {
+    return ({ p: "palette", f: "palette", g: "changes", s: "new-run", d: "effort", b: "run-list" } as const)[key as "p"] ?? null;
+  }
+  if (key === "'" || e.code === "Quote") return "models";
+  if (key === "`" || e.code === "Backquote") return "terminal";
+  return ({ k: "palette", b: "files", g: "stop" } as const)[key as "k"] ?? null;
 }
 
 export function useAppShortcuts({
   onSearch,
-  onDrawer,
-  onCloseDrawer,
-  drawerOpen,
+  onTab,
+  moves,
 }: {
   onSearch: () => void;
-  onDrawer: (id: DrawerId) => void;
-  onCloseDrawer: () => void;
-  drawerOpen: boolean;
+  onTab: (tab: SideTab) => void;
+  moves: { current: Record<Move, () => void> | null };
 }) {
+  useWords();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const action = matchShortcut(e, drawerOpen);
+      const action = matchShortcut(e, e.target instanceof Element && Boolean(e.target.closest(".beside")));
       if (!action) return;
-      if (action === "close-drawer") {
-        // Leave Escape to open modal dialogs, popover menus, or the slash command list.
-        if (document.querySelector("dialog[open], :popover-open, #slash")) return;
+      if (action === "leave-side") {
+        // Leave Escape to an open dialog or menu, and to whatever in the side has already answered it.
+        if (e.defaultPrevented || document.querySelector("dialog[open], :popover-open")) return;
         e.preventDefault();
-        onCloseDrawer();
+        toMessageBox();
         return;
       }
       e.preventDefault();
-      if (action === "palette") onSearch();
-      else onDrawer(action);
+      if (action === "models") {
+        if (!document.querySelector("dialog[open]")) document.getElementById(MODEL_MENU)?.togglePopover();
+      } else if (action === "palette") onSearch();
+      else if (action === "files" || action === "terminal" || action === "preview" || action === "changes") onTab(action);
+      // A dialog that is open has his attention; nothing behind it changes.
+      else if (document.querySelector("dialog[open]")) return;
+      else if (action === "effort" || action === "mode") cycle(action);
+      else moves.current?.[action]();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onSearch, onDrawer, onCloseDrawer, drawerOpen]);
+  }, [onSearch, onTab, moves]);
 }

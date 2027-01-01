@@ -27,7 +27,26 @@ put("package.json", JSON.stringify({ type: "module", scripts: { test: "node --te
 put("value.js", 'export const value = "bad";\n');
 put("value.test.js", 'import test from "node:test";\nimport assert from "node:assert";\nimport { value } from "./value.js";\ntest("value is good", () => assert.equal(value, "good"));\n');
 put(".gitignore", ".fake-fx/\n");
-execFileSync("git", ["init", "-q"], { cwd: project });
+put("index.html", "<h1>Shop</h1>");
+// A page as a dev server serves one: it keeps things in localStorage and takes news over a websocket.
+put("dev-server.js", `
+import { createServer } from "node:http";
+import { createHash } from "node:crypto";
+const page = \`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shop</title>
+<h1>from the terminal</h1><button onclick="localStorage.n = +(localStorage.n || 0) + 1; count.textContent = localStorage.n">Add one</button>
+<p>Added <b id="count"></b> times</p><p id="news">waiting</p>
+<script>count.textContent = localStorage.n || 0; new WebSocket("ws://" + location.host).onmessage = (e) => (news.textContent = e.data);</script>\`;
+const server = createServer((q, r) => r.writeHead(200, { "content-type": "text/html" }).end(page));
+server.on("upgrade", (q, socket) => {
+  const accept = createHash("sha1").update(q.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+  socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: " + accept + "\\r\\n\\r\\n");
+  let n = 0;
+  const tick = setInterval(() => { const text = Buffer.from("hot update " + ++n); socket.write(Buffer.concat([Buffer.from([129, text.length]), text])); }, 300);
+  socket.on("close", () => clearInterval(tick));
+  socket.on("error", () => {});
+});
+server.listen(Number(process.argv[2]), "127.0.0.1");
+`);execFileSync("git", ["init", "-q"], { cwd: project });
 // The box shows the engine only where a real fx would be installed.
 const engine = path.join(home, ".local", "bin", "fx");
 fs.mkdirSync(path.dirname(engine), { recursive: true });
@@ -206,11 +225,62 @@ try {
     execFileSync("pgrep", ["-f", "listen\\(" + at]);
     // A box can be reached from outside only with a newer passt, which brings pesto.
     if (!["/usr/bin/pesto", "/usr/local/bin/pesto"].some((p) => fs.existsSync(p))) return;
-    const [popup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
-    await popup.getByText("the page itself").waitFor();
-    await popup.close();
+    await link.click();
+    await page.frameLocator('iframe[title="Live preview"]').frameLocator("iframe").getByText("the page itself").waitFor();
   });
-  assert.deepEqual(errors, []);
+  await step("a server he starts in the terminal outlives a look elsewhere", async () => {
+    const at = 30_000 + Math.floor(Math.random() * 10_000);
+    const terminal = page.getByRole("log", { name: "Terminal output" });
+    const command = page.getByRole("textbox", { name: "Terminal command" });
+    // A line of its own, not the words inside the command he typed.
+    const printed = (word) => page.waitForFunction((word) => new RegExp("^" + word, "m").test(document.querySelector('[role="log"][aria-label="Terminal output"]')?.innerText ?? ""), word);
+    // Wide enough that the side stands beside the page, so that the list can be clicked while it is open.
+    await page.setViewportSize({ width: 1700, height: 1000 });
+    const show = page.getByRole("button", { name: /Show the side panel/ });
+    if (await show.isVisible()) await show.click();
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+    await page.getByText("Ready", { exact: true }).waitFor();
+    await command.fill("node dev-server.js " + at + " >/dev/null 2>&1 & (sleep 2; echo printed-while-away) & sleep 0.5; echo started-it");
+    await command.press("Enter");
+    await printed("started-it");
+    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/ }).first().click();
+    await see(/Undone: 1 file put back/);
+    await page.waitForTimeout(2500);
+    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/ }).first().click();
+    await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+    await printed("printed-while-away");
+    const said = await terminal.innerText();
+    assert.match(said, /\$ node dev-server/, "the command he typed is gone");
+    assert.equal(said.match(/^started-it/gm).length, 1, "the output is there twice");
+    assert.doesNotMatch(said, /A new shell started here/);
+    if (["/usr/bin/pesto", "/usr/local/bin/pesto"].some((p) => fs.existsSync(p))) {
+      await page.getByRole("tab", { name: "Preview", exact: true }).click();
+      await page.getByRole("textbox", { name: "Address of a page" }).fill("localhost:" + at);
+      await page.getByRole("button", { name: "Load" }).click();
+      // It stands in the side, beside the chat, and works as it would in a window.
+      const inside = page.frameLocator('iframe[title="Live preview"]').frameLocator("iframe");
+      await inside.getByRole("heading", { name: "from the terminal" }).waitFor();
+      await inside.getByRole("button", { name: "Add one" }).click();
+      await inside.getByText("Added 1 times").waitFor();
+      await inside.getByText(/hot update [2-9]/).waitFor();
+      await page.getByRole("button", { name: "Reload preview" }).click();
+      await inside.getByText("Added 1 times").waitFor();
+      if (PICTURES) {
+        await inside.getByText(/hot update/).waitFor();
+        await page.screenshot({ path: path.join(PICTURES, "preview-wide.png") });
+        await page.setViewportSize({ width: 390, height: 844 });
+        // On a phone the side lies over the chat, and is opened there.
+        await page.getByRole("button", { name: /Show the side panel/ }).click();
+        await inside.getByText(/hot update/).waitFor();
+        await page.screenshot({ path: path.join(PICTURES, "preview-phone.png") });
+        await page.setViewportSize({ width: 1700, height: 1000 });
+      }
+      await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+    }
+    await page.getByRole("button", { name: "Stop terminal" }).click();
+    await page.getByText("Stopped", { exact: true }).waitFor();
+  });  assert.deepEqual(errors, []);
   console.log("All steps passed.");
 } catch (e) {
   process.exitCode = 1;

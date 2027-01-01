@@ -70,6 +70,7 @@ test("Stop ends the command and drops what was still waiting", { skip }, async (
   assert.equal(f.notes("interrupt")[0].cancel_queued, true);
   assert.equal(f.cards()[0].content[0].content.text, "Stopped before it finished.");
   assert.deepEqual(end.unheard, ["Wait for this."]);
+  await f.until(() => f.of("turn.ended").length === 2, "the words sent on by themselves");
   const next = await f.go({ do: [{ say: "Still here." }] });
   assert.equal(next.end.stopReason, "end_turn");
   assert.equal(f.notes("start").length, 1, "the same Claude goes on");
@@ -181,7 +182,7 @@ test("signed out: he is told where to sign in, once and in plain words", { skip 
   const f = await claudeRun(t);
   const { result } = await f.go({ do: [{ refuse: { error: "authentication_failed", text: "OAuth token has expired" } }] });
   assert.equal(result.word, "STOPPED");
-  assert.match(result.line, /^Claude Code is signed out\. Run `claude` in a terminal/);
+  assert.match(result.line, /^Claude is signed out\. Open a terminal, type claude, press Enter and sign in there\. Then send your message again\./);
   assert.equal(result.limit, undefined);
   assert.equal(f.said(), "");
 });
@@ -190,7 +191,7 @@ test("summing up says so, or why it did not work", { skip }, async (t) => {
   const f = await claudeRun(t);
   await f.go({ do: [{ say: "Hi." }] });
   await f.runs.compact(f.id);
-  assert.equal(f.of("notice").at(-1).text, "Context compacted.");
+  assert.equal(f.of("notice").at(-1).text, "Summed up. It goes on from here.");
   f.put(".fake-fx/no-compact", "");
   await assert.rejects(f.runs.compact(f.id), /^Error: There is nothing to sum up yet\.$/);
   assert.equal(f.said(), "Hi.");

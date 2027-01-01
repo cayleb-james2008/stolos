@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Update the live Stolos daemon on 127.0.0.1:4780 to current main.
-# Refuses while a run is working. Pulls main (fast-forward only), rebuilds the proved Rattle binary
-# (core/build/stolos-core) and the web screen, restarts the daemon and checks its health. If anything
+# Refuses while a run is working. Pulls main (fast-forward only), builds the screen, restarts the daemon and checks
+# its health. The proved Rattle core (core/build/stolos-core) stays as it is while its source is the same. If anything
 # fails after the pull, the previous commit and builds are put back (and restarted if needed).
 set -euo pipefail
 
 REPO="${STOLOS_DIR:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
 PORT="${FLEET_IDE_PORT:-4780}"
 URL="http://127.0.0.1:${PORT}"
+CORE="core/build/stolos-core"
 TMPDIR="${TMPDIR:-$HOME/Work/scratch/tmp}"
 export TMPDIR
 BUILD_OPTIONS="${NODE_OPTIONS:---max-old-space-size=4096}"
@@ -16,6 +17,19 @@ unset NODE_OPTIONS # the daemon must not inherit the build's heap setting
 fail() {
   echo "update-live: ERROR: $*" >&2
   exit 1
+}
+
+# The proof needs a compiler few computers have, so it is asked for only when the core's own source changed. Where there
+# is no proved core, or a changed one cannot be proved, the same rules in TypeScript answer (docs/rattle.md).
+keep_or_prove_core() {
+  if [ ! -f "$CORE" ]; then
+    echo "update-live: no proved core on this computer; the TypeScript rules answer"
+  elif git diff --quiet "$old" HEAD -- core/rattle/src; then
+    echo "update-live: the core has not changed; the proved one stays"
+  elif ! NODE_OPTIONS="$BUILD_OPTIONS" npm run core:prove; then
+    rm -f "$CORE"
+    echo "update-live: warning: the changed core could not be proved here; the TypeScript rules answer until it is" >&2
+  fi
 }
 
 refuse_if_busy() {
@@ -33,7 +47,7 @@ healthy() {
   expected="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("package.json","utf8")).version)')" || return 1
   health="$(curl -fsS --max-time 10 "${URL}/api/health")" || { echo "update-live: health check failed on port ${PORT}" >&2; return 1; }
   printf '%s' "$health" | node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>{const h=JSON.parse(t);
-    if(h.ok!==true||h.version!==process.argv[1]||h.core?.exists===false){console.error("update-live: unhealthy: "+t);process.exit(1)}})' "$expected" || return 1
+    if(h.ok!==true||h.version!==process.argv[1]||(process.argv[2]&&h.core?.exists===false)){console.error("update-live: unhealthy: "+t);process.exit(1)}})' "$expected" "$([ ! -f "$CORE" ] || echo core)" || return 1
   printf '%s\n' "$health"
 }
 
@@ -97,10 +111,9 @@ main() {
   NODE_OPTIONS="$BUILD_OPTIONS" npm --prefix web ci --no-audit --no-fund || fail "web dependency install failed"
   echo "update-live: building web screen"
   NODE_OPTIONS="$BUILD_OPTIONS" npm --prefix web run build || fail "web build failed"
-  echo "update-live: building the proved Rattle binary"
-  NODE_OPTIONS="$BUILD_OPTIONS" npm run core:prove || fail "proved core build failed"
-  local hash
-  hash="$(sha256sum core/build/stolos-core | awk '{print $1}')" || fail "could not hash core/build/stolos-core"
+  keep_or_prove_core
+  local hash="none"
+  [ ! -f "$CORE" ] || hash="$(sha256sum "$CORE" | awk '{print $1}')" || fail "could not hash $CORE"
 
   refuse_if_busy # a run may have started during the build
   echo "update-live: restarting daemon"

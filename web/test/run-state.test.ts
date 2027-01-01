@@ -35,6 +35,15 @@ test("tool calls between two answers make one work line", () => {
   assert.equal(goal(s), "Fix the date bug");
 });
 
+test("an old run does not open with the engine's start-up warnings", () => {
+  const s = reduceEvents([
+    ...start(),
+    ev("message.delta", { role: "agent", messageId: "w", text: 'skill discovery warning: candidate "/a" was skipped because its link is broken' }),
+    ev("message.delta", { role: "agent", messageId: "m1", text: "I'll fix it." }),
+  ]);
+  assert.deepEqual(s.items.map((i) => (i.kind === "agent" ? i.text : i.kind)), ["you", "I'll fix it."]);
+});
+
 test("pictures a tool sent join the work line they came from", () => {
   const s = reduceEvents([
     ...start(),
@@ -249,9 +258,9 @@ test("unknown events are ignored and old logs still open", () => {
   assert.deepEqual(s.items.map((i) => i.kind), ["you", "you", "result"]);
 });
 
-test("a line written down is said once, and kept later without a second line", () => {
+test("a line written down is said once, also in an old log that says it again", () => {
   const s = reduceEvents([...start(), ev("noted", { text: "Use TZ=UTC.", where: "harbor.md" }), ev("noted", { text: "Use TZ=UTC.", kept: true }), ev("noted", { text: " " })]);
-  assert.deepEqual(s.noted, [{ text: "Use TZ=UTC.", where: "harbor.md", kept: true }]);
+  assert.deepEqual(s.noted, [{ text: "Use TZ=UTC.", where: "harbor.md" }]);
   assert.deepEqual(s.items.filter((i) => i.kind === "notice").map((i) => i.kind === "notice" && i.text), ["Written down in harbor.md for next time: Use TZ=UTC."]);
 });
 
@@ -304,4 +313,34 @@ test("plain words for work", () => {
   assert.equal(duration(1400), "1 s");
   assert.equal(stepWords(steps[0], true), "Reading a");
   assert.equal(stepWords(steps[3], false), "Ran npm test");
+});
+
+test("what he adds stands there at once, waits until it is taken, and stands once after Stop sent it on", () => {
+  const own = (type: string, data: object = {}): FleetEvent => ({ seq: 0, at: 9000, type, data });
+  const working = reduceEvents([...start(), ev("tool.call", { tool: tool("a", "read", { path: "a" }, "in_progress") })]);
+  const yours = (s: ReturnType<typeof emptyRun>) => s.items.flatMap((i) => (i.kind === "you" ? [[i.text.split("\n")[0], Boolean(i.waits)]] : []));
+  const said = applyEvents(working, [own("sent", { text: "Cart", images: [], steer: true }), own("sent", { text: "Frost", images: [], steer: true })]);
+  assert.deepEqual(yours(said).slice(1), [["Cart", true], ["Frost", true]]);
+  assert.equal(said.plan, working.plan, "nothing else changes");
+  assert.deepEqual(yours(applyEvents(said, [own("unsent", { text: "Cart" })])).slice(1), [["Frost", true]]);
+  const there = applyEvents(said, [ev("turn.steered", { text: "Cart", id: "a1" }), ev("turn.steered", { text: "Frost", id: "a2" })]);
+  assert.deepEqual(yours(there).slice(1), [["Cart", true], ["Frost", true]], "once each");
+  assert.deepEqual(yours(applyEvents(there, [ev("turn.taken", { ids: ["a1"] })])).slice(1), [["Cart", false], ["Frost", true]]);
+  const after = applyEvents(there, [ev("turn.ended", { stopReason: "cancelled" }), ev("user.message", { text: "Cart\n\nFrost", again: ["a1", "a2"] }), ev("turn.started", { turnId: "t2" })]);
+  assert.deepEqual(yours(after), [["Fix the date bug", false], ["Cart", false]]);
+  // Tools that report late still find their row.
+  const late = applyEvents(after, [ev("tool.update", { tool: tool("a", "read", { path: "a" }) })]);
+  assert.deepEqual(late.items.map((i) => i.kind), after.items.map((i) => i.kind));
+});
+
+test("an old log, which never says what was taken, marks nothing", () => {
+  const s = reduceEvents([...start(), ev("turn.steered", { text: "Cart" })]);
+  assert.ok(s.items.every((i) => i.kind !== "you" || !i.waits));
+});
+test("only the newest line about one setting stands, and none when two changes cancel out", () => {
+  const line = (text: string) => ev("notice", { text, tone: "info", about: "mode" });
+  const said = (events: FleetEvent[]) => reduceEvents(events).items.flatMap((i) => (i.kind === "notice" ? [i.text] : []));
+  const before = [...start(), line("Ask first starts next."), line("Whole computer starts next.")];
+  assert.deepEqual(said(before), ["Whole computer starts next."]);
+  assert.deepEqual(said([...before, line("")]), []);
 });

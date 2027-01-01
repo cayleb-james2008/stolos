@@ -1,11 +1,12 @@
 // Empty state before any run is open: live project auto-routing, immediate pickers, and clean zero-project start.
 import { useState, type ReactNode } from "react";
-import { Composer, NO_DRAFT, type Draft } from "@/components/chat/Composer";
+import { Composer } from "@/components/chat/Composer";
 import type { PendingChoice } from "@/components/chat/Pickers";
 import { StartHello } from "@/components/chat/Start";
 import { Button } from "@/components/ui/Button";
 import { useStartTarget } from "@/app/useStartTarget";
 import { api, errText, sessionUrl } from "@/lib/api";
+import { FRESH } from "@/lib/drafts";
 import type { Connections } from "@/app/useConnections";
 import type { AppState, ConnectionId, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 
@@ -36,15 +37,13 @@ export function NoRunView({
   onError: (text: string) => void;
   errorNote: ReactNode;
 }) {
-  const [freshDraft, setFreshDraft] = useState<Draft>(NO_DRAFT);
   const [pending, setPending] = useState<PendingChoice>(() => (
     defaultModel ? { connection: defaultModel.connection, model: defaultModel.model, effort: defaultModel.effort } : {}
   ));
   const [pickedChoice, setPickedChoice] = useState(false);
 
   const startTarget = useStartTarget({
-    sessionId: "fresh",
-    text: freshDraft.text,
+    sessionId: FRESH,
     enabled: !opening && !project,
     current: null,
   });
@@ -113,8 +112,6 @@ export function NoRunView({
                 running={false}
                 options={[]}
                 connections={connections}
-                draft={freshDraft}
-                setDraft={setFreshDraft}
                 pending={pending}
                 onPending={handlePending}
                 onError={onError}

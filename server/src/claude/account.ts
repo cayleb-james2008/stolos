@@ -6,9 +6,9 @@ import { efforts, type Model } from "../model-catalog.ts";
 import { claudeHome, findClaude, plainEnv } from "./program.ts";
 import { ClaudeWire } from "./wire.ts";
 
-export const NOT_HERE = "Claude Code is not on this computer. Install it, then run `claude` in a terminal and sign in.";
-const NO_PLAN = "Claude Code is signed in without a Claude plan, so its work would be billed by use. Stolos only works on a plan: run `claude` in a terminal and sign in with one.";
-const SIGNED_OUT = "Run `claude` in a terminal and sign in there. Stolos uses that sign-in and never sees it.";
+export const NOT_HERE = "Claude Code is not on this computer. Install it, then open a terminal, type claude, press Enter and sign in.";
+const NO_PLAN = "Claude Code is signed in without a Claude plan, so its work would be billed by use. Stolos only works on a plan: open a terminal, type claude, press Enter and sign in with one.";
+const SIGNED_OUT = "Claude is signed out. Open a terminal, type claude, press Enter and sign in there.";
 
 /** Why this sign-in cannot be used, or null. `account` is what Claude Code says about it when it starts. */
 export function notOnPlan(account: any): string | null {
@@ -17,7 +17,7 @@ export function notOnPlan(account: any): string | null {
 }
 
 type Usage = { label: string; percent: number; resetsAt: string };
-export type ClaudePlan = { state: "ready" | "signed-out" | "error"; note?: string; models: Model[]; usage?: Usage[] };
+export type ClaudePlan = { state: "ready" | "signed-out" | "error"; missing?: boolean; note?: string; models: Model[]; usage?: Usage[] };
 type Known = ClaudePlan & { at: number };
 
 /** How long the numbers of a plan that works count as new. One that does not is looked at each time: he may just have
@@ -27,11 +27,14 @@ const FRESH_MS = 5 * 60_000;
 const PATIENCE_MS = 4000;
 const WINDOWS = [["five_hour", "5 hours"], ["seven_day", "This week"], ["seven_day_opus", "Opus this week"], ["seven_day_sonnet", "Sonnet this week"]] as const;
 
-/** claude-opus-5-6 is Opus 5.6. Claude Code's own name leaves the number out now and then. */
-function spoken(model: any): string {
-  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?![\d])/.exec(String(model.resolvedModel ?? "")) ?? [];
-  return family ? family[0]!.toUpperCase() + family.slice(1) + " " + major + (minor ? "." + minor : "") : String(model.displayName ?? model.value);
+/** claude-opus-5-6 is Opus 5.6; null for a name that is not one of Claude's. */
+export function spokenId(id: string): string | null {
+  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?![\d])/.exec(id) ?? [];
+  return family ? family[0]!.toUpperCase() + family.slice(1) + " " + major + (minor ? "." + minor : "") : null;
 }
+
+/** Claude Code's own name leaves the number out now and then. */
+const spoken = (model: any): string => spokenId(String(model.resolvedModel ?? "")) ?? String(model.displayName ?? model.value);
 
 function modelsFrom(list: any): Model[] {
   // "default" is one of the others; what runs on paid extra usage only is left out.
@@ -61,7 +64,7 @@ export class ClaudeAccount {
   }
 
   async plan(): Promise<ClaudePlan> {
-    if (!findClaude()) return { state: "signed-out", note: NOT_HERE, models: [] };
+    if (!findClaude()) return { state: "signed-out", missing: true, note: NOT_HERE, models: [] };
     this.known ??= this.saved();
     if (this.known?.state !== "ready" || Date.now() - this.known.at > FRESH_MS) {
       const asking = this.ask();

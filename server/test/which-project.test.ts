@@ -9,7 +9,7 @@ import { knownProjects } from "../src/run/projects.ts";
 import { boot, request } from "./server-kit.ts";
 
 const KNOWN: KnownProject[] = [
-  { name: "Kairos", path: "/p/kairos" },
+  { name: "Kairos", path: "/p/kairos", aka: ["kyros"] },
   { name: "Open-Ro", path: "/p/open-ro" },
   { name: "Fleet", path: "/p/fleet" },
   { name: "Snipe For Packs", path: "/p/snipe-for-packs" },
@@ -25,6 +25,9 @@ test("made-up first messages find the right project or none", () => {
     ["open ro and make the header blue", "Open-Ro"],
     ["Open-Ro: add a footer", "Open-Ro"],
     ["openro needs a new logo", "Open-Ro"],
+    ["kyros is down again", "Kairos"],
+    ["Load the fleet skill and follow it. Arguments: fix Kairos", "Kairos"],
+    ["Kairos, Open-Ro, Stolos, Roblox and Snipe For Packs: where do they stand?", null],
     ["in Snipe for Packs, rename x to y", "Snipe For Packs"],
     ["fix the openroad map", null],
     ["fix the stolosk tool", null],
@@ -43,12 +46,12 @@ test("with two names the first one in his words counts", () => {
   assert.equal(whichProject("Roblox first, then Kairos", KNOWN)?.name, "Roblox");
 });
 
-test("kAIROS and kai-ros and k a i r o s are all Kairos, under 5 ms", () => {
-  assert.equal(whichProject("KAIROS: ship it", KNOWN)?.name, "Kairos");
-  assert.equal(whichProject("kai ros: ship it", KNOWN)?.name, "Kairos");
-  assert.equal(whichProject("open-ro and open ro", KNOWN)?.path, "/p/open-ro");
+test("a tool weighs less than the thing made with it, and it answers under 5 ms", () => {
+  const known: KnownProject[] = [{ name: "open-ro", path: "/p/open-ro", weight: 0.35 }, { name: "swarm-city", path: "/p/swarm" }];
+  assert.equal(whichProject("use open-ro to add a map to swarm city", known)?.name, "swarm-city");
+  assert.equal(whichProject("open-ro: faster builds", known)?.name, "open-ro");
   const started = performance.now();
-  for (let i = 0; i < 200; i++) whichProject("Kairos: fix the login bug in Open-Ro", KNOWN);
+  for (let i = 0; i < 200; i++) whichProject("Kairos: fix the login bug in Open-Ro ".repeat(20), KNOWN);
   assert.ok((performance.now() - started) / 200 < 5, "whichProject is slower than 5 ms");
 });
 
@@ -67,7 +70,10 @@ test("known projects come from the list and from notes with paths in their head"
   fs.writeFileSync(path.join(notes, "list.md"), "no head here\n");
   const store = { listProjects: () => [{ id: "1", name: "Shop", path: listDir, addedAt: 1 }], getVaultPath: () => vault } as never;
   try {
-    assert.deepEqual(knownProjects(store), [
+    fs.writeFileSync(path.join(notes, "tool.md"), "---\nname: the-tool\nkind: tool\naka: hammer, my hammer\nstatus: parked\n---\n");
+    const all = knownProjects(store);
+    assert.deepEqual(all.find((p) => p.name === "tool"), { name: "tool", path: "", aka: ["the-tool", "hammer", "my hammer"], weight: 0.35 * 0.7 });
+    assert.deepEqual(all.filter((p) => p.path).map(({ name, path }) => ({ name, path })), [
       { name: "Shop", path: listDir },
       { name: "inline", path: path.join(os.homedir(), "inline") },
       { name: "named", path: path.join(root, "named") },
@@ -121,16 +127,14 @@ test("none of his real first messages gets a wrong project", { skip: fs.existsSy
     checked++;
     const got = whichProject(m.text || "", known);
     if (!got) continue;
-    // A project may only be named when its name is in his words as a whole word, and not only as a tool.
-    const word = got.name.toLowerCase().replace(/[\s-]+/g, "");
-    const words = (m.text || "").toLowerCase().replace(/[\s-]+/g, "");
-    assert.ok(words.includes(word), "matched " + got.name + " without naming it, session " + m.s);
-    const withoutTools = (m.text || "")
+    // A project may only be named when one of its names is in his words, and not only as a tool or a /command.
+    const own = (m.text || "")
       .replace(/<conversations?\b[^>]*>[\s\S]*?<\/conversations?>/gi, " ")
-      .replace(new RegExp("/" + got.name.replace(/[\s-]+/g, ""), "gi"), " ")
-      .replace(new RegExp(got.name.replace(/[\s-]+/g, "") + "[`'\"]?\\s+(?:skill|skills|plugin|plugins|agent|agents|tool|tools|command|commands|subagent|subagents|mcp)\\b", "gi"), " ")
-      .toLowerCase().replace(/[\s-]+/g, "");
-    assert.ok(withoutTools.includes(word), "only a tool mention picked " + got.name + ", session " + m.s);
+      .replace(/(^|\s)\/[a-z][\w-]*/gi, " ")
+      .replace(/[\w-]+[`'"]?\s+(?:skill|plugin|command|sub ?agent)s?\b/gi, " ")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const named = [got.name, ...(got.aka ?? [])].map((name) => name.toLowerCase().replace(/[^a-z0-9]+/g, ""));
+    assert.ok(named.some((name) => name.length > 2 && own.includes(name)), "matched " + got.name + " without naming it, session " + m.s);
   }
   assert.ok(checked > 10);
 });

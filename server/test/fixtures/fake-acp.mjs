@@ -177,8 +177,10 @@ async function step(s) {
   if (s.helper) return helper(s.helper);
   if (s.sleep) return pause(s.sleep);
   if (s.steered) {
-    while (!turn.steers.length) await pause(20);
-    return say("steered: " + turn.steers.shift());
+    while (!turn.steers.length && !turn.took.length) await pause(20);
+    if (!turn.took.length) take(turn);
+    const got = turn.took.shift();
+    return (await handOn(got)) || say("steered: " + got);
   }
   if (s.hang) return new Promise(() => {});
   if (s.exit) process.exit(1);
@@ -210,8 +212,18 @@ function behaviour(prompt) {
   return list.find((b) => prompt.includes(b.match) && (!b.told || told.includes(b.told)))?.do ?? null;
 }
 
+/** Stolos says "to NAME:" meant a helper: his words go to it, and one line says what came back. */
+async function handOn(said, came = [said]) {
+  const name = /He means the helper "([^"]+)"/.exec(came.join("\n"))?.[1];
+  if (!name) return false;
+  const words = said.replace(/\n\n\[Stolos[\s\S]*$/, "").replace(/^to [^:]+:\s*/i, "");
+  await helper({ name, profile: "helper", task: words, output: "Got it: " + words });
+  say(name + " says: Got it: " + words);
+  return true;
+}
+
 async function run(prompt) {
-  if (prompt === "/compact" || prompt.startsWith("/rename ")) return;
+  if (prompt === "/compact" || prompt.startsWith("/rename ") || (await handOn(prompt, turn.blocks))) return;
   let steps = [{ say: "Hello." }];
   const script = /^go (\{.*\})$/s.exec(prompt);
   if (script) {
@@ -223,8 +235,24 @@ async function run(prompt) {
   for (const s of steps) {
     if (turn.cancelled) return;
     await step(s);
+    // Between two steps fx takes what came in meanwhile.
+    while (turn?.steers.length && !turn.cancelled) take(turn);
+    for (const added of turn?.took.filter((t) => t.includes("He means the helper")) ?? []) {
+      turn.took.splice(turn.took.indexOf(added), 1);
+      await handOn(added);
+    }
   }
 }
+
+/** fx answers a steer when it takes it into the work, not when it arrives. */
+function take(mine) {
+  const [{ prompt, reply }] = mine.steers.splice(0, 1);
+  reply({ stopReason: "end_turn", _meta: { fx: { steering: "absorbed" } } });
+  mine.took.push(prompt);
+}
+
+/** What the end or a cancel of the work leaves over is refused. */
+const leftOver = (mine) => mine.steers.splice(0).forEach(({ refuse }) => refuse("No turn is running"));
 
 const options = () => [
   { id: "provider", name: "Provider", type: "select", currentValue: chosen.provider, options: [] },
@@ -270,6 +298,7 @@ async function handle(msg) {
         // already gone
       }
     }
+    leftOver(turn);
     turn.reply({ stopReason: "cancelled" });
     turn = null;
     return;
@@ -281,11 +310,10 @@ async function handle(msg) {
     if (params._meta?.fx?.steer) {
       note("steer", { text: prompt });
       if (!turn || flag("refuse-steer")) return refuse("No turn is running");
-      turn.steers.push(prompt);
-      return reply({ stopReason: "end_turn", _meta: { fx: { steering: "absorbed" } } });
+      return void turn.steers.push({ prompt, reply, refuse });
     }
     note("prompt", { text: prompt, images: params.prompt.length - texts.length, blocks: texts });
-    const mine = (turn = { steers: [], cancelled: false, reply, child: null, blocks: texts });
+    const mine = (turn = { steers: [], took: [], cancelled: false, reply, child: null, blocks: texts });
     try {
       await run(prompt);
     } catch (err) {
@@ -296,6 +324,7 @@ async function handle(msg) {
     }
     if (turn !== mine) return;
     turn = null;
+    leftOver(mine);
     reply({ stopReason: mine.stopReason ?? "end_turn", usage: { used: 10, size: 100, totalTokens: 100 } });
   }
 }

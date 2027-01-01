@@ -1,27 +1,30 @@
-// The one box he types into. While the agent works it steers; with nothing typed its button stops.
+// The one box he types into. While the agent works it steers, and a button of its own stops the work.
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { Button, oneClick } from "@/components/ui/Button";
 import { useUi } from "@/app/ui";
+import { KEY } from "@/app/shortcuts";
+import { toMessageBox } from "@/lib/hooks";
 import { MAX_IMAGES, readImage } from "@/lib/images";
 import { errText } from "@/lib/api";
+import { FRESH, NO_DRAFT, setDraft, useDraft } from "@/lib/drafts";
 import { cn } from "@/lib/utils";
 import { Pickers, type PendingChoice } from "./Pickers.tsx";
 import { useSlash } from "./useSlash.tsx";
+import { useFileNames } from "./useFileNames.tsx";
 import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 
-export type Draft = { text: string; images: PromptImage[] };
-export const NO_DRAFT: Draft = { text: "", images: [] };
-
-export function Composer({ session, running, options, connections, draft, setDraft, onError, onSend, pending, onPending }: {
+export function Composer({ session, folder = null, running, question, options, connections, onError, onSend, pending, onPending }: {
   /** Null only before there is a run at all: the first words make one. */
   session: SessionRec | null;
+  /** The project whose files "@" names. */
+  folder?: string | null;
   running: boolean;
+  /** A question waits for words of his: what he sends is the answer. */
+  question?: boolean;
   options: ConfigOption[];
   connections: Connections;
-  draft: Draft;
-  setDraft: (d: Draft | ((now: Draft) => Draft)) => void;
   onError: (text: string) => void;
   /** The start screen sends into the folder his words mean. */
   onSend?: (text: string, images: PromptImage[]) => Promise<boolean>;
@@ -33,39 +36,46 @@ export function Composer({ session, running, options, connections, draft, setDra
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const { text, images } = draft;
+  const id = session?.id ?? FRESH;
+  const { text, images } = useDraft(id);
+  const put = (next: Parameters<typeof setDraft>[1]) => setDraft(id, next);
   const empty = !text.trim() && !images.length;
-  const stops = running && empty;
-  const slash = useSlash(text, (next) => setDraft({ text: next, images }), root);
+  const setText = (next: string) => put((now) => ({ ...now, text: next }));
+  const slash = useSlash(text, setText, root);
+  const names = useFileNames(text, setText, folder, box, root);
 
-  // The cursor is in the box when a run opens (not on a phone, where it would raise the keyboard).
+  // The cursor is at the end of what stands in the box when a run opens (not on a phone, where it would raise the keyboard).
   useEffect(() => {
-    if (session && window.matchMedia("(pointer: fine)").matches) box.current?.focus();
+    if (session && window.matchMedia("(pointer: fine)").matches) toMessageBox();
   }, [session?.id]);
 
   const send = async () => {
     if (empty) return;
-    if (running && images.length) return onError("Pictures can be sent once this work is finished.");
     box.current?.focus();
     const sent = (onSend ?? actions.send)(text, images);
-    setDraft(NO_DRAFT);
+    put(NO_DRAFT);
     // What could not be sent is back in the box, before anything he has typed since.
-    if (!(await sent)) setDraft((now) => ({ text: [text, now.text].filter(Boolean).join("\n"), images: [...images, ...now.images] }));
+    if (!(await sent)) put((now) => ({ text: [text, now.text].filter(Boolean).join("\n"), images: [...images, ...now.images] }));
   };
 
   const add = async (files: File[]) => {
     if (!files.length) return;
     try {
-      const next = await Promise.all(files.slice(0, MAX_IMAGES - images.length).map(readImage));
-      if (files.length > MAX_IMAGES - images.length) onError("At most " + MAX_IMAGES + " pictures at once.");
-      setDraft({ text, images: [...images, ...next] });
+      const next = await Promise.all(files.slice(0, MAX_IMAGES).map(readImage));
+      // Reading takes a moment, and he goes on talking: they are added to what stands there by then.
+      put((now) => {
+        if (files.length > MAX_IMAGES - now.images.length) onError("At most " + MAX_IMAGES + " pictures at once.");
+        return { text: now.text, images: [...now.images, ...next].slice(0, MAX_IMAGES) };
+      });
     } catch (e) {
       onError(errText(e));
     }
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (slash.onKeyDown(e)) return;
+    if (slash.onKeyDown(e) || names.onKeyDown(e)) return;
+    // As in OpenCode, Escape where he types stops the work, whatever is open beside it.
+    if (e.key === "Escape" && running && !e.nativeEvent.isComposing) return void actions.stop();
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       void send();
@@ -93,12 +103,13 @@ export function Composer({ session, running, options, connections, draft, setDra
       onDrop={onDrop}
     >
       {slash.list}
+      {names.list}
       {images.length > 0 && (
         <ul className="flex flex-wrap gap-2.5 px-2 pt-2">
           {images.map((img, i) => (
             <li key={i} className="relative">
               <img src={"data:" + img.mimeType + ";base64," + img.data} alt={img.name || "Picture " + (i + 1)} className="size-16 rounded-control border border-hairline object-cover" />
-              <button type="button" aria-label={"Remove " + (img.name || "picture " + (i + 1))} onClick={() => setDraft({ text, images: images.filter((_, x) => x !== i) })} className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-hairline-strong bg-surface text-ink-2 hover:text-ink">
+              <button type="button" aria-label={"Remove " + (img.name || "picture " + (i + 1))} onClick={() => put({ text, images: images.filter((_, x) => x !== i) })} className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-hairline-strong bg-surface text-ink-2 hover:text-ink">
                 <X className="size-3.5" aria-hidden="true" />
               </button>
             </li>
@@ -112,34 +123,39 @@ export function Composer({ session, running, options, connections, draft, setDra
         onChange={(e) => {
           // Never warm a no-project or unrouted start screen before project auto-routing settles.
           if (empty && session && !session.noProject && !onSend) actions.warm();
-          setDraft({ text: e.target.value, images });
+          names.track(e.target);
+          setText(e.target.value);
         }}
+        onSelect={(e) => names.track(e.currentTarget)}
         onKeyDown={onKeyDown}
-        {...slash.field}
+        {...(names.field ?? slash.field)}
         onPaste={onPaste}
         aria-label="Message"
-        placeholder={running ? "Add something while it works" : "Say what you want done"}
+        placeholder={question ? "Your answer" : running ? "Add something while it works" : "Say what you want done"}
         className="block max-h-56 min-h-12 w-full resize-none bg-transparent px-3 pt-3 pb-2 text-[15px] leading-6 outline-none [field-sizing:content] pointer-coarse:text-base"
       />
       <div className="flex items-center gap-0.5">
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
-        <Button variant="ghost" size="icon" aria-label="Add a picture" disabled={running} onClick={() => file.current?.click()}>
+        <Button variant="ghost" size="icon" aria-label="Add a picture" onClick={() => file.current?.click()}>
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
-        <Pickers session={session} options={options} connections={connections} pending={pending} onPending={onPending} />
+        <Pickers session={session} running={running} options={options} connections={connections} pending={pending} onPending={onPending} />
+        {/* Its own button, there for as long as it works: what he types never turns Send or this into the other. */}
+        {running && (
+          <Button variant="outline" size="icon" aria-label="Stop" title={"Stop (Esc or " + KEY.stop + ")"} {...oneClick} onClick={() => void actions.stop()} className="rounded-card">
+            <Square className="size-3 fill-current" aria-hidden="true" />
+          </Button>
+        )}
         <Button
-          variant={empty && !running ? "ghost" : "primary"}
+          variant={empty ? "ghost" : "primary"}
           size="icon"
-          aria-label={stops ? "Stop" : "Send"}
-          disabled={empty && !running}
+          aria-label="Send"
+          disabled={empty}
           {...oneClick}
-          onClick={() => void (stops ? actions.stop() : send())}
-          className={cn("rounded-card", empty && !running && "bg-track disabled:opacity-100")}
+          onClick={() => void send()}
+          className={cn("rounded-card", empty && "bg-track disabled:opacity-100")}
         >
-          <span className="turn grid place-items-center">
-            <ArrowUp data-off={stops || undefined} className={cn("size-4", empty && !running && "text-ink-3")} aria-hidden="true" />
-            <Square data-off={!stops || undefined} className="size-3 fill-current" aria-hidden="true" />
-          </span>
+          <ArrowUp className={cn("size-4", empty && "text-ink-3")} aria-hidden="true" />
         </Button>
       </div>
     </div>

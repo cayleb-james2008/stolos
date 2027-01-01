@@ -12,11 +12,10 @@ test("the next points come from the project's note, open ones only", async () =>
   const fleet = path.join(root, "fleet");
   const withNote = path.join(root, "shop");
   const without = path.join(root, "office");
-  for (const dir of [path.join(vault, "projects"), path.join(fleet, "scripts"), withNote, without]) fs.mkdirSync(dir, { recursive: true });
+  for (const dir of [path.join(vault, "projects"), path.join(fleet, "fleet"), withNote, without]) fs.mkdirSync(dir, { recursive: true });
   const note = path.join(vault, "projects", "shop.md");
-  fs.writeFileSync(note, "# Shop\n\n## Next\n- Coats.\n- [x] Expand to boots.\n- Fix the checkout total.\n- Done: old sign.\n\n## Log\n- Not a next point.\n");
-  const hook = `import json, sys\ncwd = json.load(sys.stdin)["cwd"]\ntext = "PROJECT NOTE shop (${note}):\\n# Shop\\n" if cwd == ${JSON.stringify(withNote)} else ""\nprint(json.dumps({"hookSpecificOutput": {"additionalContext": text}}))\n`;
-  fs.writeFileSync(path.join(fleet, "scripts", "decisions_hook.py"), hook);
+  fs.writeFileSync(note, "---\npaths:\n  - " + withNote + "\n---\n# Shop\n\n## Next\n- Coats.\n- [x] Expand to boots.\n- Fix the checkout total.\n- Done: old sign.\n\n## Log\n- Not a next point.\n");
+  fs.writeFileSync(path.join(fleet, "fleet", "hooks.py"), "print('{}')\n");
   const before = process.env.FLEET_IDE_FLEET_REPO;
   process.env.FLEET_IDE_FLEET_REPO = fleet;
   const { runs, store, server, port } = await boot();

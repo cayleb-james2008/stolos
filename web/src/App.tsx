@@ -1,42 +1,50 @@
-// Three calm parts: projects and runs, the chat on its own sheet, and the fleet beside it; IDE drawers stay closed until asked.
+// Three calm parts: projects and runs, the chat on its own sheet, and one side beside it.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Eye, FolderPlus, FolderTree, GitBranch, Moon, PanelRight, Plus, Settings, Sun, Terminal } from "lucide-react";
-import { useAppShortcuts } from "@/app/useAppShortcuts";
+import { useAppShortcuts, type Move } from "@/app/useAppShortcuts";
+import { useSeen } from "@/app/useRunList";
+import { useListed } from "@/app/blank";
 import { useAppState } from "@/app/useAppState";
-import { useDrawers } from "@/app/useDrawers";
+import { useLocalLinks } from "@/lib/preview-ask";
 import { useRun } from "@/app/useRun";
 import { useActions } from "@/app/useActions";
-import { useBeside } from "@/app/useBeside";
+import { useSide } from "@/app/useSide";
 import { useConnections } from "@/app/useConnections";
 import { useStart } from "@/app/useStart";
 import { useStartTarget } from "@/app/useStartTarget";
 import { startSender } from "@/app/start-run";
+import { appCommands } from "@/app/commands";
+import { runMoves } from "@/app/moves";
 import { useTheme } from "@/app/useTheme";
 import { UiContext } from "@/app/ui";
-import { byAttention, Runs } from "@/components/left/Runs";
+import { Runs } from "@/components/left/Runs";
+import { byAttention } from "@/lib/run-order";
 import { PieceContext } from "@/components/pieces/context";
 import { Chat } from "@/components/chat/Chat";
 import { ChatHeader } from "@/components/chat/ChatHeader";
-import { Composer, NO_DRAFT, type Draft } from "@/components/chat/Composer";
+import { Composer } from "@/components/chat/Composer";
 import { NoRunView } from "@/components/chat/NoRunView";
+import { MemoryUse } from "@/components/chat/MemoryRing";
 import { Starters, StartHello } from "@/components/chat/Start";
-import { MODEL_MENU } from "@/components/chat/Pickers";
-import { DrawerShell } from "@/components/drawers/DrawerShell";
-import { Panel, tabFor } from "@/components/side/Panel";
+import { MODEL_MENU } from "@/components/chat/picker-place";
+import { Panel } from "@/components/side/Panel";
 import { DiffDialog } from "@/components/dialogs/DiffDialog";
 import { FolderDialog } from "@/components/dialogs/FolderDialog";
 import { SettingsDialog } from "@/components/dialogs/SettingsDialog";
 import { Boot } from "@/components/Boot";
 import { ErrorNote } from "@/components/ErrorNote";
-import { Palette, type Command } from "@/components/Palette";
+import { ResizeHandle } from "@/components/ui/ResizeHandle";
+import { Palette } from "@/components/Palette";
 import { Dialog } from "@/components/ui/Dialog";
+import { setDraft } from "@/lib/drafts";
 import { toMessageBox, useMediaQuery, useStored } from "@/lib/hooks";
 import { runTitle } from "@/lib/format";
-import { pendingAsks } from "@/lib/run-view";
-import type { DrawerId, PromptImage, SessionRec } from "@/lib/types";
+import { openQuestions, pendingAsks } from "@/lib/run-view";
+import type { PromptImage, SessionRec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+// Docked or over the chat, the side has one remembered width.
+const SIDE_SHEET = { name: "panel", label: "Resize the side panel", min: 360, max: 900 };
 const messageBox = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]");
 
 export default function App() {
@@ -46,40 +54,42 @@ export default function App() {
   const { openId, wanted, run, files, hasEarlier, loading, open, loadEarlier, setConfig, say, stopping } = useRun(app.listener, app.putSession, onError);
   const running = useRef(false);
   running.current = run.running;
+  const asked = useRef<string[]>([]);
+  asked.current = openQuestions(run).map((a) => a.id);
   const { dock, leaving } = useStart();
-  const sayFrom = useCallback((id: string, text: string, images: PromptImage[]) => {
+  const sayFrom = useCallback((id: string, text: string, images: PromptImage[], steer?: boolean) => {
     leaving();
-    const settle = say(id, text, images);
+    const settle = say(id, text, images, steer);
     const takeBack = app.begin(id, text);
     return async (sent: boolean | null) => (await settle(sent)) || (takeBack(), false);
   }, [leaving, say, app.begin]);
-  const actions = useActions({ openId, running, open, putSession: app.putSession, setState: app.setState, refresh: app.refresh, setConfig, say: sayFrom, stopping, onError });
+  const actions = useActions({ openId, running, asked, open, putSession: app.putSession, setState: app.setState, refresh: app.refresh, setConfig, say: sayFrom, stopping, onError });
   const connections = useConnections();
   const { theme, setTheme } = useTheme();
   const phone = useMediaQuery("(max-width: 759px)");
-  const narrow = useMediaQuery("(max-width: 1099px)");
-  const overlayDrawer = useMediaQuery("(max-width: 1279px)");
+  const [listHidden, setListHidden] = useStored("stolos.runs-hidden", false);
+  // Where the side at its least no longer fits beside a 640 px chat, it lies over the chat.
+  const narrow = useMediaQuery(listHidden ? "(max-width: 1013px)" : "(max-width: 1261px)");
   const asks = pendingAsks(run).length;
   const empty = !run.items.length && !run.running && !asks;
   const crew = run.plan.length > 0 || Object.keys(run.helpers).length > 0;
-  const beside = useBeside({ openId, crew, empty, narrow });
-  const { sheet, setSheet } = beside;
-  const drawers = useDrawers(openId);
+  const side = useSide({ openId, crew, empty, narrow });
+  const { sheet, setSheet } = side;
+  const toggleList = () => (phone ? setSheet(sheet === "runs" ? null : "runs") : setListHidden(!listHidden));
   const [lastOpen, setLastOpen] = useStored<string | null>("stolos.run", null);
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [fallbackProject, setFallbackProject] = useState<string | null>(null);
 
   const state = app.state;
   const session = state?.sessions.find((s) => s.id === openId) ?? null;
+  useSeen(session);
+  const listed = useListed(state?.sessions, openId, wanted);
   const projectId = session ? (session.noProject ? null : session.projectId) : fallbackProject ?? state?.projects[0]?.id ?? null;
   const project = state?.projects.find((p) => p.id === projectId) ?? null;
-  const draft = session ? drafts[session.id] ?? NO_DRAFT : NO_DRAFT;
   const startTarget = useStartTarget({
     sessionId: session?.id ?? null,
-    text: draft.text,
     enabled: Boolean(session && empty && !loading),
     current: project ? { name: project.name, path: project.path } : null,
   });
@@ -94,7 +104,7 @@ export default function App() {
   const startSend = startSender({
     resolve: startTarget.resolve, project, session, state,
     onState: (next) => app.setState((before) => (before ? { ...next, learned: before.learned } as typeof before : before)),
-    putSession: app.putSession, open, sendHere: actions.send, sendTo: actions.sendTo, onError,
+    putSession: app.putSession, open, sendHere: actions.send, sendTo: actions.sendTo, onError, moved: side.carry,
   });
 
   const openRun = useCallback((id: string) => {
@@ -108,19 +118,16 @@ export default function App() {
     setSearching((on) => !on);
   }, [setSheet]);
 
-  const toggleDrawer = useCallback((id: DrawerId) => {
-    if (!openId) return;
-    setSheet(null);
-    drawers.toggle(id);
-  }, [openId, setSheet, drawers.toggle]);
-
-  useAppShortcuts({ onSearch: toggleSearch, onDrawer: toggleDrawer, onCloseDrawer: drawers.close, drawerOpen: Boolean(drawers.active) });
+  const moveKeys = useRef<Record<Move, () => void> | null>(null);
+  useAppShortcuts({ onSearch: toggleSearch, onTab: side.press, moves: moveKeys });
 
   const booted = useRef(false);
   useEffect(() => {
     if (!state || booted.current) return;
     booted.current = true;
-    const first = state.sessions.find((s) => s.id === lastOpen) ?? [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    // The run he had open. The first time here it is the newest of the first project, so the list starts at its top.
+    const newest = [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
+    const first = newest.find((s) => s.id === lastOpen) ?? state.projects.flatMap((p) => newest.filter((s) => s.projectId === p.id))[0] ?? newest[0];
     if (first) openRun(first.id);
   }, [state, lastOpen, openRun]);
 
@@ -140,20 +147,25 @@ export default function App() {
   }, [asks, title, session?.id]);
 
   const write = useCallback((text: string) => {
-    setSheet(null);
-    if (openId) setDrafts((d) => ({ ...d, [openId]: { text, images: d[openId]?.images ?? [] } }));
-    requestAnimationFrame(() => {
+    flushSync(() => {
+      setSheet(null);
+      if (openId) setDraft(openId, (now) => ({ text, images: now.images }));
+    });
+    const put = () => {
       const box = messageBox();
       box?.focus();
       box?.setSelectionRange(text.length, text.length);
-    });
+    };
+    // At once: words he says straight after go in behind these. A sheet that closes may still take the cursor back.
+    put();
+    requestAnimationFrame(() => document.activeElement !== messageBox() && put());
   }, [openId, setSheet]);
 
   const ui = useMemo(() => ({
     actions,
     write,
-    showDiff: (turn: string, path?: string) => beside.setDiff({ turn, path }),
-    showHelper: (id: string) => { beside.setHelper(id); beside.setTab("fleet"); beside.show(); },
+    showDiff: (turn: string, path?: string) => side.setDiff({ turn, path }),
+    showHelper: (id: string) => { side.setHelper(id); side.open("fleet", false); },
     openSettings: () => { setSheet(null); void connections.load(); setSettings(true); },
     openModels: () => document.getElementById(MODEL_MENU)?.showPopover(),
     showAsk: (id: string) => {
@@ -164,14 +176,15 @@ export default function App() {
         card?.querySelector("button")?.focus({ preventScroll: true });
       });
     },
-    activeDrawer: drawers.active,
-    openDrawer: drawers.open,
-    toggleDrawer,
-    closeDrawer: drawers.close,
-  }), [actions, write, beside.setDiff, beside.setHelper, beside.setTab, beside.show, setSheet, connections.load, drawers.active, drawers.open, toggleDrawer, drawers.close]);
+  }), [actions, write, side.setDiff, side.setHelper, side.open, setSheet, connections.load]);
 
+  // Back where he types, as after the model picker.
+  const closeSettings = () => {
+    setSettings(false);
+    requestAnimationFrame(toMessageBox);
+  };
   const root = project?.path ?? null;
-  const { openLocal } = actions;
+  const openLocal = useLocalLinks(openId, side.open, actions.openLocal);
   const pieces = useMemo(() => ({ send: null, answered: null, base: files, root, openLocal }), [files, root, openLocal]);
 
   if (!state) return <Boot error={app.bootError} />;
@@ -181,45 +194,36 @@ export default function App() {
     flushSync(() => setAdding(false));
     toMessageBox();
   };
-  const newRun = (id: string) => {
-    setSheet(null);
-    if (session?.projectId === id && empty) return void messageBox()?.focus();
-    const blank = state.sessions.find((s) => s.projectId === id && !s.turns && s.status === "idle");
-    if (blank) return openRun(blank.id);
-    void actions.newRun(id);
-  };
+  const moves = runMoves({ state, listed, session, openId, projectId, running: run.running, open: openRun, create: actions.newRun, stop: actions.stop, refresh: app.refresh, toggleList, put: app.putSession, forget: side.forget });
+  moveKeys.current = moves.keys;
+  const newRun = (id: string) => (setSheet(null), moves.newRun(id));
 
   const left = (
-    <Runs projects={state.projects} sessions={state.sessions} openId={wanted} projectId={projectId} practising={state.learned?.practising?.title ?? null} onOpen={openRun} onNewRun={newRun} onAddProject={() => { setSheet(null); setAdding(true); }} onSearch={() => { setSheet(null); setSearching(true); }} />
+    <Runs projects={state.projects} sessions={listed} openId={wanted} projectId={projectId} practising={state.learned?.practising?.title ?? null} onOpen={openRun} onNewRun={newRun} onAddProject={() => { setSheet(null); setAdding(true); }} onSearch={() => { setSheet(null); setSearching(true); }} />
   );
-  const dark = document.documentElement.dataset.theme === "dark";
-  const commands: Command[] = [
-    ...(projectId ? [{ id: "new-run", icon: Plus, label: "New run", run: () => newRun(projectId) }] : []),
-    ...(session ? ([
-      ["files", FolderTree, "Files"],
-      ["terminal", Terminal, "Terminal"],
-      ["preview", Eye, "Preview"],
-      ["git", GitBranch, "Git"],
-    ] as const).map(([id, icon, name]) => ({
-      id: "drawer-" + id,
-      icon,
-      label: (drawers.active === id ? "Close " : "Open ") + name + " drawer",
-      run: () => toggleDrawer(id),
-    })) : []),
-    { id: "add-project", icon: FolderPlus, label: "Add a project", run: () => setAdding(true) },
-    { id: "settings", icon: Settings, label: "Settings", run: ui.openSettings },
-    { id: "look", icon: dark ? Sun : Moon, label: dark ? "Switch to light" : "Switch to dark", run: () => setTheme(dark ? "light" : "dark") },
-    { id: "panel", icon: PanelRight, label: beside.shown ? "Hide the side panel" : "Show the side panel", run: beside.toggle },
-  ];
+  const commands = appCommands({
+    newRun: projectId ? () => newRun(projectId) : null,
+    side: session ? { showing: side.shown ? side.tab : null, press: side.press } : null,
+    addProject: () => setAdding(true),
+    settings: ui.openSettings,
+    setTheme,
+    panel: { shown: side.shown, toggle: side.toggle },
+    runList: { shown: phone ? sheet === "runs" : !listHidden, toggle: toggleList },
+    move: moves.move,
+    stop: run.running ? () => void actions.stop() : null,
+    // After the list he picked this from has gone.
+    models: () => requestAnimationFrame(ui.openModels),
+  });
   const panel = (
     <Panel
-      sessionId={openId}
+      sessionId={session?.id ?? null}
       run={run}
-      tab={beside.tab ?? tabFor(run)}
-      onTab={beside.setTab}
-      helper={beside.helper}
-      onHelper={beside.setHelper}
-      onClose={narrow ? () => setSheet(null) : undefined}
+      tab={side.tab}
+      onTab={side.choose}
+      helper={side.helper}
+      onHelper={side.setHelper}
+      onClose={side.toggle}
+      previewBase={files}
       vaultPath={state.settings.vaultPath.replace(state.home ?? "\0", "~")}
       lessons={state.learned ? { learned: state.learned, projectId, sessions: new Set(state.sessions.map((s) => s.id)), onOpenRun: openRun } : null}
     />
@@ -230,13 +234,18 @@ export default function App() {
   return (
     <UiContext.Provider value={ui}>
       <PieceContext.Provider value={pieces}>
-        <div className="flex h-full">
-          {!phone && <div className="w-64 shrink-0">{left}</div>}
-          <main className={cn("flex min-w-0 flex-1 flex-col bg-surface", !phone && "my-2 mr-2 overflow-clip rounded-sheet shadow-sheet")}>
-            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} hasSession={Boolean(session)} run={run} narrow={phone} panelShown={beside.shown} activeDrawer={drawers.active} onMenu={() => setSheet("runs")} onDrawer={toggleDrawer} onPanel={beside.toggle} />
+        <div className="app-row flex h-full">
+          {!phone && !listHidden && (
+            <div className="column-left">
+              {left}
+              <ResizeHandle name="left" label="Resize the run list" edge="right" min={200} max={440} />
+            </div>
+          )}
+          <main className={cn("flex flex-col bg-surface", phone ? "min-w-0 flex-1" : "chat-column my-2 mr-2 overflow-clip rounded-sheet shadow-sheet", !phone && listHidden && "ml-2")}>
+            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} run={run} narrow={phone} runsAway={phone || listHidden} sideShown={side.shown && !narrow} onMenu={toggleList} onSide={side.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
-              <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onNewRun={(id) => void actions.newRun(id)} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />
+              <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onNewRun={newRun} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />
             ) : (
               <>
                 {empty ? (
@@ -244,38 +253,44 @@ export default function App() {
                     <StartHello target={startTarget.target} current={project} projects={state.projects} onPick={(p) => startTarget.pick({ name: p.name, path: p.path })} onAdd={() => { setSheet(null); setAdding(true); }} />
                   </div>
                 ) : (
-                  <Chat key={session.id} sessionId={session.id} run={run} hasEarlier={hasEarlier} loadEarlier={loadEarlier} />
+                  <Chat key={session.id} sessionId={session.id} run={run} models={connections.connections} hasEarlier={hasEarlier} loadEarlier={loadEarlier} />
                 )}
                 <div ref={dock} className={cn("relative z-1 mx-auto w-full max-w-190 shrink-0 px-3 pb-3 sm:px-5", !empty && "sm:pb-5")}>
                   {errorNote}
-                  <Composer key={session.id} session={session} running={run.running} options={run.configOptions} connections={connections} draft={draft} setDraft={(next) => setDrafts((d) => ({ ...d, [session.id]: typeof next === "function" ? next(d[session.id] ?? NO_DRAFT) : next }))} onError={onError} onSend={empty ? startSend : undefined} />
+                  <MemoryUse.Provider value={run.usage}>
+                    <Composer key={session.id} session={session} folder={projectId} running={run.running} question={asked.current.length > 0} options={run.configOptions} connections={connections} onError={onError} onSend={empty ? startSend : undefined} />
+                  </MemoryUse.Provider>
                 </div>
                 {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} projectId={startId} onOpen={openRun} onWrite={write} /></div>}
               </>
             )}
           </main>
-          <DrawerShell active={drawers.active} overlay={overlayDrawer} session={session} run={run} previewBase={files} onSelect={drawers.open} onClose={drawers.close} onRefreshState={app.refresh} />
-          {beside.how && <div className="beside" data-how={beside.how} inert={beside.how === "leaving"}>{panel}</div>}
+          {side.how && (
+            <div className="beside" data-how={side.how} inert={side.how === "leaving"}>
+              {panel}
+              <ResizeHandle name="panel" label="Resize the side panel" edge="left" min={360} max={900} />
+            </div>
+          )}
         </div>
         <Dialog open={phone && sheet === "runs"} onClose={() => setSheet(null)} label="Projects and runs" side="left" width={300}>{left}</Dialog>
-        <Dialog open={narrow && sheet === "panel"} onClose={() => setSheet(null)} label="Side panel" side="right" width={400}>{panel}</Dialog>
+        <Dialog open={narrow && sheet === "side"} onClose={() => setSheet(null)} label="Side panel" side="right" width={480} resize={SIDE_SHEET}>{panel}</Dialog>
         <Palette
           open={searching}
           onClose={() => setSearching(false)}
-          sessions={state.sessions}
+          sessions={listed}
           projects={state.projects}
           commands={commands}
           onRun={openRun}
           onProject={(id) => {
-            const latest = state.sessions.filter((s) => s.projectId === id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+            const latest = listed.filter((s) => s.projectId === id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
             if (latest) openRun(latest.id);
-            else void actions.newRun(id);
+            else newRun(id);
           }}
         />
       </PieceContext.Provider>
-      <DiffDialog sessionId={openId} target={beside.diff} onClose={() => beside.setDiff(null)} />
+      <DiffDialog sessionId={openId} target={side.diff} onClose={() => side.setDiff(null)} />
       <FolderDialog open={adding} onClose={() => setAdding(false)} onPick={addProject} />
-      <SettingsDialog open={settings} onClose={() => setSettings(false)} theme={theme} onTheme={setTheme} connections={connections} practice={state.settings.practice !== false} today={state.learned?.today} evolution={state.learned?.evolution} vaultPath={state.settings.vaultPath} home={state.home} onSaved={app.refresh} />
+      <SettingsDialog open={settings} onClose={closeSettings} theme={theme} onTheme={setTheme} connections={connections} notify={state.settings.notify !== false} practice={state.settings.practice !== false} today={state.learned?.today} evolution={state.learned?.evolution} vaultPath={state.settings.vaultPath} home={state.home} onSaved={app.refresh} />
     </UiContext.Provider>
   );
 }

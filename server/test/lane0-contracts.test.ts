@@ -28,12 +28,11 @@ test("store schema accepts both legacy v0.14 state and Lane 0 additive fields", 
     isValidState({
       version: 1,
       projects: [],
-      sessions: [{ ...baseSession, engine: "opencode", savedBy: "opencode", worktree: { path: "/tmp/wt", branch: "feat/x", baseRef: "main" } }],
+      sessions: [{ ...baseSession, engine: "opencode", savedBy: "opencode" }],
       settings: { vaultPath: "/tmp/v", intake: true, codeMode: true },
     }),
     true,
   );
-  assert.equal(isValidState({ version: 1, projects: [], sessions: [{ ...baseSession, worktree: { path: 123 } }] }), false);
   assert.equal(isValidState({ version: 1, projects: [], sessions: [], settings: { codeMode: "yes" } }), false);
 });
 
@@ -65,7 +64,7 @@ test("defaultHooks and fireHook stay safe and swallow throwing hooks", async () 
     rec: { id: "s1", projectId: "p1", fxSessionId: null, title: "x", createdAt: 1, updatedAt: 1, status: "idle" as const, turns: 0 },
   };
   assert.equal(await hooks.resolveIntake(ctx), null);
-  assert.equal(await hooks.resolveMemory(ctx), null);
+  assert.equal(await hooks.resolveMemory(ctx), undefined);
   assert.equal(await hooks.onWrapUp(ctx), false);
   assert.ok(Array.isArray(acpMounts({ engine: "opencode" })));
   assert.doesNotThrow(() => fireHook(() => { throw new Error("boom"); }));

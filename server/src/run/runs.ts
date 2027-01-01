@@ -7,12 +7,12 @@ import { uid } from "../util.ts";
 import { APP_VERSION } from "../version.ts";
 import { boxStatus } from "../box.ts";
 import { openPort } from "../box-port.ts";
+import { Shells } from "./shells.ts";
 import type { Snapshots } from "../snapshots.ts";
 import { forgetFolder } from "../claude/folder.ts";
 import { pickDefaultModel, type Connections } from "../connections.ts";
 import { normalizePromptImages } from "../tools.ts";
 import { listSkills } from "../fleet.ts";
-import { keepLesson } from "../memory.ts";
 import { vaultFolder, vaultSettings } from "../vault-path.ts";
 import { Events } from "./events.ts";
 import { Run } from "./run.ts";
@@ -22,6 +22,7 @@ import { isMode } from "./mode.ts";
 import { resolveFxPath, fxReady, fxVersion } from "./fx.ts";
 import { changes, diff, undo, type Trees } from "./changes.ts";
 import { forgetPictures } from "./pictures.ts";
+import { dropEmpty } from "./empty.ts";
 import { Learned } from "../practice/learned.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
@@ -44,6 +45,8 @@ export class Runs {
   private watchers = 0;
   private closed = false;
   readonly learned: Learned;
+  /** His terminals, one for each run that has one. */
+  readonly shells: Shells;
   /** Recovery of the previous process's open turns; settles before a turn starts. The app answers while it runs. */
   readonly recovered: Promise<void>;
   private recovering = true;
@@ -60,9 +63,11 @@ export class Runs {
     this.fxPath = opts.fxPath || resolveFxPath();
     this.events = new Events(this.store);
     this.learned = new Learned(this.store.dir);
+    this.shells = new Shells(this.store.dir);
     this.learned.projectDir = (id) => this.store.getProject(id)?.path ?? null;
     this.shared = buildShared(opts, this.fxPath, this.events, this.learned, () => this.watchers > 0);
     clearPractice(this.store, this.shared.snapshots);
+    dropEmpty(this.store);
     this.recovered = startRecovery(
       this.shared,
       (info) => this.run(info.sessionId).resume(info),
@@ -96,7 +101,7 @@ export class Runs {
       settings: {
         ...vaultSettings(this.store.state.settings?.vaultPath),
         model: this.store.state.settings?.model ?? null,
-        practice: this.store.practiceOn(),
+        practice: this.store.practiceOn(), notify: this.store.notifyOn(),
         intake: this.store.intakeOn(),
         codeMode: this.store.codeModeOn(),
       },
@@ -126,7 +131,6 @@ export class Runs {
 
   private project(sessionId: string): string {
     const rec = this.rec(sessionId);
-    if (rec.worktree?.path && fs.existsSync(rec.worktree.path)) return fs.realpathSync(rec.worktree.path);
     const project = this.store.getProject(rec.projectId);
     if (!project) throw notFound("Unknown project");
     return project.path;
@@ -175,12 +179,14 @@ export class Runs {
     return this.run(id).prompt(String(text ?? ""), normalizePromptImages(rawImages));
   }
 
-  async steer(id: string, text: string) {
+  async steer(id: string, text: string, rawImages: unknown = []) {
     // In the order he sent them.
     await this.recovered;
     this.onAsked();
-    return this.run(id).steer(text);
+    return this.run(id).steer(text, normalizePromptImages(rawImages));
   }
+
+  takeBack(id: string, add: string) { return this.run(id).takeBack(add); }
 
   cancel(id: string) {
     this.rec(id);
@@ -209,6 +215,15 @@ export class Runs {
     return this.run(id).rename(title);
   }
 
+  /** He has it in front of him now. That moves it nowhere in the list. */
+  seen(id: string) {
+    if (this.store.getSession(id)?.unseen) {
+      const session = this.store.updateSession(id, { unseen: false })!;
+      this.events.emit(id, "session.updated", { session });
+    }
+    return { ok: true };
+  }
+
   warm(id: string) {
     this.onAsked();
     return this.run(id).warm();
@@ -229,7 +244,8 @@ export class Runs {
 
   async openPort(id: string, port: number) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw Object.assign(new Error("Bad port"), { status: 400 });
-    return { port: await openPort(this.run(id).control, port) };
+    const terminal = this.shells.control(id);
+    return { port: await openPort(terminal ? [this.run(id).control, terminal] : [this.run(id).control], port) };
   }
 
   private trees(id: string): Trees {
@@ -248,15 +264,7 @@ export class Runs {
     this.onAsked();
     const run = this.run(id);
     if (!run.idle) throw conflict("Wait for the run to finish before undoing.");
-    return run.alone(() => undo(this.trees(id), turnId, file));
-  }
-
-  /** A line of this run he wants every agent of his to start with. */
-  async keep(id: string, note: string) {
-    this.rec(id);
-    await keepLesson(note, vaultFolder(this.store.getVaultPath()));
-    this.events.emit(id, "noted", { text: note, kept: true });
-    return { ok: true };
+    return run.alone(() => undo(this.trees(id), turnId, file), true);
   }
 
   async close(id: string): Promise<void> {
@@ -267,6 +275,7 @@ export class Runs {
   async remove(id: string): Promise<boolean> {
     const run = this.runs.get(id);
     const hidden = this.store.getSession(id)?.hidden;
+    this.shells.stop(id);
     await Promise.all([run?.close(true), endRunChildren(id)]);
     this.runs.delete(id);
     forgetFolder(this.store.dir, id); forgetPictures(this.store.dir, id);
@@ -281,6 +290,7 @@ export class Runs {
     await this.beforeDispose();
     await this.recovered.catch(() => {});
     this.closed = true;
+    this.shells.dispose();
     await Promise.allSettled([...this.runs.values()].map((run) => run.close()));
     this.runs.clear();
     this.events.close();

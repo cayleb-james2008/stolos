@@ -1,8 +1,9 @@
 // What his Claude Code gets on disk for one run. It has a config folder of its own: nothing of a run lands among his own
 // sessions, and nothing he set up for himself there (hooks, plugins, permissions) works in here.
-import { chmodSync, closeSync, copyFileSync, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, rmSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { chmodSync, closeSync, copyFileSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync } from "node:fs";
+import { basename, join, resolve, sep } from "node:path";
 import { boxEnv, which } from "../box.ts";
+import { claudeBuilder } from "../run/helper-models.ts";
 import { PROFILES } from "../run/prompt.ts";
 import { ensurePrivateDir, writePrivateFileSync } from "../util.ts";
 import { claudeHome } from "./program.ts";
@@ -43,6 +44,18 @@ export function sweepFolders(dataDir: string, known: (runId: string) => boolean)
 export function hasTalk({ config }: ClaudeFolder, sessionId: string): boolean {
   const projects = join(config, "projects");
   return existsSync(projects) && readdirSync(projects).some((name) => existsSync(join(projects, name, sessionId + ".jsonl")));
+}
+
+/** What a helper was called when it began, by Claude Code's number for it. */
+export function helperCalled({ config }: ClaudeFolder, id: string): string | undefined {
+  const projects = join(config, "projects");
+  try {
+    const file = readdirSync(projects, { recursive: true, encoding: "utf8" }).find((name) => basename(name) === "agent-" + id + ".meta.json");
+    const name = file && JSON.parse(readFileSync(join(projects, file), "utf8")).description;
+    return typeof name === "string" && name ? name : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const TAIL = 64 * 1024;
@@ -112,7 +125,7 @@ function settings({ login, own }: ClaudeFolder, servers: string[]): string {
 }
 
 
-export function fillFolder(folder: ClaudeFolder, given: { boxed: boolean; ask: boolean; rules: string | null; skills: Map<string, string>; prompt: string; env: string[]; servers?: string[] }): void {
+export function fillFolder(folder: ClaudeFolder, given: { chat?: string; boxed: boolean; ask: boolean; rules: string | null; skills: Map<string, string>; prompt: string; env: string[]; servers?: string[] }): void {
   const { config, run } = folder;
   for (const dir of [folder.own, config, run]) ensurePrivateDir(dir);
   // Made anew each time: a skill or role he dropped is gone here too.
@@ -121,10 +134,11 @@ export function fillFolder(folder: ClaudeFolder, given: { boxed: boolean; ask: b
     ensurePrivateDir(join(config, name));
   }
   giveSkills(join(config, "skills"), given.skills, given.ask);
+  const model: Record<string, string> = { scout: "haiku", builder: claudeBuilder(given.chat ?? ""), reviewer: "inherit" };
   for (const [name, { description, tools, prompt }] of Object.entries(PROFILES)) {
     // The plan and the note belong to the main agent. Read-only roles get Read, Glob and Grep, never Edit/Write/Bash.
     const may = tools ? "tools: Read, Glob, Grep" : "disallowedTools: mcp__stolos__plan, mcp__stolos__note";
-    writePrivateFileSync(join(config, "agents", name + ".md"), `---\nname: ${name}\ndescription: ${description}\n${may}\n---\n${prompt}\n`);
+    writePrivateFileSync(join(config, "agents", name + ".md"), `---\nname: ${name}\ndescription: ${description}\nmodel: ${model[name]}\n${may}\n---\n${prompt}\n`);
   }
   // A copy: nothing can be mounted on a link.
   const rules = join(config, "CLAUDE.md");

@@ -5,7 +5,8 @@
 
 ## Context
 
-In OpenCode the agent opens pages in the owner's browser, builds in Blender and asks Fleet. Stolos
+In OpenCode the agent opens pages in the owner's browser, builds in Blender and asks Fleet (Fleet
+stopped being a tool server on Dec 31; what it says now comes with each message). Stolos
 runs the agent in a sealed box, and those jobs need programs and state on his computer, outside the
 box. He said yes to connected tools on Dec 22.
 

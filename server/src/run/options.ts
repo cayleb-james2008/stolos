@@ -9,7 +9,6 @@ import type { Events } from "./events.ts";
 import { Folders } from "./folders.ts";
 import { defaultHooks } from "./hooks.ts";
 import { Listener } from "./listener.ts";
-import { writeProfiles } from "./prompt.ts";
 import { recover, type ResumeTurn } from "./recover.ts";
 import type { Shared } from "./shared.ts";
 
@@ -57,7 +56,6 @@ export function buildShared(
     fxPath,
     fxHome,
     folders: new Folders(),
-    profiles: writeProfiles(opts.store.dir),
     chatgptAuth: opts.chatgptAuth ?? path.join(fxHome, "chatgpt-auth.json"),
     idleMs: setting(opts.idleMs, "FLEET_IDE_IDLE_MS", 10 * 60_000),
     cancelGraceMs: setting(opts.cancelGraceMs, "FLEET_IDE_CANCEL_GRACE_MS", 15_000),
@@ -66,7 +64,6 @@ export function buildShared(
     checkTimeoutMs: opts.checkTimeoutMs ?? 180_000,
     watching,
     hooks: defaultHooks(),
-    hindsightUrl: process.env.FLEET_IDE_HINDSIGHT_URL || "http://127.0.0.1:18888",
   };
 }
 
