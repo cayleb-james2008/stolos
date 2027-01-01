@@ -2,8 +2,10 @@
 import type { KeyboardEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { marked } from "../../../../shared/search-text.ts";
 
-export type Option = { id: string; label: string; note?: string; group?: string; icon?: LucideIcon };
+/** `found`: what he searched for, marked in the label. `under`: a line of its own below it, in place of a note beside it. */
+export type Option = { id: string; label: string; note?: string; group?: string; icon?: LucideIcon; found?: string; under?: string };
 
 /** Arrow keys inside the field: the next row to mark, or null when the key is something else. */
 export function arrowTo(e: KeyboardEvent, list: string, picked: number, count: number): number | null {
@@ -39,7 +41,12 @@ export function OptionList<T extends Option>({ id, label, options, picked, onMar
             className={cn("flex min-h-9 cursor-pointer items-center gap-3 rounded-control px-3 pointer-coarse:min-h-11", i === picked && "bg-track")}
           >
             {o.icon && <o.icon className="size-4 shrink-0 text-icon" aria-hidden="true" />}
-            <span className="min-w-0 flex-1 truncate">{o.label}</span>
+            {o.under ? (
+              <span className="min-w-0 flex-1 py-1.5">
+                <span className="line-clamp-2 break-words">{marked(o.label, o.found ?? "").map((piece, n) => (piece.on ? <mark key={n}>{piece.text}</mark> : piece.text))}</span>
+                <span className="block truncate text-meta text-ink-3">{o.under}</span>
+              </span>
+            ) : <span className="min-w-0 flex-1 truncate">{o.label}</span>}
             {o.note && <span className="max-w-[55%] shrink-0 truncate text-meta text-ink-3">{o.note}</span>}
           </div>
         </li>

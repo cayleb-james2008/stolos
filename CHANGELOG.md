@@ -6,6 +6,60 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] — 2027-01-01
+
+Stolos and OpenCode are two screens on the same chats.
+
+### One chat, two screens
+
+- **Your OpenCode chats are in Stolos,** under their folders, with their steps, changes, pictures, helpers and questions. What
+  happens in one shows in the other as it happens, letter by letter.
+- **Begin in one and go on in the other.** A new run in Stolos is a chat in OpenCode from its first words. What you add, take
+  back, answer, stop, rename or remove, the model you pick and what you have seen count on both.
+- **Helpers may work on after the answer.** The run stays marked as working until they are done, each row says what its helper
+  does now, and a question from a helper stands in the chat under its name.
+- **OpenCode may be closed or start again.** The list stays, an open chat loads again by itself, and opening a chat or sending
+  starts OpenCode's server.
+- **A panel for OpenCode** ([INSTALL.md](INSTALL.md#5-with-opencode)): what you asked for, who works on it, the last check, short
+  lists on the start screen, and “Open in Stolos”. Runs that are in Stolos only are in those lists too, and `Ctrl+P` there finds
+  them. The Fleet tab here shows the same.
+- **What is done and what is not, at one look.** Under “What you asked for” each request says how it stands: done, working,
+  stopped, a check fails, or you said no to a step. A check that failed counts until that check passes, whatever you ask for
+  next, and “go on after all” takes up what was stopped. A chat that is not finished says so in the lists of both apps, however
+  its answer sounds.
+- **“Ask first” counts in both,** for that one chat and the helpers it sends out. Before your yes you read in plain words what a
+  command would do, what it deletes or overwrites first, and the lines a change would touch.
+- **One button stops all helpers,** and each can be stopped by itself.
+- **What you typed and did not send stays** when the chat is removed in the other app: it comes back in your next new one.
+- Such a chat runs in OpenCode, by OpenCode's own permissions and not in the box, so it has no Undo and no result line.
+
+### Talking to it
+
+- **Yes and no in your own words.** “Yeah sure, go ahead and look at it” in the card or in the message box is a yes, “no, leave
+  that one out” is a no and goes along as the reason. “Yes, but leave the picture as it is” reaches the agent before the step
+  runs, and a step that fits it then runs without a second question. What leaves a doubt answers nothing, and says so.
+- **Search takes the words you remember,** in any order, in all you have said. It opens the chat at that place and marks them.
+- **“Say what is wrong”** under the newest answer puts the start of your sentence into the message box, in both apps.
+- **Steps say what they are for:** “Ran a check”, “Saving it in Git”, “Looking at the files”. The time of an answer leaves out the
+  time it waited for you.
+- **Dictated text arrives whole.** Programs that type for you on Wayland (`wtype`, which voxtype uses) put letters where Escape
+  or Backspace are, and Chromium dropped the first one and took others away. Stolos writes what was meant.
+
+### Also
+
+- In half a window the side stands beside the chat. The run list makes room for it and comes back at the button beside the name
+  of the run.
+- A window that gets another size keeps the chat where it was: at the newest words, with nothing empty under them, or at the line
+  you were reading.
+- On OpenCode's start screen no row moves under your mouse: one that ended says so where it stands.
+- A chat says so while it is being summed up, whichever of the two apps began that.
+- “What each request changed” credits a change to the request that made it, also when you have written since.
+- Older messages load by themselves when you scroll up, and the place you read stays where it is.
+- Where no terminal can open, as in a chat that works in your home folder, it says so and why, with no button that cannot work.
+- A command that waits for your yes is not called “Ran” yet.
+- `fleet-ide run ID` shows one run in the Stolos window.
+- Files lists what programs keep for themselves, with a dot before the name, after your own files.
+
 ## [0.16.0] — 2027-01-01
 
 A calmer screen that behaves like the chat apps you already know, on the new, smaller Fleet.
@@ -697,7 +751,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.17.0
 [0.16.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.16.0
 [0.15.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.15.0
 [0.14.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.14.0

@@ -7,7 +7,7 @@ export type IntakeSpec = { goal: string; qualityBar: string; checks: string[]; v
 export type SwarmPost = { seq: number; at: number; agent: string; text: string; role?: string; model?: string };
 export type QuotaMeter = { label: string; percent: number; resetsAt: string };
 
-export type ProjectRec = { id: string; path: string; name: string; addedAt: number };
+export type ProjectRec = { id: string; path: string; name: string; addedAt: number; guest?: true };
 export type SessionStatus = "idle" | "running" | "attention" | "done" | "error";
 export type SessionRec = {
   id: string;
@@ -25,11 +25,15 @@ export type SessionRec = {
   /** What he picked while it worked: from his next message. */
   next?: { connection?: ConnectionId; model?: string; effort?: string };
   turns: number;
+  /** It lives in his OpenCode, and shows there too. */
+  inOpenCode?: true;
   /** A run with no project: shown under "No project". */
   noProject?: true;
   lastStopReason?: string | null;
   /** Work ended in it that he has not opened it for since. */
   unseen?: boolean;
+  /** Why what has ended is not done, in a few words. */
+  left?: string;
 };
 
 /** [times right, times tried] */
@@ -141,6 +145,8 @@ export type ToolState = {
   content?: unknown[];
   locations?: unknown[];
   diff?: DiffPreview | null;
+  /** It did not run, for he said no, or something else first. */
+  refused?: "no" | "words";
 };
 
 export type PlanStep = { text: string; state: "todo" | "doing" | "done" };
@@ -156,6 +162,10 @@ export type Helper = {
   doing?: string;
   report?: string;
   steps: number;
+  /** It may work on after the answer that sent it out. */
+  background?: boolean;
+  /** It can be stopped by itself. */
+  stops?: boolean;
   /** The model it runs on, by name, once the engine has said. */
   ran?: string;
   /** What he said to it with "to NAME:". `add` names what he added to running work, which he may take back. */
@@ -163,6 +173,8 @@ export type Helper = {
 };
 /** One row of a helper's own log, already in plain words. */
 export type HelperStep = { tool: string; text: string };
+/** The last check a chat in OpenCode ran, and how it went. */
+export type LastCheck = { command: string; verdict: "passed" | "failed" | "ran"; detail: string };
 /** What the engine loaded from memory for this run. */
 export type Memory = {
   project?: string;
@@ -185,6 +197,10 @@ export type Ask = {
   diff?: DiffPreview;
   options: AskOption[];
   freeText?: boolean;
+  /** A helper asks that works on after the answer that sent it out. */
+  background?: boolean;
+  /** Since when it stands on the screen. */
+  at?: number;
 };
 export type AskDone = { choice: string | null; text?: string; by: "you" | "stolos" };
 

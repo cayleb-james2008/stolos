@@ -110,7 +110,7 @@ export async function drags() {
     await page.keyboard.press("Escape");
     // Narrower, the side lies over the page, with an edge of its own.
     await page.getByRole("button", { name: "Hide the side panel" }).click();
-    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.setViewportSize({ width: 790, height: 900 });
     await page.getByRole("button", { name: /Show the side panel/ }).click();
     await page.getByRole("dialog", { name: "Side panel" }).waitFor();
     await page.waitForTimeout(300);

@@ -70,7 +70,7 @@ export function PreviewPage({ sessionId, previewBase }: { sessionId: string; pre
     const full = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/]|$)/i.test(asked) ? "http://" + asked : asked;
     // The browser's rules cannot name [::1]; "localhost" reaches the same server.
     const address = full.replace(/^(https?:\/\/)(0\.0\.0\.0|\[::1\])(?=[:/?#]|$)/i, "$1localhost");
-    if (!isSafePreviewUrl(address)) return setError("Only an address on this computer, such as http://localhost:3000, can open here.");
+    if (!isSafePreviewUrl(address)) return setError("Only a page on this computer can open here.");
     const itself = Number(window.location.port || 80);
     const portOf = (url: URL) => Number(url.port || (url.protocol === "https:" ? 443 : 80));
     const refused = () => (setShown({ kind: "nothing" }), setBusy(false), setError("That is Stolos itself."));
@@ -146,7 +146,7 @@ export function PreviewPage({ sessionId, previewBase }: { sessionId: string; pre
               </Button>
             </>
           )}
-          {shown.kind === "nothing" && <p>Type a local address such as <code className="font-mono text-xs">localhost:3000</code>{hasOwn ? ", or show the project's own page." : "."}</p>}
+          {shown.kind === "nothing" && <p>A page this work starts on your computer shows here: click its address in the chat, or type it above.</p>}
           {hasOwn && own && (
             <Button size="sm" onClick={() => void open(own)}>
               <FileText className="size-3.5" aria-hidden="true" />

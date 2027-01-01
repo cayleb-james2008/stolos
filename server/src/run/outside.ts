@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { doorOpen } from "../verdict.ts";
-import type { Asks } from "./asks.ts";
+import { saysYes, toAgent } from "../../../opencode/gui/words.ts";
+import type { Answer, Asks } from "./asks.ts";
 
 const KEEP = 20 * 1024;
 
@@ -8,6 +9,8 @@ const KEEP = 20 * 1024;
 export class Outside {
   private yes: string[] = [];
   private used: string[] = [];
+  /** The command he said yes to with something for the agent to read first. It then runs without asking, once in that turn. */
+  private agreed: { command: string; turn: AbortSignal } | null = null;
   private cwd: string;
   private asks: Asks;
   /** How many have run; a turn reads the difference. */
@@ -19,7 +22,9 @@ export class Outside {
   }
 
   async run(command: string, why: string, signal: AbortSignal): Promise<string> {
-    const answer = await this.asks.ask({
+    const agreed = this.agreed?.command === command && this.agreed.turn === signal;
+    this.agreed = null;
+    const answer: Answer = agreed ? { choice: "yes" } : await this.asks.ask({
       kind: "outside",
       from: "main",
       title: "Run this outside the box?",
@@ -32,8 +37,8 @@ export class Outside {
       freeText: true,
     });
     if (answer.choice === null || signal.aborted) return "Stopped before he answered. It did not run.";
-    if (answer.choice === "reply") return "He did not say yes, so it did not run. He answered: " + answer.text;
-    if (answer.choice !== "yes") return "He said no. Do not try another way.";
+    if (answer.choice === "reply" && saysYes(answer.text ?? "")) this.agreed = { command, turn: signal };
+    if (answer.choice !== "yes") return answer.text ? toAgent(answer.text, answer.choice === "no") : "He said no. Do not try another way.";
     this.yes.push(command);
     const door = await doorOpen(command, this.yes, this.used);
     if (!door.run) return "Stolos could not confirm his yes. It did not run.";

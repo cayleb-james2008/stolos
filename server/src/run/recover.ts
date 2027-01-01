@@ -10,6 +10,7 @@ import { changedTurns, openTurn, turnStart } from "./history.ts";
 import { reopenHold, sweep } from "../attic.ts";
 import { lastBeat } from "./alive.ts";
 import { sweepFolders } from "../claude/folder.ts";
+import { STANDS } from "../../../opencode/gui/words.ts";
 
 const RESTARTED = "Stolos restarted before this finished.";
 /** The one line the chat shows when a killed turn goes on by itself. */
@@ -175,7 +176,7 @@ export async function recover(store: Store, events: Events, snapshots: Snapshots
       kept.get(open.session.projectId)!.push({ at: open.session.updatedAt, from: found.from, to: found.to });
       if (found.files.some((f) => f.kept)) copied.add(open.turnId);
     }
-    const updated = store.updateSession(open.session.id, { status: "idle", updatedAt: Date.now(), lastStopReason: "connection_lost", unseen: true });
+    const updated = store.updateSession(open.session.id, { status: "idle", updatedAt: Date.now(), lastStopReason: "connection_lost", unseen: true, left: STANDS.stopped });
     if (updated) events.emit(open.session.id, "session.updated", { session: updated });
   }
   sweep(store.dir, copied);

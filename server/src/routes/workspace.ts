@@ -117,7 +117,9 @@ function listTree(root: string, rawDir: string): [number, unknown] {
     }
     entries.push({ name: d.name, path: entryRel, kind: isDir ? "dir" : "file", masked: false, ...(size !== undefined ? { size } : {}) });
   }
-  entries.sort((a, b) => Number(a.kind !== "dir") - Number(b.kind !== "dir") || a.name.localeCompare(b.name));
+  // What programs keep for themselves, with a dot before its name, comes after what he made.
+  const own = (e: { name: string }) => Number(e.name.startsWith("."));
+  entries.sort((a, b) => own(a) - own(b) || Number(a.kind !== "dir") - Number(b.kind !== "dir") || a.name.localeCompare(b.name));
   const truncated = entries.length > MAX_TREE_ENTRIES;
   return [200, { dir: normDir, masked: false, truncated, entries: entries.slice(0, MAX_TREE_ENTRIES) }];
 }

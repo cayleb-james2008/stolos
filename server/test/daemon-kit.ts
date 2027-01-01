@@ -8,6 +8,7 @@ import path from "node:path";
 export const REPO = path.resolve(import.meta.dirname, "..", "..");
 const MAIN = path.join(REPO, "server", "src", "main.ts");
 const FAKE_FX = path.join(import.meta.dirname, "fixtures", "fake-acp.mjs");
+process.env.STOLOS_OPENCODE_SERVICE = "off"; // never the chats in his OpenCode
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

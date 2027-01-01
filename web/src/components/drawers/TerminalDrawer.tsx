@@ -36,6 +36,8 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
   const [status, setStatus] = useState<Status>("connecting");
   const [nonce, setNonce] = useState(0);
   const [problem, setProblem] = useState("");
+  /** Why there is none, and whether another try could help. */
+  const [cannot, setCannot] = useState<{ why: string; again: boolean } | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const logRef = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -55,6 +57,7 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     setStatus("connecting");
     setProblem("");
+    setCannot(null);
     setJobs([]);
     let active = true;
     const source = new EventSource(sessionUrl(sessionId, "terminal/stream"));
@@ -97,6 +100,12 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
       if (room || stopped) change(sessionId, (now) => ({ running: undefined, asked: [], lines: stoppedLines(now.lines, [now.running]) }));
       if (room) append("info", "\n" + MADE_ROOM + "\n");
       setStatus("stopped");
+      source.close();
+    });
+    source.addEventListener("cannot", (raw) => {
+      if (!active) return;
+      setCannot(JSON.parse((raw as MessageEvent).data) as { why: string; again: boolean });
+      setStatus("error");
       source.close();
     });
     source.onerror = () => {
@@ -168,11 +177,12 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
 
   const [label, tone] = STATUS_BADGE[status];
 
+  if (cannot && !cannot.again) return <p className="px-4 py-4 text-ink-2">{cannot.why}</p>;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2">
         <Badge tone={tone}>{label}</Badge>
-        <span className="min-w-0 flex-1 truncate text-xs text-ink-2">Works only inside this project</span>
+        <span className="flex-1" />
         <Button variant="ghost" size="icon" aria-label="Clear terminal" onClick={(e) => { change(sessionId, () => ({ lines: [] })); keyed(e); }}>
           <Trash2 className="size-3.5" aria-hidden="true" />
         </Button>
@@ -193,10 +203,10 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
         {lines.length === 0 ? (
           <p className="text-ink-2">
             {status === "error"
-              ? "The terminal could not start."
+              ? cannot?.why ?? "The terminal could not start."
               : status === "stopped"
                 ? "The terminal stopped. Press Start for a new one."
-                : "Type a command below."}
+                : "Type a command below. It works only inside this project."}
           </p>
         ) : (
           lines.map((line) =>
@@ -214,6 +224,7 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
           onChange={(e) => change(sessionId, () => ({ cmd: e.target.value }))}
           onKeyDown={onKeyDown}
           aria-label="Terminal command"
+          data-words
           placeholder={WAITING[status]}
           spellCheck={false}
           autoCapitalize="off"

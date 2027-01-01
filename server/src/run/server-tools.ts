@@ -6,7 +6,8 @@ import type { Answer, Offer, ToolLine } from "../tool-servers/line.ts";
 import { CodeModeGateway } from "../tool-servers/codemode.ts";
 import type { AskOption, Asks } from "./asks.ts";
 import { HIDDEN } from "./door.ts";
-import { YES_NO, type TurnGrant } from "./permission.ts";
+import { granted, heard, YES_NO, type TurnGrant } from "./permission.ts";
+import { saysYes, toAgent } from "../../../opencode/gui/words.ts";
 import type { Served } from "./serve.ts";
 import type { Turn } from "./turn.ts";
 
@@ -125,14 +126,12 @@ export class ServerTools {
 
   private async refused(name: string, tool: string, args: unknown): Promise<string | null> {
     const { mode, grant, servers, asks } = this.here;
-    if (mode() === "full-access" || grant().all) return null;
+    const step = JSON.stringify([name, tool, args]);
+    if (mode() === "full-access" || granted(grant(), step)) return null;
     const title = titleOf(name);
     const what = oneLine(words(tool) + " " + (args && Object.keys(args).length ? JSON.stringify(args) : ""), 600).replace(HIDDEN, "");
     if (mode() === "ask") {
-      const answer = await asks.ask({ kind: "tool", from: "main", title: "Let it use " + title + "?", detail: what, options: YES_NO, freeText: true });
-      if (answer.choice === "all") grant().all = true;
-      if (answer.choice === "yes" || answer.choice === "all") return null;
-      return answer.text ? "The user did not say yes, so it did not run. The answer was: " + answer.text : "The user said no, so it did not run.";
+      return heard(await asks.ask({ kind: "tool", from: "main", title: "Let it use " + title + "?", detail: what, options: YES_NO, freeText: true }), grant(), step);
     }
     if (servers.use(name) === "always" || this.said.get(name) === "yes") return null;
     if (this.said.has(name)) return this.said.get(name)!;
@@ -146,8 +145,10 @@ export class ServerTools {
     if (answer.choice === null) return "Stopped before the user answered. It did not run.";
     if (answer.choice === "always") this.here.servers.setUse(name, "always");
     const yes = answer.choice === "always" || answer.choice === "run";
-    const no = answer.text ? "The user did not say yes to " + title + ". The answer was: " + answer.text : "The user said no to " + title + " in this run. Go on without it, and do not try another way.";
-    if (yes || !answer.text) this.said.set(name, yes ? "yes" : no);
+    const no = answer.text ? toAgent(answer.text, answer.choice === "no") : "The user said no to " + title + " in this run. Go on without it, and do not try another way.";
+    // A yes with something to read first counts from the next step on.
+    if (yes || (answer.choice === "reply" && saysYes(answer.text ?? ""))) this.said.set(name, "yes");
+    else if (!answer.text) this.said.set(name, no);
     return yes ? null : no;
   }
 

@@ -1,6 +1,7 @@
 // The few places one part of the screen opens another.
 import { createContext, useContext } from "react";
 import type { Actions } from "./useActions.ts";
+import type { Find } from "./useFind.ts";
 
 export type Ui = {
   actions: Actions;
@@ -12,6 +13,8 @@ export type Ui = {
   openModels: () => void;
   /** Bring the full question into view in the chat. */
   showAsk: (id: string) => void;
+  /** Bring one row of the open chat into view. */
+  find: (find: Omit<Find, "run">) => void;
 };
 
 export const UiContext = createContext<Ui | null>(null);

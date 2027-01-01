@@ -20,7 +20,8 @@ import { Notifier } from "./notify.ts";
 import { createPreview } from "./preview.ts";
 import { servePiece } from "./piece-page.ts";
 import { servePageFrame } from "./page-frame.ts";
-import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns } from "./run-search.ts";
+import { MAX_RUN_SEARCH_LIMIT, parseRunSearchQuery, searchRuns, wordForWord } from "./run-search.ts";
+import { createChatRoutes } from "./routes/chats.ts";
 import { createSessionRoutes } from "./routes/sessions.ts";
 import { createConnectionRoutes } from "./routes/connections.ts";
 import { createLearnedRoutes } from "./routes/learned.ts";
@@ -75,6 +76,7 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
   const guard = createRequestGuard(port);
   const answered = createOnce();
   const preview = createPreview(store);
+  const chatRoutes = createChatRoutes({ runs, store, previewFor: preview.pathFor });
   const sessionRoutes = createSessionRoutes({ runs, store, previewFor: preview.pathFor });
   const connectionRoutes = createConnectionRoutes({ runs });
   const practice = new Practice(runs);
@@ -139,7 +141,9 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
         const raw = url.searchParams.get("limit");
         const limit = raw === null ? undefined : Number(raw);
         if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > MAX_RUN_SEARCH_LIMIT)) return sendJson(res, 400, { error: "Bad limit" });
-        return sendJson(res, 200, searchRuns(store, parsed.query, { limit }));
+        const found = searchRuns(store, parsed.query, { limit });
+        const there = (await runs.chats?.find(parsed.query, limit ?? MAX_RUN_SEARCH_LIMIT)) ?? [];
+        return sendJson(res, 200, { ...found, results: wordForWord([...found.results, ...there].sort((a, b) => b.at - a.at)).slice(0, limit ?? MAX_RUN_SEARCH_LIMIT) });
       }
 
       if (pathname === "/api/fs/list" && method === "GET") return sendJson(res, ...listFolders(url.searchParams.get("path") || "~"));
@@ -180,6 +184,7 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
         return sendJson(res, ok ? 200 : 404, { ok });
       }
 
+      if (await chatRoutes(req, res, method, url, parts)) return;
       if (await sessionRoutes(req, res, method, url, parts)) return;
       if (pathname.startsWith("/api/")) return sendJson(res, 404, { error: "Unknown API route" });
       return serveStatic(req, res, pathname, staticDir);

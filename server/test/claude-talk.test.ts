@@ -16,20 +16,22 @@ const told = (f: { notes: (kind: string) => any[] }): string => f.notes("prompt"
 test("Ask first: yes, no, and words of his own", { skip }, async (t) => {
   const f = await claudeRun(t);
   await f.runs.setConfig(f.id, "mode", "ask");
-  const answers: { choice: string; text?: string }[] = [{ choice: "yes" }, { choice: "no" }, { choice: "reply", text: "Call it b.txt." }];
+  const answers: { choice: string; text?: string }[] = [{ choice: "yes" }, { choice: "no" }, { choice: "reply", text: "Call it b.txt." }, { choice: "reply", text: "yes but keep it short" }];
   f.runs.subscribe((e) => {
     if (e.type !== "ask") return;
     const { choice, text } = answers.shift()!;
     setImmediate(() => f.runs.answer(f.id, String(e.data.id), choice, text));
   });
-  await f.go({ do: [goodEdit, { sh: "echo no > no.txt" }, { write: ["a.txt", "a\n"] }, { steered: true }] });
+  await f.go({ do: [goodEdit, { sh: "echo no > no.txt" }, { write: ["a.txt", "a\n"] }, { write: ["c.txt", "c\n"] }, { write: ["c.txt", "c\n"] }, { say: "Fine." }] });
   const asks = f.of("ask");
-  assert.deepEqual(asks.map((a) => [a.kind, a.title]), [["edit", "Change value.js?"], ["command", "Run this command?"], ["edit", "Change a.txt?"]]);
+  assert.deepEqual(asks.map((a) => [a.kind, a.title]), [["edit", "Change value.js?"], ["command", "Run this command?"], ["edit", "Change a.txt?"], ["edit", "Change c.txt?"]]);
   assert.equal(asks[0].diff.additions, 8);
   assert.equal(asks[1].command, "echo no > no.txt");
-  assert.deepEqual(f.cards().map((c) => c.status), ["completed", "failed", "failed"]);
+  assert.deepEqual(f.cards().map((c) => c.status), ["completed", "failed", "failed", "failed", "completed"], "the same step again needs no second yes");
   assert.ok(!fs.existsSync(path.join(f.project, "no.txt")) && !fs.existsSync(path.join(f.project, "a.txt")));
-  assert.equal(f.said(), "steered: Call it b.txt.");
+  assert.match(JSON.stringify(f.cards()[2].content), /neither yes nor no: .*Call it b\.txt\./, "his words come back with the step");
+  assert.match(JSON.stringify(f.cards()[3].content), /answered: .{0,3}yes but keep it short.*call it again unchanged/);
+  assert.deepEqual([f.said(), fs.existsSync(path.join(f.project, "c.txt"))], ["Fine.", true]);
 });
 
 test("Ask first: a skill of the project cannot allow itself anything", { skip }, async (t) => {

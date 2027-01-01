@@ -1,12 +1,14 @@
 // The plain rows of the chat. Each is memoized, so streaming words redraw only the paragraph they belong to.
 import { memo } from "react";
-import { CircleAlert, Info, Reply } from "lucide-react";
+import { CircleAlert, FileText, Info, Reply } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Copy } from "@/components/ui/Copy";
 import { useUi } from "@/app/ui";
 import { Markdown } from "@/lib/markdown";
 import type { AskState, Item } from "@/lib/run-state";
-import { SKIPPED } from "@/lib/run-view";
+import { heldBack, isNo } from "@/lib/run-view";
+import { thisStep } from "../../../../opencode/gui/may.ts";
+import { SKIPPED } from "../../../../shared/skipped.ts";
 
 type Mine = Extract<Item, { kind: "you" }>;
 
@@ -20,7 +22,8 @@ function TakeBack({ item, sessionId }: { item: Mine; sessionId: string }) {
   );
 }
 
-export const You = memo(function You({ item, sessionId }: { item: Mine; sessionId: string }) {
+/** `needsYes`: the work stands still until he says yes or no to something, so this waits for that. */
+export const You = memo(function You({ item, sessionId, needsYes }: { item: Mine; sessionId: string; needsYes: boolean }) {
   return (
     <div className="flex flex-col items-end gap-2">
       {item.images && (
@@ -28,6 +31,16 @@ export const You = memo(function You({ item, sessionId }: { item: Mine; sessionI
           {item.images.map((img, i) => (
             <li key={i}>
               <img src={"data:" + img.mimeType + ";base64," + img.data} alt={img.name || "Attached picture " + (i + 1)} loading="lazy" className="max-h-48 max-w-72 rounded-card border border-hairline" />
+            </li>
+          ))}
+        </ul>
+      )}
+      {item.files && (
+        <ul aria-label="Attached files" className="flex max-w-[85%] flex-wrap justify-end gap-2">
+          {item.files.map((name, i) => (
+            <li key={i} className="flex min-w-0 items-center gap-2 rounded-card border border-hairline px-3 py-2">
+              <FileText className="size-4 shrink-0 text-icon" aria-hidden="true" />
+              <span className="truncate">{name}</span>
             </li>
           ))}
         </ul>
@@ -41,7 +54,7 @@ export const You = memo(function You({ item, sessionId }: { item: Mine; sessionI
       )}
       {item.waits && (
         <div className="flex items-center gap-2 text-meta text-ink-2">
-          <span title="The agent has not taken this in yet">Waiting</span>
+          <span title="The agent has not taken this in yet">{needsYes ? "Waiting for your yes or no" : "Waiting"}</span>
           {item.held && item.add && <TakeBack item={item} sessionId={sessionId} />}
         </div>
       )}
@@ -60,14 +73,33 @@ export const Agent = memo(function Agent({ text }: { text: string }) {
   return said ? <Markdown text={said} /> : null;
 });
 
+const oneLine = (text: string, max = 80): string => {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > max ? line.slice(0, max - 1) + "…" : line;
+};
+/** What he said yes or no to. */
+const about = (ask: AskState): string => (ask.command ? thisStep(ask.command) : ask.diff ? "editing " + ask.diff.path : ask.title);
+
 export const Answered = memo(function Answered({ ask }: { ask: AskState }) {
   const done = ask.done!;
-  const chosen = done.text || ask.options.find((o) => o.id === done.choice)?.label || "No answer";
-  const skipped = done.text === SKIPPED;
+  if (ask.kind !== "question" && done.by === "you" && done.choice) {
+    const no = isNo(ask), words = done.text && "“" + done.text + "”";
+    return (
+      <p className="flex items-start gap-2 text-meta text-ink-2">
+        <Reply className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
+        <span className="min-w-0 break-words">
+          {heldBack(ask) && !no
+            ? <>You answered <span className="font-medium text-ink">{words}</span> to: {about(ask)}</>
+            : <>You said <span className="font-medium text-ink">{no ? "no" : done.choice === "always" || done.choice === "all" ? "always yes" : "yes"}</span> to: {about(ask)}{words && ". " + words}</>}
+        </span>
+      </p>
+    );
+  }
+  const chosen = (done.text !== SKIPPED && done.text) || ask.options.find((o) => o.id === done.choice)?.label;
   return (
     <p className="flex items-start gap-2 text-meta text-ink-2">
       <Reply className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
-      <span className="min-w-0 break-words">{skipped ? <>You skipped: {ask.title}</> : <>{done.by === "you" ? "You answered" : "Stolos answered"} <span className="font-medium text-ink">{chosen}</span> to: {ask.title}</>}</span>
+      <span className="min-w-0 break-words">{chosen ? <>{done.by === "you" ? "You answered" : "Stolos answered"} <span className="font-medium text-ink">{chosen}</span> to: {ask.title}</> : <>{done.by === "you" ? "You skipped: " : "Not answered: "}{ask.title}</>}</span>
     </p>
   );
 });

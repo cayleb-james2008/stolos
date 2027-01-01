@@ -127,6 +127,7 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
       const body = await readJson(req);
       if (typeof body.projectId === "string" && body.projectId) sendJson(res, 201, await runs.create(body.projectId));
       else if (body.projectId !== undefined && body.projectId !== null && body.projectId !== "") sendJson(res, 400, { error: "Missing projectId" });
+      else if (runs.chats?.takesNew) sendJson(res, 201, await runs.create(runs.chats.folders.home().id));
       else {
         // No folder is open and none fits: a run of its own, in an empty folder in Stolos's data folder.
         const folder = path.join(store.dir, "no-project", uid("nop"));

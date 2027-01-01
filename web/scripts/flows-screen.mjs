@@ -83,7 +83,7 @@ export async function screen() {
     await page.getByRole("button", { name: "Close" }).click();
     await page.getByRole("dialog", { name: "Settings" }).waitFor({ state: "detached" }).catch(() => {});
     // Narrower, the side is a sheet over the chat.
-    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.setViewportSize({ width: 790, height: 800 });
     await page.getByRole("complementary").waitFor({ state: "detached" });
     await panel(page);
     for (const name of ["Files", "Terminal", "Preview", "Changes"]) {
@@ -109,7 +109,7 @@ export async function screen() {
       { name: "Resize the file list", width: 1920, open: files },
       { name: "Resize Settings", width: 1920, open: settings },
       { name: "Resize the Settings list", width: 1920, open: settings },
-      { name: "Resize the side panel", width: 900, open: () => page.getByRole("button", { name: /Show the side panel/ }).click() },
+      { name: "Resize the side panel", width: 790, open: () => page.getByRole("button", { name: /Show the side panel/ }).click() },
     ];
     for (const { name, width, open } of columns) {
       await page.setViewportSize({ width, height: 900 });

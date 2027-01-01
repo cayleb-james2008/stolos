@@ -60,8 +60,8 @@ function onKey(e: KeyboardEvent, clicked: boolean): void {
     return;
   }
   // The key that is down goes wherever the keyboard is put now.
-  // Not the side of a narrow window: opening a tab there gives no field the cursor, so it makes way too.
-  const field = open[0]?.dataset.side === "right" ? null : open[0]?.querySelector<HTMLInputElement>(FIELD);
+  // The side of a narrow window lies over the chat and makes way too, but for the terminal: what he types there is a command.
+  const field = open[0]?.querySelector<HTMLInputElement>(open[0].dataset.side === "right" ? "[data-words]" : FIELD);
   if (field) return field.focus();
   // A menu or a dialog with nothing to type into makes way for his words.
   for (const layer of open) layer instanceof HTMLDialogElement ? layer.close() : layer.hidePopover();

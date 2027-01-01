@@ -1,9 +1,9 @@
-// The model connections (ChatGPT, OpenCode Go). Asked for when the run opens and when the lists are shown.
+// The model connections (ChatGPT, OpenCode Go). Asked for when the run opens, when the lists are shown and when one may offer others.
 import { useCallback, useEffect, useState } from "react";
 import { api, errText } from "@/lib/api";
 import type { ConnectionId, ConnectionInfo } from "@/lib/types";
 
-export function useConnections() {
+export function useConnections(offers: number) {
   const [connections, setConnections] = useState<ConnectionInfo[]>([]);
 
   const load = useCallback(async () => {
@@ -16,7 +16,7 @@ export function useConnections() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, offers]);
 
   /** Returns why it failed, or "" when the server accepted the key. The key is never kept here. */
   const connect = useCallback(async (id: ConnectionId, key: string): Promise<string> => {

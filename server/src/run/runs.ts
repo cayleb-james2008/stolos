@@ -1,19 +1,13 @@
-import os from "node:os";
-import path from "node:path";
-import fs from "node:fs";
 import type { Store } from "../store.ts";
 import type { FleetEvent, SessionRec } from "../types.ts";
 import { uid } from "../util.ts";
-import { APP_VERSION } from "../version.ts";
-import { boxStatus } from "../box.ts";
 import { openPort } from "../box-port.ts";
 import { Shells } from "./shells.ts";
 import type { Snapshots } from "../snapshots.ts";
 import { forgetFolder } from "../claude/folder.ts";
 import { pickDefaultModel, type Connections } from "../connections.ts";
 import { normalizePromptImages } from "../tools.ts";
-import { listSkills } from "../fleet.ts";
-import { vaultFolder, vaultSettings } from "../vault-path.ts";
+import { vaultFolder } from "../vault-path.ts";
 import { Events } from "./events.ts";
 import { Run } from "./run.ts";
 import { conflict } from "./session.ts";
@@ -27,7 +21,9 @@ import { Learned } from "../practice/learned.ts";
 import { clearPractice } from "../practice/leftovers.ts";
 import type { Shared } from "./shared.ts";
 import type { RunHooks } from "./hooks.ts";
+import { coreState, screenState } from "./state.ts";
 import { buildShared, startRecovery, type RunsOptions } from "./options.ts";
+import { Chats } from "../opencode/chats.ts";
 import { endRunChildren } from "./run-children.ts";
 
 export type { RunsOptions };
@@ -39,6 +35,8 @@ export class Runs {
   readonly events: Events;
   readonly fxPath: string;
   readonly connections: Connections | null;
+  /** The chats that live in his OpenCode. */
+  readonly chats: Chats | null;
   private shared: Shared;
   private runs = new Map<string, Run>();
   private version: string | null = process.env.FLEET_IDE_FX_VERSION || null;
@@ -68,6 +66,8 @@ export class Runs {
     this.shared = buildShared(opts, this.fxPath, this.events, this.learned, () => this.watchers > 0);
     clearPractice(this.store, this.shared.snapshots);
     dropEmpty(this.store);
+    this.chats = opts.openCode ? new Chats({ store: this.store, events: this.events, service: opts.openCode }) : null;
+    if (this.connections && this.chats) this.connections.openCode = () => this.chats!.models();
     this.recovered = startRecovery(
       this.shared,
       (info) => this.run(info.sessionId).resume(info),
@@ -88,32 +88,8 @@ export class Runs {
     return { path: this.fxPath, version: this.version, ready: fxReady(this.fxPath) };
   }
 
-  core() {
-    const file = process.env.STOLOS_CORE || path.resolve(import.meta.dirname, "../../../core/build/stolos-core");
-    return { path: file, exists: fs.existsSync(file) };
-  }
-
-  state() {
-    return {
-      app: { name: "fleet-ide", version: APP_VERSION },
-      projects: this.store.listProjects(),
-      sessions: this.store.listSessions(),
-      settings: {
-        ...vaultSettings(this.store.state.settings?.vaultPath),
-        model: this.store.state.settings?.model ?? null,
-        practice: this.store.practiceOn(), notify: this.store.notifyOn(),
-        intake: this.store.intakeOn(),
-        codeMode: this.store.codeModeOn(),
-      },
-      skills: listSkills(),
-      core: this.core(),
-      box: boxStatus(),
-      fx: this.fx(),
-      home: os.homedir(),
-      dataDir: this.store.dir,
-      logs: this.store.logStatus(),
-    };
-  }
+  core() { return coreState(); }
+  state() { return screenState({ store: this.store, fx: this.fx(), starts: this.chats?.takesNew ? this.chats.start.now() : undefined }); }
 
   private rec(id: string): SessionRec {
     const rec = this.store.getSession(id);
@@ -138,6 +114,7 @@ export class Runs {
 
   async create(projectId: string) {
     if (!this.store.getProject(projectId)) throw notFound("Unknown project");
+    if (this.chats?.takesNew) return this.chats.blank(projectId);
     const now = Date.now();
     // Before he has picked a model fx uses its own. The last run that did says which, so the screen can name it.
     const own = this.store.state.sessions.findLast((s) => s.model && !s.connection);
@@ -203,6 +180,11 @@ export class Runs {
   }
 
   async setModel(id: string, choice: ModelChoice) {
+    // Nothing said yet, and he picks a model of his OpenCode: the run will live there.
+    if (choice.connection === "opencode" && this.chats?.here && !this.rec(id).turns) {
+      await this.close(id);
+      return this.chats.pick(id, choice);
+    }
     return this.run(id).setModel(choice);
   }
 
@@ -276,6 +258,7 @@ export class Runs {
     const run = this.runs.get(id);
     const hidden = this.store.getSession(id)?.hidden;
     this.shells.stop(id);
+    if (this.chats?.drop(id)) return true;
     await Promise.all([run?.close(true), endRunChildren(id)]);
     this.runs.delete(id);
     forgetFolder(this.store.dir, id); forgetPictures(this.store.dir, id);
@@ -290,6 +273,7 @@ export class Runs {
     await this.beforeDispose();
     await this.recovered.catch(() => {});
     this.closed = true;
+    this.chats?.close();
     this.shells.dispose();
     await Promise.allSettled([...this.runs.values()].map((run) => run.close()));
     this.runs.clear();

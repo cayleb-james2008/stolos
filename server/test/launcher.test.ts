@@ -31,6 +31,22 @@ test("already running: an open window is focused and no second one or second dae
   assert.deepEqual(w.opened(), []);
 });
 
+test("run ID: an open window is told which run to show and focused, a new one gets it in its address", async (t) => {
+  const w = await world(t);
+  w.browser("chromium");
+  write(w.up, "");
+  script(w.at("bin/curl"), `printf '%s\\n' "$*" >> '${w.at("curl.log")}'\n`);
+  assert.equal(w.run(["run", "ses_abc"]).status, 0);
+  await until("browser", () => w.opened().length === 1);
+  assert.equal(w.opened()[0], "chromium --app=" + w.url + "?run=ses_abc");
+  assert.match(lines(w.at("curl.log")).join("\n"), /-X POST .*\/api\/sessions\/ses_abc\/show/);
+  write(w.at("clients.json"), JSON.stringify([{ class: "chrome-127.0.0.1__index.html-Default", address: "0xabc" }]));
+  assert.equal(w.run(["run", "ses_abc"]).status, 0);
+  assert.match(lines(w.at("hyprctl.log")).join("\n"), /dispatch .*address:0xabc/);
+  assert.equal(w.opened().length, 1, "no second window");
+  for (const bad of [[], ["../x"], ["a b"], ["$(x)"]]) assert.equal(w.run(["run", ...bad]).status, 2, String(bad));
+});
+
 test("the running browser wins over the default; the default wins when it is running or none is", async (t) => {
   const w = await world(t);
   write(w.up, "");

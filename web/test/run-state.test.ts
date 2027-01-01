@@ -30,7 +30,7 @@ test("tool calls between two answers make one work line", () => {
   assert.deepEqual(s.items.map((i) => i.kind), ["you", "work", "agent", "work"]);
   assert.equal(s.items[1].kind === "work" && s.items[1].steps.length, 2);
   assert.equal(s.items[2].kind === "agent" && s.items[2].text, "Fixed it.");
-  assert.equal(liveLine(s), "Running npm test");
+  assert.equal(liveLine(s), "Running a check");
   assert.equal(statusWord(s), "Working");
   assert.equal(goal(s), "Fix the date bug");
 });
@@ -183,7 +183,7 @@ test("Stop is heard at once, and only while something runs", () => {
   const working = reduceEvents([...start(), ev("tool.call", { tool: tool("a", "execute", { command: "npm test" }, "in_progress") })]);
   const stopping = applyEvents(working, [own(true)]);
   assert.equal(liveLine(stopping), "Stopping");
-  assert.equal(liveLine(applyEvents(stopping, [own(false)])), "Running npm test", "it could not be stopped");
+  assert.equal(liveLine(applyEvents(stopping, [own(false)])), "Running a check", "it could not be stopped");
   const over = applyEvents(stopping, [ev("turn.ended", { stopReason: "cancelled" })]);
   assert.equal(liveLine(over), null);
   assert.equal(applyEvents(over, [own(true)]).stopping, false);
@@ -308,11 +308,16 @@ test("plain words for work", () => {
   ];
   assert.equal(workSummary(steps, 38_000), "Read 2 files, changed 1, ran 2 commands, 38 s");
   assert.equal(workSummary([steps[2]], 0), "Changed 1 file");
+  const waits = tool("6", "execute", { command: "rm -r build" }, "in_progress");
+  assert.equal(workSummary([...steps, waits], 0, false), "Read 2 files, changed 1, ran 2 commands", "one that waits for his yes has not run");
+  assert.equal(workSummary([waits], 5_000, false), "");
+  assert.equal(workSummary([waits], 0), "Ran 1 command", "the work was stopped in the middle of it");
   assert.equal(duration(405), "0.4 s");
   assert.equal(duration(20), "0.1 s");
   assert.equal(duration(1400), "1 s");
   assert.equal(stepWords(steps[0], true), "Reading a");
   assert.equal(stepWords(steps[3], false), "Ran npm test");
+  assert.equal(stepWords(tool("7", "execute", { command: "cd ~/shop && npm test" }), false), "Ran npm test", "where it ran says nothing to him");
 });
 
 test("what he adds stands there at once, waits until it is taken, and stands once after Stop sent it on", () => {
@@ -343,4 +348,17 @@ test("only the newest line about one setting stands, and none when two changes c
   const before = [...start(), line("Ask first starts next."), line("Whole computer starts next.")];
   assert.deepEqual(said(before), ["Whole computer starts next."]);
   assert.deepEqual(said([...before, line("")]), []);
+});
+
+test("sent from here while the server was busy with another one: it stands once, and is taken in", () => {
+  const own = (type: string, data: object = {}): FleetEvent => ({ seq: 0, at: 9000, type, data });
+  const yours = (s: ReturnType<typeof emptyRun>) => s.items.flatMap((i) => (i.kind === "you" ? [[i.text, Boolean(i.waits)]] : []));
+  const s = applyEvents(reduceEvents([...start(), ev("turn.ended", { stopReason: "end_turn" })]), [own("sent", { text: "And the gate", images: [] }), ev("turn.started", { turnId: "t2" }), ev("turn.steered", { text: "And the gate", id: "a1" }), ev("turn.taken", { ids: ["a1"] })]);
+  assert.deepEqual(yours(s).map(([text, waits]) => [String(text).split("\n")[0], waits]), [["Fix the date bug", false], ["And the gate", false]]);
+});
+
+test("files he sent along stand there by name, and the last check goes to the side", () => {
+  const s = reduceEvents([ev("user.message", { text: "read this", files: ["check.sh", 3] }), ev("turn.started", { turnId: "t1" }), ev("last.check", { command: "npm test", verdict: "failed", detail: "1 failed" })]);
+  assert.deepEqual(s.items.flatMap((i) => (i.kind === "you" ? [i.files] : [])), [["check.sh"]]);
+  assert.deepEqual(s.lastCheck, { command: "npm test", verdict: "failed", detail: "1 failed" });
 });

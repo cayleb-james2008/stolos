@@ -92,6 +92,11 @@ export class Events {
     return ev;
   }
 
+  /** An event of a chat that OpenCode keeps: it goes to the screen as it is and is logged nowhere. */
+  pass(ev: FleetEvent): void {
+    if (!this.closed) this.send(ev);
+  }
+
   /** Live subscribers only, never logged (used after a run or project is removed). */
   broadcast(type: string, data: Record<string, unknown>, sessionId?: string): FleetEvent {
     const ev = this.next(sessionId, type, data);

@@ -27,7 +27,7 @@ export async function drawersAndPanels() {
     await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") !== "Terminal command");
     await page.keyboard.press("Control+Shift+G");
     await on("Changes");
-    await page.getByText("Nothing has changed since the last commit.").waitFor();
+    await page.getByText("Everything here is in a saved version.").waitFor();
     await page.keyboard.press("Control+Shift+G");
     await aside.waitFor({ state: "detached" });
     for (const [line, name] of [["Open Files", "Files"], ["Open Terminal", "Terminal"], ["Open Preview", "Preview"], ["Open Changes", "Changes"]]) {

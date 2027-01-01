@@ -31,6 +31,10 @@ checked.
 - **The models you already pay for.** Claude Code, OpenCode, Codex, Gemini CLI, Pi and `fx` run inside
   the same box. `Ctrl+'` changes the model and how hard it thinks, also in the middle of a job, and
   says when one of your plans is running low.
+- **One chat, two screens.** With OpenCode on the computer, your chats there are in Stolos too, and a run you start in
+  Stolos is a chat in OpenCode: the same words, questions, helpers and names on both, as they happen. Begin in one and go on
+  in the other. A [panel for OpenCode](INSTALL.md#5-with-opencode) shows there what you asked for, what of it is done, who
+  works on it and the last check. These chats run by OpenCode's own permissions, not in the box, and have no Undo or result line.
 - **It finds the project.** Type with no folder open and the job goes to the project your words mean,
   by the names in your notes. [Fleet](https://github.com/cayleb-james2008/fleet) reads the same notes.
 - **Every job works in your project folder.** A second one in the same folder starts at once and sees what
@@ -96,7 +100,8 @@ Under the message box you choose the model and how much freedom it gets:
 
 ## What it can touch
 
-The agent can change the folder you picked and nothing else. It can read your usual folders, with
+The agent can change the folder you picked and nothing else, unless the chat lives in OpenCode: there it can do what
+OpenCode lets it. It can read your usual folders, with
 files that look like secrets hidden, and it can use the internet. That last part matters: what it can
 read, it could send. [SECURITY.md](SECURITY.md) lists what is hidden and what is not protected. Read
 it before you point Stolos at something sensitive.

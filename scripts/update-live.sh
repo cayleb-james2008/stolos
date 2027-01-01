@@ -32,11 +32,12 @@ keep_or_prove_core() {
   fi
 }
 
+# A chat in OpenCode is not in the way: it works on in OpenCode's own server, and its screen here comes back.
 refuse_if_busy() {
   curl -fsS --max-time 5 "${URL}/api/health" >/dev/null 2>&1 || return 0
   local state busy
   state="$(curl -fsS --max-time 10 "${URL}/api/state")" || fail "daemon is up but /api/state failed; cannot tell if a run is working"
-  busy="$(printf '%s' "$state" | node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>console.log(JSON.parse(t).sessions.filter(s=>s.status==="running"||s.status==="attention").length))')" ||
+  busy="$(printf '%s' "$state" | node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>console.log(JSON.parse(t).sessions.filter(s=>!s.inOpenCode&&(s.status==="running"||s.status==="attention")).length))')" ||
     fail "could not read /api/state; cannot tell if a run is working"
   [ "$busy" = "0" ] || fail "${busy} run(s) working or waiting for you; try again when they are done"
 }

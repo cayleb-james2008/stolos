@@ -12,6 +12,8 @@ import type { KnownProject } from "./which-project.ts";
 export async function addProject(runs: Runs, folder: string): Promise<ProjectRec> {
   await runs.snapshots.fits(runs.store.projectFolder(folder));
   const project = runs.store.addProject(folder);
+  runs.chats?.folders.welcome(project);
+  await runs.chats?.refresh();
   // The first snapshot is the slow one, so it starts now and not with his first message.
   void runs.snapshots.take(project.path).catch(() => {});
   return project;
@@ -22,6 +24,7 @@ export async function removeProject(runs: Runs, id: string): Promise<boolean> {
   const folder = runs.store.getProject(id)?.path;
   const sessionIds = runs.store.listSessions(id, true).map((s) => s.id);
   for (const session of sessionIds) await runs.remove(session);
+  if (folder) runs.chats?.folders.setAway(folder, true);
   if (!runs.store.removeProject(id)) return false;
   if (folder) await runs.snapshots.forget(folder);
   runs.learned.dropProject(id);

@@ -15,14 +15,16 @@ import { useFileNames } from "./useFileNames.tsx";
 import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 
-export function Composer({ session, folder = null, running, question, options, connections, onError, onSend, pending, onPending }: {
+export function Composer({ session, folder = null, running, helping, waits, options, connections, onError, onSend, pending, onPending }: {
   /** Null only before there is a run at all: the first words make one. */
   session: SessionRec | null;
   /** The project whose files "@" names. */
   folder?: string | null;
   running: boolean;
-  /** A question waits for words of his: what he sends is the answer. */
-  question?: boolean;
+  /** It rests itself, and helpers it sent out still work. */
+  helping?: boolean;
+  /** A question waits for words of his, or something waits for his yes: what he sends can be the answer. */
+  waits?: "answer" | "yes" | null;
   options: ConfigOption[];
   connections: Connections;
   onError: (text: string) => void;
@@ -131,11 +133,11 @@ export function Composer({ session, folder = null, running, question, options, c
         {...(names.field ?? slash.field)}
         onPaste={onPaste}
         aria-label="Message"
-        placeholder={question ? "Your answer" : running ? "Add something while it works" : "Say what you want done"}
+        placeholder={waits === "answer" ? "Your answer" : waits === "yes" ? "Yes, no, or something to add" : running ? "Add something while it works" : "Say what you want done"}
         className="block max-h-56 min-h-12 w-full resize-none bg-transparent px-3 pt-3 pb-2 text-[15px] leading-6 outline-none [field-sizing:content] pointer-coarse:text-base"
       />
-      <div className="flex items-center gap-0.5">
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
+      <div className="@container flex items-center gap-0.5">
+        <input ref={file} type="file" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <Button variant="ghost" size="icon" aria-label="Add a picture" onClick={() => file.current?.click()}>
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
@@ -144,6 +146,12 @@ export function Composer({ session, folder = null, running, question, options, c
         {running && (
           <Button variant="outline" size="icon" aria-label="Stop" title={"Stop (Esc or " + KEY.stop + ")"} {...oneClick} onClick={() => void actions.stop()} className="rounded-card">
             <Square className="size-3 fill-current" aria-hidden="true" />
+          </Button>
+        )}
+        {helping && !running && (
+          <Button variant="outline" aria-label="Stop the helpers" {...oneClick} onClick={() => void actions.stopHelpers()} className="rounded-card">
+            <Square className="size-3 fill-current" aria-hidden="true" />
+            <span>Stop<span className="@max-[30rem]:hidden"> the helpers</span></span>
           </Button>
         )}
         <Button

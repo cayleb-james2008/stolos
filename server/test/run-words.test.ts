@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture, skip, goodEdit, good, VAULT } from "./run-harness.ts";
+import { toAgent } from "../../opencode/gui/words.ts";
 
 test("/name of a skill goes to fx as $name; his words stay as typed", { skip }, async (t) => {
   const f = await fixture(t);
@@ -72,8 +73,8 @@ test("Ask first: his own words say no and reach the agent", { skip }, async (t) 
   f.runs.answer(f.id, ask.id, "reply", "Not like that.");
   await f.until(() => f.of("turn.ended")[0], "turn end");
   assert.equal(f.read("value.js"), good);
-  assert.equal(f.of("turn.steered")[0].text, "Not like that.");
-  assert.equal(f.notes("steer")[0].text, "Not like that.");
+  assert.equal(f.notes("steer")[0].text, toAgent("Not like that.", true));
+  assert.deepEqual([f.of("turn.steered").length, f.of("ask.done")[0].text], [0, "Not like that."], "the line about the card says it, so it is no message besides");
 });
 
 test("a key or plan that is refused reads the same way, without the limit mark", { skip }, async (t) => {

@@ -1,7 +1,9 @@
 // His terminal over SSE + stdin/stop POST. The shell itself lives with its run (run/shells.ts), strictly inside bwrap.
 import fs from "node:fs";
 import type http from "node:http";
+import os from "node:os";
 import { boxStatus } from "../box.ts";
+import { inside } from "../box-git.ts";
 import { decodeParam, readJson, sendJson } from "../http-io.ts";
 import type { Runs } from "../run/runs.ts";
 import type { Store } from "../store.ts";
@@ -49,18 +51,29 @@ export function createTerminalRoutes({ runs, store }: { runs: Runs; store: Store
         sendJson(res, 405, { error: "Method not allowed" });
         return true;
       }
-      const status = boxStatus();
-      if (!status.ready) {
-        sendJson(res, 503, { error: "The terminal cannot start here: " + status.missing.join("; ") });
-        return true;
-      }
-      const shell = await runs.shells.open(id, resolved.root);
-      res.writeHead(200, {
+      const begin = () => res.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",
         "cache-control": "no-cache, no-transform",
         connection: "keep-alive",
         "x-accel-buffering": "no",
       });
+      // A page cannot read why a stream failed, so what stands in the way is the one thing this stream says.
+      const cannot = (why: string, again: boolean): true => {
+        begin();
+        sendFrame(res, "cannot", { why, again });
+        res.end();
+        return true;
+      };
+      if (inside(os.homedir(), resolved.root)) return cannot("This chat works in your home folder. A terminal opens only in a chat that has the folder of a project.", false);
+      const status = boxStatus();
+      if (!status.ready) return cannot("The terminal cannot start here: " + status.missing.join("; "), true);
+      let shell: Awaited<ReturnType<typeof runs.shells.open>>;
+      try {
+        shell = await runs.shells.open(id, resolved.root);
+      } catch (err) {
+        return cannot("The terminal could not start: " + (err as Error).message, true);
+      }
+      begin();
       sendFrame(res, "ready", { pid: shell.pid, cwd: shell.cwd, boxed: true, room: runs.shells.madeRoom(id) });
       const ping = setInterval(() => {
         if (!res.destroyed && !res.writableEnded) res.write(": ping\n\n");

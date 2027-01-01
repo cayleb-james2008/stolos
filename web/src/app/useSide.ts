@@ -8,6 +8,11 @@ import { toMessageBox, useStored } from "@/lib/hooks";
 import { usePresence } from "@/lib/motion";
 import type { SideTab } from "@/lib/types";
 
+/** Where the side at its least no longer fits beside a chat of 420 px, it lies over the chat. */
+export const SIDE_COVERS = "(max-width: 799px)";
+/** Where the run list no longer fits beside the two, it gives way while the side shows. */
+export const LIST_YIELDS = "(max-width: 1261px)";
+
 /** What he uses like a tool: picking one of these keeps the side open. */
 const TOOLS: SideTab[] = ["files", "preview", "terminal"];
 
@@ -49,7 +54,8 @@ export function useSide({ openId, crew, empty, narrow }: {
   const tab: SideTab = (openId && tabs[openId]) || "fleet";
   const shown = narrow ? sheet === "side" : here ?? (!closedHere && (keep ? Boolean(openId) : !empty && crew));
   if (scene === openId && was !== shown) setWas(shown);
-  const how = usePresence(!narrow && shown, openId);
+  // In a window that got another size it is there or gone at once, so the chat is not squeezed for a moment.
+  const how = usePresence(!narrow && shown, openId + " " + narrow);
 
   const pick = useCallback((next: SideTab) => openId && keepTab(openId, next), [openId, keepTab]);
   /** His first words went from one new run to another: what he had on the screen goes with them. */

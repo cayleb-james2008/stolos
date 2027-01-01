@@ -1,6 +1,7 @@
 /* The columns he can drag (components/ui/ResizeHandle.tsx): the run list, the chat, the side. The list keeps the width
    he dragged it to. The chat gives way down to 640 px, then the side down to 360 px, then a list he never dragged
-   down to 256 px, and only then the chat again. */
+   down to 256 px, and only then the chat again. Where that is not enough the list makes room for the side, and in a
+   window for one of them only the side lies over the chat (app/useSide.ts). */
 /* The 6 px beside the list are half of its edge's strip, so the strip does not lie on the list's scrollbar. */
 .column-left { position: relative; flex-shrink: 0; width: var(--size-left, 300px); min-width: 200px; margin-right: 6px; }
 .column-left:not([style*="--size-left"]) { flex-shrink: 1000; min-width: 256px; }

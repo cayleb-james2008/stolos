@@ -64,6 +64,8 @@ export class Connections {
   #fetch: typeof fetch;
   #env: Record<string, string | undefined>;
   readonly claude: ClaudeAccount;
+  /** The models of his running OpenCode, or null while it does not answer. */
+  openCode: () => Promise<Model[] | null> = async () => null;
   #catalogs = new Map<Listed, { at: number; models: Model[] }>();
   #refreshing = new Map<Listed, Promise<void>>();
   #usage = new Map<string, { at: number; usage?: QuotaMeter[]; problem?: string }>();
@@ -178,9 +180,14 @@ export class Connections {
       const signedIn = this.#signedIn();
       return {
         id, name: 'ChatGPT', engine: 'fx', state: signedIn ? 'ready' : 'signed-out',
-        note: signedIn ? undefined : 'Sign in to ChatGPT in fx.', models: strip(await this.#catalog(id)),
+        note: signedIn ? undefined : 'Not signed in. To use it here, run fx login codex in a terminal.', models: strip(await this.#catalog(id)),
         ...(signedIn || resolveAdapter('fx', { env: this.#env }) ? {} : { missing: true }),
       };
+    }
+    const running = id === 'opencode' ? await this.openCode().catch(() => null) : null;
+    if (running?.length) {
+      this.#catalogs.set('opencode', { at: Date.now(), models: running });
+      return { id, name: 'OpenCode', engine: 'opencode', state: 'ready', models: strip(running) };
     }
     if (ACP_IDS.has(id)) {
       return buildAcpConnectionInfo(id as AcpConnId, {

@@ -137,7 +137,7 @@ try {
   });
   await step("answer what it asks", async () => {
     await page.getByRole("button", { name: "Yes, run it once" }).first().click();
-    await see(/You answered/);
+    await see(/You said yes to/);
   });
   await step("result card with evidence", async () => {
     await page.getByRole("button", { name: /^View changes/ }).waitFor();
@@ -161,7 +161,7 @@ try {
   await step("reload and see the same", async () => {
     await page.reload();
     await see("The value is wrong. Fixing it.");
-    await see(/You answered/);
+    await see(/You said yes to/);
     await see(/1 test passed/);
     await see(/Undone: 1 file put back/);
     await page.getByRole("tab", { name: /Memory/ }).click();

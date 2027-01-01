@@ -96,7 +96,7 @@ async function cursor() {
     await command.click();
     await page.keyboard.type("ls");
     assert.equal(await command.inputValue(), "ls", "a click into the field gives it the cursor");
-    // On a narrow window the side lies over the chat: it makes way, and his words are in the box.
+    // On a narrow window the side lies over the chat. What he types at the terminal is a command, and stays there.
     await command.fill("");
     await box(page).fill("");
     await page.setViewportSize({ width: 700, height: 800 });
@@ -104,6 +104,11 @@ async function cursor() {
     const sheet = page.getByRole("dialog", { name: "Side panel" });
     await sheet.getByRole("tab", { name: /^Terminal/ }).click();
     await page.getByText("Ready", { exact: true }).waitFor();
+    await page.keyboard.type("ls");
+    assert.deepEqual([await sheet.isVisible(), await command.inputValue(), await box(page).inputValue()], [true, "ls", ""]);
+    await command.fill("");
+    // The other tabs make way, and his words are in the box.
+    await sheet.getByRole("tab", { name: /^Memory/ }).click();
     await page.keyboard.type("run the tests");
     await sheet.waitFor({ state: "hidden" });
     assert.equal(await box(page).inputValue(), "run the tests");
@@ -265,7 +270,7 @@ async function glance() {
     await plain(page.locator("#memory-menu"), "the ring's card");
     await page.keyboard.press("Escape");
     await tool(page, "Terminal");
-    await page.getByText("Works only inside this project").waitFor();
+    await page.getByText("It works only inside this project").waitFor();
     await page.getByText("Ready", { exact: true }).waitFor();
     await plain(sideOf(page), "Terminal");
     await tool(page, "Files");
@@ -274,6 +279,14 @@ async function glance() {
     await forget(page);
   });
 
+  await flow("where no terminal can open it says why, with nothing to press that cannot work", "fix-verified", async (page) => {
+    const why = "This chat works in your home folder. A terminal opens only in a chat that has the folder of a project.";
+    await page.route("**/terminal/stream", (r) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: "event: cannot\ndata: " + JSON.stringify({ why, again: false }) + "\n\n" }));
+    await tool(page, "Terminal");
+    await sideOf(page).getByText(why).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Restart terminal" }).count() + await page.getByRole("textbox", { name: "Terminal command" }).count(), 0);
+    await plain(sideOf(page), "Terminal");
+  });
   await flow("a command that was stopped says so on its line", "fix-verified", async (page) => {
     await tool(page, "Terminal");
     const log = page.getByRole("log", { name: "Terminal output" });

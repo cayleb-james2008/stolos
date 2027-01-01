@@ -13,6 +13,7 @@ import { chat } from "./flows-chat.mjs";
 import { drawersAndPanels } from "./flows-drawers.mjs";
 import { screen } from "./flows-screen.mjs";
 import { side } from "./flows-side.mjs";
+import { half } from "./flows-half.mjs";
 import { sideTools } from "./flows-tools.mjs";
 import { menus } from "./flows-menus.mjs";
 import { drags } from "./flows-drag.mjs";
@@ -20,6 +21,7 @@ import { still } from "./flows-still.mjs";
 import { sticks } from "./flows-sticks.mjs";
 import { said } from "./flows-said.mjs";
 import { last } from "./flows-last.mjs";
+import { days } from "./flows-days.mjs";
 
 try {
   await sending();
@@ -32,6 +34,7 @@ try {
   await chat();
   await screen();
   await side();
+  await half();
   await sideTools();
   await menus();
   await drags();
@@ -39,6 +42,7 @@ try {
   await sticks();
   await said();
   await last();
+  await days();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {
     assert.equal(await focused(page), "Message");
@@ -61,7 +65,7 @@ try {
     await panel(page);
     const side = page.getByRole("complementary");
     await side.getByRole("button", { name: "Keep it" }).click();
-    await page.getByText(/You answered/).waitFor();
+    await page.getByText(/You said no to/).waitFor();
     assert.deepEqual(sent(calls, "/answer"), { id: "q2", choice: "no" });
     assert.equal(await page.getByRole("button", { name: "Keep it" }).count(), 0);
   });
@@ -253,7 +257,8 @@ try {
     assert.ok(!atEnd.includes("calc(100% - 32px)"), "the right fade is gone at the end: " + atEnd);
     await region.evaluate((el) => (el.scrollLeft = 0));
     await page.waitForFunction(() => document.querySelector('[aria-label="Invoices, scrolls sideways"]')?.getAttribute("data-fade") === "right");
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // Half his screen has room for all of it, also beside an open side.
+    await page.setViewportSize({ width: 1720, height: 900 });
     await page.waitForFunction(() => {
       const el = document.querySelector('[aria-label="Invoices, scrolls sideways"]');
       return el && el.getAttribute("data-fade") === "none";

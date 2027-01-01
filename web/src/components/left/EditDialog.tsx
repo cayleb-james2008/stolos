@@ -37,7 +37,9 @@ export function EditDialog({ edit, onClose }: { edit: Edit | null; onClose: () =
               <input className="field" autoFocus onFocus={(e) => e.currentTarget.select()} value={name} onChange={(e) => setName(e.target.value)} aria-label="Run title" />
             ) : (
               <p className="break-words text-ink-2">
-                {"run" in edit ? "“" + runTitle(edit.run.title) + "” and its history go away. Files in the project stay." : edit.project.name + " and its runs leave Stolos. The folder and its files stay."}
+                {"run" in edit
+                  ? "“" + runTitle(edit.run.title) + "” and its history go away" + (edit.run.inOpenCode && edit.run.turns ? ", in OpenCode too" : "") + ". Files in the project stay."
+                  : edit.project.name + " and its runs leave Stolos. The folder, its files and its chats in OpenCode stay."}
               </p>
             )}
             <div className="flex justify-end gap-2">

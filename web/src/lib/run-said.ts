@@ -23,23 +23,29 @@ const images = (raw: unknown): PromptImage[] =>
     ? raw.filter((i) => i && typeof i.data === "string" && IMAGE.test(i.mimeType) && /^[A-Za-z0-9+/]+={0,2}$/.test(i.data))
     : [];
 
-function said(s: RunState, ev: FleetEvent, text: unknown, raw: unknown, steered: boolean, add?: unknown): void {
+function said(s: RunState, ev: FleetEvent, d: any, steered: boolean): void {
+  const { text, id: add } = d;
   if (typeof text !== "string") return;
-  const pics = images(raw);
-  const held = typeof add === "string" ? { add, waits: true } : {};
-  // It stands there since he sent it; now the server has it too. A message of his that began work never becomes an addition.
-  const at = s.items.findIndex((i) => i.kind === "you" && i.sent && i.text === text && (!steered || Boolean(i.steer)));
+  const pics = images(d.images);
+  const files: string[] = Array.isArray(d.files) ? d.files.filter((f: unknown) => typeof f === "string") : [];
+  const message = d.message ?? add;
+  const more = { at: ev.at, ...(typeof message === "string" ? { message } : {}), ...(pics.length ? { images: pics } : {}), ...(files.length ? { files } : {}) };
+  const held = steered && typeof add === "string" ? { add, waits: true } : {};
+  // It stands there since he sent it; now the server has it too. A message of his that began work never becomes an addition,
+  // also when the server took another one first and calls this one that.
+  const at = s.items.findIndex((i) => i.kind === "you" && i.sent && i.text === text);
   const mine = s.items[at];
   if (mine?.kind === "you") {
-    if (!steered) s.aside = null;
-    s.items[at] = { kind: "you", id: mine.id, text, ...(pics.length ? { images: pics } : {}), ...(steered ? { steer: true, ...held } : {}) };
+    const added = steered && mine.steer;
+    if (!added) s.aside = null;
+    s.items[at] = { kind: "you", id: mine.id, text, ...more, ...(added ? { steer: true, ...held } : {}) };
     return;
   }
   // With one of his on its way, this one began the work: it comes from another window of his.
   const steer = steered || (s.running && s.heard && onItsWay(s) < 0);
   if (!steer) s.plan = [];
   s.heard = true;
-  push(s, { kind: "you", id: "u" + ev.seq, text, ...(pics.length ? { images: pics } : {}), ...(steer ? { steer: true, ...held } : {}) });
+  push(s, { kind: "you", id: "u" + ev.seq, text, ...more, ...(steer ? { steer: true, ...held } : {}) });
 }
 
 /** "to NAME: words" also stands with that helper. */
@@ -61,7 +67,7 @@ export const saidHandlers: Record<string, Handler> = {
   // These two are the screen's own: his message the moment he sends it, and taken back when it could not be sent.
   sent: (s, ev, d) => {
     const pics = images(d.images);
-    const mine = { kind: "you" as const, id: "s" + ev.at + "-" + s.items.length, text: d.text, sent: true, ...(pics.length ? { images: pics } : {}) };
+    const mine = { kind: "you" as const, id: "s" + ev.at + "-" + s.items.length, text: d.text, at: ev.at, sent: true, ...(pics.length ? { images: pics } : {}) };
     // What he adds to running work changes nothing else.
     if (d.steer) return push(s, { ...mine, steer: true, waits: true });
     s.aside = { plan: s.plan, heard: s.heard, stopped: s.stopped, running: s.running, turnStartedAt: s.turnStartedAt };
@@ -78,11 +84,11 @@ export const saidHandlers: Record<string, Handler> = {
   },
   "user.message": (s, ev, d) => {
     sentOn(s, d.again);
-    said(s, ev, d.text, d.images, false);
+    said(s, ev, d, false);
     withHelper(s, d.text);
   },
   "turn.steered": (s, ev, d) => {
-    said(s, ev, d.text, d.images, true, d.id);
+    said(s, ev, d, true);
     withHelper(s, d.text, d.id);
   },
   "turn.held": (s, _ev, d) => {

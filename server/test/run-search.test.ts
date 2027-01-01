@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAX_RUN_SEARCH_QUERY, parseRunSearchQuery, searchRuns, type RunSearchStore } from "../src/run-search.ts";
+import { searcher } from "../../shared/search-text.ts";
+import { MAX_RUN_SEARCH_QUERY, parseRunSearchQuery, searchRuns, wordForWord, type RunSearchStore } from "../src/run-search.ts";
 import type { FleetEvent, SessionRec } from "../src/types.ts";
 
 function session(id: string, title: string, updatedAt: number, projectId = "prj_1"): SessionRec {
@@ -59,6 +60,15 @@ test("run search matches messages, tool text, proofs and titles across runs, new
   assert.ok(res.results.some((r) => r.snippet.includes("alpha proof")));
   assert.ok(res.results.some((r) => r.kind === "Run" && r.sessionId === "ses_old" && r.seq === 0));
   assert.equal(res.results.some((r) => r.snippet.includes("alpha-secret-base64")), false);
+});
+
+test("words he remembers find what was said, whatever its order and its commas; word for word comes first", () => {
+  const search = searcher("menu slowly");
+  assert.deepEqual(search("Take your time with the menu, slowly"), { snippet: "…your time with the menu, slowly", apart: true });
+  assert.deepEqual([search("the menu slowly opens")?.apart, search("only the menu"), searcher("menu")("only the menus")?.snippet, searcher("x y")("")], [undefined, null, "only the menus", null]);
+  const far = "menu " + "word ".repeat(200) + "then slowly again the menu of the day " + "word ".repeat(40);
+  assert.match(search(far)!.snippet, /^….*slowly again the menu/, "where they stand closest together");
+  assert.deepEqual(wordForWord([{ seq: 1, apart: true }, { seq: 2 }, { seq: 3, apart: true }, { seq: 4 }] as never).map((r) => r.seq), [2, 4, 1, 3]);
 });
 
 test("run search caps results, per-run matches and event history truthfully", () => {
@@ -209,4 +219,14 @@ test("run search follows a second session when the first is capped", () => {
   const res = searchRuns(store, "needle", { perSessionLimit: 1 });
   assert.deepEqual(res.results.map((r) => r.sessionId), ["a", "b"]);
   assert.equal(res.truncated, true);
+});
+
+test("a chat in OpenCode is found by its name, however many runs came after it, and its words are not looked for here", () => {
+  const entries = Array.from({ length: 150 }, (_, i) => ({ session: session("s" + i, "Run " + i, 1000 + i), events: [] as FleetEvent[] }));
+  const chat = { ...session("ses_old", "The garden fence", 1), inOpenCode: true as const };
+  let read = false;
+  const store = fakeStore([...entries, { session: chat, events: [] }]);
+  const found = searchRuns({ ...store, readEvents: (id: string, ...rest: []) => ((read ||= id === "ses_old"), store.readEvents(id, ...rest)) }, "garden fence");
+  assert.deepEqual(found.results.map((r) => [r.sessionId, r.kind]), [["ses_old", "Run"]]);
+  assert.equal(read, false);
 });

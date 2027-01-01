@@ -10,6 +10,7 @@ import { Store } from "../src/store.ts";
 import type { Found } from "../src/tool-servers/found.ts";
 import { ToolServers } from "../src/tool-servers/servers.ts";
 import { serveTools } from "./fixtures/fake-tools.mjs";
+import { toAgent } from "../../opencode/gui/words.ts";
 
 type Test = { after: (fn: () => unknown) => void };
 const FAKE = path.join(import.meta.dirname, "fixtures", "fake-tools.mjs");
@@ -106,10 +107,25 @@ test("a no holds in this run; a no with words may be a condition, so the next ca
   const other = await pc.run();
   const asked = other.call("move");
   await other.answer("no", "only after a backup");
-  assert.match(await asked, /The answer was: only after a backup/);
+  assert.equal(await asked, "! " + toAgent("only after a backup", true));
   const later = other.call("move");
   await other.answer("run");
   assert.match(await later, /Moved/);
+});
+
+test("a yes with something to read first counts from the next call on", async (t) => {
+  const pc = computer(t), run = await pc.run();
+  const first = run.call("move");
+  await run.answer("reply", "yes but slowly");
+  assert.match(await first, /answered: "yes but slowly"\. It has not run yet/);
+  assert.match(await run.call("move"), /Moved/);
+  assert.equal(run.cards.length, 0);
+  const other = await pc.run(), asked = other.call("move");
+  await other.answer("reply", "what does it move?");
+  assert.match(await asked, /neither yes nor no/);
+  const again = other.call("move");
+  await other.answer("no");
+  assert.match(await again, /said no/);
 });
 
 test("Ask first asks for each call, Whole computer never", async (t) => {

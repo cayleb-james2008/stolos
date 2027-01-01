@@ -23,6 +23,7 @@ import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
 import { buildTurnHost, recordCardEvidence, recordRunEvent, sendSteerToEngine } from "./run-host.ts";
 import { fireHook } from "./hooks.ts";
+import { leftOf } from "./left.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -95,7 +96,14 @@ export class Run extends Session {
 
   private async permission(params: unknown): Promise<unknown> {
     if (!this.turn || this.turn.signal.aborted) return { outcome: { outcome: "cancelled" } };
-    return askPermission(params, this.asks, this.cardsNow(), this.agent.project().path, this.grant, (words) => void this.steer(words).catch(() => {}));
+    return askPermission(params, this.asks, this.cardsNow(), this.agent.project().path, this.grant, (words) => this.tell(words));
+  }
+
+  /** What he answered at a card, for the agent only: the chat has a line about it. */
+  private tell(words: string): void {
+    const engine = this.agent.engine;
+    if (engine?.alive && engine.steering) void engine.steer(words, this.shared.steerTimeoutMs ?? 0).catch(() => {});
+    else void this.steer(words).catch(() => {});
   }
 
   // ---- the turn ----
@@ -136,7 +144,7 @@ export class Run extends Session {
     this.emit("user.message", { text: message, turnId: turn.id, ...(images.length ? { images } : {}), ...more });
     this.emit("turn.started", { turnId: turn.id, at: turn.startedAt });
     const first = !rec.turns; // the record is updated in place
-    this.syncStatus({ turns: (rec.turns || 0) + 1, ...title, updatedAt: Date.now() });
+    this.syncStatus({ turns: (rec.turns || 0) + 1, ...title, updatedAt: Date.now(), left: undefined });
     if (first && this.agent.memory) this.emit("memory", this.agent.memory);
     fireHook(() => this.shared.hooks.beforeTurn({ sessionId: this.id, turnId: turn.id, project: this.agent.project().path, prompt: message, rec }));
     this.done = this.finish(turn, () => this.blocks(message, images, unheard, note));
@@ -187,7 +195,7 @@ export class Run extends Session {
     this.move("closing");
     this.move("idle");
     const failed = outcome.stopReason === "error" || outcome.stopReason === "connection_lost";
-    this.syncStatus({ status: failed ? "error" : "idle", lastStopReason: outcome.stopReason, unseen: true });
+    this.syncStatus({ status: failed ? "error" : "idle", lastStopReason: outcome.stopReason, unseen: true, left: leftOf(this.log, outcome.stopReason) });
     try { this.shared.store.compactSessionLog(this.id); } catch { /* only upkeep */ }
     this.scheduleIdle();
     if (again.length && !this.closed) this.sendOn(asNext(again));
