@@ -24,8 +24,8 @@ process. It starts when you begin to type and closes after 10 idle minutes. Read
 nothing. Checks get boxes of their own.
 
 A click on a local address in a reply opens that one port of the box on this computer
-(`box-port.ts`), under another number when the port is taken here, and shows the page in the Preview
-drawer beside the chat. While that server runs, the box stays, for up to 8 hours after the last click.
+(`box-port.ts`), under another number when the port is taken here, and shows the page on the Preview
+tab beside the chat. While that server runs, the box stays, for up to 8 hours after the last click.
 The app's own window frames its own address only, which is what keeps a page the agent wrote there from
 moving to another service. A server on `127.0.0.1` or `localhost` stands inside `/page-frame.html`
 (`page-frame.ts`), which may frame them and does so for the app alone. Such a server is at another port,
@@ -74,7 +74,7 @@ engines or loses a saved session, `run/handover.ts` tells the new one where thin
   notes (not `vault/archive/`), skills, lessons and earlier runs, served by `routes/memory.ts`.
 - A helper's suggested model depends on its job, and a reviewer's is from another maker where one is known
   (`run/routing.ts`). What helpers post is kept in a file per run (`run/swarm-board.ts`).
-- `routes/workspace.ts` and `routes/terminal.ts` serve the drawers: files, Git status and what changed in one
+- `routes/workspace.ts` and `routes/terminal.ts` serve the side's Files, Changes and Terminal tabs: files, Git status and what changed in one
   file since the last commit (`routes/workspace-diff.ts`, which runs nothing the project's Git settings name),
   all read-only, and a terminal in the box.
 - `@` in the message box asks `/api/projects/:id/files?q=` (`file-names.ts`): in a Git project Git's own list, so

@@ -7,19 +7,26 @@ are there. Avatars and the crown are not redrawn.
 ## Layout
 
 Three parts and no more: projects and runs on the left, the chat on a sheet of its own in the middle,
-and one side panel with Fleet, Changes and Memory. The panel comes by itself when a run has a plan or
-helpers. Opened by hand it stays, closed by hand it stays away for that run; the tab he picked stays with
-it, and a panel on the screen stays through New run. Below 1148 px it is a
-sheet; below 760 px the left part is a drawer, and `Ctrl+Shift+B` hides or shows it at any width.
+and one side with six tabs in words: Fleet, Changes, Files, Preview, Terminal, Memory. Cards stand on the
+grey page; Files, Preview and Terminal fill the side as one sheet like the chat's. Where the words do not
+fit, the tabs are icons of one width with the names as tips. A tab keeps its place whatever is chosen or
+counted. One button opens and closes the side, on the same spot in the top right corner: the last thing in
+the chat's header, or in the side's tab row.
 
-Every column has the same drag handle (`components/ui/ResizeHandle.tsx`): the list, the panel, the
-drawers, both columns of Settings and the split in Files. Its strip is at least 12 px wide on the edge he
-sees, and between two parts of the window it covers the whole empty room there without lying on a scrollbar
-or a button (`columns.css`): a press beside a strip would select text. A
-double click puts the width back and arrow keys move it. A narrow window takes from the columns before the
-chat, which keeps 640 px, and a tool drawer lies over the page where it no longer fits beside it. Dragging
-a column takes from the chat down to 420 px, then from the panel, the drawer and the list in that order, and
-the chat keeps what he left it (`lib/room.ts`).
+The side comes by itself when a run has a plan or helpers. Opened by hand it stays, closed by hand it stays
+away for that run; the tab he picked stays with it, a run left and opened again shows the tab it had, and a
+side on the screen stays through New run. After a click on a tab his words go into the message box, on
+Terminal into its command line. Escape in the message box stops the work; Escape inside the side puts the
+cursor back into the box and closes nothing. Where the side at its least does not fit beside a 640 px chat
+(below 1262 px with the run list shown) it is a sheet over the chat, which Escape closes; below 760 px the
+left part is a drawer, and `Ctrl+Shift+B` hides or shows it at any width.
+
+Every column has the same drag handle (`components/ui/ResizeHandle.tsx`): the list, the side, both columns
+of Settings and the split in Files. Its strip is at least 12 px wide on the edge he sees, and between two
+parts of the window it covers the whole empty room there without lying on a scrollbar or a button
+(`columns.css`): a press beside a strip would select text. A double click puts the width back and arrow keys
+move it. The run list keeps its width. The chat gives way down to 640 px, then the side down to 360 px, and
+dragging an edge moves only what touches it.
 
 Scrollbars are thin, with no arrows or track; the run list shows its own only under the pointer or while
 it moves, fades at its lower edge, and brings the open run into view.
