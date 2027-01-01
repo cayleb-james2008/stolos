@@ -20,7 +20,7 @@ import { runMoves } from "@/app/moves";
 import { useTheme } from "@/app/useTheme";
 import { UiContext } from "@/app/ui";
 import { Runs } from "@/components/left/Runs";
-import { byAttention } from "@/lib/run-order";
+import { byAttention, inOrder } from "@/lib/run-order";
 import { PieceContext } from "@/components/pieces/context";
 import { Chat } from "@/components/chat/Chat";
 import { ChatHeader } from "@/components/chat/ChatHeader";
@@ -91,7 +91,7 @@ export default function App() {
   const session = state?.sessions.find((s) => s.id === openId) ?? null;
   useSeen(session);
   const listed = useListed(state?.sessions, openId, wanted);
-  const projectId = session ? (session.noProject ? null : session.projectId) : fallbackProject ?? state?.projects[0]?.id ?? null;
+  const projectId = session ? (session.noProject ? null : session.projectId) : fallbackProject ?? (state ? inOrder(state.projects, state.sessions)[0]?.id : null) ?? null;
   const project = state?.projects.find((p) => p.id === projectId) ?? null;
   const startTarget = useStartTarget({
     sessionId: session?.id ?? null,
@@ -131,11 +131,11 @@ export default function App() {
   useEffect(() => {
     if (!state || booted.current) return;
     booted.current = true;
-    // The run the address names, or the one he had open. The first time here it is the newest of the first project, so the list starts at its top.
+    // The run the address names, or the one he had open. The first time here it is the newest: it stands at the top of the list.
     const newest = [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
     const named = new URLSearchParams(location.search).get("run");
     if (named) history.replaceState(null, "", location.pathname);
-    const first = newest.find((s) => s.id === (named ?? lastOpen)) ?? state.projects.flatMap((p) => newest.filter((s) => s.projectId === p.id))[0] ?? newest[0];
+    const first = newest.find((s) => s.id === (named ?? lastOpen)) ?? newest[0];
     if (first) openRun(first.id);
   }, [state, lastOpen, openRun]);
 
@@ -215,7 +215,6 @@ export default function App() {
       sessionId={session?.id ?? null}
       inOpenCode={Boolean(session?.inOpenCode)}
       run={run}
-      more={hasEarlier}
       tab={side.tab}
       onTab={side.choose}
       helper={side.helper}

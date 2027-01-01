@@ -1,7 +1,8 @@
 // Which chats he has in OpenCode and what happens in them. Only their rows in the list are kept here.
 import path from "node:path";
 import { createEnds } from "../../../opencode/gui/ends.ts";
-import { headline, LEFT_MS, ticksFromRunPage } from "../../../opencode/gui/parse.ts";
+import { chatName, isPoorName } from "../../../opencode/gui/names.ts";
+import { LEFT_MS, ticksFromRunPage } from "../../../opencode/gui/parse.ts";
 import { createPages } from "../../../opencode/pages.ts";
 import type { Model } from "../model-catalog.ts";
 import type { Events } from "../run/events.ts";
@@ -15,7 +16,6 @@ import { asksFirst } from "./rules.ts";
 import { AWAY, type OcEvent, type OpenCodeService } from "./service.ts";
 import { modelKey } from "./shapes.ts";
 import { StartModel } from "./start-model.ts";
-import { oneLine } from "./steps.ts";
 import type { Talk } from "./talk.ts";
 import { Tops } from "./tops.ts";
 import { Waits } from "./waits.ts";
@@ -27,10 +27,17 @@ const LISTED = 30 * DAY;
 /** One he never opened may be the work of a program; it shows this long. */
 const UNOPENED = 2 * DAY;
 const WAKE_MS = 20_000;
+/** So often it is looked for while it does not answer, and so many times in vain before it is started: OpenCode that puts
+ *  itself back after an update does that alone. */
+const LOOK_MS = 1_500;
+const IN_VAIN = 3;
 const AT_ONCE = new Set(["session.inbox.enqueued", "session.inbox.delivered", "session.inbox.cancelled", "session.execution.started", "session.step.started"]);
 const ENDS: Record<string, string> = { "session.execution.succeeded": "end_turn", "session.execution.failed": "error", "session.execution.interrupted": "cancelled" };
 const IN_THE_ROW = /^session\.(created|renamed|viewed|unarchived|moved|model|permissions|execution)|^(permission|form)\./;
 const NO_NAME = "New chat";
+
+/** It has no name, or one that says only which skill or page it began with. */
+const unnamed = (rec: any): boolean => !rec.title || isPoorName(rec.title);
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms).unref());
 
@@ -61,8 +68,11 @@ export class ChatList {
   private offering: NodeJS.Timeout | undefined;
   private line: AbortController | null = null;
   private closed = false;
+  /** A screen of Stolos is open. */
+  private watched: () => boolean;
 
-  constructor({ store, events, service }: { store: Store; events: Events; service: OpenCodeService }) {
+  constructor({ store, events, service, watched = () => false }: { store: Store; events: Events; service: OpenCodeService; watched?: () => boolean }) {
+    this.watched = watched;
     this.store = store;
     this.events = events;
     this.service = service;
@@ -88,26 +98,36 @@ export class ChatList {
   }
 
   private async follow(): Promise<void> {
-    while (!this.closed) {
+    for (let vain = 1; !this.closed; vain++) {
       try {
         this.line = new AbortController();
         for await (const ev of this.service.events(this.line.signal)) {
-          if (ev.type === "server.connected") await this.all();
-          else this.hear(ev);
+          if (ev.type !== "server.connected") this.hear(ev);
+          else {
+            vain = 0;
+            await this.all();
+          }
         }
       } catch {
         // not running, or the line broke: asked again in a moment
       }
       this.here = false;
-      if (!this.closed) await pause(1_500);
+      // His chats are there as soon as he opens Stolos, whether or not he has opened OpenCode.
+      if (vain >= IN_VAIN && this.watched() && this.startable) this.service.wake();
+      if (!this.closed) await pause(LOOK_MS);
     }
+  }
+
+  /** Its server does not answer but can be started, without its window: it did answer here before. (The file it registers
+   *  itself in goes when it ends, and an OpenCode too old for such a server never had chats here.) */
+  protected get startable(): boolean {
+    return this.service.installed && this.store.state.sessions.some((s) => s.inOpenCode);
   }
 
   /** OpenCode answers, or is started and waited for. */
   protected async needed(): Promise<void> {
     if (this.here) return;
-    const starts = this.service.wake();
-    for (let waited = 0; starts && waited < WAKE_MS && !this.here; waited += 250) await pause(250);
+    for (let waited = 0; waited < WAKE_MS && !this.here && this.service.wake(); waited += 250) await pause(250);
     if (!this.here) throw Object.assign(new Error(AWAY), { status: 503 });
   }
 
@@ -132,7 +152,7 @@ export class ChatList {
       const top = await this.tops.of(id);
       if (top !== id) this.tops.note(top, id);
       await this.waits.read(top, id);
-    }), ...recs.filter((rec) => !rec.title && this.his(rec)).map((rec) => this.words.first(rec.id))].map((one) => one.catch(() => {})));
+    }), ...recs.filter((rec) => unnamed(rec) && this.his(rec)).map((rec) => this.words.first(rec.id))].map((one) => one.catch(() => {})));
     const listed = new Set<string>();
     for (const rec of recs) if (this.his(rec) && this.put(rec, false)) listed.add(rec.id);
     for (const s of this.store.listSessions()) {
@@ -179,8 +199,8 @@ export class ChatList {
     const t = rec.time, works = this.working.has(rec.id), model = modelKey(rec.model) ?? before?.model ?? this.offer.usual;
     if (t.idle) this.rest.set(rec.id, t.idle);
     if (t.viewed || before?.mine) this.opened.add(rec.id);
-    // The same chats as OpenCode marks: over, and not looked at since.
-    const unseen = !works && Boolean(t.idle) && t.idle > (t.viewed ?? 0);
+    // The same chats as OpenCode marks: over, and not looked at since. After two days that is no news any more.
+    const unseen = !works && Boolean(t.idle) && t.idle > (t.viewed ?? 0) && Date.now() - t.idle < LEFT_MS;
     const over = !works && t.idle && Date.now() - t.idle < LEFT_MS && (rec.outcome !== "interrupted" || this.opened.has(rec.id)), end = over ? this.ends(rec) : undefined;
     if (end && end.now === undefined) {
       void end.sure.then(() => this.row(rec.id));
@@ -188,11 +208,11 @@ export class ChatList {
       if (before && tell) return true;
     }
     const left = end && (end.now ?? before?.left);
-    const named = before?.title === NO_NAME ? "" : before?.title;
+    const named = rec.title || before?.title === NO_NAME ? "" : before?.title;
     const effort = rec.model ? (rec.model.variant === "default" ? "" : rec.model.variant) : before?.effort;
     const session: SessionRec = {
       id: rec.id, projectId: project.id, fxSessionId: null, engine: "opencode", connection: "opencode", inOpenCode: true, mode: asksFirst(rec.permissions) ? "ask" : "auto",
-      title: rec.title || named || oneLine(headline(this.words.begun(rec.id)), 60) || NO_NAME, createdAt: t.created, updatedAt: Math.max(t.created, t.busy ?? 0, t.idle ?? 0), turns: 1,
+      title: (unnamed(rec) ? named || chatName(this.words.begun(rec.id)) || chatName(rec.title ?? "") : rec.title) || NO_NAME, createdAt: t.created, updatedAt: Math.max(t.created, t.busy ?? 0, t.idle ?? 0), turns: 1,
       status: this.waits.has(rec.id) ? "attention" : works || this.tops.busy(rec.id) ? "running" : rec.outcome === "failed" && unseen ? "error" : "idle",
       ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(unseen ? { unseen } : {}), ...(left ? { left } : {}), ...(before?.mine ? { mine: true } : {}), ...(project.noProject ? { noProject: true } : {}),
     };
@@ -219,7 +239,7 @@ export class ChatList {
           return this.row(top);
         }
         if (!this.his(rec)) return;
-        if (!rec.title) await this.words.first(id).catch(() => {});
+        if (unnamed(rec)) await this.words.first(id).catch(() => {});
         this.put(rec);
       })().catch(() => {});
     }, 120));

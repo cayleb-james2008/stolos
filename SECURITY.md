@@ -26,6 +26,9 @@ what is kept from it and where the protection stops. Read the gaps before you ru
   permissions say, also when you type in Stolos, and as the app has no login, what can reach Stolos can reach them. Stolos
   reads the address and password of OpenCode's server from the file OpenCode keeps them in and sends them to this computer
   only. `STOLOS_OPENCODE_SERVICE=off` switches this off.
+- **The terminal in the side** is in the box when the chat has the folder of a project. In a chat of your home folder it is a
+  plain shell with your full rights, as in any terminal window, and says so. Only what you type there runs in it; no agent can
+  type into it. As the app has no login, what can reach Stolos can use it too.
 - **Connected tools:** the MCP servers you set up in OpenCode (your browser, Blender, Fleet) run on your computer,
   outside the box, with your rights. They are programs you installed and Stolos does not check what they do. A run
   asks you at the first use, once per run, and you can set each one to Ask, Always or Off in Settings; a server a

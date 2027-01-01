@@ -1,29 +1,7 @@
-// The line above the message box, and what stands under an answer: what he said no to in it, and the button to say what is
-// wrong with the newest one.
+// What stands under an answer: what he said no to in it, and the button to say what is wrong with the newest one.
 import ui from "@opencode/ui"
 import { sayWrong } from "./words"
 import type { Data } from "./data"
-
-/** How far the boxes of its run page are, while a chat or its helpers work. */
-export function stripView(data: Data, open: (sessionId: string) => void) {
-  return (view: any, props: any) => {
-    const id: string | undefined = props.sessionId
-    const chat = id ? data.chat(id) : undefined
-    return view.Memo("strip", `${id}:${data.version()}`, () => {
-      if (!id || !chat?.page || !(chat.works || chat.helpers.length)) return null
-      const line = `${chat.ticks.filter((t) => t.done).length} of ${chat.ticks.length} done`
-      return ui.row({ w: "full", px: 4, pb: 6 }, [
-        ui.row(
-          {
-            px: 8, py: 3, gap: 6, radius: 6, align: "center", cursor: "pointer", role: "button", label: `${line}. Open Stolos`,
-            hover: "surface-hover", onPress: view.Handler(() => open(id)),
-          },
-          [ui.text(line, { size: 12, color: "text-weak", tabular: true })],
-        ),
-      ])
-    })
-  }
-}
 
 export function answerView(ctx: any, data: Data) {
   const Composer = ctx.GetService("Composer")

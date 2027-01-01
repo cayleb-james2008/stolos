@@ -25,10 +25,10 @@ test("a run is called by his first words, then by fx's title for it, until he re
   const title = () => f.store.getSession(f.id)!.title;
   const named = (name: string) => f.go({ do: [{ update: { sessionUpdate: "session_info_update", title: name } }] });
   await f.go("/tidy make the button blue");
-  assert.equal(title(), "make the button blue");
+  assert.equal(title(), "Make the button blue");
   // With some model services fx only repeats how the request starts, and ours has more of it.
   for (const standIn of ["$tidy make the", "Make the button", "Untitled session", "…"]) await named(standIn);
-  assert.equal(title(), "make the button blue");
+  assert.equal(title(), "Make the button blue");
   await named("Blue Button for the Shop");
   assert.equal(title(), "Blue Button for the Shop");
   assert.equal(f.of("session.updated").at(-1).session.title, "Blue Button for the Shop");

@@ -38,8 +38,35 @@ export function wouldDo(command: string): string {
   return last ? [one, ...more].join(", ") + " and " + last : one
 }
 
+/** All of it on one line, as far as there is room. */
+function short(text: string, most: number): string {
+  const one = text.replace(/\s+/g, " ").trim()
+  return one.length > most ? one.slice(0, most - 1) + "…" : one
+}
+
+const MAY: Record<string, string> = {
+  shell: "May it run this?", bash: "May it run this?", edit: "May it change this?", write: "May it write this?",
+  external_directory: "May it work outside the project?", webfetch: "May it open this page?", read: "May it read this?",
+}
+/** What he is asked before a step. `words`: what the step would do, where there are words for it. */
+export const mayIt = (action: string, words = ""): string => (words ? "May it do this?" : MAY[action] ?? "May it use “" + String(action).replace(/[_-]+/g, " ") + "”?")
+/** The command of a step that waits for his yes. */
+export const commandOf = (p: any): string => (["shell", "bash"].includes(p?.action) ? String(p.metadata?.command ?? (p.resources ?? []).join("\n")) : "")
+
+/** What waits for him, in one line: the question itself, or the step that needs his yes. */
+export function asksHim(asked: any[] | null, forms: any[] | null): string {
+  const p = asked?.[0], f = forms?.[0]
+  if (!p) {
+    const first = (f?.fields ?? []).find((one: any) => !one.hidden)
+    return String(first?.description || first?.title || f?.title || "")
+  }
+  const command = commandOf(p), words = wouldDo(command)
+  const about = command || (p.metadata?.files ?? []).map((one: any) => String(one?.file ?? "").split("/").pop()).filter(Boolean).join(", ") || (p.resources ?? []).join(", ")
+  return [mayIt(p.action, words), words || short(about, 120)].filter(Boolean).join(" ")
+}
+
 /** The same in the middle of a sentence, and a command there are no words for as it stands. */
 export function thisStep(command: string, most = 80): string {
-  const does = wouldDo(command), line = command.replace(/\s+/g, " ").trim()
-  return does ? does.charAt(0).toLowerCase() + does.slice(1) : line.length > most ? line.slice(0, most - 1) + "…" : line
+  const does = wouldDo(command)
+  return does ? does.charAt(0).toLowerCase() + does.slice(1) : short(command, most)
 }

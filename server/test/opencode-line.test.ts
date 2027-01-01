@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { OpenCodeService } from "../src/opencode/service.ts";
 import { Runs } from "../src/run/runs.ts";
+import { Store } from "../src/store.ts";
 import { both, until } from "./opencode-kit.ts";
 
 test("OpenCode closed: the list stays, a chat says why it does not open, and all is back with it", async (t) => {
@@ -18,7 +19,7 @@ test("OpenCode closed: the list stays, a chat says why it does not open, and all
   assert.ok(row("ses_a") && row("ses_b"));
   const closed = await api("GET", "sessions/ses_a");
   assert.equal(closed.status, 503);
-  assert.match(closed.error, /OpenCode is not running/);
+  assert.match(closed.error, /did not start/);
   assert.equal((await api("POST", "sessions/ses_a/prompt", { text: "hello" })).status, 503, "his words are not lost in silence");
   oc.chats.delete("ses_b");
   oc.keep("ses_a", { type: "user", text: "typed while Stolos could not see" });
@@ -28,6 +29,44 @@ test("OpenCode closed: the list stays, a chat says why it does not open, and all
   assert.equal(row("ses_b"), undefined, "what was deleted there is gone");
   const page = await api("GET", "sessions/ses_a");
   assert.deepEqual(page.events.filter((e: any) => e.type === "user.message").map((e: any) => e.data.text), ["first", "typed while Stolos could not see"]);
+});
+
+test("OpenCode is not open: with a screen of Stolos its server is started, and a new run and his words go there", async (t) => {
+  const { oc, row, runs, dir, folder, store } = await both(t, (oc, folder) => void oc.chat(folder("garden"), { id: "ses_a", asked: "first" }));
+  await until("its chat is in the list", () => row("ses_a"));
+  // A program and a shell that do nothing but write down that they were called.
+  const log = path.join(dir, "woken.log"), program = path.join(dir, "opencode"), shell = path.join(dir, "sh");
+  fs.writeFileSync(program, "#!/bin/sh\n", { mode: 0o755 });
+  fs.writeFileSync(shell, `#!/bin/sh\necho "$*" >> '${log}'\n`, { mode: 0o755 });
+  await runs.dispose();
+  await oc.stop();
+  const again = new Runs({ store, fxPath: path.join(folder("garden"), "no-fx"), openCode: new OpenCodeService({ STOLOS_OPENCODE_SERVICE: oc.file, FLEET_IDE_OPENCODE: program, SHELL: shell }) });
+  t.after(() => again.dispose());
+  assert.equal(again.chats!.takesNew, true, "a new run is a chat of his OpenCode all the same");
+  await new Promise((done) => setTimeout(done, 5_500));
+  assert.equal(fs.existsSync(log), false, "nobody looks at Stolos: nothing is started");
+  const off = again.subscribe(() => {});
+  await until("started", () => fs.existsSync(log));
+  assert.match(fs.readFileSync(log, "utf8"), /service start/);
+  const { session } = await again.create(store.state.projects[0]!.id);
+  assert.equal(session.inOpenCode, true);
+  const sent = again.chats!.say(session.id, "water the roses");
+  await oc.start();
+  await sent;
+  assert.deepEqual(oc.got.filter((g) => g.at.endsWith("prompt")).map((g) => g.body.text), ["water the roses"]);
+  off();
+});
+
+test("where OpenCode has never answered, a new run is Stolos's own and nothing is started", async (t) => {
+  const { oc, runs, dir, folder } = await both(t);
+  const program = path.join(dir, "opencode");
+  fs.writeFileSync(program, "#!/bin/sh\n", { mode: 0o755 });
+  await runs.dispose();
+  await oc.stop();
+  const store = new Store(path.join(dir, "fresh"));
+  const again = new Runs({ store, fxPath: path.join(folder("garden"), "no-fx"), openCode: new OpenCodeService({ STOLOS_OPENCODE_SERVICE: oc.file, FLEET_IDE_OPENCODE: program }) });
+  t.after(() => again.dispose());
+  assert.equal(again.chats!.takesNew, false);
 });
 
 test("Stolos restarts while a chat works: it works on, and its end shows", async (t) => {
@@ -104,7 +143,7 @@ test("its password goes to this computer only, and a trial Stolos leaves his cha
   const file = path.join(dir, "elsewhere.json");
   for (const url of ["http://192.168.1.5:80", "https://127.0.0.1:80", "http://127.0.0.1.example.com"]) {
     fs.writeFileSync(file, JSON.stringify({ url, password: "secret" }));
-    await assert.rejects(new OpenCodeService({ STOLOS_OPENCODE_SERVICE: file }).call("GET", "session"), /not running/);
+    await assert.rejects(new OpenCodeService({ STOLOS_OPENCODE_SERVICE: file }).call("GET", "session"), /did not start/);
   }
   assert.equal(new OpenCodeService({ STOLOS_OPENCODE_SERVICE: "off" }).wanted, false);
   assert.equal(new OpenCodeService({ FLEET_IDE_DATA: dir }).wanted, false);

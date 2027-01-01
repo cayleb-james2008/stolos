@@ -1,7 +1,7 @@
 // The chats he has in OpenCode, in Stolos too. They live in OpenCode: Stolos lists them, shows them and passes on what he
 // says and picks, so the two always hold the same.
 import fs from "node:fs";
-import { headline } from "../../../opencode/gui/parse.ts";
+import { chatName } from "../../../opencode/gui/names.ts";
 import { toHelper } from "../../../shared/to-helper.ts";
 import { folderGone } from "../run/reason.ts";
 import type { RunSearchResult } from "../run-search.ts";
@@ -18,10 +18,11 @@ const SUM_MS = 240_000;
 const QUIET_MS = 5_000;
 
 export class Chats extends ChatList {
-  /** A new run goes to OpenCode, unless the models he picked last are another service's. */
+  /** A new run goes to OpenCode, unless the models he picked last are another service's. Its window does not have to be
+   *  open, nor its server to run: that is started with his first words at the latest. */
   get takesNew(): boolean {
     const picked = this.store.state.settings?.model?.connection;
-    return this.here && (!picked || picked === "opencode");
+    return (this.here || this.startable) && (!picked || picked === "opencode");
   }
 
   /** A run he has not written in yet. OpenCode hears of it with his first words, so it gets no empty chats. */
@@ -61,7 +62,7 @@ export class Chats extends ChatList {
     const model = modelOf(session.model, this.offer.effort(session.model, session.effort));
     const permissions = withMode(null, session.mode === "ask");
     await this.service.call("POST", "session", { id: session.id, location: { directory: folder }, ...(model ? { model } : {}), ...(permissions ? { permissions } : {}) });
-    const named = this.store.updateSession(session.id, { turns: 1, status: "running", updatedAt: Date.now(), ...(session.titleLocked ? {} : { title: oneLine(headline(text), 60) || session.title }) })!;
+    const named = this.store.updateSession(session.id, { turns: 1, status: "running", updatedAt: Date.now(), ...(session.titleLocked ? {} : { title: chatName(text) || session.title }) })!;
     this.open.fresh(session.id);
     this.events.broadcast("session.updated", { session: named }, session.id);
     if (session.titleLocked) await this.service.call("PATCH", "session/" + session.id, { title: session.title });
@@ -153,7 +154,7 @@ export class Chats extends ChatList {
     return { session: now, configOptions: [] };
   }
 
-  /** The places where he said this in his chats there, the newest chat first. None while OpenCode is closed. */
+  /** The places where he said this in his chats there, the newest chat first. None until OpenCode's server answers. */
   async find(query: string, limit: number): Promise<RunSearchResult[]> {
     const chats = this.here && query ? this.store.listSessions().filter((s) => s.inOpenCode && s.turns) : [];
     return this.words.find(query, chats.sort((a, b) => b.updatedAt - a.updatedAt), limit);

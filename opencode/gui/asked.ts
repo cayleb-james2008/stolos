@@ -25,6 +25,7 @@ const request = (text: string): boolean => {
 /** With these he takes up what was stopped or broke off before, whatever else he says. */
 const AGAIN = /\b(go on|keep( on)? going|carry on|continue|resume|after all|(try|do) ((it|that|this) )?again|(pick|take) (it|that|this)( back)? up|finish (it|that|this|them|up|what|the))\b/i
 const CUT = new Set<Stands>(["stopped", "failed"])
+const flat = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
 
 /** `said` and `ends` come newest first. `noes` are the times he said no to a step. */
 export function askedFor(said: Said[], ends: End[], now: { works: boolean; waits: boolean; checks: Ran[]; noes: number[] }): Asked[] {
@@ -32,6 +33,8 @@ export function askedFor(said: Said[], ends: End[], now: { works: boolean; waits
   const out: Asked[] = []
   /** The one before it in time was cut off, and this one takes it up again. */
   let again = false
+  /** How the same words stand that he said again later: what was cut off the first time is what he asked for then. */
+  const later = new Map<string, Stands>()
   while (out.length < asked.length) {
     // What he added while it worked is part of that work, and goes the same way.
     const newest = out.length, to = asked[newest - 1]?.at ?? Infinity
@@ -50,7 +53,11 @@ export function askedFor(said: Said[], ends: End[], now: { works: boolean; waits
     if (again && CUT.has(stands)) stands = out.at(-1)!.stands
     else again = false
     again ||= part.some((m) => AGAIN.test(m.text))
-    for (const m of part) out.push({ id: m.id, text: headline(m.text), stands })
+    for (const m of part) {
+      const same = flat(m.text), its = CUT.has(stands) ? later.get(same) ?? stands : stands
+      if (!later.has(same)) later.set(same, its)
+      out.push({ id: m.id, text: headline(m.text), stands: its })
+    }
   }
   return out
 }

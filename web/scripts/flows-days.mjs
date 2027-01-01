@@ -96,7 +96,7 @@ async function standing() {
     await list.getByRole("img", { name: "Finished", exact: true }).waitFor();
   });
 
-  await flow("what he asked for, how each of it stands, and a click that brings his words up", "fix-verified", async (page) => {
+  await flow("the side lists only what was not finished, and a click brings his words up", "fix-verified", async (page) => {
     const ask = async (text, turn, stopReason) => {
       await page.waitForTimeout(20);
       server.emit("user.message", { text });
@@ -108,15 +108,30 @@ async function standing() {
     await ask("Order the rows by name", "a2", "end_turn");
     await ask("Print it on one page", "a3");
     await panel(page);
-    const list = page.getByRole("complementary").getByRole("region", { name: "What you asked for" });
-    await list.getByText("2 of 4 done").waitFor();
+    const side = page.getByRole("complementary"), list = side.getByRole("region", { name: "Not finished" });
+    await side.getByRole("region", { name: "Crew" }).getByText("Working", { exact: true }).waitFor();
+    await list.waitFor();
     const rows = (await list.getByRole("button").allInnerTexts()).map((t) => t.replace(/\s*\n\s*/g, " | "));
-    assert.deepEqual(rows.slice(0, 3), ["Print it on one page | Working", "Order the rows by name", "Change the header | Stopped"]);
+    assert.deepEqual(rows, ["Change the header | Stopped"]);
     await list.getByRole("button", { name: /^Change the header/ }).click();
     const mine = page.locator('[data-row="you"]').filter({ hasText: "Change the header" });
     await page.waitForTimeout(700);
     const [row, view] = [await mine.boundingBox(), await page.getByRole("region", { name: "Conversation" }).boundingBox()];
     assert.ok(row.y > view.y && row.y + row.height < view.y + view.height, "his words are in sight: " + Math.round(row.y));
+  });
+
+  await flow("a picture stands whole in the side, a tall one of a phone too", "tool-picture", async (page) => {
+    const tall = '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844"><rect width="390" height="844" fill="#c8e6c9"/></svg>';
+    await page.route("**/pictures/*", (r) => r.fulfill({ contentType: "image/svg+xml", body: tall }));
+    server.emit("tool.pictures", { server: "browse", tool: "look", names: ["000002.png"] });
+    await panel(page);
+    const shots = page.getByRole("region", { name: "Latest pictures" }).getByRole("button");
+    await shots.nth(1).waitFor();
+    for (const shot of await shots.all()) {
+      const [frame, img] = [await shot.boundingBox(), await shot.locator("img").boundingBox()];
+      assert.ok(img.y >= frame.y && img.y + img.height <= frame.y + frame.height && img.width <= frame.width, "cut off: " + Math.round(img.height) + " px in " + Math.round(frame.height));
+      assert.equal(await shot.locator("img").evaluate((el) => getComputedStyle(el).objectFit), "contain");
+    }
   });
 
   await flow("helpers that work on can be stopped together, and the bar fills as they finish", "fix-verified", async (page, calls) => {
@@ -196,6 +211,15 @@ async function keeping() {
     const say = page.getByRole("button", { name: "Say what is wrong" });
     await say.click();
     assert.equal(await box(page).inputValue(), "Not right: ");
+    await page.keyboard.press("Escape");
+    assert.equal(await box(page).inputValue(), "", "pressed by mistake: Escape takes it back");
+    // Or he goes elsewhere: nothing of his stands there unsent.
+    await say.click();
+    await go(page, "Why the PDF is cut off");
+    await go(page, "Fix Sunday in the weekly report");
+    await say.waitFor();
+    assert.equal(await box(page).inputValue(), "");
+    await say.click();
     await page.keyboard.type("the week is off", { delay: 2 });
     await say.click();
     assert.equal(await box(page).inputValue(), "Not right: the week is off\nNot right: ");

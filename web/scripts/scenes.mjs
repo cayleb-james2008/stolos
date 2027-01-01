@@ -4,6 +4,11 @@ const panel = async (page) => {
   await page.locator("textarea").waitFor();
   if (await show.isVisible()) await show.click();
 };
+/** The run list, where it has given way. */
+const list = async (page) => {
+  const menu = page.getByRole("button", { name: "Projects and runs" });
+  if (await menu.isVisible()) await menu.click();
+};
 const tab = (name) => async (page, ctx) => {
   await panel(page, ctx);
   await page.getByRole("tab", { name }).click();
@@ -52,14 +57,14 @@ export const SCENES = [
     await page.getByRole("button", { name: /^Model:/ }).click();
     await page.getByRole("button", { name: "Add a service" }).waitFor();
   } },
-  { name: "21-settings-go-usage", fixture: "go-usage", act: async (page, { size }) => {
-    if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
+  { name: "21-settings-go-usage", fixture: "go-usage", act: async (page) => {
+    await list(page);
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("meter").first().waitFor();
   } },
   // The refused key is the point of this one, so its 400 is expected.
-  { name: "22-settings-go-missing", fixture: "go-missing", expected: /status of 400/, act: async (page, { size }) => {
-    if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
+  { name: "22-settings-go-missing", fixture: "go-missing", expected: /status of 400/, act: async (page) => {
+    await list(page);
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByLabel("OpenCode Go key").fill("wrong");
     await page.getByRole("button", { name: "Connect", exact: true }).click();
@@ -104,14 +109,14 @@ export const SCENES = [
   { name: "41-film", fixture: "film", act: tab(/Changes/) },
   { name: "42-no-project", fixture: "no-projects" },
   { name: "33-question", fixture: "question" },
-  { name: "42-connected-tools", fixture: "empty", act: async (page, { size }) => {
-    if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
+  { name: "42-connected-tools", fixture: "empty", act: async (page) => {
+    await list(page);
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByText("37 tools").waitFor();
     await page.getByRole("heading", { name: "Connected tools" }).scrollIntoViewIfNeeded();
   } },
-  { name: "28-add-project", fixture: "empty", act: async (page, { size }) => {
-    if (size === "phone") await page.getByRole("button", { name: "Projects and runs" }).click();
+  { name: "28-add-project", fixture: "empty", act: async (page) => {
+    await list(page);
     await page.getByRole("button", { name: "Add a project" }).click();
     await page.getByText("Documents").waitFor();
   } },

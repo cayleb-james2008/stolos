@@ -1,11 +1,11 @@
 id = "stolos"
 name = "Stolos"
-version = "0.3.0"
+version = "0.4.0"
 contract = "1.22"
 entry = "init.ts"
-description = "What you asked for, who is working on it, and what was last checked"
-# server-write: marks a chat he has opened as seen. It holds server-rpc too: its own server half gives this chat's run page
-# and Stolos's own runs, and opens Stolos.
+description = "Who is working on what, the latest pictures, how far it is, your other chats and your plans"
+# server-write: marks a chat he has opened as seen. It holds server-rpc too: its own server half gives this chat's run page,
+# Stolos's own runs and how full his plans are, and opens Stolos.
 capabilities = ["server-write"]
 
 [[stores]]

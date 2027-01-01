@@ -163,14 +163,17 @@ export class Talk {
     this.model = modelKey(m.model) ?? this.model;
     this.answered = m.finish && m.finish !== "tool-calls" ? (m.time?.completed ?? at) : 0;
     let nth = -1;
-    for (const part of Array.isArray(m.content) ? m.content : []) {
+    for (const [place, part] of (Array.isArray(m.content) ? m.content : []).entries()) {
       if (part?.type === "text") {
         const text = String(part.text ?? "");
         const had = known.text.get(++nth) ?? 0;
         if (this.letters.has(m.id + ":" + nth) || text.length <= had) continue;
         known.text.set(nth, text.length);
         this.emit("message.delta", { messageId: m.id + ":" + nth, role: "agent", text: text.slice(had) }, at);
-      } else if (part?.type === "tool") this.step(part, known, at);
+      } else if (part?.type === "tool") {
+        this.step(part, known, at);
+        this.shows(part, known, m.id + "-" + place, at);
+      }
     }
     const check = lastCheck([m]), now = check ? JSON.stringify(check) : undefined;
     if (check && now !== known.check) this.emit("last.check", { ...check }, at);
@@ -179,6 +182,15 @@ export class Talk {
     const used = t ? t.input + t.output + (t.cache?.read ?? 0) + (t.cache?.write ?? 0) : 0;
     if (used && used !== known.used && this.size) this.emit("usage", { used, size: this.size }, at);
     known.used = used;
+  }
+
+  /** The pictures a step gave back. Only their names go out: each is read from OpenCode when the screen shows it. */
+  private shows(part: any, known: Known, where: string, at: number): void {
+    if (known.steps.has(where) || part.state?.status !== "completed") return;
+    const names = (Array.isArray(part.state.content) ? part.state.content : []).flatMap((c: any, i: number) => (c?.type === "file" && PICTURE.test(c.mime) && String(c.uri).startsWith("data:") ? [where + "-" + i] : []));
+    if (!names.length) return;
+    known.steps.set(where, "shown");
+    this.emit("tool.pictures", { names }, part.time?.completed ?? at);
   }
 
   private step(part: any, known: Known, at: number): void {

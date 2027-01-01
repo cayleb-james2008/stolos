@@ -1,4 +1,3 @@
-import { oneLine } from "../util.ts";
 import type { PromptImage } from "../types.ts";
 import { Agent } from "./agent.ts";
 import { Asks } from "./asks.ts";
@@ -24,7 +23,7 @@ import type { ResumeTurn } from "./recover.ts";
 import { buildTurnHost, recordCardEvidence, recordRunEvent, sendSteerToEngine } from "./run-host.ts";
 import { fireHook } from "./hooks.ts";
 import { leftOf } from "./left.ts";
-import { headline } from "../../../opencode/gui/parse.ts";
+import { chatName } from "../../../opencode/gui/names.ts";
 
 const LATE = "Your last message came too late for this work. It goes along with your next one.";
 
@@ -140,7 +139,7 @@ export class Run extends Session {
       throw conflict("The run was closed.");
     }
     const rec = this.rec();
-    const title = !rec.title || rec.title === "Untitled run" ? { title: oneLine(headline(message.replace(/^\/[\w-]+\s+(?=\S)/, "")) || "Image prompt", 60) } : {};
+    const title = !rec.title || rec.title === "Untitled run" ? { title: chatName(message) || "Image prompt" } : {};
     const note = fleetNote(this.shared, rec, message);
     this.emit("user.message", { text: message, turnId: turn.id, ...(images.length ? { images } : {}), ...more });
     this.emit("turn.started", { turnId: turn.id, at: turn.startedAt });

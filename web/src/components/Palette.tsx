@@ -82,7 +82,7 @@ function Search({ sessions, projects, commands, onRun, onProject, onNewRun, onCl
     }),
     ...said
       .filter((h) => byId.has(h.sessionId))
-      .map((h) => ({ id: "said-" + h.sessionId + "-" + h.seq, group: "Said in runs" as const, label: h.snippet, found: query, under: whereSaid(h), run: () => onRun(h.sessionId, placeOf(h, query)) })),
+      .map((h) => ({ id: "said-" + h.sessionId + "-" + h.seq, group: "Said in runs" as const, label: h.snippet.replace(/\*\*|`+/g, ""), found: query, under: whereSaid(h), run: () => onRun(h.sessionId, placeOf(h, query)) })),
   ];
   const picked = Math.min(at, Math.max(0, entries.length - 1));
 

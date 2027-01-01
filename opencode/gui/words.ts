@@ -27,6 +27,9 @@ export function hisAnswer(text: string): { no: boolean; words: string } | null {
   return /^(Permission\.DeclinedError|The user (declined|rejected) this)/i.test(said) ? { no: true, words: "" } : null
 }
 
+/** What the main agent does while only its helpers work. */
+export const WAITING = "Waiting for helpers"
+
 /** How one thing he asked for stands. Nothing is said about what is done. */
 export const STANDS = {
   done: "", working: "working", waits: "waits for you", stopped: "stopped", failed: "stopped with an error", no: "you said no to a step", check: "a check fails",
@@ -34,6 +37,11 @@ export const STANDS = {
 export type Stands = keyof typeof STANDS
 
 const WRONG = "Not right: "
+/** The same without a "Not right:" he has said nothing behind. */
+export function unsaid(text: string): string {
+  const now = text.trimEnd()
+  return now.endsWith(WRONG.trim()) ? now.slice(0, -WRONG.trim().length).trimEnd() : text
+}
 /** What the button "Say what is wrong" puts into the message box: behind what stands there already, and once however often
  *  he presses it. */
 export function sayWrong(already: string): string {

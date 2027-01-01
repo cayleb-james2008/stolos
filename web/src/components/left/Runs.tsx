@@ -13,7 +13,7 @@ import { runTitle, timeAgo } from "@/lib/format";
 import { useDrafted } from "@/lib/drafts";
 import { useFreeing } from "@/lib/freeing";
 import { KEY } from "@/app/shortcuts";
-import { byAttention, inPlace } from "@/lib/run-order";
+import { byAttention, inOrder, inPlace, latest } from "@/lib/run-order";
 import { cn } from "@/lib/utils";
 import type { ProjectRec, SessionRec } from "@/lib/types";
 import { EditDialog, type Edit } from "./EditDialog.tsx";
@@ -24,6 +24,8 @@ const Held = createContext(false);
 
 /** So many runs of a project show at first; what works or waits always does. */
 const FEW = 6;
+/** A project where nothing happened for so long is folded, until he opens it. */
+const QUIET_MS = 7 * 86_400_000;
 const ICON = "size-4 shrink-0 text-icon";
 const MORE = "grid h-8 w-8 shrink-0 place-items-center rounded-control text-icon hover:text-ink pointer-coarse:size-11 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100";
 
@@ -82,8 +84,12 @@ function RunList({ runs, openId, now, onOpen, onEdit }: { runs: SessionRec[]; op
   );
 }
 
-function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun, onEdit }: {
+/** A group stands apart from the next one; folded ones are lines of one list. */
+const apart = (first: boolean, folded: boolean) => cn("transition-[margin] duration-(--reveal)", !first && (folded ? "mt-0.5" : "mt-4"));
+
+function Project({ project, apart, runs, openId, folded, now, onFold, onOpen, onNewRun, onEdit }: {
   project: ProjectRec;
+  apart: string;
   runs: SessionRec[];
   openId: string | null;
   folded: boolean;
@@ -94,7 +100,7 @@ function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun,
   onEdit: (edit: Edit) => void;
 }) {
   return (
-    <section aria-label={project.name}>
+    <section aria-label={project.name} className={apart}>
       <div className="row group gap-0">
         <button type="button" aria-expanded={!folded} onClick={onFold} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-meta font-medium pointer-coarse:h-11">
           <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", !folded && "rotate-90")} aria-hidden="true" />
@@ -116,7 +122,8 @@ function Project({ project, runs, openId, folded, now, onFold, onOpen, onNewRun,
 }
 
 /** Runs with no project of their own: one quiet group at the end of the projects. */
-function NoProject({ runs, openId, folded, now, onFold, onOpen, onEdit }: {
+function NoProject({ apart, runs, openId, folded, now, onFold, onOpen, onEdit }: {
+  apart: string;
   runs: SessionRec[];
   openId: string | null;
   folded: boolean;
@@ -126,7 +133,7 @@ function NoProject({ runs, openId, folded, now, onFold, onOpen, onEdit }: {
   onEdit: (edit: Edit) => void;
 }) {
   return (
-    <section aria-label="No project">
+    <section aria-label="No project" className={apart}>
       <div className="row group gap-0">
         <button type="button" aria-expanded={!folded} onClick={onFold} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-meta font-medium pointer-coarse:h-11">
           <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", !folded && "rotate-90")} aria-hidden="true" />
@@ -152,12 +159,24 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
   onSearch: () => void;
 }) {
   const { openSettings } = useUi();
-  const [folded, setFolded] = useStored<string[]>("stolos.closed-projects", []);
+  const [closed, setClosed] = useStored<string[]>("stolos.closed-projects", []);
+  const [opened, setOpened] = useStored<string[]>("stolos.opened-projects", []);
   const [edit, setEdit] = useState<Edit | null>(null);
   const now = useNow(true, 30_000);
   const unfiled = sessions.filter((s) => s.noProject).sort(byAttention);
   const NO_PROJECT = "no-project";
   const list = useRunList(openId);
+  // While the mouse is on the list the projects keep their places, as its rows do.
+  const places = useRef<string[]>([]);
+  const order = inOrder(projects, sessions), at = latest(projects, sessions);
+  const shown = list.over ? places.current.flatMap((id) => projects.find((p) => p.id === id) ?? []).concat(order.filter((p) => !places.current.includes(p.id))) : order;
+  places.current = shown.map((p) => p.id);
+  const quiet = (id: string) => id !== NO_PROJECT && shown.length > 1 && now - (at.get(id) ?? 0) > QUIET_MS;
+  const isFolded = (id: string) => closed.includes(id) || (quiet(id) && !opened.includes(id));
+  const fold = (id: string, on: boolean) => {
+    setClosed(on ? [...closed.filter((x) => x !== id), id] : closed.filter((x) => x !== id));
+    setOpened(on ? opened.filter((x) => x !== id) : [...opened.filter((x) => x !== id), id]);
+  };
   // Opening a run from elsewhere opens its group too.
   const open = sessions.find((s) => s.id === openId);
   const home = open ? (open.noProject ? NO_PROJECT : open.projectId) : null;
@@ -165,7 +184,7 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
   useEffect(() => {
     if (before.current === openId || !home) return;
     before.current = openId;
-    if (folded.includes(home)) setFolded(folded.filter((x) => x !== home));
+    if (isFolded(home)) fold(home, false);
   });
 
   return (
@@ -185,17 +204,18 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
           <kbd className="kbd">Ctrl K</kbd>
         </button>
       </div>
-      <div {...list.props} className="run-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3">
+      <div {...list.props} className="run-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3">
         <Held.Provider value={list.over}>
-        {projects.map((p) => (
+        {shown.map((p, i) => (
           <Project
             key={p.id}
             project={p}
+            apart={apart(!i, isFolded(p.id) && i > 0 && isFolded(shown[i - 1]!.id))}
             runs={sessions.filter((s) => s.projectId === p.id).sort(byAttention)}
             openId={openId}
-            folded={folded.includes(p.id)}
+            folded={isFolded(p.id)}
             now={now}
-            onFold={() => setFolded(folded.includes(p.id) ? folded.filter((x) => x !== p.id) : [...folded, p.id])}
+            onFold={() => fold(p.id, !isFolded(p.id))}
             onOpen={onOpen}
             onNewRun={onNewRun}
             onEdit={setEdit}
@@ -203,16 +223,17 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
         ))}
         {unfiled.length > 0 && (
           <NoProject
+            apart={apart(!shown.length, isFolded(NO_PROJECT) && shown.length > 0 && isFolded(shown.at(-1)!.id))}
             runs={unfiled}
             openId={openId}
-            folded={folded.includes(NO_PROJECT)}
+            folded={isFolded(NO_PROJECT)}
             now={now}
-            onFold={() => setFolded(folded.includes(NO_PROJECT) ? folded.filter((x) => x !== NO_PROJECT) : [...folded, NO_PROJECT])}
+            onFold={() => fold(NO_PROJECT, !isFolded(NO_PROJECT))}
             onOpen={onOpen}
             onEdit={setEdit}
           />
         )}
-        <button type="button" onClick={onAddProject} className="row h-8 px-2 text-meta text-ink-2">
+        <button type="button" onClick={onAddProject} className="row mt-3 h-8 px-2 text-meta text-ink-2">
           <FolderPlus className={ICON} aria-hidden="true" />
           Add a project
         </button>

@@ -66,7 +66,7 @@ export class Runs {
     this.shared = buildShared(opts, this.fxPath, this.events, this.learned, () => this.watchers > 0);
     clearPractice(this.store, this.shared.snapshots);
     dropEmpty(this.store);
-    this.chats = opts.openCode ? new Chats({ store: this.store, events: this.events, service: opts.openCode }) : null;
+    this.chats = opts.openCode ? new Chats({ store: this.store, events: this.events, service: opts.openCode, watched: () => this.watchers > 0 }) : null;
     if (this.connections && this.chats) this.connections.openCode = () => this.chats!.models();
     this.recovered = startRecovery(
       this.shared,

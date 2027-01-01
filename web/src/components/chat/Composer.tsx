@@ -9,6 +9,7 @@ import { MAX_IMAGES, readImage } from "@/lib/images";
 import { errText } from "@/lib/api";
 import { FRESH, NO_DRAFT, setDraft, useDraft } from "@/lib/drafts";
 import { cn } from "@/lib/utils";
+import { unsaid } from "../../../../opencode/gui/words.ts";
 import { Pickers, type PendingChoice } from "./Pickers.tsx";
 import { useSlash } from "./useSlash.tsx";
 import { useFileNames } from "./useFileNames.tsx";
@@ -51,6 +52,9 @@ export function Composer({ session, folder = null, running, helping, waits, opti
     if (session && window.matchMedia("(pointer: fine)").matches) toMessageBox();
   }, [session?.id]);
 
+  // "Say what is wrong" pressed and then nothing said: that is no draft, and it goes with him.
+  useEffect(() => () => setDraft(id, (now) => (unsaid(now.text) === now.text ? now : { ...now, text: unsaid(now.text) })), [id]);
+
   const send = async () => {
     if (empty) return;
     box.current?.focus();
@@ -78,6 +82,7 @@ export function Composer({ session, folder = null, running, helping, waits, opti
     if (slash.onKeyDown(e) || names.onKeyDown(e)) return;
     // As in OpenCode, Escape where he types stops the work, whatever is open beside it.
     if (e.key === "Escape" && running && !e.nativeEvent.isComposing) return void actions.stop();
+    if (e.key === "Escape" && !e.nativeEvent.isComposing) setText(unsaid(text));
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       void send();

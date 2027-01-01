@@ -154,11 +154,11 @@ async function failing() {
 
 async function longPlan() {
   await flow("a list of any length keeps its bar inside its card, also in the narrowest side", "fix-verified", async (page) => {
-    const card = page.getByRole("region", { name: "Plan" });
+    const card = page.getByRole("region", { name: "Progress" });
     for (const many of [5, 50, 51, 76, 300]) {
       server.emit("plan", { steps: Array.from({ length: many }, (_, i) => ({ text: "Point " + (i + 1), state: i % 9 ? "done" : "todo" })) });
       if (!(await card.isVisible())) await panel(page);
-      await card.getByText("/" + many).waitFor();
+      await card.getByText("of " + many + " done").waitFor();
       for (const width of [1440, 1306, 800]) {
         await page.setViewportSize({ width, height: 900 });
         await card.waitFor();

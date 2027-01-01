@@ -63,17 +63,24 @@ async function still() {
     // No count lies on its word, also where the side has given way.
     const uncovered = async (counted) => {
       assert.equal(await page.getByRole("tab", { name: counted }).filter({ hasText: /\d/ }).count(), 2, "not two counts");
-      for (const width of [1350, 1700]) {
+      for (const width of [1350, 1480, 1700]) {
         await page.setViewportSize({ width, height: 900 });
         await settle(page);
-        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[aria-label="Side panel"] [role="tab"]')].filter((tab) => {
-          const [word, count] = tab.querySelectorAll(":scope > span");
-          if (!count) return false;
-          const range = document.createRange();
-          range.selectNodeContents(word);
-          const [a, b] = [range.getBoundingClientRect(), count.getBoundingClientRect()];
-          return a.width > 2 && a.right > b.left + 0.5 && a.bottom > b.top && a.top < b.bottom;
-        }).map((tab) => tab.id)), [], "a count lies on the word at " + width);
+        const row = await page.evaluate(() => {
+          const tabs = [...document.querySelectorAll('[aria-label="Side panel"] [role="tab"]')];
+          const words = tabs.map((tab) => tab.querySelector("span").getBoundingClientRect());
+          // Icons: the words are there for a screen reader only.
+          if (words[0].width < 2) return null;
+          const covered = tabs.flatMap((tab, i) => {
+            const b = tab.querySelector("span span")?.getBoundingClientRect();
+            return b ? [i, i + 1].filter((n) => words[n] && words[n].right > b.left + 0.5 && words[n].left < b.right - 0.5).map((n) => tab.id + " on " + tabs[n].id) : [];
+          });
+          return { covered, gaps: words.slice(1).map((word, i) => Math.round(word.left - words[i].right)) };
+        });
+        if (!row) continue;
+        assert.deepEqual(row.covered, [], "a count lies on a word at " + width);
+        // A word with a count beside it gives way by 2 px.
+        assert.ok(Math.max(...row.gaps) - Math.min(...row.gaps) <= 5, "the words stand unevenly at " + width + ": " + row.gaps);
       }
     };
     await uncovered(/Changes|Memory/);
@@ -233,26 +240,40 @@ async function unpicked() {
 }
 
 async function coordinator() {
-  await flow("the coordinator's line does not look like a button; the helpers under it, which open, stand on a card", "fix-verified", async (page) => {
+  await flow("the line on how it stands brings up what was said last, and is no button before anything was", "fix-verified", async (page) => {
     await tool(page, "Fleet");
-    // A card is a thing with an edge or a shadow around it: what he takes for something to click.
-    const carded = (what) => what.evaluate((el) => {
-      for (let part = el; part && part.tagName !== "ASIDE"; part = part.parentElement) {
-        const s = getComputedStyle(part);
-        if (s.boxShadow !== "none" || parseFloat(s.borderTopWidth) > 0) return true;
-      }
-      return false;
-    });
-    const line = aside(page).getByText("Coordinator", { exact: true });
+    const crew = aside(page).getByRole("region", { name: "Crew" }), view = page.getByRole("region", { name: "Conversation" });
+    const line = crew.getByRole("button", { name: /Finished/ });
     await line.waitFor();
-    assert.equal(await carded(line), false, "the coordinator stands on a card and does nothing when clicked");
+    await view.evaluate((el) => (el.scrollTop = 0));
+    await line.click();
+    await page.waitForFunction(() => {
+      const row = [...document.querySelectorAll('[data-row="agent"]')].at(-1).getBoundingClientRect(), box = document.querySelector('[aria-label="Conversation"]').getBoundingClientRect();
+      return row.top < box.bottom && row.bottom > box.top;
+    });
     server.emit("user.message", { text: "Look at the rest too" });
     server.emit("turn.started", { turnId: "k1" });
+    await crew.getByText("Working", { exact: true }).waitFor();
+    assert.equal(await crew.getByRole("button", { name: /Working/ }).count(), 0, "it has said nothing yet: nothing to press");
     server.emit("helper", { id: "helper_Iris", name: "Iris", role: "scout", task: "Look", state: "working", startedAt: Date.now(), steps: 0 });
-    const helper = aside(page).getByRole("button", { name: /Iris/ });
-    await helper.waitFor();
-    assert.equal(await carded(helper), true);
-    assert.equal(await carded(line), false);
+    await crew.getByRole("button", { name: /Iris/ }).waitFor();
+  });
+  await flow("while it works, Changes lists what its steps have changed so far, and a click brings the step up", "fix-verified", async (page) => {
+    await tool(page, "Changes");
+    server.emit("user.message", { text: "Now the page" });
+    server.emit("turn.started", { turnId: "k2" });
+    await aside(page).getByText("It has changed no files so far.").waitFor();
+    server.emit("tool.call", { tool: { toolCallId: "so-far", kind: "edit", status: "completed", rawInput: { path: "site/index.html" }, diff: { path: "site/index.html", additions: 3, deletions: 1, lines: [{ t: "add", text: "<p>Hello</p>" }], truncated: false } } });
+    const row = aside(page).getByRole("region", { name: "Changes", exact: true }).getByRole("button", { name: /index\.html/ });
+    await row.waitFor();
+    await aside(page).getByText("Changed so far").waitFor();
+    server.emit("message.delta", { role: "agent", messageId: "long", text: "A long answer.\n\n".repeat(80) });
+    await page.getByRole("region", { name: "Conversation" }).getByText("A long answer.").last().waitFor();
+    await row.click();
+    await page.waitForFunction(() => {
+      const step = [...document.querySelectorAll('[data-row="work"]')].at(-1).getBoundingClientRect(), box = document.querySelector('[aria-label="Conversation"]').getBoundingClientRect();
+      return step.top < box.bottom && step.bottom > box.top;
+    });
   });
 }
 

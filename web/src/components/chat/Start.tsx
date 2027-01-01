@@ -5,6 +5,7 @@ import { ArrowRight, Check, ChevronDown, CircleX, CornerUpLeft, FolderPlus, List
 import { Crown } from "@/components/brand/Crown";
 import { MENU_ITEM } from "@/components/ui/Menu";
 import { api, sessionUrl } from "@/lib/api";
+import { shortTick } from "../../../../opencode/gui/side.ts";
 import { runTitle, timeAgo, withoutMarks } from "@/lib/format";
 import { usePresence } from "@/lib/motion";
 import { reduceEvents } from "@/lib/run-state";
@@ -21,7 +22,7 @@ function startersFrom(prev: SessionRec | null, events: FleetEvent[], next: strin
     const check = result && (result.word === "FAILED" || result.word === "CHECK_FAILED") ? turnChecks(run, result.turnId).after : null;
     if (check) out.push({ icon: CircleX, label: "Fix the failing check", what: check.command, text: "The check `" + check.command + "` is failing. Find out why and fix it." });
     const left = run.plan.filter((p) => p.state !== "done");
-    if (left.length) out.push({ icon: ListTodo, label: "Finish the plan", what: left[0]!.text, text: "Finish what was left of the last plan:\n" + left.map((p) => "- " + p.text).join("\n") });
+    if (left.length) out.push({ icon: ListTodo, label: "Finish the plan", what: shortTick(left[0]!.text), text: "Finish what was left of the last plan:\n" + left.map((p) => "- " + p.text).join("\n") });
   }
   for (const text of next.slice(0, 2)) out.push({ icon: ArrowRight, label: "Next", what: withoutMarks(text), text });
   if (prev) out.push({ icon: CornerUpLeft, label: "Go back to", what: runTitle(prev.title), note: timeAgo(prev.updatedAt), openId: prev.id });

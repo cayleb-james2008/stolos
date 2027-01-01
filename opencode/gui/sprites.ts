@@ -1,5 +1,5 @@
 // Copied unchanged from the Fleet sidebar. Do not redraw.
-import type { AgentRank } from "./RankAvatar.tsx";
+import type { AgentRank } from "./soldiers.ts";
 
 // 14x14 crisp-edge pixel matrices for the 5 soldier/royal ranks:
 // c = heraldic armor/cloak, d = dark trim/shadow, a = bright crest/plume/gem,

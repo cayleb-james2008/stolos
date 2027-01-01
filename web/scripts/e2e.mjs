@@ -167,7 +167,8 @@ try {
     await page.getByRole("tab", { name: /Memory/ }).click();
     await see("Loaded for this run");
     await page.getByRole("tab", { name: /Fleet/ }).click();
-    await page.getByRole("region", { name: "Plan" }).getByText("Run the tests", { exact: true }).waitFor();
+    await page.getByRole("region", { name: "Crew" }).getByText(/^Finished/).waitFor();
+    if (await page.getByRole("region", { name: "Progress" }).count()) throw new Error("nothing is open any more, and the side still lists it");
   });
   await step("pick a skill with the slash list", async () => {
     await page.getByRole("button", { name: "New run" }).first().click();
@@ -217,10 +218,10 @@ try {
     const link = page.getByRole("link", { name: "http://localhost:" + at });
     await link.waitFor();
     await page.getByRole("button", { name: "Stop" }).waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/ }).first().click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/i }).first().click();
     await see(/Undone: 1 file put back/);
     await page.waitForTimeout(1500);
-    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/ }).first().click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/i }).first().click();
     await link.waitFor();
     execFileSync("pgrep", ["-f", "listen\\(" + at]);
     // A box can be reached from outside only with a newer passt, which brings pesto.
@@ -244,10 +245,10 @@ try {
     await command.press("Enter");
     await printed("started-it");
     await page.getByRole("tab", { name: "Preview", exact: true }).click();
-    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/ }).first().click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"plan"/i }).first().click();
     await see(/Undone: 1 file put back/);
     await page.waitForTimeout(2500);
-    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/ }).first().click();
+    await page.getByRole("button", { name: /^go \{"do":\[\{"sh"/i }).first().click();
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await printed("printed-while-away");
     const said = await terminal.innerText();

@@ -1,14 +1,18 @@
-// Stolos inside OpenCode: a side panel, short lists on the start screen, one quiet line above the message box while a
-// chat with a run page works, and under an answer what he said no to and the button "Say what is wrong".
+// Stolos inside OpenCode: a side panel, short lists on the start screen, and under an answer what he said no to and the
+// button "Say what is wrong".
 import plugin from "@opencode/plugin"
+import { goesAlong } from "./along"
 import { createData } from "./data"
 import { homeView } from "./home"
-import { panelView, steady } from "./panel"
-import { answerView, stripView } from "./extras"
+import { steady } from "./bits"
+import { panelView } from "./panel"
+import { answerView } from "./extras"
 import { keepUnsent } from "./unsent"
 
 /** So many runs of Stolos can be found from here. */
 const FINDS = 15
+/** As wide as the panel is when he opens it for the first time in a chat. */
+const COLUMN = 400
 
 export default plugin.defineWindow((ctx: any) => {
   const Layout = ctx.GetService("Layout")
@@ -19,13 +23,18 @@ export default plugin.defineWindow((ctx: any) => {
   const fit = (id?: string) => {
     if (!id || sized.Get(id)) return
     sized.Set(id, true)
-    task.delay(0.1, () => Layout.ResizeSide(400))
+    // It has a width only once it is open, and that takes the app a moment.
+    const narrow = (tries: number) =>
+      task.delay(0.1, () => {
+        if (!Layout.RegionOpen(id)) return tries > 0 ? narrow(tries - 1) : undefined
+        Layout.ResizeSide(COLUMN)
+        if (tries > 0 && Math.abs(Layout.SideWidth() - COLUMN) > 20) narrow(tries - 1)
+      })
+    narrow(15)
   }
-  const open = (sessionId: string) => {
-    Layout.OpenPanel("main", { sessionId })
-    fit(sessionId)
-  }
-
+  const Store = ctx.GetService("Store")
+  const along = goesAlong(Layout, "main", { shut: Store.SessionValue("shut", false), had: Store.SessionValue("had", false) }, fit)
+  ctx.GetService("App").RouteChanged.Connect(() => along(Sessions.Routed()?.id))
   ctx.AddPanel({ id: "main", title: "Stolos", icon: "checklist", launcher: true, width: 360, render: steady("panel", panelView(ctx, data)) })
   ctx.AddCommand({
     id: "open",
@@ -61,13 +70,13 @@ export default plugin.defineWindow((ctx: any) => {
   const lists = steady("start", homeView(ctx, data))
   ctx.AddSlot({ id: "home", at: "home.main", render: lists })
   ctx.AddSlot({ id: "start", at: "new-session.composer.after", render: lists })
-  const strip = steady("line", stripView(data, open)), noteWords = keepUnsent(ctx)
+  const noteWords = keepUnsent(ctx)
   ctx.AddSlot({
-    id: "strip",
+    id: "unsent",
     at: "composer.before",
-    render: (view: any, props: any) => {
+    render: (_view: any, props: any) => {
       noteWords(props.sessionId)
-      return strip(view, props)
+      return null
     },
   })
   ctx.AddSlot({ id: "answer", at: "session.message.footer", render: steady("answer", answerView(ctx, data)) })

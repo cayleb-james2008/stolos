@@ -2,7 +2,7 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { resetsIn } from "@/lib/format";
+import { LOW, moment, OUT } from "../../../../opencode/gui/side.ts";
 import { errText } from "@/lib/api";
 import type { Connections } from "@/app/useConnections";
 import type { ConnectionInfo, QuotaMeter } from "@/lib/types";
@@ -67,10 +67,10 @@ function Connection({ c, connections }: { c: ConnectionInfo; connections: Connec
         <div key={u.label} className="space-y-1.5">
           <div className="flex justify-between gap-2 text-meta">
             <span className="text-ink-2">{u.label}</span>
-            <span className="tabular-nums">{Math.round(u.percent)}% used{u.resetsAt ? ", " + resetsIn(u.resetsAt) : ""}</span>
+            <span className="tabular-nums">{Math.round(u.percent)}% used{u.resetsAt && Date.parse(u.resetsAt) > Date.now() ? ", starts over " + moment(Date.parse(u.resetsAt), Date.now()) : ""}</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-track" role="meter" aria-label={c.name + ", " + u.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(u.percent)}>
-            <div className={"h-full rounded-full " + (u.percent >= 90 ? "bg-dot-amber" : "bg-accent")} style={{ width: Math.min(100, u.percent) + "%" }} />
+            <div className={"h-full rounded-full " + (u.percent >= OUT ? "bg-dot-red" : u.percent >= LOW ? "bg-dot-amber" : "bg-accent")} style={{ width: Math.min(100, u.percent) + "%" }} />
           </div>
         </div>
       ))}

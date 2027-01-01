@@ -7,6 +7,7 @@ import { joined } from "./steps.ts";
 import type { OpenCodeService } from "./service.ts";
 
 const HOT = 6;
+const SHOWN = 4;
 /** Messages read in one go. The pictures in them make them heavy. */
 const PAGE = 50;
 /** As many at least, if there are that many, or the screen would stay half empty. */
@@ -54,6 +55,24 @@ export class OpenChats {
     this.size = given.size;
     this.crew = new Crew(service, { works: given.works, talk: (id) => this.talks.get(id) });
   }
+
+  /** A picture a step gave back, by the name `Talk` gave it: the message, the step in it, and which of its parts. */
+  async picture(id: string, name: string): Promise<{ type: string; bytes: Buffer } | null> {
+    const [, message, step, nth] = /^(msg_\w+)-(\d+)-(\d+)$/.exec(name) ?? [];
+    if (!message) return null;
+    const key = id + "/" + message;
+    let read = this.shown.get(key);
+    if (!read) {
+      this.shown.set(key, (read = this.service.call("GET", "session/" + id + "/message/" + message).then((r) => r.data)));
+      read.catch(() => this.shown.delete(key));
+      for (const old of [...this.shown.keys()].slice(0, -SHOWN)) this.shown.delete(old);
+    }
+    const part = (await read)?.content?.[Number(step)]?.state?.content?.[Number(nth)];
+    const [, type, data] = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/s.exec(String(part?.uri ?? "")) ?? [];
+    return type ? { type, bytes: Buffer.from(data!, "base64") } : null;
+  }
+  /** The messages whose pictures were asked for last: several pictures are often in one. */
+  private shown = new Map<string, Promise<any>>();
 
   get(id: string): Talk | undefined {
     return this.talks.get(id);
