@@ -8,7 +8,6 @@ import os from "node:os";
 import path from "node:path";
 import { canIsolateWorktree, createWorktree, mergeWorktree, removeWorktree, worktreeDiff, worktreeStatus } from "../src/run/worktrees.ts";
 import { Folders } from "../src/run/folders.ts";
-import { Asks } from "../src/run/asks.ts";
 import { BIG, SEPARATE, reviewRequest, splitRequest } from "../src/run/crew.ts";
 import { helperAllowed, rememberRun } from "../src/run/helper-record.ts";
 import { familyOf, routeHelper, tierForRole } from "../src/run/routing.ts";
@@ -103,20 +102,18 @@ test("Folders.takeOrWorktree isolates a second concurrent run without blocking o
   });
 
   const folders = new Folders();
-  const asks: any[] = [];
-  const askBag = new Asks((type, data) => { if (type === "ask") asks.push(data); }, () => {});
   const ac = new AbortController();
 
-  const first = await folders.takeOrWorktree(repo, "ses_1", () => ({ title: "Run 1", asking: false }), ac.signal, askBag);
+  const first = await folders.takeOrWorktree(repo, "ses_1", () => "Run 1", ac.signal);
   assert.ok(first);
   assert.equal(first.worktree, undefined, "first run uses main checkout");
 
   let readyWt: any = null;
-  const second = await folders.takeOrWorktree(repo, "ses_2", () => ({ title: "Run 2", asking: false }), ac.signal, askBag, (wt) => { readyWt = wt; });
+  const second = await folders.takeOrWorktree(repo, "ses_2", () => "Run 2", ac.signal, (wt) => { readyWt = wt; });
   assert.ok(second);
   assert.ok(second.worktree, "second run got an isolated worktree");
   assert.equal(readyWt?.branch, second.worktree?.branch);
-  assert.equal(asks.length, 0, "no modal block was raised");
+  assert.deepEqual([...second.others], [], "nobody shares a worktree of its own");
 
   second();
   first();

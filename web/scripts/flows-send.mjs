@@ -1,6 +1,6 @@
 // What happens to a message of his on its way: it is on the screen at once, never lost, never there twice.
 import assert from "node:assert/strict";
-import { box, flow, go, server } from "./flow-kit.mjs";
+import { box, flow, go, sent, server } from "./flow-kit.mjs";
 
 export async function sending() {
   await flow("a letter he types redraws the message box, never the chat above it", "long-run", async (page) => {
@@ -184,11 +184,26 @@ export async function sending() {
     assert.equal(await row("And in bold").getByText("Still waits").count(), 0);
     await box(page).fill("One more");
     await box(page).press("Enter");
-    await answers.at(-1).fulfill({ status: 409, json: { error: "The run was closed." } });
+    while (answers.length < 3) await page.waitForTimeout(20);
+    await answers[2].fulfill({ status: 409, json: { error: "The run was closed." } });
     await page.getByRole("alert").getByText("Could not send: The run was closed.").waitFor();
     assert.equal(await box(page).inputValue(), "One more");
     assert.equal(await row("One more").count(), 0);
   }, { expected: /409/ });
+  await flow("a picture can be added while it works", "big-job", async (page, calls) => {
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+    await box(page).evaluate((el) => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" }));
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await page.getByRole("button", { name: "Remove shot.png" }).waitFor();
+    await box(page).press("Enter");
+    await page.locator('[data-row="you"]').getByRole("img").waitFor();
+    assert.equal(sent(calls, "/steer").images[0].mimeType, "image/png");
+    assert.equal(await page.getByRole("alert").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Remove shot.png" }).count(), 0);
+  });
   await flow("another window was faster: his words here come back, and the work of the other one goes on", "fix-verified", async (page) => {
     let answer;
     await page.route("**/prompt", (route) => { answer = route; });

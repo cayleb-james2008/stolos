@@ -54,9 +54,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **What you say after a click lands in the message box.** Letters, spaces, Backspace and paste go to the end
+  of what is there, and no Space or Enter presses the button you clicked before. Menus and dialogs give the
+  keyboard back to the box when they close, Rename selects the old name, and a half-written message goes on
+  at its end. With Tab and the arrows, Space and Enter press buttons as before.
+- **What you say while a question waits is the answer to it,** the oldest question first. It stands on the
+  card. A card that asks for your yes takes no words; what you send then is added to the work as before.
+- **A second run in the same folder starts at once.** The "is working in this folder" card and the wait are
+  gone; the chat says in one line which run works there too, and that the result can include its changes.
+- **You see what finished while you were away.** Its run has a dot in the list until you open it, also after a
+  reload, and a run with words you typed and did not send has a small pencil.
+- **You can add a picture while it works.** Claude Code takes it in the middle; with other engines it says
+  "Still waits" and goes out when the work ends, also after a Stop.
 - **Stop no longer swallows what you added.** A message typed while it works stands in the chat at once and
   says "Still waits" until the agent has it. If you press Stop first, it goes out by itself as your next
   message; before, it sat there until you wrote something else.
+- **The answer to a long message no longer lands out of sight.** A line that arrived just as the chat
+  reached your message switched following off, without even a "Go to the newest" button.
 - Dictated text could lose letters in a long chat: each letter drew the whole chat again. 900 letters now stand there
   in 0.4 s with none missing; before, the window stood still for a second and 16 were gone.
 - Clicking on a message, a panel or in Settings and then pressing a key drew a blue line round the whole

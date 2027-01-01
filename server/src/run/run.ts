@@ -199,7 +199,7 @@ export class Run extends Session {
     // His Stop: what no engine had taken is his next message. Not when the run closes, and never in practice.
     const again = turn.his && !this.closed && !this.rec().practice ? turn.added.waiting : [];
     // Until that message is out they ride along, should the app be killed in between.
-    const unheard = [...turn.unheard, ...again.map((word) => word.sent).filter((words) => !turn.unheard.includes(words))];
+    const unheard = [...turn.unheard, ...asNext(again).more.carried.filter((words) => !turn.unheard.includes(words))];
     const left = leftOver(this.log, unheard, outcome.stopReason === "refusal" && this.delivery.refused?.words !== false);
     // After Stop or a failure he writes again anyway; here he would wait for something nobody does.
     if (left.unheard && outcome.stopReason === "end_turn") this.emit("notice", { text: LATE, tone: "warn" });
@@ -209,14 +209,14 @@ export class Run extends Session {
     this.move("closing");
     this.move("idle");
     const failed = outcome.stopReason === "error" || outcome.stopReason === "connection_lost";
-    this.syncStatus({ status: failed ? "error" : "idle", lastStopReason: outcome.stopReason });
+    this.syncStatus({ status: failed ? "error" : "idle", lastStopReason: outcome.stopReason, unseen: true });
     try { this.shared.store.compactSessionLog(this.id); } catch { /* only upkeep */ }
     this.scheduleIdle();
     if (again.length && !this.closed) this.sendOn(asNext(again));
   }
 
-  private sendOn({ text, more }: ReturnType<typeof asNext>): void {
-    void this.prompt(text, [], more).catch((err: Error) => this.emit("notice", { text: "What you added is not sent yet: " + err.message + " It goes along with your next message.", tone: "warn" }));
+  private sendOn({ text, images, more }: ReturnType<typeof asNext>): void {
+    void this.prompt(text, images, more).catch((err: Error) => this.emit("notice", { text: "What you added is not sent yet: " + err.message + " It goes along with your next message.", tone: "warn" }));
   }
 
   private async cancelFx(): Promise<void> {
@@ -244,21 +244,21 @@ export class Run extends Session {
   }
 
   /** More words while it works. If the work is over by the time they come, they are his next message. */
-  async steer(text: string): Promise<{ ok: boolean }> {
+  async steer(text: string, images: PromptImage[] = []): Promise<{ ok: boolean }> {
     const message = text.trim();
-    if (!message) throw Object.assign(new Error("Empty steer"), { status: 400 });
+    if (!message && !images.length) throw Object.assign(new Error("Empty steer"), { status: 400 });
     if (message.length > 64 * 1024) throw Object.assign(new Error("Steer message too large"), { status: 400 });
     // His message comes first in the log, then what he adds to it.
     if (this.starting) await this.starting.catch(() => {});
     const turn = this.turn;
-    if (!turn) return this.prompt(message, []).then(() => ({ ok: true }));
-    if (turn.signal.aborted || this.phase === "closing") return this.done.then(() => this.steer(message));
+    if (!turn) return this.prompt(message, images).then(() => ({ ok: true }));
+    if (turn.signal.aborted || this.phase === "closing") return this.done.then(() => this.steer(message, images));
     const note = fleetNote(this.shared, this.rec(), message);
     turn.words.push(message);
-    const id = turn.added.add(message);
-    this.emit("turn.steered", { text: message, turnId: turn.id, id });
+    const id = turn.added.add(message, images);
+    this.emit("turn.steered", { text: message, turnId: turn.id, id, ...(images.length ? { images } : {}) });
     const typed = this.agent.typed(message);
-    const send = (say: string) => sendSteerToEngine(turn, this.agent, this.delivery, this.phase, say ? typed + "\n\n" + say : typed, id);
+    const send = (say: string) => sendSteerToEngine(turn, this.agent, this.delivery, this.phase, say ? typed + "\n\n" + say : typed, id, images);
     if (note) this.delivery.steers.push((this.telling = Promise.all([note, this.telling]).then(([say]) => send(say))));
     else send("");
     return { ok: true };

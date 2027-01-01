@@ -175,7 +175,7 @@ export async function recover(store: Store, events: Events, snapshots: Snapshots
       kept.get(open.session.projectId)!.push({ at: open.session.updatedAt, from: found.from, to: found.to });
       if (found.files.some((f) => f.kept)) copied.add(open.turnId);
     }
-    const updated = store.updateSession(open.session.id, { status: "idle", updatedAt: Date.now(), lastStopReason: "connection_lost" });
+    const updated = store.updateSession(open.session.id, { status: "idle", updatedAt: Date.now(), lastStopReason: "connection_lost", unseen: true });
     if (updated) events.emit(open.session.id, "session.updated", { session: updated });
   }
   sweep(store.dir, copied);

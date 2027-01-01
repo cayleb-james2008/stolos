@@ -112,7 +112,7 @@ const handlers: Record<string, Handler> = {
     sentOn(s, d.again);
     said(s, ev, d.text, d.images, false);
   },
-  "turn.steered": (s, ev, d) => said(s, ev, d.text, null, true, d.id),
+  "turn.steered": (s, ev, d) => said(s, ev, d.text, d.images, true, d.id),
   "turn.taken": (s, _ev, d) => {
     if (!Array.isArray(d.ids)) return;
     s.items = s.items.map((i) => (i.kind === "you" && i.add && i.waits && d.ids.includes(i.add) ? { ...i, waits: false } : i));

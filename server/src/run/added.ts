@@ -1,17 +1,21 @@
 // What he adds while a turn works waits until the engine has taken it. His Stop sends what still waits as his next
 // message, by itself.
+import type { PromptImage } from "../types.ts";
 import { uid } from "../util.ts";
+import { retold } from "./heard.ts";
 
 type Emit = (type: string, data: Record<string, unknown>) => void;
 /** Added words no engine has taken. `said`: as he wrote them. `sent`: as they would reach the engine. */
-export type Word = { id: string; said: string; sent: string };
+export type Word = { id: string; said: string; sent: string; images: PromptImage[] };
+/** Words for the next prompt, with their pictures. */
+export type Queued = { text: string; id?: string; images: PromptImage[] };
 /** Marks the message that is what he added before Stop: which additions it is, and the words it takes the place of. */
 export type Again = { again: string[]; carried: string[] };
 
 export class Additions {
   private open = new Map<string, Word>();
   /** For the next prompt of this turn: the engine takes nothing in while it works, or did not take these. */
-  private queued: { text: string; id?: string }[] = [];
+  private queued: Queued[] = [];
   /** Those in the prompt that goes out now, and which of them are of earlier work. */
   private leaving: string[] = [];
   private carried: string[] = [];
@@ -23,9 +27,9 @@ export class Additions {
     this.emit = emit;
   }
 
-  add(said: string): string {
+  add(said: string, images: PromptImage[] = []): string {
     const id = uid("add");
-    this.open.set(id, { id, said, sent: said });
+    this.open.set(id, { id, said, sent: said, images });
     return id;
   }
 
@@ -35,15 +39,15 @@ export class Additions {
     if (word) word.sent = sent;
   }
 
-  queue(text: string, id?: string): void {
-    this.queued.push({ text, id });
+  queue(text: string, id?: string, images: PromptImage[] = []): void {
+    this.queued.push({ text, id, images });
   }
 
   /** The words that go out with the next prompt. */
-  drain(): string[] {
+  drain(): Queued[] {
     const out = this.queued.splice(0);
     this.leaving.push(...out.flatMap((one) => one.id ?? []));
-    return out.map((one) => one.text);
+    return out;
   }
 
   /** Additions of earlier work that ride along in this turn's first prompt. */
@@ -64,7 +68,7 @@ export class Additions {
   }
 
   get queuedTexts(): string[] {
-    return this.queued.map((one) => one.text);
+    return this.queued.map((one) => retold(one.text, one.images));
   }
 
   get waiting(): Word[] {
@@ -73,7 +77,8 @@ export class Additions {
 }
 
 /** One message of all that still waits, in the order he sent it. */
-export const asNext = (words: Word[]): { text: string; more: Again } => ({
-  text: words.map((word) => word.said).join("\n\n"),
-  more: { again: words.map((word) => word.id), carried: words.map((word) => word.sent) },
+export const asNext = (words: Word[]): { text: string; images: PromptImage[]; more: Again } => ({
+  text: words.map((word) => word.said).filter(Boolean).join("\n\n"),
+  images: words.flatMap((word) => word.images),
+  more: { again: words.map((word) => word.id), carried: words.map((word) => retold(word.sent, word.images)) },
 });

@@ -59,7 +59,13 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
         }
       }
       case "steer":
-        return typeof body.text === "string" ? ok(await runs.steer(id, body.text)) : bad("Missing text");
+        if (typeof body.text !== "string") return bad("Missing text");
+        try {
+          return ok(await runs.steer(id, body.text, body.images));
+        } catch (err: any) {
+          if (/image/i.test(String(err?.message)) && !err.status) return bad(err.message);
+          throw err;
+        }
       case "cancel":
         return ok(runs.cancel(id));
       case "answer":
@@ -85,6 +91,8 @@ export function createSessionRoutes({ runs, store, previewFor }: { runs: Runs; s
         return ok(await runs.openPort(id, Number(body.port)));
       case "rename":
         return typeof body.title === "string" ? ok(await runs.rename(id, body.title)) : bad("Missing title");
+      case "seen":
+        return ok(runs.seen(id));
       case "warm":
         return ok(runs.warm(id));
       case "attach":

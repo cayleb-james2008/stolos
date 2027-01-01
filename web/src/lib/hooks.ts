@@ -32,10 +32,12 @@ export function useFocusKept(part: RefObject<HTMLElement | null>): void {
   });
 }
 
-/** Puts the cursor into the message box; on a phone only into the chat, where no keyboard comes up. */
+/** Puts the cursor at the end of the message box; on a phone only into the chat, where no keyboard comes up. */
 export function toMessageBox(): void {
   const box = window.matchMedia("(pointer: fine)").matches ? "textarea[aria-label=Message]" : "[aria-label=Conversation]";
-  document.querySelector<HTMLElement>(box)?.focus({ preventScroll: true });
+  const at = document.querySelector<HTMLElement>(box);
+  at?.focus({ preventScroll: true });
+  if (at instanceof HTMLTextAreaElement) at.setSelectionRange(at.value.length, at.value.length);
 }
 
 /** A value kept in this browser across reloads. */

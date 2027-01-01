@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppShortcuts, type Move } from "@/app/useAppShortcuts";
+import { useSeen } from "@/app/useRunList";
 import { useAppState } from "@/app/useAppState";
 import { useDrawers } from "@/app/useDrawers";
 import { useRun } from "@/app/useRun";
@@ -38,7 +39,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { setDraft } from "@/lib/drafts";
 import { toMessageBox, useMediaQuery, useStored } from "@/lib/hooks";
 import { runTitle } from "@/lib/format";
-import { pendingAsks } from "@/lib/run-view";
+import { openQuestions, pendingAsks } from "@/lib/run-view";
 import type { DrawerId, PromptImage, SessionRec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +53,8 @@ export default function App() {
   const { openId, wanted, run, files, hasEarlier, loading, open, loadEarlier, setConfig, say, stopping } = useRun(app.listener, app.putSession, onError);
   const running = useRef(false);
   running.current = run.running;
+  const asked = useRef<string[]>([]);
+  asked.current = openQuestions(run).map((a) => a.id);
   const { dock, leaving } = useStart();
   const sayFrom = useCallback((id: string, text: string, images: PromptImage[], steer?: boolean) => {
     leaving();
@@ -59,7 +62,7 @@ export default function App() {
     const takeBack = app.begin(id, text);
     return async (sent: boolean | null) => (await settle(sent)) || (takeBack(), false);
   }, [leaving, say, app.begin]);
-  const actions = useActions({ openId, running, open, putSession: app.putSession, setState: app.setState, refresh: app.refresh, setConfig, say: sayFrom, stopping, onError });
+  const actions = useActions({ openId, running, asked, open, putSession: app.putSession, setState: app.setState, refresh: app.refresh, setConfig, say: sayFrom, stopping, onError });
   const connections = useConnections();
   const { theme, setTheme } = useTheme();
   const phone = useMediaQuery("(max-width: 759px)");
@@ -82,6 +85,7 @@ export default function App() {
 
   const state = app.state;
   const session = state?.sessions.find((s) => s.id === openId) ?? null;
+  useSeen(session);
   const projectId = session ? (session.noProject ? null : session.projectId) : fallbackProject ?? state?.projects[0]?.id ?? null;
   const project = state?.projects.find((p) => p.id === projectId) ?? null;
   const startTarget = useStartTarget({
@@ -256,7 +260,7 @@ export default function App() {
                 <div ref={dock} className={cn("relative z-1 mx-auto w-full max-w-190 shrink-0 px-3 pb-3 sm:px-5", !empty && "sm:pb-5")}>
                   {errorNote}
                   <MemoryUse.Provider value={run.usage}>
-                    <Composer key={session.id} session={session} running={run.running} options={run.configOptions} connections={connections} onError={onError} onSend={empty ? startSend : undefined} />
+                    <Composer key={session.id} session={session} running={run.running} question={asked.current.length > 0} options={run.configOptions} connections={connections} onError={onError} onSend={empty ? startSend : undefined} />
                   </MemoryUse.Provider>
                 </div>
                 {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} projectId={startId} onOpen={openRun} onWrite={write} /></div>}

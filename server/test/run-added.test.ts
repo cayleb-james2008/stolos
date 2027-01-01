@@ -94,3 +94,45 @@ test("Claude Code: what Stop overtook is sent on by itself too", { skip }, async
   await f.go("And now?");
   assert.doesNotMatch(sent(f).at(-1)!, /blue/);
 });
+
+const PNG = { data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", mimeType: "image/png" };
+
+test("a picture an engine cannot take in the middle waits, and goes out when the work ends", { skip }, async (t) => {
+  const f = await fixture(t);
+  await f.runs.prompt(f.id, f.script({ do: [{ say: "working" }, { sleep: 700 }, { say: "done" }] }));
+  await f.until(() => f.of("message.delta").length, "the work");
+  await f.runs.steer(f.id, "and this one", [PNG]);
+  assert.deepEqual(f.of("turn.steered")[0].images.map((i: any) => i.mimeType), ["image/png"]);
+  await new Promise((done) => setTimeout(done, 100));
+  assert.deepEqual(f.of("turn.taken"), [], "it waits");
+  await f.until(ends(f, 1), "the end");
+  assert.equal(f.notes("steer").length, 0);
+  assert.equal(f.notes("prompt").at(-1).images, 1);
+  assert.match(sent(f).at(-1)!, /and this one/);
+  assert.deepEqual(f.of("turn.taken").flatMap((e) => e.ids), [f.of("turn.steered")[0].id]);
+});
+
+test("and after a Stop it goes out with the picture, by itself", { skip }, async (t) => {
+  const f = await fixture(t);
+  await f.runs.prompt(f.id, f.script({ do: [{ say: "working" }, { hang: true }] }));
+  await f.until(() => f.of("message.delta").length, "the work");
+  await f.runs.steer(f.id, "", [PNG]);
+  f.runs.cancel(f.id);
+  await f.until(ends(f, 2), "the second work");
+  assert.equal(f.of("user.message")[1].images.length, 1);
+  assert.equal(f.notes("prompt").at(-1).images, 1);
+  await f.go("And now?");
+  assert.doesNotMatch(sent(f).at(-1)!, /picture/);
+});
+
+test("Claude Code takes a picture in the middle of its work", { skip }, async (t) => {
+  const f = await claudeRun(t);
+  const done = f.go({ do: [{ say: "Working." }, { sleep: 800 }, { steered: true }] });
+  await f.until(() => f.said(), "the work");
+  await f.runs.steer(f.id, "Like this.", [PNG]);
+  await done;
+  const [steer] = f.notes("steer");
+  assert.deepEqual([steer.text, steer.images], ["Like this.", 1]);
+  assert.equal(f.of("turn.ended").length, 1);
+  assert.equal(f.of("turn.taken").flatMap((e) => e.ids).length, 1);
+});

@@ -4,6 +4,7 @@ import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { Button, oneClick } from "@/components/ui/Button";
 import { useUi } from "@/app/ui";
 import { KEY } from "@/app/shortcuts";
+import { toMessageBox } from "@/lib/hooks";
 import { MAX_IMAGES, readImage } from "@/lib/images";
 import { errText } from "@/lib/api";
 import { FRESH, NO_DRAFT, setDraft, useDraft } from "@/lib/drafts";
@@ -13,10 +14,12 @@ import { useSlash } from "./useSlash.tsx";
 import type { Connections } from "@/app/useConnections";
 import type { ConfigOption, PromptImage, SessionRec } from "@/lib/types";
 
-export function Composer({ session, running, options, connections, onError, onSend, pending, onPending }: {
+export function Composer({ session, running, question, options, connections, onError, onSend, pending, onPending }: {
   /** Null only before there is a run at all: the first words make one. */
   session: SessionRec | null;
   running: boolean;
+  /** A question waits for words of his: what he sends is the answer. */
+  question?: boolean;
   options: ConfigOption[];
   connections: Connections;
   onError: (text: string) => void;
@@ -37,14 +40,13 @@ export function Composer({ session, running, options, connections, onError, onSe
   const stops = running && empty;
   const slash = useSlash(text, (next) => put({ text: next, images }), root);
 
-  // The cursor is in the box when a run opens (not on a phone, where it would raise the keyboard).
+  // The cursor is at the end of what stands in the box when a run opens (not on a phone, where it would raise the keyboard).
   useEffect(() => {
-    if (session && window.matchMedia("(pointer: fine)").matches) box.current?.focus();
+    if (session && window.matchMedia("(pointer: fine)").matches) toMessageBox();
   }, [session?.id]);
 
   const send = async () => {
     if (empty) return;
-    if (running && images.length) return onError("Pictures can be sent once this work is finished.");
     box.current?.focus();
     const sent = (onSend ?? actions.send)(text, images);
     put(NO_DRAFT);
@@ -119,7 +121,7 @@ export function Composer({ session, running, options, connections, onError, onSe
         {...slash.field}
         onPaste={onPaste}
         aria-label="Message"
-        placeholder={running ? "Add something while it works" : "Say what you want done"}
+        placeholder={question ? "Your answer" : running ? "Add something while it works" : "Say what you want done"}
         className="block max-h-56 min-h-12 w-full resize-none bg-transparent px-3 pt-3 pb-2 text-[15px] leading-6 outline-none [field-sizing:content] pointer-coarse:text-base"
       />
       <div className="flex items-center gap-0.5">

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { MODEL_MENU } from "../components/chat/picker-place.ts";
 import type { DrawerId } from "@/lib/types";
 import { cycle } from "./shortcuts.ts";
-import { toMessageBox } from "../lib/hooks.ts";
+import { useWords } from "./words.ts";
 
 /** What the screen does itself; the keys that need the run list, the pickers or the run. */
 export type Move = "new-run" | "run-list" | "previous" | "next" | "stop";
@@ -33,14 +33,6 @@ export function matchShortcut(e: KeyLike, drawerOpen: boolean): ShortcutAction |
   return ({ k: "palette", b: "files", g: "stop" } as const)[key as "k"] ?? null;
 }
 
-/** A letter typed while nothing that takes keys has the keyboard. */
-function startsTyping(e: KeyboardEvent): boolean {
-  if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false;
-  const on = e.target as Element;
-  if (on.closest("input, textarea, select, button, a, summary, [contenteditable], [role=separator]")) return false;
-  return !document.querySelector("dialog[open], :popover-open");
-}
-
 export function useAppShortcuts({
   onSearch,
   onDrawer,
@@ -54,11 +46,10 @@ export function useAppShortcuts({
   drawerOpen: boolean;
   moves: { current: Record<Move, () => void> | null };
 }) {
+  useWords();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const action = matchShortcut(e, drawerOpen);
-      // Typing after a click on the page goes into the message box, as it would in a chat.
-      if (!action && startsTyping(e)) toMessageBox();
       if (!action) return;
       if (action === "close-drawer") {
         // Leave Escape to open modal dialogs, popover menus, or the slash command list.

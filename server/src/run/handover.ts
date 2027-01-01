@@ -123,7 +123,7 @@ export function handover(log: FleetEvent[], picked = ""): string | null {
       turn = { lines: ["The user: " + (his() || "(only a picture)")], reply: new Map(), changed: new Set(), ran: [] };
     }
     if (!turn) continue;
-    if (type === "turn.steered") turn.lines.push("The user, while you worked: " + his());
+    if (type === "turn.steered") turn.lines.push("The user, while you worked: " + (his() || "(only a picture)"));
     else if (type === "message.delta" && data.role === "agent") {
       const id = String(data.messageId);
       turn.reply.set(id, (turn.reply.get(id) ?? "") + String(data.text ?? ""));

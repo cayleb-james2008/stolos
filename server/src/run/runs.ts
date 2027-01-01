@@ -174,11 +174,11 @@ export class Runs {
     return this.run(id).prompt(String(text ?? ""), normalizePromptImages(rawImages));
   }
 
-  async steer(id: string, text: string) {
+  async steer(id: string, text: string, rawImages: unknown = []) {
     // In the order he sent them.
     await this.recovered;
     this.onAsked();
-    return this.run(id).steer(text);
+    return this.run(id).steer(text, normalizePromptImages(rawImages));
   }
 
   cancel(id: string) {
@@ -206,6 +206,15 @@ export class Runs {
 
   async rename(id: string, title: string) {
     return this.run(id).rename(title);
+  }
+
+  /** He has it in front of him now. That moves it nowhere in the list. */
+  seen(id: string) {
+    if (this.store.getSession(id)?.unseen) {
+      const session = this.store.updateSession(id, { unseen: false })!;
+      this.events.emit(id, "session.updated", { session });
+    }
+    return { ok: true };
   }
 
   warm(id: string) {
@@ -247,7 +256,7 @@ export class Runs {
     this.onAsked();
     const run = this.run(id);
     if (!run.idle) throw conflict("Wait for the run to finish before undoing.");
-    return run.alone(() => undo(this.trees(id), turnId, file));
+    return run.alone(() => undo(this.trees(id), turnId, file), true);
   }
 
   async close(id: string): Promise<void> {

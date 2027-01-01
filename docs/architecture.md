@@ -128,7 +128,8 @@ instead (`run/recover.ts`, `run/resumed.ts`).
 Stop works in every phase. While the agent works, what you type steers the same turn; once the work is
 over it begins the next one. Such an addition is `turn.steered` with its own `id`, and the chat says it
 still waits until `turn.taken` names it: when the engine answers that it took it in, or when the prompt
-that carries it goes out. When you press Stop, what no engine has taken goes out at once as one next
+that carries it goes out. A picture goes with it where the engine takes one in the middle of its work
+(Claude Code); otherwise it waits for the next prompt. When you press Stop, what no engine has taken goes out at once as one next
 message (`user.message` with `again`, the ids it stands for, `run/added.ts`); a second Stop ends that
 too. A run that is closed, a lost engine and a practice run send nothing by themselves.
 
@@ -160,9 +161,10 @@ paid plan that is used up also goes on only with a free model. Your default mode
 
 A second run on a committed git repo automatically isolates in its own worktree under `~/Work/scratch/worktrees/`
 (`run/worktrees.ts`), so both runs work cleanly in parallel without collisions and merge back only when proven. In a
-non-git or uncommitted folder, a second run waits for the first and asks whether to start anyway; if you say so,
-both work in it at once: both results name the other run (`shared`), Undo is left out except for lost
-files that no snapshot holds, neither repairs a check that broke, and practice leaves such turns out.
+non-git or uncommitted folder both work in it at once, and the second one's chat says so in one line: both
+results name the other run (`shared`), Undo is left out except for lost files that no snapshot holds, neither
+repairs a check that broke, and practice leaves such turns out. No run waits for another, except for the moment
+in which Undo puts files back (`run/folders.ts`).
 
 ## Practice
 
@@ -224,7 +226,7 @@ All paths are under `server/src/`.
 | `run/runs.ts`, `run/run.ts`, `run/session.ts` | All runs, one run, its state between turns. |
 | `run/turn.ts`, `run/evidence.ts`, `run/proof.ts` | The turn loop and what counts as proof. |
 | `run/compare.ts`, `run/old-tests.ts`, `run/manual.ts` | New or old failure, old tests, "Check now". |
-| `run/folders.ts` | One run at a time in a folder, unless you let two. |
+| `run/folders.ts` | Who works in which folder: nobody waits, and each result names who else was there. |
 | `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `rpc.ts`, `lines.ts` | The engine of a run, its box, `fx` over ACP. |
 | `run/run-children.ts` | Ends the programs a run started in "Whole computer", which can leave its process group. |
 | `claude/engine.ts`, `claude/launch.ts`, `claude/wire.ts` | Your Claude Code as the engine. |
@@ -285,7 +287,7 @@ POST bodies must be `application/json`.
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/git/diff`, `/terminal/stream` |
-| `/api/sessions/:id/` | POST `warm`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `worktree/merge`, `worktree/discard`, `terminal/input`, `terminal/stop` |
+| `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `worktree/merge`, `worktree/discard`, `terminal/input`, `terminal/stop` |
 
 ## Your data
 

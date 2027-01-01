@@ -33,7 +33,6 @@ export const SCENES = [
   { name: "08-outside-ask", fixture: "outside-ask" },
   { name: "09-outside-ask-panel", fixture: "outside-ask", sizes: ["mid", "phone"], act: panel },
   { name: "36-outside-done", fixture: "outside-done", act: tab(/Changes/) },
-  { name: "37-same-folder", fixture: "same-folder" },
   { name: "38-same-folder-done", fixture: "same-folder-done" },
   { name: "10-ask-first-diff", fixture: "ask-diff" },
   { name: "11-failed", fixture: "failed-check", act: async (page) => {

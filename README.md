@@ -75,7 +75,7 @@ enters the box.
    order you begin with `/NAME` stays in force on later messages, also after a summary, until you say
    "normal mode" or "stop NAME".
 2. Watch, or do something else. What you type while it works is passed on to it, and says "Still waits"
-   until the agent has taken it in. If you press Stop first, it is sent on by itself as your next message.
+   until the agent has taken it in. If a question waits, what you send is your answer to it. If you press Stop first, it is sent on by itself as your next message.
 3. Read the result line. Open the changes, see the check's output, or undo the whole thing. `Ctrl K`
    finds any run.
 

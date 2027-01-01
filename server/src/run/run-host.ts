@@ -2,13 +2,14 @@ import fs from "node:fs";
 import type { FleetEvent, SessionRec } from "../types.ts";
 import type { FileChange } from "../snapshots.ts";
 import type { Agent } from "./agent.ts";
+import type { PromptImage } from "../types.ts";
 import type { Asks } from "./asks.ts";
 import type { Delivery } from "./delivery.ts";
 import type { Outside } from "./outside.ts";
 import { askCheck, type TurnGrant } from "./permission.ts";
 import { boxOf } from "./launch.ts";
 import { modeOf } from "./mode.ts";
-import type { About } from "./folders.ts";
+import { besideLine, type About } from "./folders.ts";
 import type { Turn, TurnHost } from "./turn.ts";
 import { commandOf, exitOf, isShell, type CardChange } from "./cards.ts";
 import { looksLikeCheck } from "../checks.ts";
@@ -42,18 +43,20 @@ export function sendSteerToEngine(
   phase: string,
   sent: string,
   id: string,
+  images: PromptImage[] = [],
 ): void {
   const engine = agent.engine;
   turn.added.as(id, sent);
-  if (!turn.begun || phase !== "working" || !engine?.alive || !engine.steering) {
-    turn.queue(sent, id);
+  // A picture an engine cannot take in the middle of its work waits, and goes out when that work ends.
+  if (!turn.begun || phase !== "working" || !engine?.alive || !engine.steering || (images.length && !engine.takesPictures)) {
+    turn.queue(sent, id, images);
     return;
   }
   delivery.steers.push(
-    engine.steer(sent, 0).then(
-      (how) => (how === "dropped" ? turn.queue(sent, id) : turn.taken(sent, id)),
+    engine.steer(sent, 0, images).then(
+      (how) => (how === "dropped" ? turn.queue(sent, id, images) : turn.taken(sent, id, images)),
       // The engine's turn ended before it took the message: it goes out as the next prompt.
-      () => turn.queue(sent, id),
+      () => turn.queue(sent, id, images),
     ),
   );
 }
@@ -199,16 +202,18 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
     get project() { return projectPath(); },
     folder: async (signal) => {
       const existingWt = deps.rec().worktree;
-      if (existingWt?.path && fs.existsSync(existingWt.path)) {
-        const rel = await shared.folders.take(existingWt.path, deps.about, signal);
-        if (rel) rel.worktree = existingWt;
-        return rel;
-      }
-      return shared.folders.takeOrWorktree(baseFolder(), deps.rec().id, deps.about, signal, asks, (wt) => {
-        const updated = shared.store.updateSession(deps.rec().id, { worktree: wt });
-        deps.emit("worktree.ready", { ...wt, dirty: false });
-        if (updated) deps.emit("session.updated", { session: updated });
-      });
+      const own = existingWt?.path && fs.existsSync(existingWt.path) ? existingWt : undefined;
+      const release = own
+        ? await shared.folders.take(own.path, deps.about, signal)
+        : await shared.folders.takeOrWorktree(baseFolder(), deps.rec().id, deps.about, signal, (wt) => {
+            const updated = shared.store.updateSession(deps.rec().id, { worktree: wt });
+            deps.emit("worktree.ready", { ...wt, dirty: false });
+            if (updated) deps.emit("session.updated", { session: updated });
+          });
+      if (release && own) release.worktree = own;
+      const beside = release && besideLine(release.others);
+      if (beside) deps.emit("notice", { text: beside, tone: "info" });
+      return release;
     },
     snapshots: shared.snapshots,
     get box() { return boxOf(shared, deps.rec(), projectPath()); },

@@ -25,5 +25,8 @@ export function setDraft(run: string, next: Draft | ((now: Draft) => Draft)): vo
   for (const tell of [...watchers]) tell();
 }
 
+/** The runs that have something typed and not sent. Its caller is redrawn only when that set changes. */
+export const useDrafted = (): string => useSyncExternalStore(watchDrafts, () => [...drafts.keys()].sort().join(" "));
+
 /** Redraws its caller with every letter: for the message box only. */
 export const useDraft = (run: string): Draft => useSyncExternalStore(watchDrafts, () => draftOf(run));
