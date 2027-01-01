@@ -24,6 +24,16 @@ test("every typed word has to be in the model or its service", () => {
   assert.deepEqual(modelList(connections, "nothing", [], []), []);
 });
 
+test("a free model says so once", () => {
+  const free: ConnectionInfo[] = [{ id: "opencode", name: "OpenCode", state: "ready", models: [
+    { ...model("a", "Nemotron 3.5 Super VL Free · OpenCode"), free: true }, { ...model("b", "Hy4 (free)"), free: true }, { ...model("c", "Freeform 2"), free: true }, model("d", "Sugar Free"),
+  ] }];
+  assert.deepEqual(modelList(free, "", [], [])[0]!.rows.map((r) => [r.name, r.note]), [["Nemotron 3.5 Super VL · OpenCode", "Free"], ["Hy4", "Free"], ["Freeform 2", "Free"], ["Sugar Free", ""]]);
+  // Among the ones he used last the mark is the service, so the name keeps the word; and typing it still finds them.
+  assert.equal(modelList(free, "", [], ["opencode/b"])[0]!.rows[0]!.name, "Hy4 (free)");
+  assert.equal(modelList(free, "nemotron free", [], [])[0]!.rows.length, 1);
+});
+
 test("what he used last moves to the front", () => {
   assert.deepEqual(remember(["a", "b"], "b"), ["b", "a"]);
 });

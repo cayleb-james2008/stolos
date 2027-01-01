@@ -24,6 +24,12 @@ async function terminal() {
     assert.notEqual(await log.getByText("green words").evaluate(color), await log.evaluate(color), "the green is not green");
     assert.ok(await log.evaluate((el) => el.scrollWidth <= el.clientWidth), "a long line does not wrap at the side's width");
     assert.ok((await log.innerText()).includes("name    size"), "the columns lost their shape");
+    // A click into the black field is where he wants to type, and marking something in it is not.
+    await log.getByText("green words").dblclick({ position: { x: 10, y: 8 } });
+    assert.equal(await page.evaluate(() => getSelection().toString().trim()), "green");
+    assert.notEqual(await focused(page), "Terminal command");
+    await log.click({ position: { x: 40, y: (await log.boundingBox()).height - 12 } });
+    await cursorIn(page, "Terminal command");
     await field.fill("npm test");
     await go(page, "Why the PDF is cut off");
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();

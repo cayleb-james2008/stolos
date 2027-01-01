@@ -16,6 +16,9 @@ function used(c: ConnectionInfo): string {
   return peak >= 80 ? peak + "% used" : "";
 }
 
+/** "Nemotron Free · OpenCode" beside the mark "Free" says it twice. */
+const saidOnce = (name: string): string => name.replace(/[ -]\(?free\)?(?=\s*(·|$))/i, "");
+
 /** Every word he typed has to be in the model's name, its id or its service. A model is listed once. */
 export function modelList(connections: ConnectionInfo[], query: string, favourites: string[], recent: string[]): Group[] {
   const ready = connections.filter((c) => c.state === "ready" && c.models.length > 0);
@@ -43,7 +46,7 @@ export function modelList(connections: ConnectionInfo[], query: string, favourit
   const groups: Group[] = [
     { title: "Favourites", note: "", rows: pick(favourites, Infinity) },
     { title: "Recent", note: "", rows: pick(recent, RECENT_SHOWN) },
-    ...ready.map((c) => ({ title: c.name, note: used(c), rows: [...all.values()].filter((v) => v.row.connection === c.id && !taken.has(v.row.key)).map((v) => v.row) })),
+    ...ready.map((c) => ({ title: c.name, note: used(c), rows: [...all.values()].filter((v) => v.row.connection === c.id && !taken.has(v.row.key)).map(({ row }) => (row.note ? { ...row, name: saidOnce(row.name) } : row)) })),
   ];
   return groups.filter((g) => g.rows.length > 0);
 }

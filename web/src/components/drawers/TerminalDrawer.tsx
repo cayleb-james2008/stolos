@@ -158,6 +158,11 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
     if (!e.detail) field.current?.focus();
   };
 
+  /** A click into the black field is where he wants to type, as in any terminal. Marking something in it is not. */
+  const toField = (e: MouseEvent) => {
+    if (!(e.target as Element).closest("button") && getSelection()?.isCollapsed !== false) field.current?.focus();
+  };
+
   const tell = (what: "interrupt" | "give", job: Job, e?: MouseEvent) => {
     if (e) keyed(e);
     if (what === "interrupt" && job.startedAt) keptFor(sessionId).asked.push(job.n);
@@ -200,7 +205,7 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
         )}
       </div>
       {problem && <p role="alert" className="border-b border-hairline bg-bad-soft px-3 py-2 text-xs text-bad">{problem}</p>}
-      <div ref={logRef} role="log" aria-label="Terminal output" aria-live="polite" tabIndex={0} className="min-h-0 flex-1 overflow-auto bg-board px-3 py-2.5 font-mono text-xs leading-5 text-ink">
+      <div ref={logRef} role="log" aria-label="Terminal output" aria-live="polite" tabIndex={0} onClick={toField} className="min-h-0 flex-1 overflow-auto bg-board px-3 py-2.5 font-mono text-xs leading-5 text-ink">
         {lines.length === 0 ? (
           <p className="text-ink-2">
             {status === "error"

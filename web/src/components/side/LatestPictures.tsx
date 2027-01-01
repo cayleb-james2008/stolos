@@ -13,7 +13,8 @@ export function LatestPictures({ run, sessionId }: { run: RunState; sessionId: s
   const [newest, ...before] = shots;
   if (!newest) return null;
   const names = shots.map((s) => s.name);
-  const frame = "cursor-zoom-in overflow-hidden rounded-control border border-hairline bg-board";
+  // The picture fills its frame and is never cut: a tall one (a phone) stands whole in it, like a wide one.
+  const frame = "relative block w-full cursor-zoom-in overflow-hidden rounded-control border border-hairline bg-board", whole = "absolute inset-0 size-full object-contain";
   return (
     <>
     <section aria-label="Latest pictures" className="card space-y-2.5 p-3">
@@ -21,15 +22,15 @@ export function LatestPictures({ run, sessionId }: { run: RunState; sessionId: s
         <h3 className="min-w-0 flex-1 font-medium">Latest pictures</h3>
         <span className="shrink-0 text-meta text-ink-3 tabular-nums">{clock(newest.at)}</span>
       </div>
-      <button type="button" aria-label="Open the newest picture large" onClick={() => setAt(0)} className={"grid h-56 w-full place-items-center " + frame}>
-        <img src={pictureUrl(sessionId, newest.name)} alt="The newest picture" className="max-h-full max-w-full object-contain" />
+      <button type="button" aria-label="Open the newest picture large" onClick={() => setAt(0)} className={"h-56 " + frame}>
+        <img src={pictureUrl(sessionId, newest.name)} alt="The newest picture" className={whole} />
       </button>
       {before.length > 0 && (
         <ul className="grid grid-cols-4 gap-2">
           {before.slice(0, SMALL).map((s, i) => (
             <li key={s.name}>
-              <button type="button" aria-label={"Open picture " + (i + 2) + " large"} onClick={() => setAt(i + 1)} className={"grid h-16 w-full place-items-center " + frame}>
-                <img src={pictureUrl(sessionId, s.name)} alt={"Picture " + (i + 2)} loading="lazy" className="max-h-full max-w-full object-contain" />
+              <button type="button" aria-label={"Open picture " + (i + 2) + " large"} onClick={() => setAt(i + 1)} className={"h-16 " + frame}>
+                <img src={pictureUrl(sessionId, s.name)} alt={"Picture " + (i + 2)} loading="lazy" className={whole} />
               </button>
             </li>
           ))}

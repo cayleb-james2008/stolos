@@ -26,7 +26,7 @@ export function useKeyCloses(menu: RefObject<HTMLElement | null>, open: boolean)
 
 export const MODEL_MENU = "model-menu";
 
-const WIDTH = 340;
+const WIDTH = 400;
 const TALLEST = 460;
 const EDGE = 8;
 /** Under this much room on both sides (a very long message), it stands over its button instead. */

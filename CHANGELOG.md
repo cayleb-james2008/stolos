@@ -32,6 +32,7 @@ The side says what goes on, not what was asked.
 - Long texts an agent or you pasted are set like a page instead of showing their marks.
 - Tabs stand evenly, and a count is a number beside the word.
 - While a job works, Changes lists the files it has changed so far.
+- The model list is wide enough for long names, and says “Free” once.
 - Settings and the side name the same colours and the same time when a plan runs low.
 
 ### Mended
@@ -40,6 +41,7 @@ The side says what goes on, not what was asked.
 - What OpenCode's own rules allow at once no longer says "You said yes to".
 - “Say what is wrong” pressed by mistake: Escape takes “Not right:” back, and it is gone when you go to another chat.
 - A request you stopped and then made again in the same words no longer counts as stopped.
+- A click into the terminal puts the cursor into its command line.
 - Search results and the line to go on with on the start screen show words without marks.
 - A list of more than fifty points has one bar that stays inside its card.
 

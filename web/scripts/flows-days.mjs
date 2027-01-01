@@ -120,6 +120,20 @@ async function standing() {
     assert.ok(row.y > view.y && row.y + row.height < view.y + view.height, "his words are in sight: " + Math.round(row.y));
   });
 
+  await flow("a picture stands whole in the side, a tall one of a phone too", "tool-picture", async (page) => {
+    const tall = '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844"><rect width="390" height="844" fill="#c8e6c9"/></svg>';
+    await page.route("**/pictures/*", (r) => r.fulfill({ contentType: "image/svg+xml", body: tall }));
+    server.emit("tool.pictures", { server: "browse", tool: "look", names: ["000002.png"] });
+    await panel(page);
+    const shots = page.getByRole("region", { name: "Latest pictures" }).getByRole("button");
+    await shots.nth(1).waitFor();
+    for (const shot of await shots.all()) {
+      const [frame, img] = [await shot.boundingBox(), await shot.locator("img").boundingBox()];
+      assert.ok(img.y >= frame.y && img.y + img.height <= frame.y + frame.height && img.width <= frame.width, "cut off: " + Math.round(img.height) + " px in " + Math.round(frame.height));
+      assert.equal(await shot.locator("img").evaluate((el) => getComputedStyle(el).objectFit), "contain");
+    }
+  });
+
   await flow("helpers that work on can be stopped together, and the bar fills as they finish", "fix-verified", async (page, calls) => {
     const helper = (id, state) => server.emit("helper", { id, name: id, role: "", task: "Look around", state, background: true, stops: true, startedAt: Date.now() - 5000, ...(state === "working" ? {} : { endedAt: Date.now() }) });
     server.emit("user.message", { text: "Send three" });
