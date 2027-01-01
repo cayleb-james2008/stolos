@@ -128,12 +128,27 @@ export abstract class Session {
       return this.agent.offered();
     }
     // One picked already and not taken up yet would undo this one.
-    if (configId === "effort" && (!this.free || this.rec().next)) return this.later({ ...this.rec().next, effort: value });
+    if (configId === "effort" && (!this.free || this.rec().next)) {
+      this.keepThinking(value);
+      return this.later({ ...this.rec().next, effort: value });
+    }
     return this.between(async () => {
       await this.agent.setOption(configId, value);
-      if (configId === "effort") this.shared.store.updateSession(this.id, { effort: value });
+      if (configId === "effort") {
+        this.shared.store.updateSession(this.id, { effort: value });
+        this.keepThinking(value);
+      }
       return this.agent.offered();
     });
+  }
+
+  /** The thinking level he picks goes to the next new run too, when this run has the model he picked last. */
+  private keepThinking(effort: string): void {
+    const { connection, model, next } = this.rec();
+    const mine = { connection: next?.connection ?? connection, model: next?.model ?? model };
+    const last = this.shared.store.state.settings?.model;
+    if (!mine.connection || !mine.model || (last && (last.connection !== mine.connection || last.model !== mine.model))) return;
+    this.shared.store.setDefaultModel({ connection: mine.connection, model: mine.model, effort });
   }
 
   private get free(): boolean {

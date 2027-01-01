@@ -2,13 +2,11 @@
 import type http from "node:http";
 import path from "node:path";
 import { readJson, sendJson } from "../http-io.ts";
-import { isTrivialPrompt, MemoryIndex, type IndexKind } from "../memory-index.ts";
+import { isTrivialPrompt, MemoryIndex } from "../memory-index.ts";
 import type { TurnContext } from "../run/hooks.ts";
 import type { Runs } from "../run/runs.ts";
 import type { Store } from "../store.ts";
 import { vaultFolder } from "../vault-path.ts";
-
-const VALID_KINDS = new Set<IndexKind>(["vault", "skill", "lesson", "run"]);
 
 export function createMemoryRoutes({ runs, store }: { runs: Runs; store: Store }) {
   const index = new MemoryIndex(path.join(store.dir, "memory-index.sqlite"));
@@ -53,22 +51,6 @@ export function createMemoryRoutes({ runs, store }: { runs: Runs; store: Store }
     if (parts.length === 3 && parts[2] === "status" && method === "GET") {
       const idx = ensureIndexed();
       sendJson(res, 200, { ok: true, vault: currentVault(), index: idx.stats() });
-      return true;
-    }
-
-    if (parts.length === 3 && parts[2] === "search" && method === "GET") {
-      const q = (url.searchParams.get("q") ?? "").trim();
-      if (!q) { sendJson(res, 400, { error: "Missing query parameter q" }); return true; }
-      const rawLimit = Number(url.searchParams.get("limit") ?? 8);
-      const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(20, Math.floor(rawLimit)) : 8;
-      const kindParam = (url.searchParams.get("kind") ?? "").trim() as IndexKind;
-      const kinds = VALID_KINDS.has(kindParam) ? [kindParam] : undefined;
-      const projectId = url.searchParams.get("projectId") ?? "";
-      const projectPath = (projectId && store.getProject(projectId)?.path) || "";
-      const idx = ensureIndexed(projectPath || undefined);
-      const results = idx.search(q, { kinds, limit });
-      const skills = idx.routeSkills(q, { project: projectPath, vault: currentVault(), limit: 3 });
-      sendJson(res, 200, { query: q, results, skills, stats: idx.stats() });
       return true;
     }
 

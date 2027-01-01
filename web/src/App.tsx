@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppShortcuts, type Move } from "@/app/useAppShortcuts";
 import { useSeen } from "@/app/useRunList";
+import { useListed } from "@/app/blank";
 import { useAppState } from "@/app/useAppState";
 import { useDrawers } from "@/app/useDrawers";
 import { useLocalLinks } from "@/lib/preview-ask";
@@ -87,6 +88,7 @@ export default function App() {
   const state = app.state;
   const session = state?.sessions.find((s) => s.id === openId) ?? null;
   useSeen(session);
+  const listed = useListed(state?.sessions, openId, wanted);
   const projectId = session ? (session.noProject ? null : session.projectId) : fallbackProject ?? state?.projects[0]?.id ?? null;
   const project = state?.projects.find((p) => p.id === projectId) ?? null;
   const startTarget = useStartTarget({
@@ -200,12 +202,12 @@ export default function App() {
     flushSync(() => setAdding(false));
     toMessageBox();
   };
-  const moves = runMoves({ state, session, openId, projectId, empty, running: run.running, open: openRun, create: actions.newRun, stop: actions.stop, refresh: app.refresh, toggleList });
+  const moves = runMoves({ state, listed, session, openId, projectId, running: run.running, open: openRun, create: actions.newRun, stop: actions.stop, refresh: app.refresh, toggleList });
   moveKeys.current = moves.keys;
   const newRun = (id: string) => (setSheet(null), moves.newRun(id));
 
   const left = (
-    <Runs projects={state.projects} sessions={state.sessions} openId={wanted} projectId={projectId} practising={state.learned?.practising?.title ?? null} onOpen={openRun} onNewRun={newRun} onAddProject={() => { setSheet(null); setAdding(true); }} onSearch={() => { setSheet(null); setSearching(true); }} />
+    <Runs projects={state.projects} sessions={listed} openId={wanted} projectId={projectId} practising={state.learned?.practising?.title ?? null} onOpen={openRun} onNewRun={newRun} onAddProject={() => { setSheet(null); setAdding(true); }} onSearch={() => { setSheet(null); setSearching(true); }} />
   );
   const commands = appCommands({
     newRun: projectId ? () => newRun(projectId) : null,
@@ -250,7 +252,7 @@ export default function App() {
             <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} hasSession={Boolean(session)} run={run} narrow={phone} runsAway={phone || listHidden} panelShown={beside.shown} activeDrawer={drawers.active} onMenu={toggleList} onDrawer={toggleDrawer} onPanel={beside.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
-              <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onNewRun={(id) => void actions.newRun(id)} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />
+              <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onNewRun={newRun} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />
             ) : (
               <>
                 {empty ? (
@@ -283,14 +285,14 @@ export default function App() {
         <Palette
           open={searching}
           onClose={() => setSearching(false)}
-          sessions={state.sessions}
+          sessions={listed}
           projects={state.projects}
           commands={commands}
           onRun={openRun}
           onProject={(id) => {
-            const latest = state.sessions.filter((s) => s.projectId === id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+            const latest = listed.filter((s) => s.projectId === id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
             if (latest) openRun(latest.id);
-            else void actions.newRun(id);
+            else newRun(id);
           }}
         />
       </PieceContext.Provider>

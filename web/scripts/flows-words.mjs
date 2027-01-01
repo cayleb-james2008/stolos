@@ -210,4 +210,81 @@ export async function talking() {
     assert.ok(await inView("Older job 22"));
     assert.equal(await page.locator("[aria-current=true]").innerText(), "Older job 22");
   });
+
+  await flow("asking for a new run again and again leaves no heap of empty ones", "fix-verified", async (page, calls) => {
+    const list = page.getByRole("navigation");
+    const rows = (name) => list.locator("li", { hasText: name });
+    const newRun = list.getByRole("button", { name: "New run", exact: true }).first();
+    const made = () => calls.filter(([p]) => p === "/api/sessions").length;
+    const unused = { projectId: "p1", title: "Untitled run", status: "idle", createdAt: 1, updatedAt: 1, turns: 0 };
+    server.emit("session.created", { session: { id: "e1", ...unused } }, "e1");
+    server.emit("session.created", { session: { id: "e2", ...unused } }, "e2");
+    await rows("Why the PDF is cut off").waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await rows("New run").count(), 0, "the empty ones from before are not listed");
+    for (let i = 0; i < 3; i++) await newRun.click();
+    await rows("New run").waitFor();
+    assert.equal(await rows("New run").count(), 1);
+    assert.equal(made(), 0, "the empty one there is was opened");
+    await say(page, "fix the footer");
+    await go(page, "Why the PDF is cut off");
+    await rows("fix the footer").waitFor();
+    await rows("fix the footer").getByRole("img", { name: "Not sent yet" }).waitFor();
+    assert.equal(await rows("New run").count(), 0);
+    // The one with his words is not empty any more: a new run is another one, and it goes when he leaves it unused.
+    await newRun.click();
+    await rows("New run").waitFor();
+    assert.equal(await box(page).inputValue(), "");
+    await rows("fix the footer").waitFor();
+    await go(page, "Why the PDF is cut off");
+    await page.waitForFunction(() => ![...document.querySelectorAll("nav li")].some((li) => li.textContent.startsWith("New run")));
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox").fill("New run");
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByRole("option", { name: /^New run.*invoice-desk/ }).count(), 0, "nor does the search know them");
+    await page.keyboard.press("Escape");
+    await go(page, "fix the footer");
+    await page.waitForFunction(() => document.querySelector("textarea").value === "fix the footer");
+  });
+
+  await flow("a click on the greyed Send, on Stop or on nothing leaves what he says in the box", "fix-verified", async (page) => {
+    const press = async (target) => {
+      const at = await target.boundingBox();
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    };
+    const said = async (where, words) => {
+      await say(page, words);
+      const got = await box(page).inputValue();
+      assert.equal(got, words, where);
+      await box(page).fill("");
+    };
+    await page.locator("[data-row]").first().waitFor();
+    // From nowhere: the keyboard is on the page itself.
+    await page.evaluate(() => document.activeElement.blur());
+    await press(page.getByRole("button", { name: "Send" }));
+    await said("greyed send", " and the footer");
+    await box(page).click();
+    await press(page.getByRole("button", { name: "Send" }));
+    await said("greyed send from box", " and the footer");
+    await page.mouse.click(300, 870);
+    await said("empty spot in the list", " and the footer");
+    await press(page.locator("[data-row]").first());
+    await said("empty spot in the chat", " and the footer");
+    server.emit("user.message", { text: "Work" });
+    server.emit("turn.started", { turnId: "h1" });
+    const stop = page.getByRole("button", { name: "Stop" });
+    await stop.waitFor();
+    await page.route("**/cancel", async (route) => {
+      await route.fulfill({ json: { ok: true } });
+      setTimeout(() => server.emit("turn.ended", { turnId: "h1", stopReason: "cancelled" }), 60);
+    });
+    await press(stop);
+    await said("stop at once", " and the footer");
+    server.emit("turn.started", { turnId: "h2" });
+    await stop.waitFor();
+    await press(stop);
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.waitForTimeout(300);
+    await said("stop, later", " and the footer");
+  });
 }

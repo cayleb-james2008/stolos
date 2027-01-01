@@ -126,7 +126,7 @@ test("0/3 trivial-prompt false positives across MemoryIndex and picker", async (
   }
 });
 
-test("memory HTTP routes serve status, search and reindex", async (t) => {
+test("memory HTTP routes serve status and reindex, and nothing else", async (t) => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "stolos-mem-routes-")));
   const vault = path.join(root, "vault");
   write(path.join(vault, "projects", "solos.md"), "# Stolos IDE\n\n## Now\n- Hybrid three-tier memory.\n");
@@ -152,8 +152,7 @@ test("memory HTTP routes serve status, search and reindex", async (t) => {
   assert.equal(st.ok, true);
   assert.ok(st.index.vault >= 1);
 
-  const srch = await (await fetch(base + "/api/memory/search?q=three-tier+memory")).json() as any;
-  assert.ok(srch.results.some((r: any) => r.slug === "solos"));
+  assert.equal((await fetch(base + "/api/memory/search?q=three-tier+memory")).status, 404, "no screen or agent asks it");
 
   const re = await (await fetch(base + "/api/memory/reindex", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json() as any;
   assert.equal(re.ok, true);
