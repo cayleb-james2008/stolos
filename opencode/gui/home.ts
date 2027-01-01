@@ -1,7 +1,7 @@
 // Start screen: short lists across every chat. Draws nothing at all when there is nothing.
 import ui from "@opencode/ui"
 import { ago, lasted } from "./parse"
-import { heading } from "./panel"
+import { heading } from "./bits"
 import { inPlace, type Placed, type Places } from "./still"
 import type { Data } from "./data"
 

@@ -4,7 +4,7 @@ import { Check, ChevronRight, CircleSlash, X } from "lucide-react";
 import { RankAvatar } from "@/components/avatar/RankAvatar";
 import { Fold } from "@/components/ui/Fold";
 import { useUi } from "@/app/ui";
-import { withoutMarks } from "@/lib/format";
+import { firstWords } from "../../../../opencode/gui/side.ts";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
 import { helperNow, helperTask } from "@/lib/run-view";
@@ -26,11 +26,8 @@ export function HelperEnd({ helper, now }: { helper: Helper; now: number }) {
   return <Icon className={"size-4 shrink-0 " + color} role="img" aria-label={word} />;
 }
 
-/** The first sentence of what it reported, in plain text; headings are not one. */
-const reported = (report = ""): string => {
-  const first = withoutMarks(report.replace(/^\s*#{1,6}\s.*$/gm, "")).split("\n")[0] ?? "";
-  return /^.*?[.!?](?=\s|$)/.exec(first)?.[0] ?? first;
-};
+/** The first thing it reported, in plain text; headings are not one. */
+const reported = (report = ""): string => firstWords(report.replace(/^\s*#{1,6}\s.*$/gm, ""), 240);
 /** What it does this moment, and once it has ended what it found, or else its task. */
 export const helperLine = (h: Helper): string => {
   if (h.state === "working") return helperNow(h);

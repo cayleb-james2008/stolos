@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { neighbour } from "../src/lib/run-order.ts";
+import { inOrder, neighbour } from "../src/lib/run-order.ts";
 
 test("previous and next go through the runs as the list shows them, round at the ends", () => {
   const run = (id: string, projectId: string, updatedAt: number, more = {}) => ({ id, projectId, title: id, createdAt: 0, updatedAt, status: "idle" as const, turns: 1, ...more });
@@ -10,8 +10,9 @@ test("previous and next go through the runs as the list shows them, round at the
     let at: string | null = "waits";
     return [1, 2, 3, 4, 5].map(() => (at = neighbour(projects, sessions, at, step)));
   };
-  assert.deepEqual(walk(1), ["new", "old", "other", "loose", "waits"]);
-  assert.deepEqual(walk(-1), ["loose", "other", "old", "new", "waits"]);
-  assert.equal(neighbour(projects, sessions, null, 1), "waits");
+  assert.deepEqual(inOrder(projects, sessions).map((p) => p.id), ["p2", "p1"], "the project he was in last comes first");
+  assert.deepEqual(walk(1), ["new", "old", "loose", "other", "waits"]);
+  assert.deepEqual(walk(-1), ["other", "loose", "old", "new", "waits"]);
+  assert.equal(neighbour(projects, sessions, null, 1), "other");
   assert.equal(neighbour(projects, [], "gone", 1), null);
 });

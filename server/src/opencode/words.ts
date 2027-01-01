@@ -1,5 +1,6 @@
 // What he said in his chats in OpenCode, so that a search finds them by it. It is read when he searches, and again only for
 // a chat in which something has happened since.
+import { firstText } from "../../../opencode/gui/names.ts";
 import { flattenSearchText, searcher } from "../../../shared/search-text.ts";
 import { wordForWord, type RunSearchResult } from "../run-search.ts";
 import type { SessionRec } from "../types.ts";
@@ -26,13 +27,13 @@ export class Words {
   /** As `first` has read it. */
   begun = (id: string): string => this.firsts.get(id) ?? "";
 
-  /** What he said first: the name of a chat that has none yet. */
+  /** What he said first: the name of a chat that has none yet, or only the beginning of a command. */
   async first(id: string): Promise<string> {
     const known = this.firsts.get(id);
     if (known) return known;
-    const [m] = (await this.service.call("GET", "session/" + id + "/message?type=user&order=asc&limit=1")).data;
-    const text = String(m?.metadata?.displayText ?? m?.text ?? "");
-    if (text) this.firsts.set(id, text.slice(0, 200));
+    const read = async (which: string) => firstText((await this.service.call("GET", "session/" + id + "/message?order=asc&limit=" + which)).data);
+    const text = (await read("3")) || (await read("1&type=user"));
+    if (text) this.firsts.set(id, text.slice(0, 400));
     return text;
   }
 

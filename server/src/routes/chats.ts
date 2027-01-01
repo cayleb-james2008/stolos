@@ -123,6 +123,14 @@ export function createChatRoutes({ runs, store, previewFor }: { runs: Runs; stor
     if (!runs.chats || !id || !session?.inOpenCode || session.hidden) return false;
     const rest = parts[4] === undefined ? undefined : decodeParam(parts[4]);
     if (rest === null) return false;
+    if (method === "GET" && parts[3] === "pictures" && rest) {
+      const picture = await runs.chats.open.picture(id, rest);
+      if (!picture) return false;
+      // What a message holds does not change.
+      res.writeHead(200, { "content-type": picture.type, "cache-control": "private, max-age=86400, immutable", "x-content-type-options": "nosniff" });
+      res.end(picture.bytes);
+      return true;
+    }
     let answer: unknown;
     if (method === "GET" && session.turns) answer = await get(id, parts[3], rest, url);
     else if (method === "POST" && parts.length === 4) answer = await post(id, parts[3]!, await readJson(req, 24 * 1024 * 1024));

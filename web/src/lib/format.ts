@@ -1,4 +1,4 @@
-import { headline } from "../../../opencode/gui/parse.ts";
+import { chatName } from "../../../opencode/gui/names.ts";
 
 export function timeAgo(ts: number, now = Date.now()): string {
   const s = Math.max(0, Math.floor((now - ts) / 1000));
@@ -10,26 +10,26 @@ export function timeAgo(ts: number, now = Date.now()): string {
 }
 
 export function clock(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 /** A run is named by its first words; the skill it was started with is not part of the name. */
 export const UNTITLED = "Untitled run";
-const withoutSkill = (text: string) => text.replace(/^[$/][\w-]+\s+(?=\S)/, "");
 
 export function runTitle(title: string | undefined): string {
-  const words = headline(withoutSkill(title ?? ""));
+  const words = chatName(title ?? "", 200);
   return !words || words === UNTITLED ? "New run" : words;
 }
 
 /** The name a run gets from his first message, as the server gives it a moment later. */
 export function firstWords(text: string): string {
-  const line = headline(withoutSkill(text)).replace(/\s+/g, " ").trim() || "Image prompt";
-  return line.length > 60 ? line.slice(0, 59) + "…" : line;
+  return chatName(text) || "Image prompt";
 }
 
-/** A text with headings of its own or code between fences: a page he pasted, not words he said. */
-export const isPage = (text: string): boolean => /^#{1,4}[ \t]+\S/m.test(text) || /^```/m.test(text);
+/** A text with headings of its own, code between fences, or a list with bold or code in it: a page he pasted or a program
+ *  wrote, not words he said. */
+export const isPage = (text: string): boolean =>
+  /^#{1,4}[ \t]+\S/m.test(text) || /^```/m.test(text) || (/^\s*[-*] \S/m.test(text) && (text.match(/\*\*[^*\n]+\*\*|`[^`\n]+`/g) ?? []).length > 1);
 /** So much longer than what a folded one shows that folding it is worth a click. */
 export const isLong = (text: string): boolean => text.length > 1600 || text.split("\n").length > 24;
 

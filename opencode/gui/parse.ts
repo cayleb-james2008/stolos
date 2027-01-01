@@ -15,8 +15,8 @@ export function runsOf(state: any): Run[] {
     .map((s: any) => ({ id: s.id, title: String(s.title || "Untitled run"), status: String(s.status), at: Number(s.updatedAt) || 0, unseen: s.unseen === true, ...(s.left ? { left: String(s.left) } : {}) }))
 }
 
-/** `root`: the chat it belongs to, when the row opens one of its helpers. */
-export type Row = { id: string; title: string; at: number; note: string; stolos?: true; root?: string }
+/** `root`: the chat it belongs to, when the row opens one of its helpers. `said`: what its agent said last, while it works. */
+export type Row = { id: string; title: string; at: number; note: string; stolos?: true; root?: string; said?: string }
 /** `left`: what has ended and is not done. */
 export type Home = { working: Row[]; waiting: Row[]; left: Row[]; done: Row[] }
 /** So long what was not finished is listed. */

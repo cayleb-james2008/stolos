@@ -1,0 +1,102 @@
+// The side of a chat, in Stolos and in OpenCode: what its plain functions say, what a chat is called, and its pictures.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chatName, firstText, isPoorName } from "../../opencode/gui/names.ts";
+import { createRecent } from "../../opencode/gui/recent.ts";
+import { firstWords, moment, openTicks, pictureName, picturesIn, plansOf, saidLast, shortTick, standing } from "../../opencode/gui/side.ts";
+import { soldierPixels } from "../../opencode/gui/soldiers.ts";
+import { OpenChats } from "../src/opencode/open.ts";
+import { Talk } from "../src/opencode/talk.ts";
+
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+const shot = (name: string, uri = PNG) => ({ type: "file", mime: "image/png", uri, name });
+const step = (id: string, content: object[], more = {}) => ({ type: "tool", id, name: "execute", state: { status: "completed", input: {}, content }, time: { created: 5, completed: 9 }, ...more });
+const answer = (id: string, content: object[], created = 1) => ({ id, type: "assistant", time: { created }, content });
+
+test("one line says what its agent said last, and nothing of how it was written", () => {
+  assert.equal(firstWords("## Result\nIt works."), "Result");
+  assert.equal(firstWords("**Yes.** The shop opens in one second. More follows."), "Yes. The shop opens in one second.");
+  assert.equal(firstWords("```js\ncode\n```\n| a | b |\n- The [menu](x) closes: it did not before"), "The menu closes: it did not before");
+  assert.equal(firstWords(""), "");
+  const text = (t: string) => ({ type: "text", text: t });
+  assert.equal(saidLast([answer("b", [step("s", [])]), answer("a", [text("First."), text("I look at the menu now.")])]), "I look at the menu now.");
+});
+
+test("what is still open is one short line, without its number, its day or how it was settled", () => {
+  assert.equal(shortTick("5.1 the side is worth looking at: not a list (and the same there)"), "The side is worth looking at");
+  assert.equal(shortTick('Dec 31 12:24 and 12:27 PM (by phone): "The report never arrived, no mail" · seen'), "The report never arrived, no mail");
+  assert.equal(shortTick("Dec 31 12:53 PM: move the sign to the door"), "Move the sign to the door");
+  assert.equal(shortTick("N3 both restarted once · 16:20, seen"), "Both restarted once");
+  assert.equal(shortTick("2 kg of apples in the list"), "2 kg of apples in the list");
+  assert.deepEqual(openTicks([{ text: "a thing done", done: true }, { text: "a thing open", done: false }]).map((t) => t.text), ["A thing open"]);
+});
+
+test("a chat is called by what it is about, not by the skill or the path it began with", () => {
+  assert.equal(chatName("/tidy Read /home/me/notes/2026-12-30-shop-audit.md completely first, then look around"), "Shop audit");
+  assert.equal(chatName("/tidy /check (first look at every page of the shop)"), "First look at every page of the shop)");
+  assert.equal(chatName("Load the `tidy` skill and follow it. Arguments: clean the cellar"), "Clean the cellar");
+  assert.equal(chatName("Read /home/me/README.md and then mend the fence"), "Then mend the fence");
+  assert.equal(chatName("/tidy-up-all"), "Tidy up all");
+  assert.equal(chatName("make the menu close"), "Make the menu close");
+  assert.deepEqual(["/tidy Read /home/me/no…", "/tidy", "Read /x/y.md", "Load the `tidy` skill and follow it. Arg…", "Read the letters", "Fix /etc paths"].map(isPoorName), [true, true, true, true, false, false]);
+  assert.equal(firstText([{ type: "synthetic", text: "A goal.\n<untrusted_objective>\n/tidy the cellar\n</untrusted_objective>" }, { type: "user", text: "go" }]), "/tidy the cellar");
+  assert.equal(firstText([{ type: "synthetic", text: "x" }, { type: "user", text: "go", metadata: { displayText: "Go on" } }]), "Go on");
+});
+
+test("the pictures of a chat, newest first, are read once and stay while only its end is read again", async () => {
+  const all = [answer("m3", [step("s3", [{ type: "text", text: "ok" }, shot("/a/phone.png"), shot("/a/desk-2.png")])], 3), answer("m2", [step("s2", [shot("x.svg", "blob:1")])], 2), answer("m1", [step("s1", [shot("/a/0123456789ab.png")])], 1)];
+  assert.deepEqual(picturesIn(all).map((p) => [p.key, p.name]), [["m3:s3:2", "Desk 2"], ["m3:s3:1", "Phone"], ["m1:s1:0", "Picture"]]);
+  assert.equal(pictureName(undefined), "Picture");
+  let now = [...all];
+  const asked: number[] = [], recent = createRecent(async (_id, limit) => (asked.push(limit), now.slice(0, limit)));
+  assert.equal((await recent.of("c")).pictures.length, 3);
+  assert.equal(JSON.stringify((await recent.of("c")).messages).includes("base64"), false, "the messages are kept without what is in the pictures");
+  now = [answer("m4", [step("s4", [shot("/a/new.png")])], 4), ...all];
+  assert.deepEqual((await recent.of("c")).pictures.map((p) => p.name), ["New", "Desk 2", "Phone", "Picture"]);
+  assert.deepEqual([asked[0]! > asked[1]!, asked.length], [true, 3]);
+  for (const id of ["d", "e", "f", "g", "h"]) await recent.of(id);
+  assert.deepEqual([recent.has("c"), recent.pictures("c"), recent.has("h")], [false, [], true]);
+});
+
+test("how a chat stands: since he asked, or when it was over", () => {
+  const user = { id: "u", type: "user", text: "Do it", time: { created: 100 } };
+  const said = answer("a", [{ type: "text", text: "Both pages are mended." }], 150);
+  const session = { outcome: "succeeded", time: { busy: 100, idle: 400 } };
+  assert.deepEqual(standing(session, [said, user], { works: false, waits: false }), { how: "done", from: 100, to: 400, said: "Both pages are mended." });
+  assert.equal(standing({ ...session, outcome: "interrupted" }, [said, user], { works: false, waits: false }).how, "stopped");
+  assert.equal(standing(session, [said, user], { works: true, waits: true }).how, "waits");
+  assert.equal(standing({ time: {} }, [], { works: false, waits: false }).how, "new");
+});
+
+test("of each plan the window that is closest to its end, the fullest plan first", () => {
+  const plans = plansOf({ connections: [
+    { name: "One", quota: [{ label: "5 hours", percent: 99.6, resetsAt: "2027-01-01T20:00:00Z" }, { label: "This week", percent: 40 }] },
+    { name: "Two", quota: [], usage: [{ label: "30d limit", percent: 12 }] }, { name: "None" }, null,
+  ] });
+  assert.deepEqual(plans, [{ name: "One", window: "5 hours", percent: 100, resets: Date.parse("2027-01-01T20:00:00Z") }, { name: "Two", window: "30 days", percent: 12, resets: 0 }]);
+  assert.deepEqual(plansOf(null), []);
+  const at = new Date(2027, 0, 4, 1, 0).getTime();
+  assert.deepEqual([moment(at, new Date(2027, 0, 1, 16).getTime()), moment(at, new Date(2027, 0, 3, 16).getTime()), moment(at, new Date(2027, 0, 4, 9).getTime()), moment(at, new Date(2026, 11, 1).getTime())], ["Monday 1:00 AM", "tomorrow 1:00 AM", "1:00 AM", "Jan 4"]);
+});
+
+test("a soldier is drawn in whole pixels, with nothing around it", () => {
+  const { pixels, size } = soldierPixels("builder", "general", 2);
+  assert.deepEqual([size, pixels.length, pixels[3]], [28, 28 * 28 * 4, 0]);
+  assert.ok(pixels.some((v, i) => i % 4 === 3 && v === 255));
+});
+
+test("the pictures a step gave back in OpenCode have a name each, and the screen gets what is behind it", async () => {
+  const message = answer("msg_1a", [{ type: "text", text: "Look" }, step("call_1", [{ type: "text", text: "two" }, shot("/a/phone.png"), shot("x", "blob:1")])]);
+  const talk = new Talk("ses_1", 0);
+  talk.take([{ id: "msg_0", type: "user", text: "Show me", time: { created: 0 } }, message]);
+  talk.take([message]);
+  assert.deepEqual(talk.log.filter((e) => e.type === "tool.pictures").map((e) => e.data), [{ names: ["msg_1a-1-1"] }]);
+  const asked: string[] = [];
+  const service = { call: async (_: string, where: string) => (asked.push(where), { data: message }) };
+  const chats = new OpenChats(service as never, { send: () => {}, works: () => false, size: () => 0, page: async () => "" });
+  const got = await chats.picture("ses_1", "msg_1a-1-1");
+  assert.deepEqual([got?.type, got?.bytes.toString("latin1").slice(1, 4)], ["image/png", "PNG"]);
+  assert.equal(await chats.picture("ses_1", "msg_1a-1-2"), null, "one that is not in the message");
+  assert.equal(await chats.picture("ses_1", "../../etc/passwd"), null);
+  assert.deepEqual(asked, ["session/ses_1/message/msg_1a"], "a message is read once for all its pictures");
+});

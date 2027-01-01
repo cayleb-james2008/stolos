@@ -1,0 +1,40 @@
+// What it looks like now: the newest picture of this chat large, the ones before it small. A click opens them in full.
+import { useState } from "react";
+import { PictureDialog, pictureUrl } from "@/components/chat/ToolPictures";
+import { clock } from "@/lib/format";
+import { picturesOf } from "@/lib/side-view";
+import type { RunState } from "@/lib/run-state";
+
+const SMALL = 4;
+
+export function LatestPictures({ run, sessionId }: { run: RunState; sessionId: string }) {
+  const [at, setAt] = useState<number | null>(null);
+  const shots = picturesOf(run);
+  const [newest, ...before] = shots;
+  if (!newest) return null;
+  const names = shots.map((s) => s.name);
+  const frame = "cursor-zoom-in overflow-hidden rounded-control border border-hairline bg-board";
+  return (
+    <section aria-label="Latest pictures" className="card space-y-2.5 p-3">
+      <div className="flex items-baseline gap-3 px-1 pt-0.5">
+        <h3 className="min-w-0 flex-1 font-medium">Latest pictures</h3>
+        <span className="nums shrink-0 text-ink-3">{clock(newest.at)}</span>
+      </div>
+      <button type="button" aria-label="Open the newest picture large" onClick={() => setAt(0)} className={"grid h-56 w-full place-items-center " + frame}>
+        <img src={pictureUrl(sessionId, newest.name)} alt="The newest picture" className="max-h-full max-w-full object-contain" />
+      </button>
+      {before.length > 0 && (
+        <ul className="grid grid-cols-4 gap-2">
+          {before.slice(0, SMALL).map((s, i) => (
+            <li key={s.name}>
+              <button type="button" aria-label={"Open picture " + (i + 2) + " large"} onClick={() => setAt(i + 1)} className={"grid h-16 w-full place-items-center " + frame}>
+                <img src={pictureUrl(sessionId, s.name)} alt={"Picture " + (i + 2)} loading="lazy" className="max-h-full max-w-full object-contain" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <PictureDialog sessionId={sessionId} names={names} at={at} onAt={setAt} />
+    </section>
+  );
+}

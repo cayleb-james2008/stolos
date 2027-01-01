@@ -13,7 +13,7 @@ import { runTitle, timeAgo } from "@/lib/format";
 import { useDrafted } from "@/lib/drafts";
 import { useFreeing } from "@/lib/freeing";
 import { KEY } from "@/app/shortcuts";
-import { byAttention, inPlace } from "@/lib/run-order";
+import { byAttention, inOrder, inPlace, latest } from "@/lib/run-order";
 import { cn } from "@/lib/utils";
 import type { ProjectRec, SessionRec } from "@/lib/types";
 import { EditDialog, type Edit } from "./EditDialog.tsx";
@@ -24,6 +24,8 @@ const Held = createContext(false);
 
 /** So many runs of a project show at first; what works or waits always does. */
 const FEW = 6;
+/** A project where nothing happened for so long is folded, until he opens it. */
+const QUIET_MS = 7 * 86_400_000;
 const ICON = "size-4 shrink-0 text-icon";
 const MORE = "grid h-8 w-8 shrink-0 place-items-center rounded-control text-icon hover:text-ink pointer-coarse:size-11 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100";
 
@@ -152,12 +154,24 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
   onSearch: () => void;
 }) {
   const { openSettings } = useUi();
-  const [folded, setFolded] = useStored<string[]>("stolos.closed-projects", []);
+  const [closed, setClosed] = useStored<string[]>("stolos.closed-projects", []);
+  const [opened, setOpened] = useStored<string[]>("stolos.opened-projects", []);
   const [edit, setEdit] = useState<Edit | null>(null);
   const now = useNow(true, 30_000);
   const unfiled = sessions.filter((s) => s.noProject).sort(byAttention);
   const NO_PROJECT = "no-project";
   const list = useRunList(openId);
+  // While the mouse is on the list the projects keep their places, as its rows do.
+  const places = useRef<string[]>([]);
+  const order = inOrder(projects, sessions), at = latest(projects, sessions);
+  const shown = list.over ? places.current.flatMap((id) => projects.find((p) => p.id === id) ?? []).concat(order.filter((p) => !places.current.includes(p.id))) : order;
+  places.current = shown.map((p) => p.id);
+  const quiet = (id: string) => id !== NO_PROJECT && shown.length > 1 && now - (at.get(id) ?? 0) > QUIET_MS;
+  const isFolded = (id: string) => closed.includes(id) || (quiet(id) && !opened.includes(id));
+  const fold = (id: string, on: boolean) => {
+    setClosed(on ? [...closed.filter((x) => x !== id), id] : closed.filter((x) => x !== id));
+    setOpened(on ? opened.filter((x) => x !== id) : [...opened.filter((x) => x !== id), id]);
+  };
   // Opening a run from elsewhere opens its group too.
   const open = sessions.find((s) => s.id === openId);
   const home = open ? (open.noProject ? NO_PROJECT : open.projectId) : null;
@@ -165,7 +179,7 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
   useEffect(() => {
     if (before.current === openId || !home) return;
     before.current = openId;
-    if (folded.includes(home)) setFolded(folded.filter((x) => x !== home));
+    if (isFolded(home)) fold(home, false);
   });
 
   return (
@@ -187,15 +201,15 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
       </div>
       <div {...list.props} className="run-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3">
         <Held.Provider value={list.over}>
-        {projects.map((p) => (
+        {shown.map((p) => (
           <Project
             key={p.id}
             project={p}
             runs={sessions.filter((s) => s.projectId === p.id).sort(byAttention)}
             openId={openId}
-            folded={folded.includes(p.id)}
+            folded={isFolded(p.id)}
             now={now}
-            onFold={() => setFolded(folded.includes(p.id) ? folded.filter((x) => x !== p.id) : [...folded, p.id])}
+            onFold={() => fold(p.id, !isFolded(p.id))}
             onOpen={onOpen}
             onNewRun={onNewRun}
             onEdit={setEdit}
@@ -205,9 +219,9 @@ export function Runs({ projects, sessions, openId, projectId, practising, onOpen
           <NoProject
             runs={unfiled}
             openId={openId}
-            folded={folded.includes(NO_PROJECT)}
+            folded={isFolded(NO_PROJECT)}
             now={now}
-            onFold={() => setFolded(folded.includes(NO_PROJECT) ? folded.filter((x) => x !== NO_PROJECT) : [...folded, NO_PROJECT])}
+            onFold={() => fold(NO_PROJECT, !isFolded(NO_PROJECT))}
             onOpen={onOpen}
             onEdit={setEdit}
           />

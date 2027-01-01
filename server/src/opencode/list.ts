@@ -1,7 +1,8 @@
 // Which chats he has in OpenCode and what happens in them. Only their rows in the list are kept here.
 import path from "node:path";
 import { createEnds } from "../../../opencode/gui/ends.ts";
-import { headline, LEFT_MS, ticksFromRunPage } from "../../../opencode/gui/parse.ts";
+import { chatName, isPoorName } from "../../../opencode/gui/names.ts";
+import { LEFT_MS, ticksFromRunPage } from "../../../opencode/gui/parse.ts";
 import { createPages } from "../../../opencode/pages.ts";
 import type { Model } from "../model-catalog.ts";
 import type { Events } from "../run/events.ts";
@@ -15,7 +16,6 @@ import { asksFirst } from "./rules.ts";
 import { AWAY, type OcEvent, type OpenCodeService } from "./service.ts";
 import { modelKey } from "./shapes.ts";
 import { StartModel } from "./start-model.ts";
-import { oneLine } from "./steps.ts";
 import type { Talk } from "./talk.ts";
 import { Tops } from "./tops.ts";
 import { Waits } from "./waits.ts";
@@ -31,6 +31,9 @@ const AT_ONCE = new Set(["session.inbox.enqueued", "session.inbox.delivered", "s
 const ENDS: Record<string, string> = { "session.execution.succeeded": "end_turn", "session.execution.failed": "error", "session.execution.interrupted": "cancelled" };
 const IN_THE_ROW = /^session\.(created|renamed|viewed|unarchived|moved|model|permissions|execution)|^(permission|form)\./;
 const NO_NAME = "New chat";
+
+/** It has no name, or one that says only which skill or page it began with. */
+const unnamed = (rec: any): boolean => !rec.title || isPoorName(rec.title);
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms).unref());
 
@@ -132,7 +135,7 @@ export class ChatList {
       const top = await this.tops.of(id);
       if (top !== id) this.tops.note(top, id);
       await this.waits.read(top, id);
-    }), ...recs.filter((rec) => !rec.title && this.his(rec)).map((rec) => this.words.first(rec.id))].map((one) => one.catch(() => {})));
+    }), ...recs.filter((rec) => unnamed(rec) && this.his(rec)).map((rec) => this.words.first(rec.id))].map((one) => one.catch(() => {})));
     const listed = new Set<string>();
     for (const rec of recs) if (this.his(rec) && this.put(rec, false)) listed.add(rec.id);
     for (const s of this.store.listSessions()) {
@@ -179,8 +182,8 @@ export class ChatList {
     const t = rec.time, works = this.working.has(rec.id), model = modelKey(rec.model) ?? before?.model ?? this.offer.usual;
     if (t.idle) this.rest.set(rec.id, t.idle);
     if (t.viewed || before?.mine) this.opened.add(rec.id);
-    // The same chats as OpenCode marks: over, and not looked at since.
-    const unseen = !works && Boolean(t.idle) && t.idle > (t.viewed ?? 0);
+    // The same chats as OpenCode marks: over, and not looked at since. After two days that is no news any more.
+    const unseen = !works && Boolean(t.idle) && t.idle > (t.viewed ?? 0) && Date.now() - t.idle < LEFT_MS;
     const over = !works && t.idle && Date.now() - t.idle < LEFT_MS && (rec.outcome !== "interrupted" || this.opened.has(rec.id)), end = over ? this.ends(rec) : undefined;
     if (end && end.now === undefined) {
       void end.sure.then(() => this.row(rec.id));
@@ -188,11 +191,11 @@ export class ChatList {
       if (before && tell) return true;
     }
     const left = end && (end.now ?? before?.left);
-    const named = before?.title === NO_NAME ? "" : before?.title;
+    const named = rec.title || before?.title === NO_NAME ? "" : before?.title;
     const effort = rec.model ? (rec.model.variant === "default" ? "" : rec.model.variant) : before?.effort;
     const session: SessionRec = {
       id: rec.id, projectId: project.id, fxSessionId: null, engine: "opencode", connection: "opencode", inOpenCode: true, mode: asksFirst(rec.permissions) ? "ask" : "auto",
-      title: rec.title || named || oneLine(headline(this.words.begun(rec.id)), 60) || NO_NAME, createdAt: t.created, updatedAt: Math.max(t.created, t.busy ?? 0, t.idle ?? 0), turns: 1,
+      title: (unnamed(rec) ? named || chatName(this.words.begun(rec.id)) || chatName(rec.title ?? "") : rec.title) || NO_NAME, createdAt: t.created, updatedAt: Math.max(t.created, t.busy ?? 0, t.idle ?? 0), turns: 1,
       status: this.waits.has(rec.id) ? "attention" : works || this.tops.busy(rec.id) ? "running" : rec.outcome === "failed" && unseen ? "error" : "idle",
       ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(unseen ? { unseen } : {}), ...(left ? { left } : {}), ...(before?.mine ? { mine: true } : {}), ...(project.noProject ? { noProject: true } : {}),
     };
@@ -219,7 +222,7 @@ export class ChatList {
           return this.row(top);
         }
         if (!this.his(rec)) return;
-        if (!rec.title) await this.words.first(id).catch(() => {});
+        if (unnamed(rec)) await this.words.first(id).catch(() => {});
         this.put(rec);
       })().catch(() => {});
     }, 120));

@@ -1,10 +1,10 @@
-// Stolos inside OpenCode: a side panel, short lists on the start screen, one quiet line above the message box while a
-// chat with a run page works, and under an answer what he said no to and the button "Say what is wrong".
+// Stolos inside OpenCode: a side panel, short lists on the start screen, and under an answer what he said no to and the button "Say what is wrong".
 import plugin from "@opencode/plugin"
 import { createData } from "./data"
 import { homeView } from "./home"
-import { panelView, steady } from "./panel"
-import { answerView, stripView } from "./extras"
+import { steady } from "./bits"
+import { panelView } from "./panel"
+import { answerView } from "./extras"
 import { keepUnsent } from "./unsent"
 
 /** So many runs of Stolos can be found from here. */
@@ -21,11 +21,6 @@ export default plugin.defineWindow((ctx: any) => {
     sized.Set(id, true)
     task.delay(0.1, () => Layout.ResizeSide(400))
   }
-  const open = (sessionId: string) => {
-    Layout.OpenPanel("main", { sessionId })
-    fit(sessionId)
-  }
-
   ctx.AddPanel({ id: "main", title: "Stolos", icon: "checklist", launcher: true, width: 360, render: steady("panel", panelView(ctx, data)) })
   ctx.AddCommand({
     id: "open",
@@ -61,13 +56,13 @@ export default plugin.defineWindow((ctx: any) => {
   const lists = steady("start", homeView(ctx, data))
   ctx.AddSlot({ id: "home", at: "home.main", render: lists })
   ctx.AddSlot({ id: "start", at: "new-session.composer.after", render: lists })
-  const strip = steady("line", stripView(data, open)), noteWords = keepUnsent(ctx)
+  const noteWords = keepUnsent(ctx)
   ctx.AddSlot({
-    id: "strip",
+    id: "unsent",
     at: "composer.before",
-    render: (view: any, props: any) => {
+    render: (_view: any, props: any) => {
       noteWords(props.sessionId)
-      return strip(view, props)
+      return null
     },
   })
   ctx.AddSlot({ id: "answer", at: "session.message.footer", render: steady("answer", answerView(ctx, data)) })

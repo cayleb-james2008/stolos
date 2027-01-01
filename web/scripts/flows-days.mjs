@@ -96,7 +96,7 @@ async function standing() {
     await list.getByRole("img", { name: "Finished", exact: true }).waitFor();
   });
 
-  await flow("what he asked for, how each of it stands, and a click that brings his words up", "fix-verified", async (page) => {
+  await flow("the side lists only what was not finished, and a click brings his words up", "fix-verified", async (page) => {
     const ask = async (text, turn, stopReason) => {
       await page.waitForTimeout(20);
       server.emit("user.message", { text });
@@ -108,10 +108,11 @@ async function standing() {
     await ask("Order the rows by name", "a2", "end_turn");
     await ask("Print it on one page", "a3");
     await panel(page);
-    const list = page.getByRole("complementary").getByRole("region", { name: "What you asked for" });
-    await list.getByText("2 of 4 done").waitFor();
+    const side = page.getByRole("complementary"), list = side.getByRole("region", { name: "Not finished" });
+    await side.getByRole("region", { name: "Crew" }).getByText("Working", { exact: true }).waitFor();
+    await list.waitFor();
     const rows = (await list.getByRole("button").allInnerTexts()).map((t) => t.replace(/\s*\n\s*/g, " | "));
-    assert.deepEqual(rows.slice(0, 3), ["Print it on one page | Working", "Order the rows by name", "Change the header | Stopped"]);
+    assert.deepEqual(rows, ["Change the header | Stopped"]);
     await list.getByRole("button", { name: /^Change the header/ }).click();
     const mine = page.locator('[data-row="you"]').filter({ hasText: "Change the header" });
     await page.waitForTimeout(700);
