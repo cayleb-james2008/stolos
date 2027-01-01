@@ -1,4 +1,5 @@
 // What becomes of his own messages in the chat: sent, added to running work, held, taken back, taken in.
+import { toHelper } from "../../../shared/to-helper.ts";
 import type { Item, RunState } from "./run-state.ts";
 import type { FleetEvent, PromptImage } from "./types.ts";
 
@@ -41,13 +42,10 @@ function said(s: RunState, ev: FleetEvent, text: unknown, raw: unknown, steered:
   push(s, { kind: "you", id: "u" + ev.seq, text, ...(pics.length ? { images: pics } : {}), ...(steer ? { steer: true, ...held } : {}) });
 }
 
-const plain = (name: string): string => name.toLowerCase().replace(/[-_\s]+/g, " ").trim();
-
 /** "to NAME: words" also stands with that helper. */
-function toHelper(s: RunState, text: unknown, add?: unknown): void {
-  const said = /^to ([^:\n]{1,60}):\s*([\s\S]*\S)/i.exec(String(text).trim());
-  const helper = said && Object.values(s.helpers).find((h) => plain(h.name) === plain(said[1]!));
-  if (helper) s.helpers[helper.id] = { ...helper, said: [...(helper.said ?? []), { text: said![2]!, ...(typeof add === "string" ? { add } : {}) }] };
+function withHelper(s: RunState, text: unknown, add?: unknown): void {
+  const to = toHelper(Object.values(s.helpers), String(text));
+  if (to) s.helpers[to.helper.id] = { ...to.helper, said: [...(to.helper.said ?? []), { text: to.words, ...(typeof add === "string" ? { add } : {}) }] };
 }
 
 /** What he added before Stop went out as his next message: it stands there now, and only there. */
@@ -81,11 +79,11 @@ export const saidHandlers: Record<string, Handler> = {
   "user.message": (s, ev, d) => {
     sentOn(s, d.again);
     said(s, ev, d.text, d.images, false);
-    toHelper(s, d.text);
+    withHelper(s, d.text);
   },
   "turn.steered": (s, ev, d) => {
     said(s, ev, d.text, d.images, true, d.id);
-    toHelper(s, d.text, d.id);
+    withHelper(s, d.text, d.id);
   },
   "turn.held": (s, _ev, d) => {
     s.items = s.items.map((i) => (i.kind === "you" && i.waits && i.add === d.id ? { ...i, held: true } : i));

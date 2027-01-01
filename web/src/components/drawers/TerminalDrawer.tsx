@@ -164,9 +164,9 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
           <Trash2 className="size-3.5" aria-hidden="true" />
         </Button>
         {status === "ready" ? (
-          <Button variant="ghost" size="sm" aria-label="Stop terminal" onClick={() => void stop()}>
+          <Button variant="ghost" size="sm" onClick={() => void stop()}>
             <Square className="size-3 fill-current" aria-hidden="true" />
-            Stop
+            Stop terminal
           </Button>
         ) : (
           <Button variant="ghost" size="sm" aria-label="Restart terminal" onClick={() => { setNonce((n) => n + 1); field.current?.focus(); }}>

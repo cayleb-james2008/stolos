@@ -27,3 +27,13 @@ test("words to a helper stand with it, and go again when he takes them back", ()
   const back = reduceEvents([...start, ev("turn.steered", { text: "to prices: and the footer", id: "a2" }), ev("turn.withdrawn", { id: "a2" })]);
   assert.deepEqual(back.helpers.helper_prices!.said, []);
 });
+
+test("a helper's name may hold a colon: all of it or the first word finds it, and the newest of two", () => {
+  const helper = (id: string, name: string) => ev("helper", { id, name, role: "builder", task: "Check", state: "done", steps: 0 });
+  const start = [ev("turn.started", { turnId: "t1" }), helper("a", "Prices: cheapest egg"), helper("b", "Prices: dearest egg"), helper("c", "links")];
+  const said = (text: string) => Object.values(reduceEvents([...start, ev("user.message", { text })]).helpers).flatMap((h) => (h.said ?? []).map((x) => [h.id, x.text]));
+  assert.deepEqual(said("to Prices: cheapest egg: and the cart: both"), [["a", "and the cart: both"]]);
+  assert.deepEqual(said("To prices: and the cart"), [["b", "and the cart"]]);
+  assert.deepEqual(said("to links: see https://x.test"), [["c", "see https://x.test"]]);
+  assert.deepEqual([said("to the shop: we go"), said("to links:"), said("tomorrow: links")], [[], [], []]);
+});

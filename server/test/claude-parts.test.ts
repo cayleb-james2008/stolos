@@ -84,7 +84,7 @@ test("what a command did is read from its answer", () => {
 
 test("he hears once when it is busy or starts to cost money, and not that a sign-in is retried", () => {
   const sent: any[] = [];
-  const stream = new ClaudeStream({ project: "/p", emit: (u) => sent.push(u), kept: () => undefined });
+  const stream = new ClaudeStream({ project: "/p", emit: (u) => sent.push(u), kept: () => undefined, called: () => undefined });
   const retry = (attempt: number, error: string) => stream.take({ type: "system", subtype: "api_retry", attempt, error });
   retry(1, "overloaded");
   retry(5, "authentication_failed");

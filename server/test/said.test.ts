@@ -61,12 +61,18 @@ test("added while it works it gets the same line, and words for nobody here get 
   assert.equal(f.notes("prompt").at(-1).blocks.some((b: string) => b.includes("He means")), false);
 });
 
-test("Claude's stand-in hands it on too", { skip }, async (t) => {
+test("Claude's helper wakes again in its own row, also when he says only the first word of its name or Claude started anew", { skip }, async (t) => {
   const f = await claudeRun(t);
-  await f.go({ do: [{ helper: { name: "prices", role: "builder", task: "Check the prices page", output: "Right." } }] });
-  await f.go("to prices: also check the cart");
-  assert.equal(f.of("helper").at(-1).task, "also check the cart");
-  assert.match(f.said(), /prices says: /);
+  const name = "Prices: cheapest egg";
+  await f.go({ do: [{ helper: { name, role: "builder", task: "Check the prices page", output: "Right." } }] });
+  for (const words of ["also check the cart", "and the footer"]) {
+    await f.go("to prices: " + words);
+    const rows = f.of("helper");
+    assert.deepEqual([...new Set(rows.map((h) => h.name))], [name], "one row");
+    assert.deepEqual([rows.at(-1).task, rows.at(-1).state, rows.at(-1).report], [words, "done", "Got it: " + words]);
+    assert.match(f.said(), /Prices: cheapest egg says: /);
+    await f.rest();
+  }
 });
 
 test("who else works in the folder is said once, and again only when it is another run", { skip }, async (t) => {

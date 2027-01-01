@@ -8,7 +8,7 @@ import { endRunChildren } from "../run/run-children.ts";
 import { appendPrivateFileSync, ensurePrivateDir, writePrivateFileSync } from "../util.ts";
 import { notOnPlan } from "./account.ts";
 import { LAST_MS, applyLifecycle, resolveTurn, type ClaudeTurn } from "./engine-turn.ts";
-import { hasTalk, longOutput, type ClaudeFolder } from "./folder.ts";
+import { hasTalk, helperCalled, longOutput, type ClaudeFolder } from "./folder.ts";
 import { ClaudeStream } from "./stream.ts";
 import { callUpdate, textOf } from "./tools.ts";
 import { ClaudeWire, toContent } from "./wire.ts";
@@ -53,7 +53,7 @@ export class ClaudeEngine implements Engine {
 
   constructor(opts: ClaudeOptions) {
     this.opts = opts;
-    this.stream = new ClaudeStream({ project: opts.cwd, emit: opts.onUpdate, kept: (file) => longOutput(opts.folder, file) });
+    this.stream = new ClaudeStream({ project: opts.cwd, emit: opts.onUpdate, kept: (file) => longOutput(opts.folder, file), called: (id) => helperCalled(opts.folder, id) });
   }
 
   get alive(): boolean {
