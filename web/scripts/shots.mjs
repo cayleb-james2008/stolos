@@ -39,6 +39,8 @@ try {
         page.on("console", (m) => m.type() === "error" && !scene.expected?.test(m.text()) && errors.push(m.text()));
         page.on("pageerror", (e) => errors.push(e.message));
         try {
+          // Each picture begins as new: no words, no opened side from the one before.
+          await page.addInitScript(() => localStorage.clear());
           await page.goto(url);
           await page.locator("textarea").waitFor();
           await scene.act?.(page, { size, server });

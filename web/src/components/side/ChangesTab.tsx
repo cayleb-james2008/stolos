@@ -78,7 +78,7 @@ export function ChangesTab({ run, sessionId }: { run: RunState; sessionId: strin
   const each = Object.values(run.changes).filter((c) => c.files.length > 0).reverse();
   const nothing = run.results[run.turnId]?.old
     ? "This run is from before version 0.11. Its changes are not listed here."
-    : "Your last request changed no files.";
+    : run.turnId ? "Your last request changed no files." : "What a run changes shows here.";
   const checks = run.checks.filter((c) => c.turnId === run.turnId).slice(-5).reverse();
 
   return (

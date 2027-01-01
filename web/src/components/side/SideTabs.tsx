@@ -54,10 +54,11 @@ export function SideTabs({ tab, counts, asks, onTab }: {
             className={cn("relative flex h-7 min-w-0 flex-1 items-center justify-center rounded-chip text-meta font-medium transition-colors duration-(--press) @min-[370px]:flex-auto pointer-coarse:h-10", tab === id ? "bg-surface text-ink shadow-sheet" : "text-ink-2 hover:text-ink")}
           >
             <Icon className="size-4 @min-[370px]:hidden" aria-hidden="true" />
-            <span className="sr-only @min-[370px]:not-sr-only">{label}</span>
+            <span className={"sr-only @min-[370px]:not-sr-only" + (counts[id] ? " @min-[370px]:-translate-x-0.5" : "")}>{label}</span>
             {Boolean(counts[id]) && (
-              <span className="w-0 self-stretch @min-[370px]:relative">
-                <Badge tone={id === "fleet" && asks ? "warn" : "quiet"} className="absolute -top-1 right-0 h-4 min-w-4 px-1 @min-[370px]:top-1/2 @min-[370px]:right-auto @min-[370px]:left-[3px] @min-[370px]:min-w-0 @min-[370px]:-translate-y-1/2 @min-[370px]:bg-transparent @min-[370px]:px-0 @min-[370px]:font-normal">{counts[id]}</Badge>
+              // Above the next tab, which is lighter when it is the chosen one.
+              <span className="z-1 w-0 self-stretch @min-[370px]:relative">
+                <Badge tone={id === "fleet" && asks ? "warn" : "quiet"} className={"absolute -top-1 right-0 h-4 min-w-4 px-1 @min-[370px]:top-1/2 @min-[370px]:right-auto @min-[370px]:left-px @min-[370px]:min-w-0 @min-[370px]:-translate-y-1/2 @min-[370px]:bg-transparent @min-[370px]:px-0 @min-[370px]:font-normal" + (id === "fleet" && asks ? "" : " @min-[370px]:text-ink-3")}>{counts[id]! > 99 ? "99+" : counts[id]}</Badge>
               </span>
             )}
           </button>
