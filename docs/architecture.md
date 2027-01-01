@@ -280,7 +280,7 @@ POST bodies must be `application/json`.
 | `/api/` | GET `events`, `health`, `state`, `skills`, `search/runs`, `fs/list`, `connections`; POST `settings` |
 | `/api/connections/:id` | POST the key; POST `/forget`; GET `/api/connections/engines` |
 | `/api/tools` | GET each tool server + Code-Mode token stats; POST `/:name` with `{use}` as `ask`, `always` or `off` |
-| `/api/memory` | GET `status`, `search?q=`; POST `reindex` |
+| `/api/memory` | GET `status`; POST `reindex` |
 | `/api/projects` | POST; GET `for?text=`; then `/:id/remove` (POST) |
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |

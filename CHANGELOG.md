@@ -64,6 +64,7 @@ All notable changes to this project are documented here. The format follows
   however often you change your mind, and none when you end where you began.
 - **A long chat stays with what you send.** On very long runs your message and its answer could end up below the
   window and stay there. While you read further up, your line still holds still.
+- **`GET /api/memory/search` is gone.** No screen and no agent asked it; the agent's own search is unchanged.
 - **Enter in the search works at once.** Pressed before the words said in your runs have been found, it opens the
   first hit when it arrives; typing on or leaving takes it back. The field is empty every time it opens.
 - **A new run has what you picked last.** A thinking level changed on its own now carries over too, and a
