@@ -167,7 +167,8 @@ try {
     await page.getByRole("tab", { name: /Memory/ }).click();
     await see("Loaded for this run");
     await page.getByRole("tab", { name: /Fleet/ }).click();
-    await page.getByRole("region", { name: "Plan" }).getByText("Run the tests", { exact: true }).waitFor();
+    await page.getByRole("region", { name: "Crew" }).getByText(/^Finished/).waitFor();
+    if (await page.getByRole("region", { name: "Progress" }).count()) throw new Error("nothing is open any more, and the side still lists it");
   });
   await step("pick a skill with the slash list", async () => {
     await page.getByRole("button", { name: "New run" }).first().click();
