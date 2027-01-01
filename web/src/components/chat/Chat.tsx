@@ -110,6 +110,8 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
   const questions = openQuestions(run);
   const next = questions.length > 1 ? questions[0]!.id : null;
   const live = asks.length ? null : liveLine(run);
+  /** The last row that is not one he added: what the agent says above a waiting message still streams. */
+  const tail = items.findLastIndex((x) => !(x.kind === "you" && x.steer));
   // While helpers work their card is the live thing, not this line.
   const now = live === WAITING ? null : live;
   const send = useMemo(() => (run.running ? null : (text: string) => void actions.send(text, [])), [actions, run.running]);
@@ -131,7 +133,7 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
           {(hasEarlier || run.items.length > shown) && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}
           {items.map((item, i) => (
             <div key={item.id} data-row={item.kind} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "") + (item.kind === "agent" ? " group/answer" : "")}>
-              {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === items.length - 1} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} />}
+              {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === tail} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} />}
               {item.kind === "agent" && item.end && <Under items={items} at={i} models={models} last={item.id === lastAnswer} />}
             </div>
           ))}

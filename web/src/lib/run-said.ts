@@ -84,6 +84,8 @@ export const saidHandlers: Record<string, Handler> = {
   },
   "turn.taken": (s, ev, d) => {
     if (!Array.isArray(d.ids)) return;
+    // It turns to what he added; "Writing" is back with its next words.
+    s.writing = false;
     s.items = s.items.map((i) => (i.kind === "you" && i.add && i.waits && d.ids.includes(i.add) ? { ...i, waits: false, takenAt: ev.at } : i));
   },
 };

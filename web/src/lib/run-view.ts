@@ -48,13 +48,14 @@ export function liveLine(s: RunState): string | null {
   if (!s.running) return checking;
   if (pendingAsks(s).length) return "Waiting for your answer";
   if (checking) return checking;
-  const last = s.items[s.items.length - 1];
+  // What he added stands last while it waits; what the agent is doing stands above it.
+  const last = s.items.findLast((i) => !(i.kind === "you" && i.steer));
   if (last?.kind === "work") {
     const step = last.steps.findLast((t) => t.status !== "completed" && t.status !== "failed");
     if (step) return stepWords(step, true);
   }
   if (workingHelpers(s).length) return WAITING;
-  return last?.kind === "agent" ? "Writing" : "Thinking";
+  return s.writing ? "Writing" : "Thinking";
 }
 
 export function goal(s: RunState): string {

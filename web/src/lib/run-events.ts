@@ -55,6 +55,7 @@ function answered(s: RunState, at: number, d: any): void {
 /** The turn is over: nothing may still look busy or waiting. */
 function closeTurn(s: RunState, at: number): void {
   s.running = false;
+  s.writing = false;
   s.stopping = false;
   for (const [id, ask] of Object.entries(s.asks)) if (!ask.done) delete s.asks[id];
   for (const h of Object.values(s.helpers)) if (h.state === "working") putHelper(s, { ...h, state: "stopped", endedAt: at });
@@ -104,9 +105,13 @@ const handlers: Record<string, Handler> = {
     const item = s.items[i];
     if (item?.kind === "agent") s.items[i] = { ...item, text: item.text + text };
     else push(s, { kind: "agent", id, text });
+    s.writing = true;
   },
 
-  "tool.call": (s, ev, d) => applyTool(s, ev, d.tool as ToolState),
+  "tool.call": (s, ev, d) => {
+    s.writing = false;
+    applyTool(s, ev, d.tool as ToolState);
+  },
   "tool.update": (s, ev, d) => applyTool(s, ev, d.tool as ToolState),
   "tool.pictures": (s, _ev, d) => {
     const names = Array.isArray(d.names) ? d.names.filter((n: unknown) => typeof n === "string") : [];

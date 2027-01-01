@@ -36,4 +36,26 @@ export async function chat() {
     await page.getByText("Header done.").waitFor();
     assert.match(await under("Header done.").innerText(), /\b0\.\d s$/);
   });
+
+  await flow("while a message waits the line still says what the agent is doing", "fix-verified", async (page) => {
+    const now = (words) => page.locator("[data-now]").getByText(words, { exact: true }).waitFor({ timeout: 1500 });
+    await working(page, "c3");
+    await now("Thinking");
+    say("The footer is ", "z4");
+    await now("Writing");
+    server.emit("turn.steered", { text: "in blue", id: "a3" });
+    await page.getByText("Waiting", { exact: true }).waitFor();
+    await now("Writing");
+    say("too low. ", "z4");
+    await now("Writing");
+    // Taken in: it turns to that until the next words come.
+    server.emit("turn.taken", { ids: ["a3"] });
+    await now("Thinking");
+    say("I will move it.", "z4");
+    await now("Writing");
+    server.emit("tool.call", { tool: { toolCallId: "k1", kind: "execute", title: "npm test", status: "in_progress" } });
+    await now("Running a command");
+    server.emit("tool.update", { tool: { toolCallId: "k1", kind: "execute", title: "npm test", status: "completed" } });
+    await now("Thinking");
+  });
 }
