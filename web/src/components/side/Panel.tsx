@@ -1,87 +1,65 @@
-// The fleet beside the chat: who works on what, what changed, what it knows.
-import { useRef, type KeyboardEvent } from "react";
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
+// The one side beside the chat: who works on what, what changed, the project's files, a page, a shell, and what
+// Stolos knows. Cards stand on the grey page; Files, Preview and Terminal fill it as one sheet like the chat's.
 import { pendingAsks, workingHelpers } from "@/lib/run-view";
 import type { RunState } from "@/lib/run-state";
+import type { SideTab } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { FileDrawer } from "@/components/drawers/FileDrawer";
+import { PreviewDrawer } from "@/components/drawers/PreviewDrawer";
+import { TerminalDrawer } from "@/components/drawers/TerminalDrawer";
 import { ChangesTab } from "./ChangesTab.tsx";
 import { FleetTab } from "./FleetTab.tsx";
 import { MemoryTab, type Lessons } from "./MemoryTab.tsx";
+import { SideButton } from "./SideButton.tsx";
+import { SideTabs } from "./SideTabs.tsx";
 
-export type Tab = "fleet" | "changes" | "memory";
-const TABS: Array<[Tab, string]> = [["fleet", "Fleet"], ["changes", "Changes"], ["memory", "Memory"]];
-
-/** What he most likely opens the panel for. */
-export function tabFor(run: RunState): Tab {
+/** What he most likely opens the side for. */
+export function tabFor(run: RunState): SideTab {
   const crew = pendingAsks(run).length || Object.keys(run.helpers).length || run.plan.length || run.swarmPosts.length;
   return !crew && run.changes[run.turnId]?.files.length ? "changes" : "fleet";
 }
 
-export function Panel({ sessionId, run, tab, onTab, helper, onHelper, onClose, vaultPath, lessons }: {
+export function Panel({ sessionId, run, tab, onTab, helper, onHelper, onClose, previewBase, vaultPath, lessons }: {
+  /** Null before there is a run. */
   sessionId: string | null;
   run: RunState;
-  tab: Tab;
-  onTab: (t: Tab) => void;
+  tab: SideTab;
+  onTab: (t: SideTab) => void;
   helper: string | null;
   onHelper: (id: string | null) => void;
-  /** Only where the panel lies over the chat; elsewhere the header's button closes it. */
-  onClose?: () => void;
+  onClose: () => void;
+  previewBase: string | null;
   vaultPath: string;
   lessons: Lessons | null;
 }) {
-  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const asks = pendingAsks(run).length;
-  const counts: Record<Tab, number> = {
+  const counts = {
     fleet: asks || workingHelpers(run).length,
     changes: run.changes[run.turnId]?.files.length ?? 0,
     memory: run.noted.length,
   };
-  const index = TABS.findIndex(([id]) => id === tab);
-
-  const onKeyDown = (e: KeyboardEvent, i: number) => {
-    const next = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i + 2 : e.key === "Home" ? 0 : e.key === "End" ? 2 : null;
-    if (next === null) return;
-    e.preventDefault();
-    onTab(TABS[next % 3]![0]);
-    buttons.current[next % 3]?.focus();
-  };
+  const sheet = tab === "files" || tab === "preview" || tab === "terminal";
 
   return (
-    <aside aria-label="Fleet, changes and memory" className="flex h-full min-h-0 flex-col pt-2">
-      <div className="flex h-13 shrink-0 items-center gap-2 px-3">
-        <div role="tablist" aria-label="Side panel" className="pills relative grid flex-1 grid-cols-3 rounded-control bg-track p-0.5">
-          <span aria-hidden="true" className="pill" style={{ translate: index * 100 + "%" }} />
-          {TABS.map(([id, label], i) => (
-            <button
-              key={id}
-              ref={(el) => { buttons.current[i] = el; }}
-              id={"tab-" + id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              aria-controls="side-tabpanel"
-              tabIndex={tab === id ? 0 : -1}
-              onClick={() => onTab(id)}
-              onKeyDown={(e) => onKeyDown(e, i)}
-              className={cn("relative flex h-7 items-center justify-center gap-1.5 rounded-chip text-meta font-medium transition-colors duration-(--press) pointer-coarse:h-10", tab === id ? "text-ink" : "text-ink-2 hover:text-ink")}
-            >
-              {label}
-              {counts[id] > 0 && <Badge tone={id === "fleet" && asks ? "warn" : "quiet"} className="h-4.5 min-w-4.5 px-1">{counts[id]}</Badge>}
-            </button>
-          ))}
-        </div>
-        {onClose && (
-          <Button variant="ghost" size="icon" aria-label="Close the side panel" onClick={onClose}>
-            <X className="size-4" aria-hidden="true" />
-          </Button>
-        )}
+    <aside aria-label="Side panel" className="flex h-full min-h-0 flex-col bg-canvas pt-2 max-[759px]:pt-0">
+      <div className="flex h-13 shrink-0 items-center gap-2 pr-5 pl-2 max-[759px]:pr-3">
+        <SideTabs tab={tab} counts={counts} asks={asks > 0} onTab={onTab} />
+        <SideButton open onClick={onClose} />
       </div>
-      <div id="side-tabpanel" role="tabpanel" aria-labelledby={"tab-" + tab} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-4">
+      <div
+        id="side-tabpanel"
+        role="tabpanel"
+        aria-labelledby={"tab-" + tab}
+        tabIndex={sheet ? undefined : 0}
+        className={cn("min-h-0 flex-1", sheet ? "mx-2 mb-2 overflow-hidden rounded-sheet bg-surface shadow-sheet" : "overflow-y-auto px-2 pt-1 pb-4")}
+      >
         {tab === "fleet" && <FleetTab run={run} sessionId={sessionId} selected={helper} onSelect={onHelper} />}
-        {tab === "changes" && <ChangesTab run={run} />}
+        {tab === "changes" && <ChangesTab run={run} sessionId={sessionId} />}
         {tab === "memory" && <MemoryTab run={run} vaultPath={vaultPath} lessons={lessons} />}
+        {sheet && !sessionId && <p className="p-4 text-meta text-ink-2">This opens with a run.</p>}
+        {tab === "files" && sessionId && <FileDrawer sessionId={sessionId} />}
+        {tab === "preview" && sessionId && <PreviewDrawer sessionId={sessionId} run={run} previewBase={previewBase} />}
+        {tab === "terminal" && sessionId && <TerminalDrawer sessionId={sessionId} />}
       </div>
     </aside>
   );

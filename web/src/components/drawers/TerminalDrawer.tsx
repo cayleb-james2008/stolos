@@ -1,10 +1,9 @@
-// Boxed interactive shell drawer streamed over SSE with command input, history, Clear and Stop controls.
+// The boxed interactive shell on the side streamed over SSE with command input, history, Clear and Stop controls.
 import { memo, useEffect, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { RotateCw, Square, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { api, errText, sessionUrl } from "@/lib/api";
-import { useCursorHere } from "@/lib/cursor";
 import { join, keptFor, paint, type Kept, type TermLine, type Tone } from "@/lib/term";
 
 type Status = "connecting" | "ready" | "stopped" | "error";
@@ -34,7 +33,6 @@ export function TerminalDrawer({ sessionId }: { sessionId: string }) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const logRef = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  useCursorHere(field);
   const { lines, cmd, history, at } = keptFor(sessionId);
 
   /** What arrives late for a run goes to that run, whichever one he looks at by then. */

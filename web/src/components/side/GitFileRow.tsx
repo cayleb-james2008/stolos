@@ -1,4 +1,4 @@
-// One changed file in the Git drawer: a click shows what changed in it since the last commit.
+// One file that is not committed yet: a click shows what changed in it since the last commit.
 import { useEffect, useState } from "react";
 import { Lock } from "lucide-react";
 import { DiffView } from "@/components/DiffView";

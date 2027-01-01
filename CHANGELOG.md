@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **One side instead of two columns.** Fleet, Changes, Files, Preview, Terminal and Memory are tabs of one side with
+  one edge and one width, and one button in the top right corner opens and closes it. Git is part of Changes: your last
+  request, the earlier ones, then what is not committed yet. The run list keeps its width; the chat gives way to
+  640 px, then the side to 360 px. Escape in the message box stops the work whatever is open, and after a click on a
+  tab what you type goes into the message box (on Terminal, into its command line).
+
 - **`@` finds a file.** Type it anywhere in a message and the project's files are listed by name, best match first;
   arrows, Enter or Tab put the path in, Escape or a click elsewhere closes the list. Secrets and files Git ignores
   are never listed, and an e-mail address or a package name does not open it.
@@ -29,7 +35,7 @@ All notable changes to this project are documented here. The format follows
   levels shows no level, and no tooltip stands where a menu opens (the keys are listed in search).
 - **The side panel stays put.** The tab you chose stays when you change runs, and New run no longer takes the panel away
   to bring it back when you send.
-- **Git speaks plainly.** The drawer is the branch, the changed files and what each request changed. A click on a file
+- **Git speaks plainly.** It shows the branch, the changed files and what each request changed. A click on a file
   shows what changed in it, and each request is listed under your own words.
 - **The preview is never white and silent.** It says when nothing answers at an address and offers to try again, and it
   offers the project's own page by name.
@@ -39,8 +45,6 @@ All notable changes to this project are documented here. The format follows
   shown inside itself.
 - **The terminal is ready when it opens.** The cursor is in its field, control codes are gone and four colours stay,
   and each run keeps its own output, also while you look elsewhere. A new shell says so.
-- **The tool drawer can be dragged wide.** With the side panel open too, its edge takes room from the chat down to
-  420 px, then from the panel. The other columns do the same, and each edge can be grabbed 6 px to either side.
 - The app no longer uses the old second memory service; your notes, skills and earlier runs are searched as before.
 - **Works with the rebuilt Fleet.** Every message you type gets the project's note and your rules for that
   kind of work, and they come back after a summary or an engine switch. "Keep for every agent" and the
@@ -48,8 +52,8 @@ All notable changes to this project are documented here. The format follows
 - **OpenCode's keys.** `Ctrl+Shift+D` thinking, `Ctrl+.` Auto or Ask first, `Ctrl+Shift+B` run list,
   `Ctrl+Shift+F` search, `Alt+↑/↓` previous and next run, `Esc` or `Ctrl+G` stop, `Ctrl+Shift+S` new run.
   `Ctrl+K` shows every key beside what it does. The run list can be hidden.
-- **The chat keeps its room.** It stays at least 640 px wide, or what you left it by dragging; the columns beside it
-  give way first and come back.
+- **The chat keeps its room.** It stays at least 640 px wide while the side can still give way, and the side comes
+  back when there is room.
 - **A calmer window.** Thin scrollbars (in the run list only while you are over it or it moves), a short fade
   where the list ends, the open run scrolls into view by itself, and the message box keeps the same hairline
   when you type in it.
@@ -66,7 +70,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Every column can be dragged, remembered and put back with a double click: the run list, the side panel,
-  the drawers, the file list, and the two columns Settings now has.
+  the file list, and the two columns Settings now has.
 
 ### Fixed
 

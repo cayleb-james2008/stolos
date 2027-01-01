@@ -13,7 +13,7 @@ export const KEY = {
   stop: "Ctrl+G",
   files: "Ctrl+B",
   terminal: "Ctrl+`",
-  git: "Ctrl+Shift+G",
+  changes: "Ctrl+Shift+G",
 } as const;
 
 /** What the composer's pickers are asked to do; they know which levels and modes there are. */

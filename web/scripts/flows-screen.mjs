@@ -1,7 +1,7 @@
 // His three complaints about 0.15.0, as checks: no line round a panel, every column can be dragged, and the model
 // and its thinking level change in a few moves.
 import assert from "node:assert/strict";
-import { box, flow, focused, panel, sent } from "./flow-kit.mjs";
+import { box, flow, focused, panel, tool, sent } from "./flow-kit.mjs";
 
 /** What could draw a line round every element that covers more than a quarter of the window. */
 const lines = (page) =>
@@ -82,12 +82,13 @@ export async function screen() {
     await clickAround(page, page.getByRole("dialog", { name: "Settings" }), 20, gained);
     await page.getByRole("button", { name: "Close" }).click();
     await page.getByRole("dialog", { name: "Settings" }).waitFor({ state: "detached" }).catch(() => {});
-    // Narrower, a drawer is a sheet over the chat.
+    // Narrower, the side is a sheet over the chat.
     await page.setViewportSize({ width: 1200, height: 800 });
-    for (const name of ["Files", "Terminal", "Preview", "Git"]) {
-      if (name === "Files") await page.getByRole("button", { name, exact: true }).click();
-      else await page.getByRole("tab", { name, exact: true }).click();
-      await clickAround(page, page.getByRole("dialog", { name: name + " drawer" }), 5, gained);
+    await page.getByRole("complementary").waitFor({ state: "detached" });
+    await panel(page);
+    for (const name of ["Files", "Terminal", "Preview", "Changes"]) {
+      await page.getByRole("tab", { name: new RegExp("^" + name) }).click();
+      await clickAround(page, page.getByRole("dialog", { name: "Side panel" }), 5, gained);
     }
     assert.deepEqual([...gained], []);
     return "60 places";
@@ -99,17 +100,15 @@ export async function screen() {
     await page.evaluate(() => localStorage.clear());
     const settings = () => page.getByRole("button", { name: "Settings" }).click();
     const files = async () => {
-      await page.getByRole("button", { name: "Files", exact: true }).click();
+      await tool(page, "Files");
       await page.getByRole("button", { name: "README.md" }).click();
     };
     const columns = [
       { name: "Resize the run list", width: 1920, open: async () => {} },
       { name: "Resize the side panel", width: 1920, open: () => panel(page) },
-      { name: "Resize the drawer", width: 1920, open: files },
       { name: "Resize the file list", width: 1920, open: files },
       { name: "Resize Settings", width: 1920, open: settings },
       { name: "Resize the Settings list", width: 1920, open: settings },
-      { name: "Resize the drawer", width: 1200, open: files },
       { name: "Resize the side panel", width: 900, open: () => page.getByRole("button", { name: /Show the side panel/ }).click() },
     ];
     for (const { name, width, open } of columns) {
@@ -134,8 +133,7 @@ export async function screen() {
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.reload();
     await files();
-    await panel(page);
-    for (const name of ["Resize the run list", "Resize the side panel", "Resize the drawer"]) {
+    for (const name of ["Resize the run list", "Resize the side panel"]) {
       await page.getByRole("separator", { name, exact: true }).focus();
       await page.keyboard.press("End");
     }
@@ -153,7 +151,7 @@ export async function screen() {
     await settings();
     assert.equal(await page.getByRole("navigation", { name: "Parts of Settings" }).count(), 0, "the Settings list crowds a phone");
     await page.evaluate(() => localStorage.clear());
-    return "8 handles";
+    return "6 handles";
   });
 
   await flow("model and thinking change by keyboard alone, in four keys", "fix-verified", async (page, calls) => {

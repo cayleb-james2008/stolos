@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
@@ -50,13 +50,14 @@ export function useStored<T>(key: string, fallback: T): [T, (next: T) => void] {
       return fallback;
     }
   });
-  const set = (next: T) => {
+  // The same function for as long as the key is: what is handed this one is not made again with every render.
+  const set = useCallback((next: T) => {
     setValue(next);
     try {
       localStorage.setItem(key, JSON.stringify(next));
     } catch {
       /* private window: keep it for this page only */
     }
-  };
+  }, [key]);
   return [value, set];
 }

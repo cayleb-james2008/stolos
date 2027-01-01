@@ -1,7 +1,8 @@
 // What the server sends: server/src/types.ts, run/*.ts, routes/*.ts and connections.ts.
 
 export type EngineKind = "fx" | "claude" | "opencode" | "codex" | "pi" | "gemini";
-export type DrawerId = "files" | "terminal" | "preview" | "git";
+/** The tabs of the side beside the chat. */
+export type SideTab = "fleet" | "changes" | "files" | "preview" | "terminal" | "memory";
 export type IntakeSpec = { goal: string; qualityBar: string; checks: string[]; verification: string; ossBaseline?: string };
 export type SwarmPost = { seq: number; at: number; agent: string; text: string; role?: string; model?: string };
 export type QuotaMeter = { label: string; percent: number; resetsAt: string };

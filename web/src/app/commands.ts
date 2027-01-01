@@ -1,22 +1,22 @@
 // What Ctrl+K can do besides finding runs.
-import { ArrowDown, ArrowUp, Box, Eye, FolderPlus, FolderTree, Gauge, GitBranch, Moon, PanelLeft, PanelRight, Plus, Settings, Shield, Square, Sun, Terminal } from "lucide-react";
+import { ArrowDown, ArrowUp, Box, Eye, FileDiff, FolderPlus, FolderTree, Gauge, Moon, PanelLeft, PanelRight, Plus, Settings, Shield, Square, Sun, Terminal } from "lucide-react";
 import type { Command } from "@/components/Palette";
-import type { DrawerId } from "@/lib/types";
+import type { SideTab } from "@/lib/types";
 import { cycle, KEY } from "./shortcuts.ts";
 import type { Theme } from "./useTheme.ts";
 
-const DRAWERS = [
-  ["files", FolderTree, "Files"],
-  ["terminal", Terminal, "Terminal"],
-  ["preview", Eye, "Preview"],
-  ["git", GitBranch, "Git"],
+const TOOLS = [
+  ["files", FolderTree, "Files", KEY.files],
+  ["terminal", Terminal, "Terminal", KEY.terminal],
+  ["preview", Eye, "Preview", undefined],
+  ["changes", FileDiff, "Changes", KEY.changes],
 ] as const;
 
-export function appCommands({ newRun, drawer, addProject, settings, setTheme, panel, runList, move, stop, models }: {
+export function appCommands({ newRun, side, addProject, settings, setTheme, panel, runList, move, stop, models }: {
   /** Null before there is a project to start one in. */
   newRun: (() => void) | null;
-  /** Null without a run: the drawers belong to one. */
-  drawer: { active: DrawerId | null; toggle: (id: DrawerId) => void } | null;
+  /** Null without a run: these tabs belong to one. `showing` is the tab on the screen. */
+  side: { showing: SideTab | null; press: (tab: SideTab) => void } | null;
   addProject: () => void;
   settings: () => void;
   setTheme: (theme: Theme) => void;
@@ -38,14 +38,8 @@ export function appCommands({ newRun, drawer, addProject, settings, setTheme, pa
     { id: "mode", icon: Shield, label: "Switch between Auto and Ask first", note: KEY.mode, run: () => cycle("mode") },
     { id: "previous", icon: ArrowUp, label: "Previous run", note: KEY.previous, run: () => move(-1) },
     { id: "next", icon: ArrowDown, label: "Next run", note: KEY.next, run: () => move(1) },
-    ...(drawer
-      ? DRAWERS.map(([id, icon, name]) => ({
-          id: "drawer-" + id,
-          icon,
-          label: (drawer.active === id ? "Close " : "Open ") + name + " drawer",
-          note: id === "preview" ? undefined : KEY[id],
-          run: () => drawer.toggle(id),
-        }))
+    ...(side
+      ? TOOLS.map(([id, icon, name, note]) => ({ id: "side-" + id, icon, label: (side.showing === id ? "Close " : "Open ") + name, note, run: () => side.press(id) }))
       : []),
     { id: "run-list", icon: PanelLeft, label: runList.shown ? "Hide the run list" : "Show the run list", note: KEY.runList, run: runList.toggle },
     { id: "panel", icon: PanelRight, label: panel.shown ? "Hide the side panel" : "Show the side panel", run: panel.toggle },

@@ -1,15 +1,14 @@
-// Three calm parts: projects and runs, the chat on its own sheet, and the fleet beside it; IDE drawers stay closed until asked.
+// Three calm parts: projects and runs, the chat on its own sheet, and one side beside it.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppShortcuts, type Move } from "@/app/useAppShortcuts";
 import { useSeen } from "@/app/useRunList";
 import { useListed } from "@/app/blank";
 import { useAppState } from "@/app/useAppState";
-import { useDrawers } from "@/app/useDrawers";
 import { useLocalLinks } from "@/lib/preview-ask";
 import { useRun } from "@/app/useRun";
 import { useActions } from "@/app/useActions";
-import { useBeside } from "@/app/useBeside";
+import { useSide } from "@/app/useSide";
 import { useConnections } from "@/app/useConnections";
 import { useStart } from "@/app/useStart";
 import { useStartTarget } from "@/app/useStartTarget";
@@ -28,7 +27,6 @@ import { NoRunView } from "@/components/chat/NoRunView";
 import { MemoryUse } from "@/components/chat/MemoryRing";
 import { Starters, StartHello } from "@/components/chat/Start";
 import { MODEL_MENU } from "@/components/chat/picker-place";
-import { DrawerShell } from "@/components/drawers/DrawerShell";
 import { Panel, tabFor } from "@/components/side/Panel";
 import { DiffDialog } from "@/components/dialogs/DiffDialog";
 import { FolderDialog } from "@/components/dialogs/FolderDialog";
@@ -42,10 +40,11 @@ import { setDraft } from "@/lib/drafts";
 import { toMessageBox, useMediaQuery, useStored } from "@/lib/hooks";
 import { runTitle } from "@/lib/format";
 import { openQuestions, pendingAsks } from "@/lib/run-view";
-import type { DrawerId, PromptImage, SessionRec } from "@/lib/types";
+import type { PromptImage, SessionRec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const PANEL_SHEET = { name: "panel-sheet", label: "Resize the side panel", min: 320, max: 900 };
+// Docked or over the chat, the side has one remembered width.
+const SIDE_SHEET = { name: "panel", label: "Resize the side panel", min: 360, max: 900 };
 const messageBox = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]");
 
 export default function App() {
@@ -68,17 +67,15 @@ export default function App() {
   const connections = useConnections();
   const { theme, setTheme } = useTheme();
   const phone = useMediaQuery("(max-width: 759px)");
-  // The chat keeps 640 px: below these widths the columns beside it could no longer give way far enough.
-  const narrow = useMediaQuery("(max-width: 1147px)");
   const [listHidden, setListHidden] = useStored("stolos.runs-hidden", false);
+  // Where the side at its least no longer fits beside a 640 px chat, it lies over the chat.
+  const narrow = useMediaQuery(listHidden ? "(max-width: 1013px)" : "(max-width: 1261px)");
   const asks = pendingAsks(run).length;
   const empty = !run.items.length && !run.running && !asks;
   const crew = run.plan.length > 0 || Object.keys(run.helpers).length > 0;
-  const beside = useBeside({ openId, crew, empty, narrow });
-  const { sheet, setSheet } = beside;
-  const overlayDrawer = useMediaQuery(beside.shown && !narrow ? "(max-width: 1479px)" : "(max-width: 1279px)");
+  const side = useSide({ openId, crew, empty, narrow, about: tabFor(run) });
+  const { sheet, setSheet } = side;
   const toggleList = () => (phone ? setSheet(sheet === "runs" ? null : "runs") : setListHidden(!listHidden));
-  const drawers = useDrawers(openId);
   const [lastOpen, setLastOpen] = useStored<string | null>("stolos.run", null);
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -121,14 +118,8 @@ export default function App() {
     setSearching((on) => !on);
   }, [setSheet]);
 
-  const toggleDrawer = useCallback((id: DrawerId) => {
-    if (!openId) return;
-    setSheet(null);
-    drawers.toggle(id);
-  }, [openId, setSheet, drawers.toggle]);
-
   const moveKeys = useRef<Record<Move, () => void> | null>(null);
-  useAppShortcuts({ onSearch: toggleSearch, onDrawer: toggleDrawer, onCloseDrawer: drawers.close, drawerOpen: Boolean(drawers.active), moves: moveKeys });
+  useAppShortcuts({ onSearch: toggleSearch, onTab: side.press, moves: moveKeys });
 
   const booted = useRef(false);
   useEffect(() => {
@@ -168,8 +159,8 @@ export default function App() {
   const ui = useMemo(() => ({
     actions,
     write,
-    showDiff: (turn: string, path?: string) => beside.setDiff({ turn, path }),
-    showHelper: (id: string) => { beside.setHelper(id); beside.setTab("fleet"); beside.show(); },
+    showDiff: (turn: string, path?: string) => side.setDiff({ turn, path }),
+    showHelper: (id: string) => { side.setHelper(id); side.open("fleet", false); },
     openSettings: () => { setSheet(null); void connections.load(); setSettings(true); },
     openModels: () => document.getElementById(MODEL_MENU)?.showPopover(),
     showAsk: (id: string) => {
@@ -180,11 +171,7 @@ export default function App() {
         card?.querySelector("button")?.focus({ preventScroll: true });
       });
     },
-    activeDrawer: drawers.active,
-    openDrawer: drawers.open,
-    toggleDrawer,
-    closeDrawer: drawers.close,
-  }), [actions, write, beside.setDiff, beside.setHelper, beside.setTab, beside.show, setSheet, connections.load, drawers.active, drawers.open, toggleDrawer, drawers.close]);
+  }), [actions, write, side.setDiff, side.setHelper, side.open, setSheet, connections.load]);
 
   // Back where he types, as after the model picker.
   const closeSettings = () => {
@@ -192,7 +179,7 @@ export default function App() {
     requestAnimationFrame(toMessageBox);
   };
   const root = project?.path ?? null;
-  const openLocal = useLocalLinks(openId, drawers.open, actions.openLocal);
+  const openLocal = useLocalLinks(openId, side.open, actions.openLocal);
   const pieces = useMemo(() => ({ send: null, answered: null, base: files, root, openLocal }), [files, root, openLocal]);
 
   if (!state) return <Boot error={app.bootError} />;
@@ -211,11 +198,11 @@ export default function App() {
   );
   const commands = appCommands({
     newRun: projectId ? () => newRun(projectId) : null,
-    drawer: session ? { active: drawers.active, toggle: toggleDrawer } : null,
+    side: session ? { showing: side.shown ? side.tab : null, press: side.press } : null,
     addProject: () => setAdding(true),
     settings: ui.openSettings,
     setTheme,
-    panel: { shown: beside.shown, toggle: beside.toggle },
+    panel: { shown: side.shown, toggle: side.toggle },
     runList: { shown: phone ? sheet === "runs" : !listHidden, toggle: toggleList },
     move: moves.move,
     stop: run.running ? () => void actions.stop() : null,
@@ -224,13 +211,14 @@ export default function App() {
   });
   const panel = (
     <Panel
-      sessionId={openId}
+      sessionId={session?.id ?? null}
       run={run}
-      tab={beside.tab ?? tabFor(run)}
-      onTab={beside.setTab}
-      helper={beside.helper}
-      onHelper={beside.setHelper}
-      onClose={narrow ? () => setSheet(null) : undefined}
+      tab={side.tab}
+      onTab={side.choose}
+      helper={side.helper}
+      onHelper={side.setHelper}
+      onClose={side.toggle}
+      previewBase={files}
       vaultPath={state.settings.vaultPath.replace(state.home ?? "\0", "~")}
       lessons={state.learned ? { learned: state.learned, projectId, sessions: new Set(state.sessions.map((s) => s.id)), onOpenRun: openRun } : null}
     />
@@ -248,8 +236,8 @@ export default function App() {
               <ResizeHandle name="left" label="Resize the run list" edge="right" min={200} max={440} />
             </div>
           )}
-          <main className={cn("flex flex-1 flex-col bg-surface", phone ? "min-w-0" : "chat-column my-2 mr-2 overflow-clip rounded-sheet shadow-sheet", !phone && listHidden && "ml-2")}>
-            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} hasSession={Boolean(session)} run={run} narrow={phone} runsAway={phone || listHidden} panelShown={beside.shown} activeDrawer={drawers.active} onMenu={toggleList} onDrawer={toggleDrawer} onPanel={beside.toggle} />
+          <main className={cn("flex flex-col bg-surface", phone ? "min-w-0 flex-1" : "chat-column my-2 mr-2 overflow-clip rounded-sheet shadow-sheet", !phone && listHidden && "ml-2")}>
+            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} run={run} narrow={phone} runsAway={phone || listHidden} sideShown={side.shown && !narrow} onMenu={toggleList} onSide={side.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
               <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onNewRun={newRun} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />
@@ -272,16 +260,15 @@ export default function App() {
               </>
             )}
           </main>
-          <DrawerShell active={drawers.active} overlay={overlayDrawer} session={session} run={run} previewBase={files} onSelect={drawers.open} onClose={drawers.close} />
-          {beside.how && (
-            <div className="beside" data-how={beside.how} inert={beside.how === "leaving"}>
+          {side.how && (
+            <div className="beside" data-how={side.how} inert={side.how === "leaving"}>
               {panel}
-              <ResizeHandle name="panel" label="Resize the side panel" edge="left" min={300} max={720} />
+              <ResizeHandle name="panel" label="Resize the side panel" edge="left" min={360} max={900} />
             </div>
           )}
         </div>
         <Dialog open={phone && sheet === "runs"} onClose={() => setSheet(null)} label="Projects and runs" side="left" width={300}>{left}</Dialog>
-        <Dialog open={narrow && sheet === "panel"} onClose={() => setSheet(null)} label="Side panel" side="right" width={400} resize={PANEL_SHEET}>{panel}</Dialog>
+        <Dialog open={narrow && sheet === "side"} onClose={() => setSheet(null)} label="Side panel" side="right" width={480} resize={SIDE_SHEET}>{panel}</Dialog>
         <Palette
           open={searching}
           onClose={() => setSearching(false)}
@@ -296,7 +283,7 @@ export default function App() {
           }}
         />
       </PieceContext.Provider>
-      <DiffDialog sessionId={openId} target={beside.diff} onClose={() => beside.setDiff(null)} />
+      <DiffDialog sessionId={openId} target={side.diff} onClose={() => side.setDiff(null)} />
       <FolderDialog open={adding} onClose={() => setAdding(false)} onPick={addProject} />
       <SettingsDialog open={settings} onClose={closeSettings} theme={theme} onTheme={setTheme} connections={connections} practice={state.settings.practice !== false} today={state.learned?.today} evolution={state.learned?.evolution} vaultPath={state.settings.vaultPath} home={state.home} onSaved={app.refresh} />
     </UiContext.Provider>

@@ -1,7 +1,7 @@
-// What the drawer's tools do for him: the terminal, the preview (also from a link in the chat) and Git.
+// What the side's tools do for him: the terminal, the preview (also from a link in the chat) and Git.
 import assert from "node:assert/strict";
 import http from "node:http";
-import { flow, focused, go, panel, sent, server } from "./flow-kit.mjs";
+import { flow, focused, go, sent, server, tool } from "./flow-kit.mjs";
 
 /** The cursor arrives with the next frame, after what was already there to draw. */
 const cursorIn = (page, label) => page.waitForFunction((label) => document.activeElement?.getAttribute("aria-label") === label, label);
@@ -14,7 +14,7 @@ async function terminal() {
       const frame = (event, data) => "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
       return r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: frame("ready", { pid: run === "s1" ? 41 : 42 }) + frame("output", { stream: "stdout", data: said, n: 1 }) + frame("exit", { code: 0 }) });
     });
-    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    await tool(page, "Terminal");
     const log = page.getByRole("log", { name: "Terminal output" });
     const field = page.getByRole("textbox", { name: "Terminal command" });
     await log.getByText("green words").waitFor();
@@ -22,7 +22,7 @@ async function terminal() {
     assert.ok(!(await log.innerText()).includes("[32m"), "a colour code is on the screen");
     const color = (el) => getComputedStyle(el).color;
     assert.notEqual(await log.getByText("green words").evaluate(color), await log.evaluate(color), "the green is not green");
-    assert.ok(await log.evaluate((el) => el.scrollWidth <= el.clientWidth), "a long line does not wrap at the drawer's width");
+    assert.ok(await log.evaluate((el) => el.scrollWidth <= el.clientWidth), "a long line does not wrap at the side's width");
     assert.ok((await log.innerText()).includes("name    size"), "the columns lost their shape");
     await field.fill("npm test");
     await go(page, "Why the PDF is cut off");
@@ -36,7 +36,7 @@ async function terminal() {
     assert.ok(!(await log.innerText()).includes("the other run"));
     assert.equal(await field.inputValue(), "npm test");
     // Away to another tab and back, it is all still there.
-    await page.getByRole("tab", { name: "Git", exact: true }).click();
+    await page.getByRole("tab", { name: /^Changes/ }).click();
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await log.getByText("green words").waitFor();
     await cursorIn(page, "Terminal command");
@@ -51,7 +51,7 @@ async function crowded() {
       const body = ++connects === 1 ? frame("ready", { pid: 41 }) + frame("exit", { code: null, stopped: true, room: true }) : frame("ready", { pid: 43, room: true }) + frame("exit", { code: 0 });
       return r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body });
     });
-    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    await tool(page, "Terminal");
     const log = page.getByRole("log", { name: "Terminal output" });
     await log.getByText("Stopped to make room for a newer one.").waitFor();
     await page.getByRole("button", { name: "Restart terminal" }).click();
@@ -71,13 +71,15 @@ async function preview() {
     await page.route("http://localhost:3000/**", (r) => r.fulfill({ contentType: "text/html", body: "<p>the page at 3000</p>" }));
     await page.route("**/preview/**", (r) => r.fulfill({ status: built ? 200 : 404, contentType: "text/html", body: built ? "<h1>Invoices</h1>" : "" }));
     await page.evaluate(() => { window.__opened = []; window.open = (url) => void window.__opened.push(url); });
-    await page.getByRole("button", { name: "Preview", exact: true }).click();
-    const drawer = page.getByRole("region", { name: "Preview drawer" });
+    await tool(page, "Preview");
+    const drawer = page.getByRole("tabpanel", { name: "Preview" });
     const field = drawer.getByRole("textbox", { name: "Address of a page" });
     await drawer.getByRole("button", { name: "Show index.html" }).waitFor();
     assert.equal(await field.inputValue(), "", "an internal address is in the field");
     assert.equal(await field.getAttribute("placeholder"), "Address of a page");
-    await cursorIn(page, "Address of a page");
+    // A click on the tab left the cursor for his next words; the address is a click away.
+    await cursorIn(page, "Message");
+    await field.click();
     await page.keyboard.type("localhost:3000");
     await page.keyboard.press("Enter");
     await drawer.getByText("Nothing answers at http://localhost:3000. Start it, then try again.").waitFor();
@@ -125,34 +127,38 @@ async function preview() {
   }, { expected: /EventSource|Failed to load resource/ });
 }
 async function git() {
-  await flow("Git is the branch, the changed files and what each request changed: nothing about copies of the project", "fix-verified", async (page) => {
-    // A run from before every run worked in the project folder still has these in its history.
-    server.emit("worktree.ready", { path: "/home/you/Work/scratch/wt-1", branch: "stolos/old-copy", baseRef: "main" });
-    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "main", ahead: 0, behind: 0, files: [{ path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false }, { path: ".env", code: "??", status: "untracked", staged: false, masked: true }] } }));
+  await flow("Changes holds Git: the last request, then each earlier one, then what is not committed, with long lists folded", "fix-verified", async (page) => {
+    const many = Array.from({ length: 11 }, (_, i) => ({ path: "src/part" + i + ".ts", code: " M", status: "modified", staged: false, masked: false }));
+    await page.route("**/git/status", (r) => r.fulfill({ json: { isRepo: true, branch: "main", ahead: 0, behind: 0, files: [{ path: "src/dates.ts", code: " M", status: "modified", staged: false, masked: false }, { path: ".env", code: "??", status: "untracked", staged: false, masked: true }, ...many] } }));
     await page.route("**/git/diff*", (r) => r.fulfill({ json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "@@ -1 +1 @@" }, { t: "del", text: "const day = 0;" }, { t: "add", text: "const day = 1;" }] } }));
-    await page.getByRole("button", { name: "Git", exact: true }).click();
-    const drawer = page.getByRole("region", { name: "Git drawer" });
-    await drawer.getByText("main", { exact: true }).waitFor();
-    const row = drawer.getByRole("button", { name: /src\/dates\.ts/ });
+    // A second request, so that the first one is an earlier one. A run from before every run worked in the project
+    // folder still has a hidden copy in its history.
+    server.emit("worktree.ready", { path: "/home/you/Work/scratch/wt-1", branch: "stolos/old-copy", baseRef: "main" });
+    server.emit("user.message", { text: "Now the totals" });
+    server.emit("turn.started", { turnId: "g2" });
+    server.emit("turn.ended", { turnId: "g2", stopReason: "end_turn" });
+    await tool(page, "Changes");
+    const here = page.getByRole("tabpanel", { name: /^Changes/ });
+    await here.getByRole("region", { name: "Not committed yet" }).getByText("main", { exact: true }).waitFor();
+    await here.getByRole("region", { name: "Changes by request" }).getByRole("button", { name: /Sunday.*\d files?/i }).waitFor();
+    assert.deepEqual(await here.getByRole("heading").allInnerTexts(), ["What each request changed", "Not committed yet"]);
+    const open = here.getByRole("region", { name: "Not committed yet" });
+    assert.equal(await open.getByRole("listitem").count(), 8);
+    await open.getByRole("button", { name: "Show all 13 files" }).click();
+    assert.equal(await open.getByRole("listitem").count(), 13);
+    const row = open.getByRole("button", { name: /src\/dates\.ts/ });
     await row.click();
-    await drawer.getByText("const day = 1;").waitFor();
+    await open.getByText("const day = 1;").waitFor();
     assert.equal(await row.getAttribute("aria-expanded"), "true");
     await row.click();
-    await drawer.getByText("const day = 1;").waitFor({ state: "detached" });
-    assert.equal(await drawer.getByRole("button", { name: /\.env/ }).count(), 0, "a hidden file cannot be opened");
-    assert.equal(await drawer.getByRole("button", { name: /Merge|Discard/ }).count(), 0);
-    const words = await drawer.innerText();
-    for (const gone of ["Worktree", "Shared folder", "Working tree", "Checkpoint", "repository", "copy", "project folder"]) assert.ok(!words.includes(gone), gone);
-    // Nor do the columns name a copy.
-    await page.getByRole("button", { name: "Close drawer" }).click();
-    await panel(page);
-    for (const tab of ["Fleet", "Changes"]) {
-      await page.getByRole("tab", { name: new RegExp("^" + tab) }).click();
-      assert.equal(await page.getByText("stolos/old-copy").count(), 0, tab + " names a copy");
-    }
+    await open.getByText("const day = 1;").waitFor({ state: "detached" });
+    assert.equal(await open.getByRole("button", { name: /\.env/ }).count(), 0, "a hidden file cannot be opened");
+    assert.equal(await page.getByRole("button", { name: /Merge|Discard/ }).count(), 0);
+    const words = await page.getByRole("complementary").innerText();
+    for (const gone of ["Worktree", "Shared folder", "Working tree", "Checkpoint", "old-copy"]) assert.ok(!words.includes(gone), gone);
+    assert.equal(await page.getByRole("tab", { name: "Git", exact: true }).count(), 0, "Git has a tab of its own");
   }, { expected: /EventSource|Failed to load resource/ });
 }
-
 async function chatLink() {
   await flow("a local address he clicks opens beside the chat, and in a window of its own with Ctrl or the middle button", "fix-verified", async (page, calls) => {
     // A page on another port of this computer, as a dev server is.
@@ -165,7 +171,7 @@ async function chatLink() {
       server.emit("message.delta", { role: "agent", messageId: "live", text: "It runs at http://localhost:5199/index.html, and `http://localhost:4000` was the old one." });
       const link = page.getByRole("link", { name: "http://localhost:5199/index.html" });
       await link.click();
-      const drawer = page.getByRole("region", { name: "Preview drawer" });
+      const drawer = page.getByRole("tabpanel", { name: "Preview" });
       // The page stands in one of Stolos's own, which alone may frame it.
       const dev = drawer.frameLocator('iframe[title="Live preview"]').frameLocator("iframe").getByRole("heading", { name: "Dev page" });
       await dev.waitFor();
@@ -185,7 +191,7 @@ async function chatLink() {
       await drawer.getByRole("tab", { name: "Artifacts" }).click();
       await link.click();
       await dev.waitFor();
-      await page.getByRole("tab", { name: "Git", exact: true }).click();
+      await page.getByRole("tab", { name: /^Changes/ }).click();
       await page.getByRole("tab", { name: "Preview", exact: true }).click();
       await dev.waitFor();
       await page.getByRole("link", { name: "http://localhost:4000" }).click();
@@ -198,7 +204,7 @@ async function chatLink() {
   });
 }
 
-export async function drawerTools() {
+export async function sideTools() {
   await chatLink();
   await terminal();
   await crowded();

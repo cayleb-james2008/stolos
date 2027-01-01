@@ -1,24 +1,17 @@
-/* The columns he can drag (components/ui/ResizeHandle.tsx). Each keeps a width he chose as far as the window allows:
-   the chat keeps 640 px, or what he left it by dragging (lib/room.ts, never under 420), and the columns give way. */
+/* The columns he can drag (components/ui/ResizeHandle.tsx): the run list, the chat, the side. The list keeps its width.
+   The chat gives way down to 640 px, then the side down to 360 px, and only then the chat again. */
 /* The 6 px beside the list are half of its edge's strip, so the strip does not lie on the list's scrollbar. */
-.column-left { position: relative; width: var(--size-left, 256px); min-width: 200px; margin-right: 6px; }
-.column-drawer { position: relative; display: flex; width: var(--size-drawer, min(368px, 38vw)); min-width: 320px; }
+.column-left { position: relative; flex-shrink: 0; width: var(--size-left, 256px); min-width: 200px; margin-right: 6px; }
+.chat-column { flex: 1 1 640px; min-width: 420px; }
+/* The side stands 12 px from the chat's words, of which the sheet's own margin is part. */
+.beside { position: relative; flex-shrink: 1000000; width: var(--size-panel, 480px); min-width: 360px; margin-left: -8px; }
 .column-tree { position: relative; }
 .column-settings { position: relative; display: flex; flex-direction: column; flex-shrink: 0; width: var(--size-settings-list, 176px); max-width: 45%; border-right: 1px solid var(--hairline); }
 /* A gap between two sheets is not text: a drag that starts there selects nothing. */
 .app-row { user-select: none; }
 .app-row > * { user-select: text; }
-.chat-column { min-width: 420px; }
-@media (min-width: 848px) { .chat-column { min-width: var(--chat-least, 640px); } }
-/* Who gives way when there is not room for all: the panel first, then the drawer, then the run list. The one he
-   dragged last gives way only when nothing else can. */
-.beside { flex-shrink: 1000000; }
-.column-drawer { flex-shrink: 10000; }
-.column-left { flex-shrink: 100; }
-.column-left[data-mine], .column-drawer[data-mine], .beside[data-mine] { flex-shrink: 1; }
 /* Room for the strip of the edge on their right, clear of their scrollbars. */
 .chat-column [aria-label="Conversation"] { margin-right: 6px; }
-.column-drawer:has(~ .beside) > section { padding-right: 6px; }
 /* A phone has room for the page only. */
 @media (max-width: 639px) { .column-settings { display: none; } }
 
@@ -36,11 +29,8 @@ dialog.sheet[data-resize] { overflow: visible; }
 .resize[data-edge="bottom"]::after { top: 5px; right: 8px; left: 8px; height: 2px; }
 /* The list's edge he sees is the sheet's, 6 px out; the strip starts where the list's scrollbar ends. */
 .column-left > .resize { right: -14px; width: 14px; }
-/* The drawer's: from where the chat's scrollbar ends to the drawer's own words. */
-.column-drawer > .resize { left: -14px; width: 22px; }
-.column-drawer > .resize::after { left: 13px; }
-/* The side panel's: over the room between the drawer (or the chat) and the panel's words. */
-.beside > .resize { width: 18px; }
+/* The side's: over the chat's scrollbar room and the gap before the tabs and cards. */
+.beside > .resize { width: 14px; }
 .resize:hover::after { background: var(--icon); transition: none; }
 .resize:active::after, .resize:focus-visible::after { background: var(--accent); }
 /* While he drags, the cursor keeps its shape everywhere and nothing under it answers or selects. */

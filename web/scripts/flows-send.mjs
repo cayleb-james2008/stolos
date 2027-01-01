@@ -11,6 +11,8 @@ export async function sending() {
       return (window.__chat ??= props) === props;
     });
     const words = "The words of a long message come in faster than anyone types. ".repeat(6);
+    // What was still loading when the box appeared has arrived: only his letters are left to redraw anything.
+    await page.waitForTimeout(500);
     assert.equal(await drawn(), true);
     await box(page).pressSequentially(words);
     assert.equal(await box(page).inputValue(), words);
