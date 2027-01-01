@@ -21,7 +21,7 @@ export async function chat() {
     server.emit("turn.taken", { ids: ["a1"] });
     say("done.", "z1");
     server.emit("turn.ended", { turnId: "c1", stopReason: "end_turn" });
-    await page.getByText("Footer done.").waitFor();
+    await page.locator('[data-row="agent"]').getByText("Footer done.").waitFor();
     assert.match(await under("Footer done.").innerText(), /\b[34]\ss$/);
     // Added while it worked and answered by itself, afterwards: only its own time.
     await working(page, "c2");
@@ -33,7 +33,7 @@ export async function chat() {
     await wait(100);
     say("Header done.", "z3");
     server.emit("turn.ended", { turnId: "c2", stopReason: "end_turn" });
-    await page.getByText("Header done.").waitFor();
+    await page.locator('[data-row="agent"]').getByText("Header done.").waitFor();
     assert.match(await under("Header done.").innerText(), /\b0\.\d\ss$/);
   });
 

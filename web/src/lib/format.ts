@@ -1,4 +1,5 @@
-import { chatName } from "../../../opencode/gui/names.ts";
+import { chatName, isPoorName } from "../../../opencode/gui/names.ts";
+import { headline } from "../../../opencode/gui/parse.ts";
 
 export function timeAgo(ts: number, now = Date.now()): string {
   const s = Math.max(0, Math.floor((now - ts) / 1000));
@@ -17,7 +18,7 @@ export function clock(ts: number): string {
 export const UNTITLED = "Untitled run";
 
 export function runTitle(title: string | undefined): string {
-  const words = chatName(title ?? "", 200);
+  const words = isPoorName(title ?? "") ? chatName(title!, 200) : headline(title ?? "");
   return !words || words === UNTITLED ? "New run" : words;
 }
 

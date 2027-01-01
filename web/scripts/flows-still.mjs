@@ -11,7 +11,7 @@ const row = (page, id) => nav(page).locator('li[data-id="' + id + '"] button[ari
 const helper = (id, name, state, more = {}) => server.emit("helper", { id, name, role: "builder", task: "Do the " + name + " part", state, startedAt: Date.now() - 5000, steps: 1, ...more });
 
 export async function still() {
-  await flow("helpers stand in the order they set out, those of this request first", "big-job", async (page) => {
+  await flow("helpers stand in the order they set out, and a new request begins with its own", "big-job", async (page) => {
     await panel(page);
     const side = page.getByRole("complementary");
     await side.getByRole("tab", { name: /^Fleet/ }).click();
@@ -21,17 +21,20 @@ export async function still() {
     helper("h1", "Mara", "done", { endedAt: Date.now() });
     await side.getByRole("img", { name: "Finished" }).nth(1).waitFor();
     assert.deepEqual(await names(), ["Mara", "Theo", "Iris"], "nobody changed places when one finished");
-    // A new request: its helpers first, the older ones below in the order they had.
+    // A new request: only its helpers. One from before is there again when he opens it from the chat.
     server.emit("turn.ended", { turnId: "t1", stopReason: "end_turn" });
     await wait(50);
     server.emit("user.message", { text: "Now the links" });
     server.emit("turn.started", { turnId: "t2" });
     helper("helper_Nils", "Nils", "working", { startedAt: Date.now() });
     await side.getByText("Nils", { exact: true }).waitFor();
-    assert.deepEqual(await names(), ["Nils", "Mara", "Theo", "Iris"]);
+    assert.deepEqual(await names(), ["Nils"]);
     helper("helper_Nils", "Nils", "done", { startedAt: Date.now(), endedAt: Date.now() });
     await wait(200);
-    assert.deepEqual(await names(), ["Nils", "Mara", "Theo", "Iris"]);
+    assert.deepEqual(await names(), ["Nils"]);
+    await page.getByRole("region", { name: "Fleet", exact: true }).first().getByRole("button", { name: /Mara/ }).click();
+    await side.getByRole("button", { name: "Message Mara" }).waitFor();
+    assert.deepEqual(await names(), ["Mara", "Nils"]);
   });
 
   await flow("rows keep their places while the mouse is over the list, and glide there when it leaves", "many-runs", async (page) => {

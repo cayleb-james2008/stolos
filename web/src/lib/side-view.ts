@@ -6,8 +6,9 @@ import type { RunState } from "./run-state.ts";
 import { askedOf, pendingAsks, workedFor, workingHelpers } from "./run-view.ts";
 import { duration, ticking } from "./tool-text.ts";
 
-/** How it stands, since when or how long it took, and what its agent said last about what he asked for. */
-export function standsNow(s: RunState, now: number): { how: Standing["how"]; title: string; aside: string; said: string } {
+/** How it stands, since when or how long it took, and what its agent said last about what he asked for. `id`: where in the
+ *  chat it said that. */
+export function standsNow(s: RunState, now: number): { how: Standing["how"]; title: string; aside: string; said: string; id?: string } {
   const end = s.ends[0], works = s.running || workingHelpers(s).length > 0;
   const how = pendingAsks(s).length ? "waits" : works ? "works" : !end ? "new" : end.outcome === "interrupted" ? "stopped" : end.outcome === "failed" ? "failed" : "done";
   const from = s.items.findLastIndex((i) => i.kind === "you" && !i.steer);
@@ -17,7 +18,7 @@ export function standsNow(s: RunState, now: number): { how: Standing["how"]; tit
   return {
     how, title: TITLES[how] + (over && end?.at && how !== "failed" ? " " + clock(end.at) : ""),
     aside: s.running ? ticking(workedFor(s, now)) : over && text?.end?.ms ? "took " + duration(text.end.ms) : "",
-    said: text ? firstWords(text.text) : "",
+    said: text ? firstWords(text.text) : "", id: text?.id,
   };
 }
 

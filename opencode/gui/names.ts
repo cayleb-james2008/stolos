@@ -7,12 +7,15 @@ const READ = /^(?:please\s+)?(?:read|open|see)\s+[`"']?((?:~|\.{1,2})?\/[^\s`"',
 /** Names of pages that say nothing about what is in them. */
 const DULL = /^(readme|page|notes?|index|skill|hand ?offs?|brief|todo|plan|tmp|scratch)$/i
 
-/** "/notes/2026-12-30-shop-audit.md" is "Shop audit"; nothing when the path was cut off. */
+/** "/notes/2026-12-30-shop-audit.md" is "shop audit"; nothing when the path was cut off. */
 function pageName(path: string): string {
   if (path.endsWith("…")) return ""
   const words = path.replace(/\/+$/, "").split("/").pop()!.replace(/\.\w{1,5}$/, "").replace(/^\d{4}-\d\d-\d\d[-_]?|[-_]?\d{4}-\d\d-\d\d$/g, "").replace(/[-_]+/g, " ").trim()
-  return !words || DULL.test(words) ? "" : words[0]!.toUpperCase() + words.slice(1)
+  return DULL.test(words) ? "" : words
 }
+
+/** "make the menu close" is "Make the menu close"; "iPhone" stays. */
+const capital = (words: string): string => (/^[a-z][A-Z]/.test(words) ? words : words.charAt(0).toUpperCase() + words.slice(1))
 
 /** His first words as a name: without the skills he called, and by what the page is about that he had it read. */
 export function chatName(text: string, max = 60): string {
@@ -24,8 +27,7 @@ export function chatName(text: string, max = 60): string {
   const read = READ.exec(words)
   if (read) words = pageName(read[1]!) || words.slice(read[0].length).replace(/^(?:completely |fully )?(?:first|and|then|,)+\s*/i, "")
   words = line(headline(words.trim()).replace(/^[([{]\s*/, ""), max)
-  if (!words && skill) words = skill
-  return words ? words[0]!.toUpperCase() + words.slice(1) : ""
+  return capital(words || skill)
 }
 
 /** A name that is only the beginning of a command: what he said first says more. */

@@ -49,7 +49,7 @@ export function pictureName(path: unknown): string {
 const DATED = /^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w* \d{1,2}|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w*)(?:(?:[^"“]{0,80}?:\s*(?=["“]))|(?:[, ]+\d{1,2}:\d\d(?: [AP]M)?)?(?: \([^)]*\))?:\s*)/
 /** One thing still to do, short enough for one line: without its number, the day it was said, or how it was settled. */
 export function shortTick(text: string): string {
-  let words = plain(text).replace(/^(?:[A-Z]{0,2}\d{1,2}(?:\.\d{1,2})*[.):]?\s+)+/, "")
+  let words = plain(text).replace(/^(?:(?:[A-Z]{1,2}\d{1,2}|\d{1,2}(?:\.\d{1,2})+)[.):]?\s+|\d{1,2}[.)]\s+)+/, "")
   words = words.replace(DATED, "")
   words = words.split(" · ")[0]!.replace(/^["“](.{12,}?)["”].*$/, "$1").replace(/^["“]/, "")
   const cut = /^(.{16,}?)(?::\s| \(|; | – | — |\. )/.exec(words)?.[1] ?? words

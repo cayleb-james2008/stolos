@@ -8,7 +8,7 @@ import path from "node:path";
 import { resolveAdapter } from "../acp/adapters.ts";
 
 export type OcEvent = { type: string; data: any };
-export const AWAY = "OpenCode is not running. Open it, and this chat goes on here too.";
+export const AWAY = "What runs this chat did not start. Try again in a moment. If it stays like this, open OpenCode once.";
 /** What Stolos listens to there. */
 const HEARD = [
   "session.created", "session.renamed", "session.viewed", "session.archived", "session.unarchived", "session.deleted", "session.moved", "session.model.selected",
@@ -99,12 +99,17 @@ export class OpenCodeService {
     }
   }
 
-  /** Starts OpenCode's own background server with its own command, at most once a minute. That command looks for a running
+  /** Its program is on this computer. */
+  get installed(): boolean {
+    return Boolean(this.file && resolveAdapter("opencode", { env: this.env }));
+  }
+
+  /** Starts OpenCode's own background server with its own command, at most once in ten seconds. That command looks for a running
    *  one first. Through his login shell, so the work in it finds the same programs as when he opens OpenCode himself, and
    *  outside Stolos's service, where it would end with every restart of Stolos. False when there is nothing to start. */
   wake(): boolean {
     if (!this.file) return false;
-    if (Date.now() - this.woken < 60_000) return true;
+    if (Date.now() - this.woken < 10_000) return true;
     const found = resolveAdapter("opencode", { env: this.env });
     if (!found) return false;
     this.woken = Date.now();

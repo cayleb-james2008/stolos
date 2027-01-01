@@ -135,7 +135,7 @@ export default function App() {
     const newest = [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
     const named = new URLSearchParams(location.search).get("run");
     if (named) history.replaceState(null, "", location.pathname);
-    const first = newest.find((s) => s.id === (named ?? lastOpen)) ?? newest.find((s) => s.turns > 0) ?? newest[0];
+    const first = newest.find((s) => s.id === (named ?? lastOpen)) ?? newest[0];
     if (first) openRun(first.id);
   }, [state, lastOpen, openRun]);
 

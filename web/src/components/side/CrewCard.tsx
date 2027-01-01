@@ -60,21 +60,27 @@ export function CrewCard({ run, sessionId, selected, onSelect }: { run: RunState
   const helpers = crewOrder(run, selected);
   const stands = standsNow(run, now);
   const step = liveLine(run) ?? (going ? WAITING : "");
+  const { find } = useUi();
+  const line = (
+    <>
+      <RankAvatar name="coordinator" role="coordinator" working={run.running && stands.how === "works"} />
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="flex items-baseline gap-3">
+          <span className={cn("min-w-0 flex-1 truncate font-medium", TONES[stands.how])}>{stands.title}</span>
+          {stands.aside && <span className="nums shrink-0 text-ink-3">{stands.aside}</span>}
+        </span>
+        {stands.said && <span className="line-clamp-4 break-words text-ink-2">{stands.said}</span>}
+        {step && <span className="block truncate text-meta text-ink-3">{step}</span>}
+      </span>
+    </>
+  );
   return (
     <section aria-label="Crew">
       <div className="card p-1.5">
-        {/* Where things stand, not something to click. */}
-        <div className="flex gap-3 px-2.5 py-2">
-          <RankAvatar name="coordinator" role="coordinator" working={run.running && stands.how === "works"} />
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="flex items-baseline gap-3">
-              <span className={cn("min-w-0 flex-1 truncate font-medium", TONES[stands.how])}>{stands.title}</span>
-              {stands.aside && <span className="nums shrink-0 text-ink-3">{stands.aside}</span>}
-            </p>
-            {stands.said && <p className="line-clamp-4 break-words text-ink-2">{stands.said}</p>}
-            {step && <p className="truncate text-meta text-ink-3">{step}</p>}
-          </div>
-        </div>
+        {/* A click brings up what it said last. Before it has said anything there is nothing to press. */}
+        {stands.id && stands.said
+          ? <button type="button" onClick={() => find({ id: stands.id! })} className="row items-start gap-3 px-2.5 py-2">{line}</button>
+          : <div className="flex gap-3 px-2.5 py-2">{line}</div>}
         {helpers.length > 0 && (
           <div className="mt-1 border-t border-hairline pt-1">
             {helpers.length > 1 && <HelperCount helpers={helpers} />}

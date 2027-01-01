@@ -233,26 +233,23 @@ async function unpicked() {
 }
 
 async function coordinator() {
-  await flow("the coordinator's line does not look like a button; the helpers under it, which open, stand on a card", "fix-verified", async (page) => {
+  await flow("the line on how it stands brings up what was said last, and is no button before anything was", "fix-verified", async (page) => {
     await tool(page, "Fleet");
-    // A card is a thing with an edge or a shadow around it: what he takes for something to click.
-    const carded = (what) => what.evaluate((el) => {
-      for (let part = el; part && part.tagName !== "ASIDE"; part = part.parentElement) {
-        const s = getComputedStyle(part);
-        if (s.boxShadow !== "none" || parseFloat(s.borderTopWidth) > 0) return true;
-      }
-      return false;
-    });
-    const line = aside(page).getByText("Coordinator", { exact: true });
+    const crew = aside(page).getByRole("region", { name: "Crew" }), view = page.getByRole("region", { name: "Conversation" });
+    const line = crew.getByRole("button", { name: /^Finished/ });
     await line.waitFor();
-    assert.equal(await carded(line), false, "the coordinator stands on a card and does nothing when clicked");
+    await view.evaluate((el) => (el.scrollTop = 0));
+    await line.click();
+    await page.waitForFunction(() => {
+      const row = [...document.querySelectorAll('[data-row="agent"]')].at(-1).getBoundingClientRect(), box = document.querySelector('[aria-label="Conversation"]').getBoundingClientRect();
+      return row.top < box.bottom && row.bottom > box.top;
+    });
     server.emit("user.message", { text: "Look at the rest too" });
     server.emit("turn.started", { turnId: "k1" });
+    await crew.getByText("Working", { exact: true }).waitFor();
+    assert.equal(await crew.getByRole("button", { name: /^Working/ }).count(), 0, "it has said nothing yet: nothing to press");
     server.emit("helper", { id: "helper_Iris", name: "Iris", role: "scout", task: "Look", state: "working", startedAt: Date.now(), steps: 0 });
-    const helper = aside(page).getByRole("button", { name: /Iris/ });
-    await helper.waitFor();
-    assert.equal(await carded(helper), true);
-    assert.equal(await carded(line), false);
+    await crew.getByRole("button", { name: /Iris/ }).waitFor();
   });
 }
 

@@ -51,7 +51,8 @@ export function checkLines(chat: Chat) {
   return rows.length ? ui.col({ w: "full", gap: 6 }, rows) : null
 }
 
-const MARKS: Record<Other["list"], [string, object]> = { waiting: ["status-warning", {}], working: ["accent", { loop: "blink:1.4:0.25" }], left: ["icon-weak", {}], done: ["status-success", {}] }
+/** One that works has a mark that blinks, as its soldier has in its own panel. */
+const MARKS: Record<Other["list"], [string, object]> = { waiting: ["status-warning", {}], working: ["text-strong", { loop: "blink:1.4:0.25" }], left: ["icon-weak", {}], done: ["status-success", {}] }
 export function others(view: any, rows: Other[], open: (row: Other) => void) {
   if (!rows.length) return null
   const now = Date.now()

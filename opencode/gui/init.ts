@@ -1,4 +1,5 @@
-// Stolos inside OpenCode: a side panel, short lists on the start screen, and under an answer what he said no to and the button "Say what is wrong".
+// Stolos inside OpenCode: a side panel, short lists on the start screen, and under an answer what he said no to and the
+// button "Say what is wrong".
 import plugin from "@opencode/plugin"
 import { createData } from "./data"
 import { homeView } from "./home"
@@ -9,6 +10,8 @@ import { keepUnsent } from "./unsent"
 
 /** So many runs of Stolos can be found from here. */
 const FINDS = 15
+/** As wide as the panel is when he opens it for the first time in a chat. */
+const COLUMN = 400
 
 export default plugin.defineWindow((ctx: any) => {
   const Layout = ctx.GetService("Layout")
@@ -19,7 +22,14 @@ export default plugin.defineWindow((ctx: any) => {
   const fit = (id?: string) => {
     if (!id || sized.Get(id)) return
     sized.Set(id, true)
-    task.delay(0.1, () => Layout.ResizeSide(400))
+    // It has a width only once it is open, and that takes the app a moment.
+    const narrow = (tries: number) =>
+      task.delay(0.1, () => {
+        if (!Layout.RegionOpen(id)) return tries > 0 ? narrow(tries - 1) : undefined
+        Layout.ResizeSide(COLUMN)
+        if (tries > 0 && Math.abs(Layout.SideWidth() - COLUMN) > 20) narrow(tries - 1)
+      })
+    narrow(15)
   }
   ctx.AddPanel({ id: "main", title: "Stolos", icon: "checklist", launcher: true, width: 360, render: steady("panel", panelView(ctx, data)) })
   ctx.AddCommand({

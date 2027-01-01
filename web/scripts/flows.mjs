@@ -121,9 +121,9 @@ try {
     await thumb.waitFor();
     await page.waitForFunction(() => document.querySelector('img[alt="Tool picture"]')?.naturalWidth === 1);
     await thumb.click();
-    await page.getByRole("dialog", { name: "Tool picture" }).waitFor();
+    await page.getByRole("dialog", { name: "Picture" }).waitFor();
     await page.keyboard.press("Escape");
-    await page.getByRole("dialog", { name: "Tool picture" }).waitFor({ state: "detached" });
+    await page.getByRole("dialog", { name: "Picture" }).waitFor({ state: "detached" });
   });
 
   await flow("the panel comes with a crew and stays closed once closed", "big-job", async (page) => {
