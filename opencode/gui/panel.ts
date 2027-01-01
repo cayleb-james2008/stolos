@@ -5,6 +5,16 @@ import type { Data } from "./data"
 
 const SHOWN = 6
 
+/** A view that fails draws nothing this once. The app would leave out for good one that throws. */
+export const steady = (name: string, render: (view: any, props: any) => any) => (view: any, props: any) => {
+  try {
+    return render(view, props)
+  } catch (error) {
+    console.warn(`stolos: ${name} could not be drawn`, String(error))
+    return null
+  }
+}
+
 export const heading = (text: string, aside = "") =>
   ui.row({ w: "full", gap: 8, align: "center" }, [
     ui.text(text, { size: 11, weight: "semibold", color: "text-base" }),

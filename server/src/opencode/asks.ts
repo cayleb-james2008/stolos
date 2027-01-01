@@ -1,4 +1,5 @@
 // What a chat in OpenCode waits for, as the card Stolos asks with, and his answer on the way back.
+import { SKIPPED } from "../../../shared/skipped.ts";
 import type { AskCard, AskOption } from "../run/asks.ts";
 import { clip } from "./steps.ts";
 
@@ -59,8 +60,8 @@ function meant(f: any, text: string): unknown {
 }
 
 /** Takes his answer. What it returns goes to OpenCode; null while a form has more to ask. */
-export function answered(w: Waiting, choice: string, text?: string): { where: string; body: unknown } | null {
-  const at = "/" + w.kind + "/" + encodeURIComponent(w.raw.id) + "/reply";
+export function answered(w: Waiting, choice: string, text?: string): { where: string; body?: unknown; closes?: true } | null {
+  const form = "/" + w.kind + "/" + encodeURIComponent(w.raw.id), at = form + "/reply";
   if (w.kind === "permission") {
     if (choice === "reply") return { where: at, body: { decision: "reject", message: text ?? "" } };
     if (!["once", "always", "reject"].includes(choice)) throw bad("Unknown choice");
@@ -71,6 +72,13 @@ export function answered(w: Waiting, choice: string, text?: string): { where: st
   const option = /^o(\d+)$/.exec(choice);
   const picked = option ? f.options?.[Number(option[1])]?.value : undefined;
   if (choice !== "reply" && choice !== "yes" && choice !== "no" && picked === undefined) throw bad("Unknown choice");
-  w.answers[f.key] = choice === "reply" ? meant(f, text ?? "") : f.type === "boolean" ? choice === "yes" : f.type === "multiselect" ? [picked] : picked;
-  return field(w) ? null : { where: at, body: { answer: w.answers } };
+  w.answers[f.key] = choice === "reply" ? (text === SKIPPED ? SKIPPED : meant(f, text ?? "")) : f.type === "boolean" ? choice === "yes" : f.type === "multiselect" ? [picked] : picked;
+  if (field(w)) return null;
+  // Closed with a word why, the work goes on without it. An answer he never gave would stand there as his.
+  if (Object.values(w.answers).every((a) => a === SKIPPED)) return { where: form + "?message=" + encodeURIComponent(SKIPPED), closes: true };
+  const answer = Object.entries(w.answers).flatMap(([key, a]) => {
+    const type = a === SKIPPED ? w.raw.fields.find((x: any) => x.key === key)?.type : "";
+    return type === "number" || type === "integer" || type === "boolean" ? [] : [[key, type === "multiselect" ? [a] : a]];
+  });
+  return { where: at, body: { answer: Object.fromEntries(answer) } };
 }

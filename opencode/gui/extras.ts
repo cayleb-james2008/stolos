@@ -30,7 +30,8 @@ export function notRight(ctx: any) {
   // Straight into the message box, cursor at the end: he says the rest and sends. No window that can lose his words.
   function ask() {
     const already = Composer.Text().trimEnd()
-    const text = already ? `${already}\nNot right: ` : "Not right: "
+    // Pressed twice, it stands there once.
+    const text = /(^|\n)Not right:$/.test(already) ? `${already} ` : already ? `${already}\nNot right: ` : "Not right: "
     Composer.SetText(text)
     Composer.Focus()
     Composer.SetSelection(text.length, text.length)
@@ -40,7 +41,9 @@ export function notRight(ctx: any) {
     view.Memo("not-right", `${props.messageId}:${props.completed}`, () =>
       props.completed
         ? ui.row({ w: "full", justify: "start", mx: -8 }, [
-            ui.button({ text: "Not right", variant: "ghost", size: "small", onPress: view.Handler(ask) }),
+            ui.row({ px: 8, py: 3, radius: 6, align: "center", cursor: "pointer", role: "button", label: "Not right", hover: "surface-hover", onPress: view.Handler(ask) }, [
+              ui.text("Not right", { size: 12, color: "text-weak" }),
+            ]),
           ])
         : null,
     )

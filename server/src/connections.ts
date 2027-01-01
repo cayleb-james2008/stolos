@@ -180,7 +180,7 @@ export class Connections {
       const signedIn = this.#signedIn();
       return {
         id, name: 'ChatGPT', engine: 'fx', state: signedIn ? 'ready' : 'signed-out',
-        note: signedIn ? undefined : 'Sign in to ChatGPT in fx.', models: strip(await this.#catalog(id)),
+        note: signedIn ? undefined : 'Not signed in. To use it here, run fx login codex in a terminal.', models: strip(await this.#catalog(id)),
         ...(signedIn || resolveAdapter('fx', { env: this.#env }) ? {} : { missing: true }),
       };
     }

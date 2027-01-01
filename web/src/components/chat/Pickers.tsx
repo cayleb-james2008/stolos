@@ -23,6 +23,9 @@ const MODES = [
   { id: "full-access", name: "Whole computer", what: "No limits: it can change anything you can, without asking." },
 ];
 
+/** In a chat of OpenCode the rules he has there decide, and the box of Stolos is not around it. */
+const MODES_THERE = [{ ...MODES[0]!, what: "Works on its own, by the rules you have in OpenCode." }, MODES[1]!];
+
 const TRIGGER = "inline-flex h-8 min-w-0 items-center gap-1 rounded-control px-2 text-meta text-ink-2 transition-colors duration-(--press) hover:bg-track hover:text-ink aria-expanded:bg-track pointer-coarse:h-11";
 
 function quotaPeak(c: ConnectionInfo): number | null {
@@ -105,11 +108,12 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
   const effort = currentEffort(chosen, options);
   const effortOption = options.find((o) => EFFORT_IDS.includes(o.id));
   const efforts = now.model ? now.model.efforts : effortOption?.options?.map((o) => o.value) ?? [];
-  const mode = MODES.find((m) => m.id === chosen?.mode) ?? MODES[0];
 
   // A chat of his OpenCode works by the rules he has there, and goes on with a model from there.
-  const there = Boolean(session?.inOpenCode);
-  const offered = there && session!.turns ? connections.connections.filter((c) => c.id === "opencode") : connections.connections;
+  const there = session ? Boolean(session.inOpenCode) : chosen?.connection === "opencode";
+  const modes = there ? MODES_THERE : MODES;
+  const mode = modes.find((m) => m.id === chosen?.mode) ?? modes[0]!;
+  const offered = there && session?.turns ? connections.connections.filter((c) => c.id === "opencode") : connections.connections;
 
   const chooseModel = (connection: ConnectionId, model: string, nextEffort?: string) => {
     if (!session) return onPending?.({ ...pending, connection, model, effort: nextEffort });
@@ -130,7 +134,7 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
   // The keys for thinking and mode. A key never gives the run the whole computer: that stays a pick in the menu.
   useEffect(() => {
     const step = (e: Event) => {
-      if ((e as CustomEvent).detail === "mode") return there ? undefined : chooseMode(mode.id === "auto" ? "ask" : "auto");
+      if ((e as CustomEvent).detail === "mode") return chooseMode(mode.id === "auto" ? "ask" : "auto");
       if (efforts.length) chooseEffort(efforts[(efforts.indexOf(effort) + 1) % efforts.length]!);
     };
     window.addEventListener(CYCLE, step);
@@ -154,17 +158,17 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
         onConnect={openSettings}
       />
       <MemoryRing sessionId={session?.id ?? null} running={running} />
-      {!there && <Menu id="mode-menu" label={"Mode: " + mode.name} triggerClass={TRIGGER + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
+      <Menu id="mode-menu" label={"Mode: " + mode.name} triggerClass={TRIGGER + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
         {(close) => (
           <div className="w-72">
             {/* At the top, away from the button: the menu opens upward, so this line moves no choice. */}
             {running && <p className="px-2.5 py-1.5 text-xs text-ink-2">From your next message.</p>}
-            {MODES.map((m) => (
+            {modes.map((m) => (
               <Choice key={m.id} name={m.name} what={m.what} on={m.id === mode.id} onPick={() => { close(); chooseMode(m.id); }} />
             ))}
           </div>
         )}
-      </Menu>}
+      </Menu>
     </div>
   );
 });

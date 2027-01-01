@@ -19,7 +19,8 @@ breaks, two writers, a restart in the middle of an answer.
 - **New runs begin there.** Unless the model he picked last is another service's, a new run is an OpenCode chat from its first words.
   One on `fx`, Claude Code or another engine stays in Stolos; OpenCode's start screen lists it and a click opens it in Stolos.
 - **OpenCode does the work, by its own rules.** Its permissions count, also when he types in Stolos. There is no box,
-  no snapshot, no Undo and no result line in such a chat, and the screen does not offer them.
+  no snapshot, no Undo and no result line in such a chat, and the screen does not offer them. “Ask first” is the one thing
+  Stolos adds there: two rules of that chat, in front of anything he forbade, and never one that allows more.
 - **A panel in OpenCode, as a plugin.** `opencode/` shows there what Stolos shows here: what he asked for, who works on
   it, the last check. It reads and never writes.
 

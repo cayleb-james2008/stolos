@@ -78,17 +78,22 @@ export function createChatRoutes({ runs, store, previewFor }: { runs: Runs; stor
       case "cancel":
         if (session.turns) await chats.cancel(id);
         return { ok: true };
-      case "compact":
-        if (session.turns) await chats.compact(id);
+      case "stop-helper":
+        if (typeof body.id !== "string") throw bad("Missing id");
+        await chats.open.crew.stop(id, body.id);
         return { ok: true };
+      case "compact":
+        return { ok: true, failed: session.turns ? await chats.compact(id) : undefined };
       case "seen":
         if (session.turns) await chats.seen(id);
         return { ok: true };
       case "again":
         if (!session.turns) runs.events.broadcast("session.updated", { session: store.updateSession(id, { updatedAt: Date.now() })! }, id);
         return { ok: true };
-      case "attach":
       case "config":
+        if (body.configId === "mode" && typeof body.value === "string") return chats.mode(id, body.value);
+        return { session, configOptions: [] };
+      case "attach":
         return { session, configOptions: [] };
       case "warm":
         return { ok: true };

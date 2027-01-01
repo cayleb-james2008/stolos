@@ -1,8 +1,8 @@
 {
   "name": "stolos-opencode",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
   "exports": { ".": "./server.ts", "./gui-experimental": "./gui/plugin.toml" },
-  "files": ["server.ts", "gui"]
+  "files": ["server.ts", "pages.ts", "gui"]
 }

@@ -32,7 +32,11 @@ const reported = (report = ""): string => {
   return /^.*?[.!?](?=\s|$)/.exec(first)?.[0] ?? first;
 };
 /** What it does this moment, and once it has ended what it found, or else its task. */
-export const helperLine = (h: Helper): string => (h.state === "working" ? helperNow(h) : (h.state === "failed" ? "Could not finish: " : "") + (reported(h.report) || helperTask(h)));
+export const helperLine = (h: Helper): string => {
+  if (h.state === "working") return helperNow(h);
+  const what = reported(h.report) || helperTask(h), stands = ENDED[h.state][2];
+  return !what ? stands : h.state === "failed" ? stands + ": " + what : what;
+};
 /** What it does is one line; what it found may take two. */
 export const lineCut = (h: Helper): string => (h.state === "working" ? "block truncate" : "line-clamp-2 break-words");
 /** The line of a helper that is open: how it stands. Its task is just below. */

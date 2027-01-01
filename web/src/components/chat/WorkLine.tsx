@@ -41,13 +41,15 @@ function Step({ tool }: { tool: ToolState }) {
   );
 }
 
-export const WorkLine = memo(function WorkLine({ item, sessionId }: { item: Work; sessionId: string }) {
+export const WorkLine = memo(function WorkLine({ item, sessionId, over }: { item: Work; sessionId: string; over: boolean }) {
   const [open, setOpen] = useState(false);
+  const text = workSummary(item.steps, item.endedAt - item.startedAt, over);
+  if (!text) return null;
   return (
     <div className="text-meta text-ink-2">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-ml-1 inline-flex min-h-7 max-w-full items-center gap-1 rounded-control pr-2 pl-0.5 text-left transition-colors duration-(--press) hover:text-ink pointer-coarse:min-h-11">
         <ChevronRight className={cn("size-4 shrink-0 text-icon transition-transform duration-(--press)", open && "rotate-90")} aria-hidden="true" />
-        <span className="min-w-0 truncate tabular-nums">{workSummary(item.steps, item.endedAt - item.startedAt)}</span>
+        <span className="min-w-0 truncate tabular-nums">{text}</span>
       </button>
       {item.pictures?.length ? <ToolPictures sessionId={sessionId} names={item.pictures} /> : null}
       <Fold open={open}>{() => <ul className="card mt-1.5 p-1.5">{item.steps.map((t) => <Step key={t.toolCallId} tool={t} />)}</ul>}</Fold>

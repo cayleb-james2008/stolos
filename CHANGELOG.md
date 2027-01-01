@@ -21,14 +21,21 @@ Stolos and OpenCode are two screens on the same chats.
 - **OpenCode may be closed or start again.** The list stays, an open chat loads again by itself, and opening a chat or sending
   starts OpenCode's server.
 - **A panel for OpenCode** ([INSTALL.md](INSTALL.md#5-with-opencode)): what you asked for with ticks, who works on it, the last
-  check, three short lists on the start screen, and “Open in Stolos”. Runs that are in Stolos only are in those lists too.
+  check, three short lists on the start screen, and “Open in Stolos”. Runs that are in Stolos only are in those lists too, and
+  `Ctrl+P` there finds them. The Fleet tab here shows the same ticks and the same last check.
+- **“Ask first” counts in both,** for that one chat and the helpers it sends out. A helper can be stopped by itself.
+- **Search finds what you said** in those chats, not only their names.
 - Such a chat runs in OpenCode, by OpenCode's own permissions and not in the box, so it has no Undo and no result line.
 
 ### Also
 
+- **Dictated text arrives whole.** Programs that type for you on Wayland (`wtype`, which voxtype uses) put letters where Escape
+  or Backspace are, and Chromium dropped the first one and took others away. Stolos writes what was meant.
 - Older messages load by themselves when you scroll up, and the place you read stays where it is.
+- A command that waits for your yes is not called “Ran” yet.
 - `fleet-ide run ID` shows one run in the Stolos window.
 - Files lists what programs keep for themselves, with a dot before the name, after your own files.
+
 ## [0.16.0] — 2027-01-01
 
 A calmer screen that behaves like the chat apps you already know, on the new, smaller Fleet.

@@ -1,4 +1,5 @@
 // Turning a tool card into words a person can read.
+import { withoutFolder } from "../../../opencode/gui/parse.ts";
 import type { ToolState } from "./types.ts";
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -80,7 +81,7 @@ export function stepWords(tool: ToolState, now: boolean): string {
       return verb + (file || "a file");
     }
     case "command":
-      return (now ? "Running " : "Ran ") + (oneLine(commandOf(tool)) || "a command");
+      return (now ? "Running " : "Ran ") + (oneLine(withoutFolder(commandOf(tool))) || "a command");
     case "web":
       return (now ? "Looking up " : "Looked up ") + (oneLine(field(tool.rawInput, ["url", "query"])) || "a page");
     default:
@@ -106,8 +107,9 @@ export function ticking(ms: number): string {
   return m < 60 ? m + ":" + two(s % 60) : Math.floor(m / 60) + ":" + two(m % 60) + ":" + two(s % 60);
 }
 
-/** "Read 4 files, changed 2, ran 3 commands, 38 s" */
-export function workSummary(steps: ToolState[], ms: number): string {
+/** "Read 4 files, changed 2, ran 3 commands, 38 s". While it works (`over` is false) only commands that have ended count:
+ *  one may still wait for his yes. Nothing to tell yet is "". */
+export function workSummary(steps: ToolState[], ms: number, over = true): string {
   const read = new Set<string>();
   const changed = new Set<string>();
   let commands = 0, searches = 0, web = 0, other = 0;
@@ -118,7 +120,9 @@ export function workSummary(steps: ToolState[], ms: number): string {
       // Not while it waits for his yes, and not after a no.
       if (t.status === "completed") changed.add(pathOf(t) || t.toolCallId);
     }
-    else if (kind === "command") commands++;
+    else if (kind === "command") {
+      if (over || t.status === "completed" || t.status === "failed") commands++;
+    }
     else if (kind === "search") searches++;
     else if (kind === "web") web++;
     else other++;
@@ -130,7 +134,7 @@ export function workSummary(steps: ToolState[], ms: number): string {
   if (searches) out.push("searched " + (searches === 1 ? "once" : searches + " times"));
   if (web) out.push("looked up " + plural(web, "page"));
   if (other) out.push(plural(other, "other step"));
-  if (ms >= 1000) out.push(duration(ms));
+  if (out.length && ms >= 1000) out.push(duration(ms));
   const text = out.join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

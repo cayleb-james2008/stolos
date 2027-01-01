@@ -1,4 +1,5 @@
 // The chats of OpenCode he has open here: read when he opens one, and kept up to date while it is among the last few.
+import { lastCheck, ticksFromRunPage } from "../../../opencode/gui/parse.ts";
 import { Crew } from "./crew.ts";
 import { Talk } from "./talk.ts";
 import type { FileStatus, FleetEvent } from "./shapes.ts";
@@ -12,6 +13,8 @@ const LEAST = 20;
 /** A request longer than this is cut there. */
 const PAGE_MAX = 200;
 const REPORTS = 24;
+/** While it works its run page is looked at this often. */
+const PAGE_MS = 5_000;
 const ASIDE = new Set(["system", "synthetic", "skill", "agent-switched", "model-switched", "location-switched"]);
 
 /** Newest first: the place from which on everything belongs to whole requests, or -1. */
@@ -32,6 +35,8 @@ export class OpenChats {
   private send: (ev: FleetEvent) => void;
   private works: (id: string) => boolean;
   private size: (id: string) => number;
+  private pageOf: (id: string) => Promise<string>;
+  private paged = new Map<string, number>();
   private talks = new Map<string, Talk>();
   private past = new Map<string, Past>();
   /** Looks that wait for their moment, and the one look a chat may have under way. */
@@ -40,8 +45,9 @@ export class OpenChats {
   /** How long the last look at each chat took. */
   private took = new Map<string, number>();
 
-  constructor(service: OpenCodeService, given: { send: (ev: FleetEvent) => void; works: (id: string) => boolean; size: (id: string) => number }) {
+  constructor(service: OpenCodeService, given: { send: (ev: FleetEvent) => void; works: (id: string) => boolean; size: (id: string) => number; page: (id: string) => Promise<string> }) {
     this.service = service;
+    this.pageOf = given.page;
     this.send = given.send;
     this.works = given.works;
     this.size = given.size;
@@ -101,9 +107,19 @@ export class OpenChats {
       talk.live(this.send);
       // The repository's own account may take a while, and the steps have said most of it.
       for (const t of talk.turns.slice(-3)) void this.changed(talk, t.id).catch(() => {});
+      this.stands(talk, [...page.messages].reverse());
       this.keep(id, talk, page.past);
       return talk;
     });
+  }
+
+  /** What the panel in OpenCode shows too: the boxes of its run page, and the last check it ran. `newest` comes first. */
+  private stands(talk: Talk, newest: any[]): void {
+    const check = lastCheck(newest), id = talk.sessionId;
+    if (check) talk.checked(check);
+    if (talk.working && Date.now() - (this.paged.get(id) ?? 0) < PAGE_MS) return;
+    this.paged.set(id, Date.now());
+    void this.pageOf(id).then((text) => talk.page(ticksFromRunPage(text))).catch(() => {});
   }
 
   /** The requests before the ones that are shown. */
@@ -175,9 +191,12 @@ export class OpenChats {
     const talk = this.talks.get(id);
     if (!talk) return;
     if (messageId && talk.knows(messageId)) {
-      talk.take([(await this.service.call("GET", "session/" + id + "/message/" + messageId)).data]);
-      return;
+      const one = [(await this.service.call("GET", "session/" + id + "/message/" + messageId)).data];
+      talk.take(one);
+      return this.stands(talk, one);
     }
+    // What waits is read before what was said: words on their way from one to the other are then in both, never in neither.
+    const waiting = this.works(id) || talk.waiting ? (await this.service.call("GET", "session/" + id + "/inbox")).data : [];
     const got: any[] = [];
     let cursor: string | null = null;
     do {
@@ -187,11 +206,12 @@ export class OpenChats {
     } while (cursor && got.length < PAGE_MAX && !got.some((m) => talk.knows(m.id)) && talk.log.length);
     const until = talk.until ? got.findIndex((m) => m.id === talk.until) : -1;
     if (until >= 0) got.splice(0, until + 1);
-    const waiting = this.works(id) ? (await this.service.call("GET", "session/" + id + "/inbox")).data : [];
     const turn = talk.turns.at(-1)?.id;
     talk.waits(waiting);
-    talk.take(got.reverse());
+    this.stands(talk, got);
+    talk.take([...got].reverse());
     talk.settle();
+    if (this.works(id)) talk.goes(got[0]);
     const ended = talk.turns.filter((t) => t.id === turn || !turn).at(-1);
     if (ended && !talk.working) void this.changed(talk, ended.id).catch(() => {});
   }

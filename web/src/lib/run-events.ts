@@ -27,15 +27,15 @@ function notice(s: RunState, ev: FleetEvent, text: string, tone: "info" | "warn"
   if (text && !(last?.kind === "notice" && last.text === text)) push(s, { kind: "notice", id: "n" + ev.seq, text, tone, ...(about ? { about } : {}) });
 }
 
-/** One card per turn holds its helpers, in the order they set out. */
-function putHelper(s: RunState, h: Helper): void {
+/** One card per turn holds its helpers, in the order they set out. `turn`: the one that sent it out, when that is known. */
+function putHelper(s: RunState, h: Helper, turn = s.turnId): void {
   s.helpers[h.id] = h;
-  const id = "f" + s.turnId;
+  const id = "f" + turn;
   // One that works on after its answer stays on the card it set out from.
   const old = h.background ? s.items.findLastIndex((i) => i.kind === "fleet" && i.helpers.some((x) => x.id === h.id)) : -1;
   const at = old >= 0 ? old : lastIndex(s.items, id);
   const item = s.items[at];
-  if (item?.kind !== "fleet") return push(s, { kind: "fleet", id, turnId: s.turnId, helpers: [h] });
+  if (item?.kind !== "fleet") return push(s, { kind: "fleet", id, turnId: turn, helpers: [h] });
   const known = item.helpers.some((x) => x.id === h.id);
   s.items[at] = { ...item, helpers: known ? item.helpers.map((x) => (x.id === h.id ? h : x)) : [...item.helpers, h] };
 }
@@ -46,6 +46,8 @@ function answered(s: RunState, at: number, d: any): void {
     const item = s.items[i]!;
     if (item.kind === "you" && !item.steer) return;
     if (item.kind !== "agent") continue;
+    // Said before this turn: it ended without a word.
+    if (item.end) return;
     // From the message these words answer: one he added counts from when the agent took it in, if all of them came after.
     const asked = s.items.slice(0, i).findLast((x) => x.kind === "you" && (!x.steer || x.takenAt));
     const from = (asked?.kind === "you" && asked.takenAt) || s.turnStartedAt;
@@ -165,13 +167,18 @@ const handlers: Record<string, Handler> = {
 
   plan: (s, _ev, d) => {
     s.plan = Array.isArray(d.steps) ? d.steps : oldPlan(d.entries);
+    s.asked = Boolean(d.asked);
   },
 
   helper: (s, ev, d) => {
     if (!d.id) return;
-    const next = d as Helper;
+    const { turnId, ...next } = d as Helper & { turnId?: string };
     const known = s.helpers[d.id];
-    putHelper(s, { ...known, ...next, startedAt: next.startedAt ?? known?.startedAt ?? ev.at });
+    putHelper(s, { ...known, ...next, startedAt: next.startedAt ?? known?.startedAt ?? ev.at }, turnId);
+  },
+
+  "last.check": (s, _ev, d) => {
+    s.lastCheck = { command: String(d.command ?? ""), verdict: d.verdict, detail: String(d.detail ?? "") };
   },
 
   ask: (s, _ev, d) => {

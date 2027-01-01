@@ -1,12 +1,16 @@
 // The chats he has in OpenCode, in Stolos too. They live in OpenCode: Stolos lists them, shows them and passes on what he
 // says and picks, so the two always hold the same.
 import { toHelper } from "../../../shared/to-helper.ts";
+import type { RunSearchResult } from "../run-search.ts";
 import type { PromptImage, SessionRec } from "../types.ts";
 import { ChatList } from "./list.ts";
+import { withMode } from "./rules.ts";
 import { chatId, modelOf } from "./shapes.ts";
 import { oneLine } from "./steps.ts";
 
 const no = (message: string, status = 400) => Object.assign(new Error(message), { status });
+/** Summing up a long chat takes its model a while. */
+const SUM_MS = 240_000;
 
 export class Chats extends ChatList {
   /** A new run goes to OpenCode, unless the models he picked last are another service's. */
@@ -47,7 +51,8 @@ export class Chats extends ChatList {
     const folder = this.store.getProject(session.projectId)?.path;
     if (!folder) throw no("Unknown project", 404);
     const model = modelOf(session.model, this.offer.effort(session.model, session.effort));
-    await this.service.call("POST", "session", { id: session.id, location: { directory: folder }, ...(model ? { model } : {}) });
+    const permissions = withMode(null, session.mode === "ask");
+    await this.service.call("POST", "session", { id: session.id, location: { directory: folder }, ...(model ? { model } : {}), ...(permissions ? { permissions } : {}) });
     const named = this.store.updateSession(session.id, { turns: 1, status: "running", updatedAt: Date.now(), ...(session.titleLocked ? {} : { title: oneLine(text, 60) || session.title }) })!;
     this.open.fresh(session.id);
     this.events.broadcast("session.updated", { session: named }, session.id);
@@ -96,13 +101,50 @@ export class Chats extends ChatList {
     this.gone(id, true);
   }
 
+  /** OpenCode takes the order at once and says later how it went; this waits for that. Why it failed, if it did: the chat
+   *  has a line about it too. */
+  async compact(id: string): Promise<string | undefined> {
+    await this.needed();
+    let late: NodeJS.Timeout | undefined;
+    const over = new Promise<string | undefined>((done, fail) => {
+      this.summing.set(id, done);
+      late = setTimeout(() => fail(no("OpenCode has not finished it yet", 504)), SUM_MS);
+    });
+    try {
+      return (await Promise.all([over, this.service.call("POST", "session/" + id + "/compact", {})]))[0];
+    } finally {
+      clearTimeout(late);
+      this.summing.delete(id);
+    }
+  }
+
+  /** How much it may do without asking. OpenCode keeps that with the chat, so it counts in both windows. */
+  async mode(id: string, mode: string) {
+    if (mode !== "auto" && mode !== "ask") throw no("A chat in OpenCode works by the rules you have there, or asks first.");
+    const session = this.store.getSession(id)!;
+    if (session.turns) {
+      await this.needed();
+      const { permissions } = (await this.service.call("GET", "session/" + id)).data;
+      await this.service.call("PATCH", "session/" + id, { permissions: withMode(permissions, mode === "ask") });
+    }
+    const now = this.store.updateSession(id, { mode })!;
+    this.events.broadcast("session.updated", { session: now }, id);
+    return { session: now, configOptions: [] };
+  }
+
+  /** The places where he said this in his chats there, the newest chat first. None while OpenCode is closed. */
+  async find(query: string, limit: number): Promise<RunSearchResult[]> {
+    const chats = this.here && query ? this.store.listSessions().filter((s) => s.inOpenCode && s.turns) : [];
+    return this.words.find(query, chats.sort((a, b) => b.updatedAt - a.updatedAt), limit);
+  }
+
   async seen(id: string): Promise<void> {
     const idle = this.rest.get(id);
     if (!idle || !this.here) return;
     await this.service.call("POST", "session/" + id + "/view", { idle });
     this.row(id);
   }
-  cancel = (id: string) => this.service.call("POST", "session/" + id + "/interrupt", {});
-  compact = (id: string) => this.service.call("POST", "session/" + id + "/compact", {}, 120_000);
+  /** As OpenCode's own button: what he has added and it had not taken in yet goes on as his next request. */
+  cancel = (id: string) => this.service.call("POST", "session/" + id + "/interrupt?resume=true", {});
   takeBack = (id: string, add: string) => this.service.call("DELETE", "session/" + id + "/inbox/" + encodeURIComponent(add));
 }

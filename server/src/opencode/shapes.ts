@@ -7,8 +7,9 @@ export type FileStatus = { file: string; patch?: string; additions?: number; del
 export type Helper = {
   id: string; name: string; role: string; task: string; state: "working" | "done" | "failed" | "stopped";
   startedAt: number; endedAt?: number; doing?: string; report?: string; steps: number; ran?: string;
-  /** Here it may work on after the answer that sent it out. */
+  /** Here it may work on after the answer that sent it out, and be stopped by itself. */
   background: true;
+  stops: true;
 };
 /** An id as OpenCode makes them: the newest sorts first. */
 export function chatId(now = Date.now()): string {

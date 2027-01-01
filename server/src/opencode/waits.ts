@@ -50,7 +50,7 @@ export class Waits {
     this.moved(chat);
   }
   private card(talk: Talk | undefined, w: Open): void {
-    talk?.ask(askId(w), cardOf(w, w.by));
+    talk?.ask(askId(w), cardOf(w, w.by), w.raw.metadata?.tool?.id);
   }
 
   done(request: string, how: Done): void {
@@ -74,7 +74,7 @@ export class Waits {
     if (!w) throw Object.assign(new Error("That question is already settled"), { status: 409 });
     const tried: Waiting = { ...w, answers: { ...w.answers } };
     const out = answered(tried, choice, text);
-    if (out) await this.service.call("POST", "session/" + w.at + out.where, out.body);
+    if (out) await this.service.call(out.closes ? "DELETE" : "POST", "session/" + w.at + out.where, out.body);
     const talk = this.open.get(chat);
     talk?.askDone(ask, { choice, text, by: "you" });
     w.answers = tried.answers;

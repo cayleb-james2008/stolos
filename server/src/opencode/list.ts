@@ -1,15 +1,22 @@
 // Which chats he has in OpenCode and what happens in them. Only their rows in the list are kept here.
+import path from "node:path";
+import { createPages } from "../../../opencode/pages.ts";
 import type { Model } from "../model-catalog.ts";
 import type { Events } from "../run/events.ts";
 import type { Store } from "../store.ts";
 import type { SessionRec } from "../types.ts";
+import { resolveVaultPath } from "../vault-path.ts";
 import { ChatFolders } from "./folders.ts";
 import { Models } from "./models.ts";
 import { OpenChats } from "./open.ts";
+import { asksFirst } from "./rules.ts";
 import { AWAY, type OcEvent, type OpenCodeService } from "./service.ts";
 import { modelKey } from "./shapes.ts";
+import { oneLine } from "./steps.ts";
 import type { Talk } from "./talk.ts";
+import { Tops } from "./tops.ts";
 import { Waits } from "./waits.ts";
+import { Words } from "./words.ts";
 
 const DAY = 86_400_000;
 /** So long a chat stays in the list after the last thing that happened in it. */
@@ -19,7 +26,8 @@ const UNOPENED = 2 * DAY;
 const WAKE_MS = 20_000;
 const AT_ONCE = new Set(["session.inbox.enqueued", "session.inbox.delivered", "session.inbox.cancelled", "session.execution.started", "session.step.started"]);
 const ENDS: Record<string, string> = { "session.execution.succeeded": "end_turn", "session.execution.failed": "error", "session.execution.interrupted": "cancelled" };
-const IN_THE_ROW = /^session\.(created|renamed|viewed|unarchived|moved|model|execution)|^(permission|form)\./;
+const IN_THE_ROW = /^session\.(created|renamed|viewed|unarchived|moved|model|permissions|execution)|^(permission|form)\./;
+const NO_NAME = "New chat";
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms).unref());
 
@@ -33,10 +41,11 @@ export class ChatList {
   protected service: OpenCodeService;
   protected offer: Models;
   protected waits: Waits;
+  protected words: Words;
+  private tops: Tops;
   private working = new Set<string>();
-  /** The helpers at work, by the chat they work for, and which chat that is for each one. */
-  private crews = new Map<string, Set<string>>();
-  private tops = new Map<string, string>();
+  /** The chats that are being summed up on his word. Called with the reason when that fails. */
+  protected summing = new Map<string, (failed?: string) => void>();
   /** When each chat last came to rest: that is what he has seen once he opens it. */
   protected rest = new Map<string, number>();
   /** The ones he has looked at, which a program's own chats are not. */
@@ -52,7 +61,10 @@ export class ChatList {
     this.service = service;
     this.folders = new ChatFolders(store);
     this.offer = new Models(service);
-    this.open = new OpenChats(service, { send: (ev) => events.pass(ev), works: (id) => this.working.has(id), size: (id) => this.offer.size(store.getSession(id)?.model) });
+    this.words = new Words(service);
+    this.tops = new Tops(service, (id) => this.working.has(id));
+    const page = createPages(() => path.join(resolveVaultPath(store.state.settings?.vaultPath).path, "runs"));
+    this.open = new OpenChats(service, { send: (ev) => events.pass(ev), works: (id) => this.working.has(id), size: (id) => this.offer.size(store.getSession(id)?.model), page });
     this.waits = new Waits(service, this.open, (id) => this.row(id));
     // How they stood when Stolos last ran says nothing now.
     for (const s of store.state.sessions) if (s.inOpenCode) s.status = "idle";
@@ -105,12 +117,12 @@ export class ChatList {
     const [active, recs] = await Promise.all([this.service.call("GET", "session/active"), this.recent()]);
     this.working = new Set(Object.keys(active.data));
     this.waits.clear();
-    this.crews.clear();
-    await Promise.all([...this.working].map(async (id) => {
-      const top = await this.top(id);
-      if (top !== id) this.crew(top, id);
+    this.tops.clear();
+    await Promise.all([...[...this.working].map(async (id) => {
+      const top = await this.tops.of(id);
+      if (top !== id) this.tops.note(top, id);
       await this.waits.read(top, id);
-    }).map((one) => one.catch(() => {})));
+    }), ...recs.filter((rec) => !rec.title && this.his(rec)).map((rec) => this.words.first(rec.id))].map((one) => one.catch(() => {})));
     const listed = new Set<string>();
     for (const rec of recs) if (this.his(rec) && this.put(rec, false)) listed.add(rec.id);
     for (const s of this.store.listSessions()) {
@@ -140,22 +152,6 @@ export class ChatList {
     if (this.here) await this.all();
   }
 
-  /** The chat itself, or for a helper's the one it works for. */
-  private async top(id: string): Promise<string> {
-    const known = this.tops.get(id);
-    if (known) return known;
-    const rec = (await this.service.call("GET", "session/" + id)).data;
-    const top = rec.parentID ? await this.top(rec.parentID) : id;
-    this.tops.set(id, top);
-    return top;
-  }
-  private crew(top: string, helper: string): void {
-    const crew = this.crews.get(top) ?? new Set<string>();
-    if (this.working.has(helper)) crew.add(helper);
-    else crew.delete(helper);
-    this.crews.set(top, crew);
-  }
-
   private his(rec: any): boolean {
     if (rec.parentID || rec.time.archived || !rec.time.busy) return false;
     return Boolean(rec.time.viewed) || this.working.has(rec.id) || Boolean(this.store.getSession(rec.id)?.mine) || Date.now() - rec.time.updated < UNOPENED;
@@ -173,12 +169,14 @@ export class ChatList {
     const t = rec.time, works = this.working.has(rec.id), model = modelKey(rec.model) ?? before?.model ?? this.offer.usual;
     if (t.idle) this.rest.set(rec.id, t.idle);
     if (t.viewed || before?.mine) this.opened.add(rec.id);
-    const unseen = !works && Boolean(t.idle) && t.idle > (t.viewed ?? 0) && this.opened.has(rec.id);
+    // The same chats as OpenCode marks: over, and not looked at since.
+    const unseen = !works && Boolean(t.idle) && t.idle > (t.viewed ?? 0);
+    const named = before?.title === NO_NAME ? "" : before?.title;
     const effort = rec.model ? (rec.model.variant === "default" ? "" : rec.model.variant) : before?.effort;
     const session: SessionRec = {
-      id: rec.id, projectId: project.id, fxSessionId: null, engine: "opencode", connection: "opencode", inOpenCode: true, mode: "auto",
-      title: rec.title || before?.title || "New chat", createdAt: t.created, updatedAt: Math.max(t.created, t.busy ?? 0, t.idle ?? 0), turns: 1,
-      status: this.waits.has(rec.id) ? "attention" : works || this.crews.get(rec.id)?.size ? "running" : rec.outcome === "failed" && unseen ? "error" : "idle",
+      id: rec.id, projectId: project.id, fxSessionId: null, engine: "opencode", connection: "opencode", inOpenCode: true, mode: asksFirst(rec.permissions) ? "ask" : "auto",
+      title: rec.title || named || oneLine(this.words.begun(rec.id), 60) || NO_NAME, createdAt: t.created, updatedAt: Math.max(t.created, t.busy ?? 0, t.idle ?? 0), turns: 1,
+      status: this.waits.has(rec.id) ? "attention" : works || this.tops.busy(rec.id) ? "running" : rec.outcome === "failed" && unseen ? "error" : "idle",
       ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(unseen ? { unseen } : {}), ...(before?.mine ? { mine: true } : {}), ...(project.noProject ? { noProject: true } : {}),
     };
     if (before && JSON.stringify(before) === JSON.stringify(session)) return true;
@@ -196,10 +194,13 @@ export class ChatList {
         const rec = (await this.service.call("GET", "session/" + id)).data;
         if (rec.parentID) {
           await this.open.crew.moved(rec);
-          const top = await this.top(id);
-          this.crew(top, id);
-          this.row(top);
-        } else if (this.his(rec)) this.put(rec);
+          const top = await this.tops.of(id);
+          this.tops.note(top, id);
+          return this.row(top);
+        }
+        if (!this.his(rec)) return;
+        if (!rec.title) await this.words.first(id).catch(() => {});
+        this.put(rec);
       })().catch(() => {});
     }, 120));
   }
@@ -230,10 +231,12 @@ export class ChatList {
     else if (end) {
       this.working.delete(id);
       this.waits.over(id);
-    } else if (type === "permission.asked" || type === "form.created") void this.top(id).then((top) => this.waits.add(top, id, d.form ? "form" : "permission", d.form ?? d)).catch(() => {});
+    } else if (type === "permission.asked" || type === "form.created") void this.tops.of(id).then((top) => this.waits.add(top, id, d.form ? "form" : "permission", d.form ?? d)).catch(() => {});
     else if (type === "permission.replied") this.waits.done(d.requestID, { choice: d.reply, by: "you" });
     else if (type === "form.replied") this.waits.done(d.id, { choice: "reply", text: Object.values(d.answer ?? {}).flat().join(", "), by: "you" });
-    else if (type === "form.cancelled") this.waits.done(d.id, {});
+    else if (type === "form.cancelled") this.waits.done(d.id, { by: "you" });
+    else if (type === "session.compaction.ended") this.summing.get(id)?.();
+    else if (type === "session.compaction.failed") this.summing.get(id)?.(d.error?.message || "no reason given");
     else if (type === "session.tool.called") this.open.crew.stepped(id, d.input);
     this.open.look(id, d.assistantMessageID, AT_ONCE.has(type) ? 0 : 150);
     if (end) this.open.ended(id, end, d.error?.message);

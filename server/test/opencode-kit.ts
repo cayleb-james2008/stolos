@@ -35,7 +35,9 @@ export class FakeOpenCode {
   chats = new Map<string, Chat>();
   active = new Set<string>();
   /** Everything that was asked of it, except looking. */
-  got: { method: string; at: string; body: any }[] = [];
+  got: { method: string; at: string; body: any; why?: string }[] = [];
+  /** What comes of summing up a chat. */
+  sums: "completed" | "failed" = "completed";
   models = [
     { id: "big", providerID: "plan", name: "Big One", type: "chat", variants: [{ id: "low" }, { id: "max" }], limit: { context: 1000, output: 100 }, capabilities: { input: ["text", "image"] }, cost: [{ input: 1, output: 1 }] },
     { id: "a/small", providerID: "shop", name: "Small One", type: "chat", variants: [], limit: { context: 500 }, capabilities: { input: ["text"] }, cost: [] },
@@ -120,7 +122,7 @@ export class FakeOpenCode {
   }
 
   /** One answer: words as they are written, then its steps. */
-  async writes(id: string, text: string, tools: { name: string; input?: object; text?: string; metadata?: object }[] = []): Promise<void> {
+  async writes(id: string, text: string, tools: { name: string; id?: string; input?: object; text?: string; metadata?: object }[] = []): Promise<void> {
     const m = this.keep(id, { type: "assistant", model: this.chats.get(id)!.rec.model, content: [] });
     const say = (type: string, more: object = {}) => this.tell("session." + type, { sessionID: id, assistantMessageID: m.id, ...more });
     say("step.started");
@@ -132,7 +134,7 @@ export class FakeOpenCode {
       say("text.ended", { ordinal: 0, text });
     }
     for (const tool of tools) {
-      const part: any = { type: "tool", id: this.id("call"), name: tool.name, state: { status: "running", input: tool.input ?? {} }, time: { created: Date.now() } };
+      const part: any = { type: "tool", id: tool.id ?? this.id("call"), name: tool.name, state: { status: "running", input: tool.input ?? {} }, time: { created: Date.now() } };
       m.content.push(part);
       say("tool.called", { callID: part.id, input: part.state.input });
       await pause(20);
@@ -153,6 +155,13 @@ export class FakeOpenCode {
     await pause(25);
     this.keep(id, { type: "idle", outcome, ...(error ? { error: { message: error } } : {}) });
     chat.rec.time.idle = chat.rec.time.updated = Date.now();
+  }
+  /** His Stop, as the button in OpenCode does it: what waits goes on as the next request. */
+  async stops(id: string): Promise<void> {
+    await this.rests(id, "interrupted");
+    if (!this.chats.get(id)!.inbox.length) return;
+    this.works(id);
+    this.takes(id);
   }
   asks(id: string, kind: "permission" | "form", raw: any): void {
     const one = { id: this.id(kind), sessionID: id, ...raw };
@@ -175,7 +184,7 @@ export class FakeOpenCode {
     let said = "";
     for await (const part of req) said += part;
     const body = said ? JSON.parse(said) : undefined, method = req.method!;
-    if (method !== "GET") this.got.push({ method, at: [id, what, which, ...more].filter(Boolean).join("/"), body });
+    if (method !== "GET") this.got.push({ method, at: [id, what, which, ...more].filter(Boolean).join("/"), body, ...(url.searchParams.has("message") ? { why: url.searchParams.get("message")! } : {}) });
     if (kind === "model") return send(200, { data: id === "default" ? (this.models[0] ?? null) : this.models });
     if (kind === "provider") return send(200, { data: [{ id: "plan", name: "My Plan" }, { id: "shop", name: "The Shop" }] });
     if (!id && method === "GET") {
@@ -183,7 +192,10 @@ export class FakeOpenCode {
       const all = [...this.chats.values()].map((c) => c.rec).filter((r) => (parent === "null" ? !r.parentID : r.parentID === parent)).sort((a, b) => b.time.updated - a.time.updated);
       return send(200, { data: all, cursor: {} });
     }
-    if (!id) return send(200, { data: this.chats.get(this.chat(body.location.directory, { id: body.id, title: "", model: body.model }))!.rec });
+    if (!id) {
+      const { rec } = this.chats.get(this.chat(body.location.directory, { id: body.id, title: "", model: body.model }))!;
+      return send(200, { data: Object.assign(rec, body.permissions ? { permissions: body.permissions } : {}) });
+    }
     if (id === "active") return send(200, { data: Object.fromEntries([...this.active].map((a) => [a, { type: "running" }])) });
     const chat = this.chats.get(id);
     if (!chat) return send(404, { message: "Session not found: " + id });
@@ -192,12 +204,13 @@ export class FakeOpenCode {
       if (method === "DELETE") this.chats.delete(id);
       else Object.assign(chat.rec, body);
       send(204);
-      return this.tell(method === "DELETE" ? "session.deleted" : "session.renamed", { sessionID: id });
+      return this.tell(method === "DELETE" ? "session.deleted" : "permissions" in body ? "session.permissions" : "session.renamed", { sessionID: id });
     }
     if (what === "message" && which) return send(200, { data: chat.messages.find((m) => m.id === which) });
     if (what === "message") {
       const [from, size] = (url.searchParams.get("cursor") ?? "0," + url.searchParams.get("limit")).split(",").map(Number) as [number, number];
-      const all = [...chat.messages].reverse();
+      const kind = url.searchParams.get("type"), all = chat.messages.filter((m) => !kind || m.type === kind);
+      if (url.searchParams.get("order") !== "asc") all.reverse();
       return send(200, { data: all.slice(from, from + size), cursor: from + size < all.length ? { next: from + size + "," + size } : {} });
     }
     if (what === "diff") return send(200, { data: [] });
@@ -206,12 +219,16 @@ export class FakeOpenCode {
     if (what === "prompt") {
       this.says(id, body.text, body.files?.map((f: any) => ({ mime: /^data:([^;]+)/.exec(f.uri)![1], data: f.uri.split(",")[1], name: f.name })));
       this.onPrompt(id, body.text);
-    } else if (what === "interrupt") await this.rests(id, "interrupted");
+    } else if (what === "interrupt") await (url.searchParams.get("resume") === "true" ? this.stops(id) : this.rests(id, "interrupted"));
+    else if (what === "compact") {
+      this.keep(id, { type: "compaction", status: this.sums, reason: "manual", ...(this.sums === "failed" ? { error: { message: "Compaction produced no summary" } } : { summary: "s" }) });
+      this.tell("session.compaction." + (this.sums === "failed" ? "failed" : "ended"), { sessionID: id, ...(this.sums === "failed" ? { error: { message: "Compaction produced no summary" } } : {}) });
+    }
     else if (what === "model") (chat.rec.model = body.model, this.tell("session.model.selected", { sessionID: id }));
     else if (what === "view") (chat.rec.time.viewed = body.idle, this.tell("session.viewed", { sessionID: id }));
     else if (what === "inbox") (chat.inbox = chat.inbox.filter((i) => i.id !== which), this.tell("session.inbox.cancelled", { sessionID: id }));
     else if (what === "permission") (chat.permission = [], this.tell("permission.replied", { sessionID: id, requestID: which, reply: body.decision }));
-    else if (what === "form") (chat.form = [], this.tell("form.replied", { sessionID: id, id: which, answer: body.answer }));
+    else if (what === "form") (chat.form = [], method === "DELETE" ? this.tell("form.cancelled", { sessionID: id, id: which }) : this.tell("form.replied", { sessionID: id, id: which, answer: body.answer }));
   }
 }
 

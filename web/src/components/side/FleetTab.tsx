@@ -1,10 +1,12 @@
-// What waits for him, how far the plan is, the crew roster with model chips, and live swarm board posts.
-import { Check, GitBranch } from "lucide-react";
+// What waits for him, how far the plan is, the crew roster with model chips, the last check, and live swarm board posts.
+import { useState } from "react";
+import { Check } from "lucide-react";
 import { AskCard } from "@/components/chat/AskCard";
 import { HelperEnd, helperLine, helperStands, lineCut } from "@/components/chat/FleetCard";
 import { inferRank, RANK_META, RankAvatar, type AgentRank } from "@/components/avatar/RankAvatar";
 import { Badge } from "@/components/ui/Badge";
 import { Fold } from "@/components/ui/Fold";
+import { Button } from "@/components/ui/Button";
 import { Blocks, Chase } from "@/components/ui/Mark";
 import { timeAgo } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
@@ -12,32 +14,57 @@ import { crewName } from "@/lib/people";
 import { crewOrder, goal, liveLine, pendingAsks, planDone, WAITING, workingHelpers } from "@/lib/run-view";
 import { ticking } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
-import type { Helper, PlanStep, SwarmPost } from "@/lib/types";
+import type { Helper, LastCheck, PlanStep, SwarmPost } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { HelperDetail } from "./HelperDetail.tsx";
 
+/** A longer one shows what is still to do first, and only so much of it. */
+const LONG_PLAN = 10;
+const AT_FIRST = 6;
+
 function PlanCard({ run }: { run: RunState }) {
   const { plan } = run;
+  const [all, setAll] = useState(false);
+  const long = plan.length > LONG_PLAN;
+  const steps = long ? [...plan.filter((p) => p.state !== "done"), ...plan.filter((p) => p.state === "done")].slice(0, all ? undefined : AT_FIRST) : plan;
   const over = !run.running && !workingHelpers(run).length;
   return (
     <section aria-label="Plan" className="card space-y-3 p-4">
       <div className="flex items-baseline gap-3">
-        <h3 className="line-clamp-2 min-w-0 flex-1 font-medium break-words">{goal(run) || "Plan"}</h3>
+        <h3 className="line-clamp-2 min-w-0 flex-1 font-medium break-words">{run.asked ? "What you asked for" : goal(run) || "Plan"}</h3>
         <span className="nums shrink-0 text-ink-3">{planDone(plan)}/{plan.length}</span>
       </div>
       <Blocks plan={plan} over={over} />
       <ol className="space-y-2">
-        {plan.map((step, i) => (
+        {steps.map((step, i) => (
           <li key={i} className="flex items-start gap-2.5">
             <span className="grid h-5 w-4 shrink-0 place-items-center">
               {step.state === "done" ? <Check className="size-4 text-good" role="img" aria-label="Done" />
                 : step.state === "doing" && !over ? <Chase label="Doing" />
                 : <span role="img" aria-label="To do" className="size-2 rounded-[2px] border border-icon" />}
             </span>
-            <span className={cn("min-w-0 break-words", step.state === "done" ? "text-ink-2" : step.state === "todo" && "text-ink-3")}>{step.text}</span>
+            <span className={cn("min-w-0 break-words", long && (all ? "line-clamp-6" : "line-clamp-2"), step.state === "done" ? "text-ink-2" : step.state === "todo" && "text-ink-3")}>{step.text}</span>
           </li>
         ))}
       </ol>
+      {long && <Button variant="ghost" size="sm" onClick={() => setAll(!all)} className="-ml-2">{all ? "Show fewer" : "Show all " + plan.length}</Button>}
+    </section>
+  );
+}
+
+const WENT = { passed: ["Passed", "text-good"], failed: ["Failed", "text-bad"], running: ["Still running", "text-ink-2"], ran: ["Ran", "text-ink-2"] } as const;
+
+/** What a chat in OpenCode last tried, as the panel there shows it. */
+function CheckCard({ check }: { check: LastCheck }) {
+  const [word, color] = WENT[check.verdict] ?? WENT.ran;
+  return (
+    <section aria-label="Last check" className="card space-y-1 p-4">
+      <div className="flex items-baseline gap-3">
+        <h3 className="min-w-0 flex-1 font-medium">Last check</h3>
+        <span className={"shrink-0 font-medium " + color}>{word}</span>
+      </div>
+      {check.detail && <p className="line-clamp-2 text-meta break-words text-ink-2">{check.detail}</p>}
+      <p className="truncate font-mono text-xs text-ink-3" title={check.command}>{check.command}</p>
     </section>
   );
 }
@@ -160,6 +187,7 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
           </div>
         ))}</div>}
       </section>
+      {run.lastCheck && <CheckCard check={run.lastCheck} />}
       {run.swarmPosts.length > 0 && <SwarmBoardCard posts={run.swarmPosts} />}
       {!run.running && !helpers.length && !run.swarmPosts.length && (
         <p className="px-2 text-meta text-ink-3">One agent was enough for this. A bigger job gets a crew.</p>

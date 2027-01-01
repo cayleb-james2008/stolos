@@ -141,7 +141,9 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
         const raw = url.searchParams.get("limit");
         const limit = raw === null ? undefined : Number(raw);
         if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > MAX_RUN_SEARCH_LIMIT)) return sendJson(res, 400, { error: "Bad limit" });
-        return sendJson(res, 200, searchRuns(store, parsed.query, { limit }));
+        const found = searchRuns(store, parsed.query, { limit });
+        const there = (await runs.chats?.find(parsed.query, limit ?? MAX_RUN_SEARCH_LIMIT)) ?? [];
+        return sendJson(res, 200, { ...found, results: [...found.results, ...there].sort((a, b) => b.at - a.at).slice(0, limit ?? MAX_RUN_SEARCH_LIMIT) });
       }
 
       if (pathname === "/api/fs/list" && method === "GET") return sendJson(res, ...listFolders(url.searchParams.get("path") || "~"));

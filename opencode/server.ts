@@ -2,10 +2,10 @@
 // chat id only, never a path, and writes nothing), asks the Stolos on this computer for its runs, and opens Stolos.
 import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
-import { readdir, readFile, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { runPageSession, runsOf } from "./gui/parse.ts"
+import { runsOf } from "./gui/parse.ts"
+import { createPages } from "./pages.ts"
 
 const text = { type: "string" }
 const only = (name: string) => ({ type: "object", properties: { [name]: text }, required: [name], additionalProperties: false })
@@ -19,26 +19,7 @@ export default {
     const dir: string = ctx.options?.runs ?? join(homedir(), "Work", "vault", "runs")
     const port = Number(ctx.options?.port ?? 4780)
     const launcher = [join(import.meta.dirname, "..", "bin", "fleet-ide"), join(homedir(), ".local", "bin", "fleet-ide")].find(existsSync)
-    const pages = new Map<string, { modified: number; session: string | null }>()
-
-    async function pageFor(sessionId: string): Promise<string> {
-      const names = await readdir(dir).catch(() => [] as string[])
-      for (const name of names.filter((n) => n.endsWith(".md"))) {
-        const path = join(dir, name)
-        try {
-          const { mtimeMs } = await stat(path)
-          let known = pages.get(path)
-          if (!known || known.modified !== mtimeMs) {
-            known = { modified: mtimeMs, session: runPageSession(await readFile(path, "utf8")) }
-            pages.set(path, known)
-          }
-          if (known.session === sessionId) return await readFile(path, "utf8")
-        } catch {
-          // A page that vanished or cannot be read is not this chat's page.
-        }
-      }
-      return ""
-    }
+    const pageFor = createPages(() => dir)
 
     /** The runs that are in Stolos only. None while it is closed. */
     async function stolosRuns() {

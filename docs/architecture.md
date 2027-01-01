@@ -107,22 +107,26 @@ With OpenCode on this computer, a chat there and a run here are one thing on two
 - `service.ts` finds the server OpenCode runs (`~/.local/state/opencode/service.json`), calls its API and listens to its
   events. It sends the password in that file to this computer only.
 - `list.ts` keeps the rows: chats you looked at, of the last 30 days, and what works or is new. A helper's chat is no row, it
-  stands in the chat that sent it out, which counts as working until its helpers are done. `folders.ts` puts each under its project.
+  stands in the chat that sent it out (`tops.ts`), which counts as working until its helpers are done. `folders.ts` puts each
+  under its project. A chat with no name yet goes by its first words.
 - `open.ts` and `talk.ts` turn the messages of an open chat into the events every run has, so one screen draws both: letters
   as they are written, steps and diffs (`steps.ts`), helpers (`crew.ts`), questions and permissions, also a helper's (`asks.ts`,
-  `waits.ts`). Older requests are read when you scroll up.
+  `waits.ts`). Older requests are read when you scroll up. The Fleet tab shows the boxes of the run page that names the chat and
+  the last check; what counts as either is read with the plugin's own `gui/parse.ts`, so both screens say the same.
 - `chats.ts` passes on what you do: words and pictures, taking back, stop, answers, name, model, what you have seen, removing.
-  OpenCode hears of a new run with its first words, so it gets no empty chats.
+  OpenCode hears of a new run with its first words, so it gets no empty chats. “Ask first” is two permission rules of that chat
+  (`rules.ts`), which its helpers inherit. `words.ts` finds a chat by what you said in it, read when you search.
 
 When the line breaks or OpenCode starts again, everything is read anew and an open chat is loaded again (`run.reload`). With
 OpenCode closed the list stays; opening a chat or sending runs `opencode service start`, in a systemd scope of its own so
 that it does not end with Stolos. Such a chat has no box, no snapshots, no Undo and no result line: OpenCode does the work, by
-its own permissions. Search finds it by its name. A Stolos with its own `FLEET_IDE_DATA` leaves your chats alone, and
+its own permissions. A Stolos with its own `FLEET_IDE_DATA` leaves your chats alone, and
 `STOLOS_OPENCODE_SERVICE` names another service file or switches all of this `off`.
 
 The plugin in `opencode/` is the other direction. Inside OpenCode it shows what you asked for (from the run page in your notes
 that names the chat, or its to-do list), who works on it and the last check, adds the runs that are in Stolos only to the start
 screen, and opens a chat in the Stolos window (`fleet-ide run ID`).
+
 ## One message, from Enter to the result line
 
 1. The daemon records a snapshot of the project, then sends your words to `fx`.

@@ -1,22 +1,26 @@
 // One chat of OpenCode as the events Stolos draws. It remembers what it has sent of each message, so loading a chat and
 // following it live are the same: hand it messages, and what is new goes out.
+import type { Check, Tick } from "../../../opencode/gui/parse.ts";
 import type { FileStatus, FleetEvent, Helper } from "./shapes.ts";
 import { modelKey } from "./shapes.ts";
 import { filesOf, stepsOf } from "./steps.ts";
 
 /** What has gone out of one message: letters by piece of text, and how each step stood. */
 type Known = { text: Map<number, number>; steps: Map<string, string>; used?: number; over?: true };
-type Turn = { id: string; files: Map<string, FileStatus>; said?: string; steps: Map<string, FileStatus[]> };
+type Turn = { id: string; at: number; files: Map<string, FileStatus>; said?: string; steps: Map<string, FileStatus[]> };
 
 const PICTURE = /^image\/(png|jpeg|webp|gif)$/;
 const PLAN: Record<string, string> = { completed: "done", in_progress: "doing" };
 
-function said(m: any): { text: string; images?: unknown[] } {
-  const files: any[] = Array.isArray(m.files) ? m.files : [];
+/** OpenCode adds the path of a file to his words; the words as he wrote them stand beside that. */
+function said(m: any): { text: string; images?: unknown[]; files?: string[] } {
+  const files: any[] = Array.isArray(m.files) ? m.files : [], added: any[] = Array.isArray(m.metadata?.attachments) ? m.metadata.attachments : [];
   const images = files.filter((f) => PICTURE.test(f?.mime) && typeof f.data === "string").map((f) => ({ mimeType: f.mime, data: f.data, ...(f.name ? { name: f.name } : {}) }));
-  const others = files.filter((f) => !PICTURE.test(f?.mime) && !f?.mention).map((f) => f?.name).filter(Boolean);
-  return { text: String(m.text ?? "") + (others.length ? "\n\nAttached: " + others.join(", ") : ""), ...(images.length ? { images } : {}) };
+  const others = [...added, ...files].filter((f) => !PICTURE.test(f?.mime) && !f?.mention && typeof f?.name === "string" && f.name).map((f) => f.name.split("/").pop());
+  return { text: String(m.metadata?.displayText ?? m.text ?? ""), ...(images.length ? { images } : {}), ...(others.length ? { files: others } : {}) };
 }
+
+const unsummed = (why: unknown): string => "The chat could not be summed up" + (typeof why !== "string" || !why ? "." : /no summary|required template/i.test(why) ? ": its model gave no usable summary. Nothing in it has changed." : ": " + why);
 
 export class Talk {
   readonly sessionId: string;
@@ -59,6 +63,9 @@ export class Talk {
   get working(): boolean {
     return this.turn !== null;
   }
+  get waiting(): boolean {
+    return this.added.size > 0;
+  }
 
   emit(type: string, data: Record<string, unknown>, at = Date.now()): void {
     const ev = { seq: ++this.seq, at, sessionId: this.sessionId, type, data };
@@ -74,10 +81,15 @@ export class Talk {
   private begin(id: string, at: number): void {
     if (this.turn) return;
     this.answered = 0;
-    this.turn = { id, files: new Map(), steps: new Map() };
+    this.turn = { id, at: this.since || at, files: new Map(), steps: new Map() };
     this.turns.push(this.turn);
     this.emit("turn.started", { turnId: id }, this.since || at);
     this.since = 0;
+    if (this.boxes.length) this.emit("plan", { steps: this.boxes, asked: true });
+  }
+  /** It works, and its model has not said a thing yet. A helper that came back can begin that, he need not. */
+  goes(newest: any): void {
+    if (newest?.id && !["idle", "compaction"].includes(newest.type)) this.begin(newest.id, Number(newest.time?.created) || Date.now());
   }
 
   end(at: number, stopReason: string, error?: string): void {
@@ -90,6 +102,7 @@ export class Talk {
       turn.files.set(f.file, had ? { ...f, status: had.status, additions: (had.additions ?? 0) + (f.additions ?? 0), deletions: (had.deletions ?? 0) + (f.deletions ?? 0), patch: had.patch + "\n" + f.patch } : f);
     }
     if (turn.files.size) this.changed(turn.id, [...turn.files.values()], at);
+    if (stopReason === "cancelled") this.emit("notice", { text: "Stopped", tone: "info" }, at);
     const going = [...this.helpers.values()].filter((h) => h.state === "working").length;
     this.emit("turn.ended", { turnId: turn.id, stopReason, model: this.model, connection: "opencode", ...(error ? { error } : {}), ...(going ? { going } : {}) }, at);
   }
@@ -109,17 +122,19 @@ export class Talk {
     if (!before) this.known.set(m.id, known);
     if (m.type === "assistant") return this.answer(m, known, at, !before);
     if (m.type === "compaction") {
-      if (m.status === "completed" && !known.over) this.emit("notice", { text: "The chat so far was summed up, so there is room again.", tone: "info", summed: true }, at);
-      if (m.status !== "running") known.over = true;
-      return;
+      if (known.over || m.status === "running") return;
+      known.over = true;
+      return this.emit("notice", m.status === "completed" ? { text: "The chat so far was summed up, so there is room again.", tone: "info", summed: true } : { text: unsummed(m.error?.message), tone: "error" }, at);
     }
     if (before) return;
     if (m.type === "user") {
-      if (this.added.delete(m.id)) return this.emit("turn.taken", { ids: [m.id] }, at);
+      const waited = this.added.delete(m.id);
+      if (waited && this.turn) return this.emit("turn.taken", { ids: [m.id] }, at);
       // The answer before was complete, so this is a request of its own.
       if (this.turn && this.answered) this.end(this.answered, "end_turn");
       if (!this.turn) {
-        this.emit("user.message", said(m), at);
+        // What waited when the work was stopped goes on as his next request.
+        this.emit("user.message", { ...said(m), ...(waited ? { again: [m.id] } : {}) }, at);
         return this.begin(m.id, at);
       }
       this.emit("turn.steered", { ...said(m), id: m.id }, at);
@@ -162,7 +177,8 @@ export class Talk {
       // Read back later, a long step still shows how long it took.
       if (was === undefined && over && over - began > 500) this.emit("tool.update", { tool: { toolCallId: tool.toolCallId, status: tool.status } }, over);
     }
-    if (part.name === "todowrite" && Array.isArray(part.state?.input?.todos)) {
+    if (part.name === "question") this.asked(part, began, over);
+    if (part.name === "todowrite" && Array.isArray(part.state?.input?.todos) && !this.boxes.length) {
       const steps = part.state.input.todos.map((x: any) => ({ text: String(x?.content ?? ""), state: PLAN[x?.status] ?? "todo" }));
       const now = JSON.stringify(steps);
       if (known.steps.get(part.id) !== now) this.emit("plan", { steps }, began);
@@ -215,9 +231,12 @@ export class Talk {
 
   /** Questions by id, and whether each is settled. */
   private asks = new Map<string, boolean>();
-  ask(id: string, card: object): void {
+  /** The steps whose question was seen here as it was asked. */
+  private seen = new Set<string>();
+  ask(id: string, card: object, step?: string): void {
     if (this.asks.has(id)) return;
     this.asks.set(id, false);
+    if (step) this.seen.add(step);
     this.emit("ask", { id, ...card });
   }
   askDone(id: string, how: { choice?: string; text?: string; by?: "you" }): void {
@@ -226,9 +245,38 @@ export class Talk {
     this.emit("ask.done", { id, choice: how.choice ?? null, ...(how.text ? { text: how.text } : {}), by: how.by ?? "stolos" });
   }
 
+  /** Read back later, a question stands there with what he said to it. */
+  private asked(part: any, began: number, over?: number): void {
+    const questions = part.state?.input?.questions;
+    if (!over || this.seen.has(part.id) || !Array.isArray(questions)) return;
+    this.seen.add(part.id);
+    questions.forEach((q: any, i: number) => {
+      const id = part.id + ":" + i, words = part.state.metadata?.answers?.[i];
+      this.ask(id, { kind: "question", from: "coordinator", title: String(q?.question || q?.header || "A question"), options: [], freeText: true });
+      this.askDone(id, { text: Array.isArray(words) ? words.join(", ") : undefined, by: "you" });
+    });
+  }
+
   helper(h: Helper, at = Date.now()): void {
     if (JSON.stringify(this.helpers.get(h.id)) === JSON.stringify(h)) return;
     this.helpers.set(h.id, h);
-    this.emit("helper", { ...h }, at);
+    // It stands with the request that sent it out, also when it was heard of only after that was over.
+    const sent = this.turns.findLast((t) => t.at <= h.startedAt);
+    this.emit("helper", { ...h, ...(sent ? { turnId: sent.id } : {}) }, at);
+  }
+
+  /** What he asked for, from the run page that names this chat. */
+  private boxes: { text: string; state: "done" | "todo" }[] = [];
+  page(ticks: Tick[]): void {
+    const now = ticks.map((t) => ({ text: t.text, state: t.done ? ("done" as const) : ("todo" as const) }));
+    if (JSON.stringify(now) === JSON.stringify(this.boxes)) return;
+    this.boxes = now;
+    this.emit("plan", { steps: now, asked: true });
+  }
+  private check = "";
+  checked(check: Check): void {
+    const now = JSON.stringify(check);
+    if (now !== this.check) this.emit("last.check", { ...check });
+    this.check = now;
   }
 }

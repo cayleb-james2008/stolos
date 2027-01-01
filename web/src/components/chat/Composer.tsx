@@ -135,7 +135,7 @@ export function Composer({ session, folder = null, running, question, options, c
         className="block max-h-56 min-h-12 w-full resize-none bg-transparent px-3 pt-3 pb-2 text-[15px] leading-6 outline-none [field-sizing:content] pointer-coarse:text-base"
       />
       <div className="flex items-center gap-0.5">
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        <input ref={file} type="file" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <Button variant="ghost" size="icon" aria-label="Add a picture" onClick={() => file.current?.click()}>
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>

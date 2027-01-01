@@ -1,11 +1,12 @@
 // Keeps what the screens show, from OpenCode's own server. Looks again only after a server event or a
 // change of screen, never more than once every two seconds, and not at all while neither shows.
-import { doing, lastCheck, ticksFromMessages, ticksFromRunPage, withRuns, type Check, type Home, type Row, type Run, type Tick } from "./parse"
+import { doing, lastCheck, line, ticksFromMessages, ticksFromRunPage, withRuns, type Check, type Home, type Row, type Run, type Tick } from "./parse"
 
 export type Helper = { id: string; title: string; since: number; doing: string }
 export type Chat = { ticks: Tick[]; helpers: Helper[]; check: Check | null }
 
 const GAP_MS = 2000
+const NO_NAME = "Untitled session"
 /** Stolos's own runs give no sign here, so it is asked this often, in seconds, while the start screen shows. */
 const ASK_S = 15
 const EVENTS = ["session.execution.", "session.created", "session.deleted", "session.renamed", "session.viewed",
@@ -27,6 +28,7 @@ export function createData(ctx: any) {
   const dirty = new Set<string>()
   const lines = new Map<string, string>() // helper id -> what it is doing
   const wanted = new Set<string>() // chats a view asked for that have not been read yet
+  const begun = new Map<string, string>() // what was said first in a chat that has no name yet
 
   async function get(path: string): Promise<any> {
     const res = await Server.RequestAsync("GET", path)
@@ -37,6 +39,17 @@ export function createData(ctx: any) {
   async function doingNow(id: string): Promise<string> {
     if (dirty.delete(id) || !lines.has(id)) lines.set(id, doing(await messages(id, 3)))
     return lines.get(id)!
+  }
+
+  /** A chat has no name until its model has given it one, and may never get one. Then it goes by its first words. */
+  async function nameOf(chat: any): Promise<string> {
+    if (typeof chat?.title === "string" && chat.title) return chat.title
+    if (!chat?.id) return NO_NAME
+    if (!begun.get(chat.id)) {
+      const first = (await get(`/api/session/${chat.id}/message?type=user&order=asc&limit=1`))?.[0]
+      begun.set(chat.id, line(first?.metadata?.displayText ?? first?.text, 80))
+    }
+    return begun.get(chat.id) || NO_NAME
   }
 
   /** The chat on screen, if a chat or the home screen is showing at all. */
@@ -71,7 +84,7 @@ export function createData(ctx: any) {
     for (const id of busy) {
       const root = await rootOf(id)
       const why = await asksYou(id)
-      const row = { id: why ? id : root.id, title: root.title, at: (await session(id)).time.created, note: why }
+      const row = { id: why ? id : root.id, title: await nameOf(root), at: (await session(id)).time.created, note: why }
       if (why) {
         asking.set(id, why)
         waiting.set(root.id, row)
@@ -85,8 +98,8 @@ export function createData(ctx: any) {
       const at = s.time.idle
       if (s.parentID || s.time.archived || !at || at < midnight || working.has(s.id) || waiting.has(s.id)) continue
       const unread = !s.time.viewed || s.time.viewed < at
-      if (s.outcome === "failed" && unread) waiting.set(s.id, { id: s.id, title: s.title, at, note: "stopped with an error" })
-      else if (s.outcome === "succeeded") done.push({ id: s.id, title: s.title, at, note: unread ? "new" : "" })
+      if (s.outcome === "failed" && unread) waiting.set(s.id, { id: s.id, title: await nameOf(s), at, note: "stopped with an error" })
+      else if (s.outcome === "succeeded") done.push({ id: s.id, title: await nameOf(s), at, note: unread ? "new" : "" })
     }
     home = {
       working: [...working.values()].sort((a, b) => b.at - a.at),
@@ -122,7 +135,7 @@ export function createData(ctx: any) {
     const helpers: Helper[] = await Promise.all(
       children.filter((c: any) => busy.includes(c.id)).map(async (c: any) => ({
         id: c.id,
-        title: c.title,
+        title: await nameOf(c),
         since: c.time.created,
         doing: asking.get(c.id) ?? (await doingNow(c.id)),
       })),
@@ -213,6 +226,8 @@ export function createData(ctx: any) {
     home: () => withRuns(home, stolos.runs, new Date().setHours(0, 0, 0, 0)),
     /** Stolos is on this computer, so a chat can be opened there. */
     stolos: () => stolos.there,
+    /** The runs that are in Stolos only, the newest first. */
+    runs: () => [...stolos.runs].sort((a, b) => b.at - a.at),
     openInStolos: (id: string) => task.spawn(() => Server.RpcAsync("stolos", "open", { run: id }).catch(() => {})),
     chat(id: string): Chat | undefined {
       if (!chats.has(id) && !wanted.has(id)) {

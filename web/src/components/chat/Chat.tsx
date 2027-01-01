@@ -66,7 +66,7 @@ function Row({ item, run, sessionId, past }: { item: Exclude<Item, { kind: "agen
     case "you":
       return <You item={item} sessionId={sessionId} />;
     case "work":
-      return <WorkLine item={item} sessionId={sessionId} />;
+      return <WorkLine item={item} sessionId={sessionId} over={!run.running || item.turnId !== run.turnId} />;
     case "fleet":
       return <FleetCard helpers={item.helpers} past={past} />;
     case "answered":

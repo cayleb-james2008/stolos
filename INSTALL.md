@@ -80,7 +80,7 @@ start OpenCode again:
 "plugins": ["/home/YOU/.local/share/stolos/opencode"]
 ```
 
-OpenCode asks whether it may load it, once now and once after each update that changed it. `Ctrl+Shift+H` opens the panel.
+OpenCode asks whether it may load it, once now and once after each update that changed it. `Ctrl+Shift+H` opens and closes the panel.
 
 ## Your notes
 

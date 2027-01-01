@@ -12,7 +12,7 @@ import { Markdown } from "@/lib/markdown";
 import { fadeOut } from "@/lib/motion";
 import { askerName, crewName } from "@/lib/people";
 import type { AskState } from "@/lib/run-state";
-import { SKIPPED } from "@/lib/run-view";
+import { SKIPPED } from "../../../../shared/skipped.ts";
 import { cn } from "@/lib/utils";
 
 const DELETES = /(^|[;&|\s])(rm|rmdir|shred|truncate)\s|git\s+(clean|reset\s+--hard|push\s+[^;&|]*(--force|-f\b))|\bdrop\s+(table|database)\b/i;

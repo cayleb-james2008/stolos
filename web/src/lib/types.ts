@@ -160,6 +160,8 @@ export type Helper = {
   steps: number;
   /** It may work on after the answer that sent it out. */
   background?: boolean;
+  /** It can be stopped by itself. */
+  stops?: boolean;
   /** The model it runs on, by name, once the engine has said. */
   ran?: string;
   /** What he said to it with "to NAME:". `add` names what he added to running work, which he may take back. */
@@ -167,6 +169,8 @@ export type Helper = {
 };
 /** One row of a helper's own log, already in plain words. */
 export type HelperStep = { tool: string; text: string };
+/** The last check a chat in OpenCode ran, and how it went. */
+export type LastCheck = { command: string; verdict: "passed" | "failed" | "ran" | "running"; detail: string };
 /** What the engine loaded from memory for this run. */
 export type Memory = {
   project?: string;

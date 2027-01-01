@@ -13,6 +13,8 @@ const NEAR = 40;
 const SETTLING = 400;
 /** So long after his click, growth is what he opened. */
 const OPENING = 500;
+/** A wheel or a touchpad goes on for a moment by itself. So long after he sent something that no longer moves the view. */
+const COASTING = 400;
 
 const rest = (): Spring => ({ x: 0, v: 0 });
 
@@ -39,7 +41,7 @@ export function useFollow(): Follow {
   const [away, setAway] = useState(false);
   // `at` is where the view stands, `goal` where it is going, `lag` what lies between. A new row pushes the foot down in
   // the same moment, so `held` keeps the foot where it was and lets it go at the same pace: it seems to stand still.
-  const s = useRef({ on: true, at: 0, goal: 0, free: 0, high: 0, lag: rest(), held: rest(), footAt: -1, frame: 0, then: 0, born: 0, opened: null as Element | null, openedAt: -OPENING, away: false, short: false }).current;
+  const s = useRef({ on: true, at: 0, goal: 0, free: 0, high: 0, lag: rest(), held: rest(), footAt: -1, frame: 0, then: 0, born: 0, opened: null as Element | null, openedAt: -OPENING, calledAt: -COASTING, away: false, short: false }).current;
 
   // The browser moves a view too, to keep in place what is in sight as rows above get their height. While the chat
   // follows, that move would be taken for his hand. While he reads further up, it is what holds his place.
@@ -140,6 +142,8 @@ export function useFollow(): Follow {
     if (s.at > most + 1 && top >= most - 1) {
       // The rows became fewer and the browser cut the view short.
       place();
+    } else if (Math.abs(top - Math.round(s.at)) > 1 && performance.now() - s.calledAt < COASTING) {
+      place();
     } else if (Math.abs(top - Math.round(s.at)) > 1) {
       // Not from here, so it was his hand.
       follow(top > s.at && top >= end() - NEAR);
@@ -156,6 +160,7 @@ export function useFollow(): Follow {
   };
   const toEnd = () => {
     follow(true);
+    s.calledAt = performance.now();
     s.short = false;
     s.goal = end();
     // From far away only the last stretch is travelled.

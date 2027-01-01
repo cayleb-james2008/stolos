@@ -1,14 +1,14 @@
 // The one reducer from a run's events to what the screen shows. Pure: the input state is never changed,
 // and items that did not change keep their identity so the chat only redraws what moved.
 import type {
-  Ask, AskDone, Changes, Check, ConfigOption, FleetEvent, Helper, IntakeSpec, Memory, Noted, PlanStep, PromptImage, Result, SwarmPost, ToolState,
+  Ask, AskDone, Changes, Check, ConfigOption, FleetEvent, Helper, IntakeSpec, LastCheck, Memory, Noted, PlanStep, PromptImage, Result, SwarmPost, ToolState,
 } from "./types.ts";
 import { applyEvent } from "./run-events.ts";
 
 export type Item =
   /** `sent`: on the screen already, and still on its way to the server. `add` names what he added to running work,
    *  which `waits` until the engine has taken it; `held` while it has not even left for the engine and he can take it back. */
-  | { kind: "you"; id: string; text: string; images?: PromptImage[]; steer?: boolean; sent?: boolean; add?: string; waits?: boolean; held?: boolean; takenAt?: number }
+  | { kind: "you"; id: string; text: string; images?: PromptImage[]; files?: string[]; steer?: boolean; sent?: boolean; add?: string; waits?: boolean; held?: boolean; takenAt?: number }
   /** `end` stands on the last words of an answer that is complete: which model gave it, and in how long. */
   | { kind: "agent"; id: string; text: string; end?: { ms: number; model?: string; connection?: string } }
   | { kind: "work"; id: string; steps: ToolState[]; startedAt: number; endedAt: number; turnId: string; pictures?: string[] }
@@ -31,6 +31,9 @@ export type RunState = {
   changes: Record<string, Changes>;
   results: Record<string, Result>;
   plan: PlanStep[];
+  /** The plan is what he asked for, from the run page that names this chat. */
+  asked: boolean;
+  lastCheck: LastCheck | null;
   skills: string[];
   memory: Memory | null;
   /** How much of its memory the engine says is used, once it has said numbers. */
@@ -61,7 +64,7 @@ export type RunState = {
 export function emptyRun(): RunState {
   return {
     items: [], toolAt: {}, asks: {}, helpers: {}, checks: [], changes: {},
-    results: {}, plan: [], skills: [], memory: null, usage: null, beside: [], noted: [], running: false, turnId: "", turnStartedAt: 0, writing: false, heard: false, turns: 0,
+    results: {}, plan: [], asked: false, lastCheck: null, skills: [], memory: null, usage: null, beside: [], noted: [], running: false, turnId: "", turnStartedAt: 0, writing: false, heard: false, turns: 0,
     stopped: false, aside: null, stopping: false, configOptions: [], swarmPosts: [], intakeSpec: null, wrappedUp: false, seq: 0,
   };
 }
