@@ -177,11 +177,11 @@ export class Connections {
       return { id, name: 'Claude', engine: 'claude', ...plan, models: strip(plan.models), ...(quota.length ? { quota } : {}) };
     }
     if (id === 'chatgpt') {
-      const signedIn = this.#signedIn();
+      const signedIn = this.#signedIn(), fx = resolveAdapter('fx', { env: this.#env });
       return {
         id, name: 'ChatGPT', engine: 'fx', state: signedIn ? 'ready' : 'signed-out',
-        note: signedIn ? undefined : 'Not signed in. To use it here, run fx login codex in a terminal.', models: strip(await this.#catalog(id)),
-        ...(signedIn || resolveAdapter('fx', { env: this.#env }) ? {} : { missing: true }),
+        note: signedIn ? undefined : (fx ? 'Not signed in. To use it here,' : 'It runs through fx, which is not installed here. Once it is,') + ' run fx login codex in a terminal.', models: strip(await this.#catalog(id)),
+        ...(signedIn || fx ? {} : { missing: true }),
       };
     }
     const running = id === 'opencode' ? await this.openCode().catch(() => null) : null;

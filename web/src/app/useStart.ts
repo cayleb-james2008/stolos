@@ -29,7 +29,7 @@ export function useStart(): { dock: RefObject<HTMLDivElement | null>; leaving: (
     from.current = null;
     move(dock.current, was.box);
     const row = document.querySelector('[data-row="you"]');
-    const words = placeOf(row?.querySelector("p"));
+    const words = placeOf(row?.querySelector("[data-mine]"));
     if (!row || !was.words || !words) return;
     glide(row, { x: was.words.x - words.x, y: was.words.y - words.y });
     // They lie on the box they leave, not behind it.

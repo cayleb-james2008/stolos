@@ -96,12 +96,14 @@ export function stepWords(tool: ToolState, now: boolean): string {
 
 export const plural = (n: number, one: string, many = one + "s"): string => n + " " + (n === 1 ? one : many);
 
+/** "1 min 13 s". It stays on one line wherever it stands. */
 export function duration(ms: number): string {
-  if (ms > 0 && ms < 950) return Math.max(0.1, ms / 1000).toFixed(1) + " s";
+  const all = (...parts: (string | number)[]) => parts.join("\u00a0");
+  if (ms > 0 && ms < 950) return all(Math.max(0.1, ms / 1000).toFixed(1), "s");
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return s + " s";
+  if (s < 60) return all(s, "s");
   const m = Math.floor(s / 60);
-  return m < 60 ? m + " min " + (s % 60) + " s" : Math.floor(m / 60) + " h " + (m % 60) + " min";
+  return m < 60 ? all(m, "min", s % 60, "s") : all(Math.floor(m / 60), "h", m % 60, "min");
 }
 
 /** A running clock: 0:48, 12:05, 1:02:33. */

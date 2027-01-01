@@ -9,6 +9,7 @@ import type { AskState, Item } from "@/lib/run-state";
 import { heldBack, isNo } from "@/lib/run-view";
 import { thisStep } from "../../../../opencode/gui/may.ts";
 import { SKIPPED } from "../../../../shared/skipped.ts";
+import { MyWords } from "./MyWords.tsx";
 
 type Mine = Extract<Item, { kind: "you" }>;
 
@@ -49,7 +50,7 @@ export const You = memo(function You({ item, sessionId, needsYes }: { item: Mine
         // Copy stands beside the bubble, so it takes no line of its own.
         <div className="group/mine flex max-w-[85%] items-end gap-1">
           <Copy text={() => item.text} label="Copy your message" className="transition-opacity focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/mine:opacity-100" />
-          <p className="min-w-0 rounded-2xl rounded-br-chip bg-track px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap">{item.text}</p>
+          <MyWords text={item.text} />
         </div>
       )}
       {item.waits && (
@@ -99,7 +100,7 @@ export const Answered = memo(function Answered({ ask }: { ask: AskState }) {
   return (
     <p className="flex items-start gap-2 text-meta text-ink-2">
       <Reply className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden="true" />
-      <span className="min-w-0 break-words">{chosen ? <>{done.by === "you" ? "You answered" : "Stolos answered"} <span className="font-medium text-ink">{chosen}</span> to: {ask.title}</> : <>{done.by === "you" ? "You skipped: " : "Not answered: "}{ask.title}</>}</span>
+      <span className="min-w-0 break-words">{chosen ? <>{done.by === "you" ? "You answered" : "Stolos answered"} <span className="font-medium text-ink">{chosen}</span> to: {ask.title}</> : <>{done.by === "you" ? "You skipped: " : "Not answered: "}{ask.kind === "question" ? ask.title : about(ask)}</>}</span>
     </p>
   );
 });

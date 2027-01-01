@@ -53,6 +53,21 @@ test("what could be a yes and could be a no is neither, and a question or an ord
   all("other", ["use port 4000 instead", "what does that do?", "okay what does that do", "is that safe?", "", "put the prices under the pictures", "make it blue", "yeah no leave the picture alone", "I'm not sure, what does it do", "what's wrong with it", "can you not do that", "let's go back to the other one", "go back and fix the header", "the wrong colour is on the home page"]);
 });
 
+test("a question about the step is told apart from a wish for something else", () => {
+  const asks = [
+    "what does it do exactly", "hmm i am not really sure what that is, what does it do exactly and do i need it", "what is that", "wait what does that do", "okay but what does it do", "why do you need that", "why", "is it safe", "is that going to delete my pictures?",
+    "will it delete my photos", "how long does that take", "do i need it", "do we have to", "are you sure", "explain it to me", "can you explain what that does", "i don't get it", "no idea what that is", "which file is that", "the photo folder, is that the one with the summer pictures?", "does this cost anything", "should i say yes",
+  ];
+  const wishes = [
+    "can you also put the phone number in the footer", "what about the footer, can you do that too", "make it blue", "and the second thing, take the newsletter out", "how i want it is darker", "what i want is a real shop", "when you are done tell me what you changed", "do the footer first", "have a look at the other page first",
+    "can you put the phone number in the footer, is that ok?", "where it says shop put store", "tell me when it is ready", "can we make it blue",
+  ];
+  for (const text of asks) assert.deepEqual([spoken(text).says, spoken(text).asks], ["other", true], text);
+  for (const text of wishes) assert.equal(spoken(text).asks, undefined, text);
+  plain("no", ["wait", "hold on", "hang on"]);
+  assert.equal(spoken("wait, use the other folder").says, "no");
+});
+
 test("his words become the button of the card that means them", () => {
   const there = [{ id: "once" }, { id: "always" }, { id: "reject" }], own = [{ id: "yes" }, { id: "all" }, { id: "no" }];
   assert.deepEqual(meant(there, "yeah go ahead"), { choice: "once" });

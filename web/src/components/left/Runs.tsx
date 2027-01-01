@@ -4,7 +4,7 @@ import { ChevronRight, Ellipsis, FolderPlus, Pencil, Plus, Search, Settings } fr
 import { Crown } from "@/components/brand/Crown";
 import { Fold } from "@/components/ui/Fold";
 import { Menu, MENU_ITEM } from "@/components/ui/Menu";
-import { Chase, Dot } from "@/components/ui/Mark";
+import { Chase } from "@/components/ui/Mark";
 import { useUi } from "@/app/ui";
 import { useReorder } from "@/app/useReorder";
 import { useRunList } from "@/app/useRunList";
@@ -16,37 +16,8 @@ import { KEY } from "@/app/shortcuts";
 import { byAttention, inPlace } from "@/lib/run-order";
 import { cn } from "@/lib/utils";
 import type { ProjectRec, SessionRec } from "@/lib/types";
-import { LEFT_MS } from "../../../../opencode/gui/parse.ts";
-import { STANDS } from "../../../../opencode/gui/words.ts";
 import { EditDialog, type Edit } from "./EditDialog.tsx";
-
-const WRONG: string[] = [STANDS.check, STANDS.failed];
-
-/** Only what wants his eye gets a mark: one that finished has a dot until he opens it, one that is not done keeps a grey
- *  one for two days. */
-function RunMark({ status, unseen, left, updatedAt }: Pick<SessionRec, "status" | "unseen" | "left" | "updatedAt">) {
-  if (status === "running") return <Chase label="Working" />;
-  if (status === "attention") return <Dot tone="warn" label="Needs you" />;
-  if (status === "error") return <Dot tone="bad" label="Failed" />;
-  if (left) return Date.now() - updatedAt < LEFT_MS ? <Dot tone={unseen && WRONG.includes(left) ? "bad" : "quiet"} label={"Not finished: " + left} /> : null;
-  return unseen ? <Dot tone="good" label="Finished" /> : null;
-}
-
-/** In the place of the time, while it stands still for him or ended without being done. */
-function inWords({ status, left, updatedAt }: Pick<SessionRec, "status" | "left" | "updatedAt">): [string, string] | null {
-  if (status === "attention") return ["needs you", "text-warn"];
-  if (status === "running") return null;
-  const why = status === "error" ? STANDS.failed : left && Date.now() - updatedAt < LEFT_MS ? left : "";
-  if (!why) return null;
-  return why === STANDS.check ? ["check fails", "text-bad"] : why === STANDS.failed ? ["error", "text-bad"] : [why, "text-ink-2"];
-}
-
-/** What a folded group shows: the most urgent state inside it. It asks him, then works, then is over and not seen. */
-function FoldedMark({ runs, openId }: { runs: SessionRec[]; openId: string | null }) {
-  const over = runs.filter((r) => r.unseen && r.id !== openId);
-  const most = runs.find((r) => r.status === "attention") ?? runs.find((r) => r.status === "running") ?? over.find((r) => r.status === "error") ?? over.find((r) => r.left) ?? over[0];
-  return most ? <RunMark {...most} unseen /> : null;
-}
+import { FoldedMark, inWords, RunMark } from "./RunMark.tsx";
 
 /** True while the mouse is over the list: its rows keep their places. */
 const Held = createContext(false);

@@ -306,15 +306,16 @@ test("plain words for work", () => {
     tool("1", "read", { path: "a" }), tool("2", "read", { path: "b" }), tool("3", "edit", { path: "a" }),
     tool("4", "execute", { command: "npm test" }), tool("5", "execute", { command: "ls" }),
   ];
-  assert.equal(workSummary(steps, 38_000), "Read 2 files, changed 1, ran 2 commands, 38 s");
+  assert.equal(workSummary(steps, 38_000), "Read 2 files, changed 1, ran 2 commands, 38\u00a0s");
   assert.equal(workSummary([steps[2]], 0), "Changed 1 file");
   const waits = tool("6", "execute", { command: "rm -r build" }, "in_progress");
   assert.equal(workSummary([...steps, waits], 0, false), "Read 2 files, changed 1, ran 2 commands", "one that waits for his yes has not run");
   assert.equal(workSummary([waits], 5_000, false), "");
   assert.equal(workSummary([waits], 0), "Ran 1 command", "the work was stopped in the middle of it");
-  assert.equal(duration(405), "0.4 s");
-  assert.equal(duration(20), "0.1 s");
-  assert.equal(duration(1400), "1 s");
+  assert.equal(duration(405), "0.4\u00a0s");
+  assert.equal(duration(20), "0.1\u00a0s");
+  assert.equal(duration(1400), "1\u00a0s");
+  assert.deepEqual([duration(73_000), duration(3_900_000)], ["1\u00a0min\u00a013\u00a0s", "1\u00a0h\u00a05\u00a0min"], "no line ever begins with the s");
   assert.equal(stepWords(steps[0], true), "Reading a");
   assert.equal(stepWords(steps[3], false), "Ran npm test");
   assert.equal(stepWords(tool("7", "execute", { command: "cd ~/shop && npm test" }), false), "Ran npm test", "where it ran says nothing to him");

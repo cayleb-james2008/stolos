@@ -36,6 +36,8 @@ export class FakeOpenCode {
   active = new Set<string>();
   /** Everything that was asked of it, except looking. */
   got: { method: string; at: string; body: any; why?: string }[] = [];
+  /** Why it does not take a message, if it does not. */
+  refuses = "";
   /** What comes of summing up a chat. */
   sums: "completed" | "failed" = "completed";
   models = [
@@ -216,6 +218,7 @@ export class FakeOpenCode {
     }
     if (what === "diff") return send(200, { data: [] });
     if (method === "GET") return send(200, { data: chat[what as "inbox" | "permission" | "form"] });
+    if (what === "prompt" && this.refuses) return send(404, { message: this.refuses });
     send(204);
     if (what === "prompt") {
       this.says(id, body.text, body.files?.map((f: any) => ({ mime: /^data:([^;]+)/.exec(f.uri)![1], data: f.uri.split(",")[1], name: f.name })));

@@ -13,6 +13,13 @@ test("a letter on the place of a key that does something is written", () => {
   assert.equal(lostLetter(key("keydown", "-", "NumLock", 144), false), "-");
 });
 
+test("the twenty-ninth sign lies on Ctrl, the fifty-sixth on Alt: each is written all the same", () => {
+  assert.equal(lostLetter(key("keydown", ",", "ControlLeft", 17, { ctrlKey: true }), false), ",");
+  assert.equal(lostLetter(key("keydown", ";", "AltLeft", 18, { altKey: true }), false), ";");
+  assert.equal(lostLetter(key("keydown", "c", "KeyC", 67, { ctrlKey: true }), false), null, "Ctrl+C is his");
+  assert.equal(lostLetter(key("keydown", "Control", "ControlLeft", 17, { ctrlKey: true }), false), null, "and so is Ctrl itself");
+});
+
 test("what the browser writes itself is not written twice", () => {
   assert.equal(lostLetter(key("keydown", "p", "Backspace", 80), false), null);
   assert.equal(lostLetter(key("keyup", "p", "Backspace", 80), true), null);

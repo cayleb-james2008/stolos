@@ -1,3 +1,5 @@
+import { headline } from "../../../opencode/gui/parse.ts";
+
 export function timeAgo(ts: number, now = Date.now()): string {
   const s = Math.max(0, Math.floor((now - ts) / 1000));
   if (s < 60) return "now";
@@ -16,15 +18,20 @@ export const UNTITLED = "Untitled run";
 const withoutSkill = (text: string) => text.replace(/^[$/][\w-]+\s+(?=\S)/, "");
 
 export function runTitle(title: string | undefined): string {
-  const words = withoutSkill(title ?? "");
+  const words = headline(withoutSkill(title ?? ""));
   return !words || words === UNTITLED ? "New run" : words;
 }
 
 /** The name a run gets from his first message, as the server gives it a moment later. */
 export function firstWords(text: string): string {
-  const line = withoutSkill(text).replace(/\s+/g, " ").trim() || "Image prompt";
+  const line = headline(withoutSkill(text)).replace(/\s+/g, " ").trim() || "Image prompt";
   return line.length > 60 ? line.slice(0, 59) + "…" : line;
 }
+
+/** A text with headings of its own or code between fences: a page he pasted, not words he said. */
+export const isPage = (text: string): boolean => /^#{1,4}[ \t]+\S/m.test(text) || /^```/m.test(text);
+/** So much longer than what a folded one shows that folding it is worth a click. */
+export const isLong = (text: string): boolean => text.length > 1600 || text.split("\n").length > 24;
 
 export function maskHome(p: string, home?: string | null): string {
   const h = (home || "").replace(/\/+$/, "");

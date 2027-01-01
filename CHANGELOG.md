@@ -37,13 +37,17 @@ Stolos and OpenCode are two screens on the same chats.
 
 - **Yes and no in your own words.** “Yeah sure, go ahead and look at it” in the card or in the message box is a yes, “no, leave
   that one out” is a no and goes along as the reason. “Yes, but leave the picture as it is” reaches the agent before the step
-  runs, and a step that fits it then runs without a second question. What leaves a doubt answers nothing, and says so.
+  runs, and a step that fits it then runs without a second question. “What does it do exactly” is answered by the agent, which
+  then asks again. What leaves a doubt answers nothing, and says so.
 - **Search takes the words you remember,** in any order, in all you have said. It opens the chat at that place and marks them.
+- **A page you paste is set as one,** with its headings, lists and code. A very long text is folded to its beginning, with “Read
+  more”, and a search opens it where it found something.
 - **“Say what is wrong”** under the newest answer puts the start of your sentence into the message box, in both apps.
 - **Steps say what they are for:** “Ran a check”, “Saving it in Git”, “Looking at the files”. The time of an answer leaves out the
   time it waited for you.
 - **Dictated text arrives whole.** Programs that type for you on Wayland (`wtype`, which voxtype uses) put letters where Escape
-  or Backspace are, and Chromium dropped the first one and took others away. Stolos writes what was meant.
+  or Backspace are, and Chromium dropped the first one and took others away. Stolos writes what was meant. After the search is
+  closed your words go on where the cursor was, and what you say while it stands in the model search goes into the message box.
 
 ### Also
 
@@ -56,7 +60,9 @@ Stolos and OpenCode are two screens on the same chats.
 - “What each request changed” credits a change to the request that made it, also when you have written since.
 - Older messages load by themselves when you scroll up, and the place you read stays where it is.
 - Where no terminal can open, as in a chat that works in your home folder, it says so and why, with no button that cannot work.
-- A command that waits for your yes is not called “Ran” yet.
+- Where the run list is away, its button shows when another run waits for you or has finished.
+- A start that fails says why, keeps your words and leaves no empty chat behind in either app.
+- A command that waits for your yes, or was stopped while it did, is not called “Ran”.
 - `fleet-ide run ID` shows one run in the Stolos window.
 - Files lists what programs keep for themselves, with a dot before the name, after your own files.
 

@@ -1,6 +1,9 @@
 // The chats he has in OpenCode, in Stolos too. They live in OpenCode: Stolos lists them, shows them and passes on what he
 // says and picks, so the two always hold the same.
+import fs from "node:fs";
+import { headline } from "../../../opencode/gui/parse.ts";
 import { toHelper } from "../../../shared/to-helper.ts";
+import { folderGone } from "../run/reason.ts";
 import type { RunSearchResult } from "../run-search.ts";
 import type { PromptImage, SessionRec } from "../types.ts";
 import { ChatList } from "./list.ts";
@@ -36,7 +39,7 @@ export class Chats extends ChatList {
   async say(id: string, text: string, images: PromptImage[] = []) {
     await this.needed();
     this.quiet.delete(id);
-    const session = this.store.getSession(id)!;
+    const session = { ...this.store.getSession(id)! };
     let to = id, words = text;
     if (!session.turns) await this.begin(session, text);
     else {
@@ -46,20 +49,34 @@ export class Chats extends ChatList {
       if (helper) talk.emit("turn.steered", { text });
     }
     const files = images.map((i, n) => ({ uri: "data:" + i.mimeType + ";base64," + i.data, name: i.name ?? "picture-" + (n + 1) }));
-    await this.service.call("POST", "session/" + to + "/prompt", { text: words, ...(files.length ? { files } : {}), delivery: "steer" }, 60_000);
+    const sent = this.service.call("POST", "session/" + to + "/prompt", { text: words, ...(files.length ? { files } : {}), delivery: "steer" }, 60_000);
+    await (session.turns ? sent : sent.catch((err) => this.notBegun(session, err)));
     return { ok: true };
   }
 
   private async begin(session: SessionRec, text: string): Promise<void> {
     const folder = this.store.getProject(session.projectId)?.path;
     if (!folder) throw no("Unknown project", 404);
+    if (!fs.existsSync(folder)) throw no(folderGone(folder), 409);
     const model = modelOf(session.model, this.offer.effort(session.model, session.effort));
     const permissions = withMode(null, session.mode === "ask");
     await this.service.call("POST", "session", { id: session.id, location: { directory: folder }, ...(model ? { model } : {}), ...(permissions ? { permissions } : {}) });
-    const named = this.store.updateSession(session.id, { turns: 1, status: "running", updatedAt: Date.now(), ...(session.titleLocked ? {} : { title: oneLine(text, 60) || session.title }) })!;
+    const named = this.store.updateSession(session.id, { turns: 1, status: "running", updatedAt: Date.now(), ...(session.titleLocked ? {} : { title: oneLine(headline(text), 60) || session.title }) })!;
     this.open.fresh(session.id);
     this.events.broadcast("session.updated", { session: named }, session.id);
     if (session.titleLocked) await this.service.call("PATCH", "session/" + session.id, { title: session.title });
+  }
+
+  /** OpenCode did not take his first words: the run is as it was before them, and no empty chat stays there. When it gave no
+   *  answer at all it may have them, so then nothing is taken away. */
+  private async notBegun(before: SessionRec, err: { status?: number }): Promise<never> {
+    if (err.status !== 503) {
+      this.open.forget(before.id);
+      this.store.putSession(before);
+      this.events.broadcast("session.updated", { session: before }, before.id);
+      await this.service.call("DELETE", "session/" + before.id).catch(() => {});
+    }
+    throw err;
   }
 
   async pick(id: string, choice: { model: string; effort?: string }) {

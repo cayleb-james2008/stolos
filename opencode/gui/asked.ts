@@ -1,6 +1,7 @@
 // What he asked for in a chat, newest first, and how each of it stands. Stolos and the panel in OpenCode both use this, so
 // they say the same.
 import { failing, type Ran } from "./checks.ts"
+import { headline } from "./parse.ts"
 import { spoken } from "./spoken.ts"
 import type { Stands } from "./words.ts"
 
@@ -49,7 +50,7 @@ export function askedFor(said: Said[], ends: End[], now: { works: boolean; waits
     if (again && CUT.has(stands)) stands = out.at(-1)!.stands
     else again = false
     again ||= part.some((m) => AGAIN.test(m.text))
-    for (const m of part) out.push({ id: m.id, text: m.text, stands })
+    for (const m of part) out.push({ id: m.id, text: headline(m.text), stands })
   }
   return out
 }

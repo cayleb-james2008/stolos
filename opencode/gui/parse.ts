@@ -60,6 +60,12 @@ export function plain(text: string): string {
   return text.replace(/\*\*|__|`/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim()
 }
 
+/** What a text of his is called in a list: a page he pasted goes by its first heading. */
+export function headline(text: string): string {
+  const head = /^\s*#{1,6}[ \t]+(\S.*)/.exec(text)?.[1]
+  return head ? plain(head.split(/\s#{1,6}\s/)[0]!) : text
+}
+
 /** Every tool call in newest-first order, including the ones made inside a code-mode script. */
 export function toolCalls(messages: any[]): { tool: string; input: any; status: string; part: any; inner: boolean }[] {
   const calls: { tool: string; input: any; status: string; part: any; inner: boolean }[] = []

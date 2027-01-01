@@ -39,7 +39,20 @@ const checked = (title: string, check: Check, verdict = VERDICT[check.verdict][0
     ui.text(check.command, { size: 11, mono: true, color: "text-weak", truncate: true, w: "full" }),
   ])
 
-type Line = { text: string; done: boolean; note?: string; bad?: boolean }
+/** `open`: a step or a box that is still to be done. */
+type Line = { text: string; stands: Stands | "open" }
+
+/** The same marks as in Stolos: a tick, what went wrong, what was stopped, what waits for him, and a ring for the rest. */
+const MARKS: Partial<Record<Line["stands"], [string, string]>> = {
+  done: ["circle-check", "status-success"], failed: ["circle-x", "status-danger"], check: ["circle-x", "status-danger"],
+  stopped: ["circle-ban-sign", "icon-weak"], no: ["circle-ban-sign", "icon-weak"],
+}
+function mark(stands: Line["stands"]) {
+  const [icon, color] = MARKS[stands] ?? []
+  if (icon) return ui.icon(icon, { size: 14, mt: 2, color: color as any })
+  const round = stands === "waits" ? { w: 8, h: 8, radius: 4, fill: "status-warning" } : { w: 10, h: 10, radius: 5, border: "icon-weak", borderWidth: 1 }
+  return ui.box({ w: 14, h: 18, align: "center", justify: "center" }, [ui.box(round as any, [])])
+}
 
 /** What a helper or the chat wants to change, as far as he has to see it to say yes. */
 const wishes = (chat: Chat) =>
@@ -75,10 +88,10 @@ export function panelView(ctx: any, data: Data) {
               heading(title, count),
               ...(all ? lines : lines.slice(0, SHOWN)).map((l) =>
                 ui.row({ w: "full", gap: 8, align: "start" }, [
-                  ui.icon(l.done ? "circle-check" : "dash", { size: 14, color: l.done ? "status-success" : "icon-weaker" }),
+                  mark(l.stands),
                   ui.col({ grow: 1, gap: 2 }, [
-                    ui.text(l.text, { w: "full", size: 13, wrap: true, maxLines: all ? 6 : 2, color: l.done ? "text-weak" : "text-strong" }),
-                    l.note ? ui.text(l.note, { size: 12, color: l.bad ? "status-danger" : "text-weak" }) : null,
+                    ui.text(l.text, { w: "full", size: 13, wrap: true, maxLines: all ? 6 : 2, color: l.stands === "done" ? "text-weak" : "text-strong" }),
+                    l.stands !== "open" && STANDS[l.stands] ? ui.text(STANDS[l.stands], { size: 12, color: WRONG.has(l.stands) ? "status-danger" : "text-weak" }) : null,
                   ]),
                 ]),
               ),
@@ -96,15 +109,14 @@ export function panelView(ctx: any, data: Data) {
             ])
           : null
       // Unfinished boxes first: they are what he is still waiting for.
-      const boxes: Line[] = [...chat.ticks].sort((a, b) => Number(a.done) - Number(b.done))
+      const boxes = [...chat.ticks].sort((a, b) => Number(a.done) - Number(b.done)).map((t): Line => ({ text: t.text, stands: t.done ? "done" : "open" }))
       const ticked = `${chat.ticks.filter((t) => t.done).length} of ${chat.ticks.length} done`
-      const asked = chat.asked.map((a): Line => ({ text: a.text, done: a.stands === "done", note: STANDS[a.stands], bad: WRONG.has(a.stands) }))
 
       return page([
         ...wishes(chat),
         chat.page
           ? list("What you asked for", boxes, ticked)
-          : list("What you asked for", asked, chat.more ? "" : counted(chat.asked)),
+          : list("What you asked for", chat.asked, chat.more ? "" : counted(chat.asked)),
         chat.page ? null : list("Steps", boxes, ticked),
         chat.helpers.length
           ? ui.col({ w: "full", gap: 4 }, [

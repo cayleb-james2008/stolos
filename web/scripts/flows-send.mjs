@@ -242,7 +242,7 @@ export async function sending() {
     await answers.first().focus();
     await page.waitForTimeout(300);
     assert.equal(await answers.first().evaluate((el) => getComputedStyle(el.parentElement).opacity), "1", "by keyboard too");
-    assert.match(await last.locator("..").innerText(), /^[A-Za-z0-9 .-]+, [\d.]+ (s|min)/);
+    assert.match(await last.locator("..").innerText(), /^[A-Za-z0-9 .-]+, [\d.]+\s(s|min)/);
     await last.click();
     assert.equal(await copied(), "Run this:\n\n```sh\nnpm test\n```\n\nThat is all.");
     await page.getByRole("button", { name: "Copied" }).waitFor();

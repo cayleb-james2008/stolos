@@ -44,6 +44,10 @@
   /* Rows far from the screen are not laid out or painted. */
   .offscreen-skip { content-visibility: auto; contain-intrinsic-size: auto 64px; }
   [data-found] { border-radius: var(--radius-card); background: var(--warn-soft); }
+  /* A row cuts off what reaches beyond it. */
+  [data-mine][data-found] { outline: 2px solid var(--warn-line); outline-offset: -2px; }
+  /* A very long text of his: its beginning, fading where it goes on. */
+  .folded { max-height: 240px; overflow: clip; mask-image: linear-gradient(#000 calc(100% - 56px), transparent); }
   /* A quiet row that opens or picks something: the sidebar, menus and lists all answer the pointer the same way, at
      once. Rows he runs the pointer over must not trail behind it. */
   .row { display: flex; width: 100%; min-width: 0; align-items: center; gap: 8px; border-radius: var(--radius-control); text-align: left; }
@@ -149,3 +153,11 @@ dialog.sheet:not([open]), .menu:not(:popover-open), [data-how="leaving"] { point
 .md a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; transition: text-decoration-color var(--reveal); }
 .md a:hover { text-decoration-color: currentColor; }
 .small-md .md { font-size: 14px; line-height: 21px; }
+/* In his own bubble a page keeps to the size of his words. */
+.mine .md { line-height: 24px; }
+.mine .md > * { margin-bottom: 8px; }
+.mine .md > :last-child { margin-bottom: 0; }
+.mine .md h1, .mine .md h2, .mine .md h3 { margin-top: 14px; margin-bottom: 2px; font-size: 15px; line-height: 24px; }
+.mine .md > :first-child { margin-top: 0; }
+.mine .md code { background: var(--surface); }
+.mine .md pre code { background: none; }

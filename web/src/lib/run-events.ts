@@ -62,9 +62,11 @@ function goesOn(s: RunState, at: number): void {
   s.waits = s.waits.map((w) => (w.to ? w : { ...w, to: at }));
 }
 
-/** What this card asks for does not run: he said `no`, or something else first. */
+/** What this card asks for does not run: he said `no`, or something else first, or it was stopped while it waited. */
 function holdBack(s: RunState, ask: Ask, at: number, no: boolean): void {
   if (no) s.noes = [...s.noes, at];
+  // A helper's step stands in its own list.
+  if (ask.background) return;
   const i = s.items.findLastIndex((x) => x.kind === "work" && x.turnId === s.turnId);
   const item = s.items[i];
   if (item?.kind !== "work") return;
@@ -213,7 +215,8 @@ const handlers: Record<string, Handler> = {
     if (!ask || ask.done) return;
     s.asks[d.id] = { ...ask, done: { choice: d.choice ?? null, text: d.text, by: d.by } };
     if (!Object.values(s.asks).some((a) => !a.done && !a.background)) goesOn(s, ev.at);
-    if (heldBack(s.asks[d.id])) holdBack(s, ask, ev.at, isNo(s.asks[d.id]));
+    const unanswered = ask.kind !== "question" && d.by !== "you" && !d.choice;
+    if (unanswered || heldBack(s.asks[d.id])) holdBack(s, ask, ev.at, isNo(s.asks[d.id]));
     push(s, { kind: "answered", id: "a" + ev.seq, askId: d.id });
   },
 
