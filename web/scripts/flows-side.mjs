@@ -63,22 +63,21 @@ async function still() {
     // No count lies on its word, also where the side has given way.
     const uncovered = async (counted) => {
       assert.equal(await page.getByRole("tab", { name: counted }).filter({ hasText: /\d/ }).count(), 2, "not two counts");
-      for (const width of [1350, 1700]) {
+      for (const width of [1350, 1480, 1700]) {
         await page.setViewportSize({ width, height: 900 });
         await settle(page);
         const row = await page.evaluate(() => {
           const tabs = [...document.querySelectorAll('[aria-label="Side panel"] [role="tab"]')];
-          const words = tabs.map((tab) => {
-            const range = document.createRange();
-            range.selectNodeContents(tab.querySelector("span"));
-            return range.getBoundingClientRect();
-          });
+          const words = tabs.map((tab) => tab.querySelector("span").getBoundingClientRect());
+          // Icons: the words are there for a screen reader only.
+          if (words[0].width < 2) return null;
           const covered = tabs.flatMap((tab, i) => {
             const b = tab.querySelector("span span")?.getBoundingClientRect();
-            return b ? [i, i + 1].filter((n) => words[n] && words[n].width > 2 && words[n].right > b.left + 0.5 && words[n].left < b.right - 0.5).map((n) => tab.id + " on " + tabs[n].id) : [];
+            return b ? [i, i + 1].filter((n) => words[n] && words[n].right > b.left + 0.5 && words[n].left < b.right - 0.5).map((n) => tab.id + " on " + tabs[n].id) : [];
           });
           return { covered, gaps: words.slice(1).map((word, i) => Math.round(word.left - words[i].right)) };
         });
+        if (!row) continue;
         assert.deepEqual(row.covered, [], "a count lies on a word at " + width);
         assert.ok(Math.max(...row.gaps) - Math.min(...row.gaps) <= 1, "the words stand unevenly at " + width + ": " + row.gaps);
       }
