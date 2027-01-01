@@ -1,7 +1,7 @@
 // Which chats he has in OpenCode and what happens in them. Only their rows in the list are kept here.
 import path from "node:path";
 import { createEnds } from "../../../opencode/gui/ends.ts";
-import { LEFT_MS, ticksFromRunPage } from "../../../opencode/gui/parse.ts";
+import { headline, LEFT_MS, ticksFromRunPage } from "../../../opencode/gui/parse.ts";
 import { createPages } from "../../../opencode/pages.ts";
 import type { Model } from "../model-catalog.ts";
 import type { Events } from "../run/events.ts";
@@ -192,7 +192,7 @@ export class ChatList {
     const effort = rec.model ? (rec.model.variant === "default" ? "" : rec.model.variant) : before?.effort;
     const session: SessionRec = {
       id: rec.id, projectId: project.id, fxSessionId: null, engine: "opencode", connection: "opencode", inOpenCode: true, mode: asksFirst(rec.permissions) ? "ask" : "auto",
-      title: rec.title || named || oneLine(this.words.begun(rec.id), 60) || NO_NAME, createdAt: t.created, updatedAt: Math.max(t.created, t.busy ?? 0, t.idle ?? 0), turns: 1,
+      title: rec.title || named || oneLine(headline(this.words.begun(rec.id)), 60) || NO_NAME, createdAt: t.created, updatedAt: Math.max(t.created, t.busy ?? 0, t.idle ?? 0), turns: 1,
       status: this.waits.has(rec.id) ? "attention" : works || this.tops.busy(rec.id) ? "running" : rec.outcome === "failed" && unseen ? "error" : "idle",
       ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(unseen ? { unseen } : {}), ...(left ? { left } : {}), ...(before?.mine ? { mine: true } : {}), ...(project.noProject ? { noProject: true } : {}),
     };
@@ -267,7 +267,9 @@ export class ChatList {
 
   protected gone(id: string, forGood: boolean): void {
     this.open.forget(id);
-    if (!this.store.getSession(id)?.inOpenCode) return;
+    const session = this.store.getSession(id);
+    // One he has not begun is not there yet, or not any more.
+    if (!session?.inOpenCode || !session.turns) return;
     if (forGood) this.store.removeSession(id);
     else this.store.dropSession(id);
     this.events.broadcast("session.removed", { id }, id);

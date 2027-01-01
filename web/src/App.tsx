@@ -51,8 +51,7 @@ const SIDE_SHEET = { name: "panel", label: "Resize the side panel", min: 360, ma
 export default function App() {
   const app = useAppState();
   const [error, setError] = useState("");
-  const onError = useCallback((text: string) => setError(text), []);
-  const { openId, wanted, run, files, hasEarlier, loading, open, loadEarlier, setConfig, say, stopping } = useRun(app.listener, app.putSession, onError);
+  const { openId, wanted, run, files, hasEarlier, loading, open, loadEarlier, setConfig, say, stopping } = useRun(app.listener, app.putSession, setError);
   const running = useRef(false);
   running.current = run.running;
   const waiting = { questions: openQuestions(run), approvals: approvals(run) };
@@ -62,11 +61,12 @@ export default function App() {
   const { dock, leaving } = useStart();
   const sayFrom = useCallback((id: string, text: string, images: PromptImage[], steer?: boolean) => {
     leaving();
+    setError("");
     const settle = say(id, text, images, steer);
     const takeBack = app.begin(id, text);
     return async (sent: boolean | null) => (await settle(sent)) || (takeBack(), false);
   }, [leaving, say, app.begin]);
-  const actions = useActions({ openId, running, asked, open, putSession: app.putSession, setState: app.setState, refresh: app.refresh, setConfig, say: sayFrom, stopping, onError });
+  const actions = useActions({ openId, running, asked, open, putSession: app.putSession, setState: app.setState, refresh: app.refresh, setConfig, say: sayFrom, stopping, onError: setError });
   const connections = useConnections(app.offers);
   const { theme, setTheme } = useTheme();
   const phone = useMediaQuery("(max-width: 759px)");
@@ -109,7 +109,7 @@ export default function App() {
   const startSend = startSender({
     resolve: startTarget.resolve, project, session, state,
     onState: (next) => app.setState((before) => (before ? { ...next, learned: before.learned } as typeof before : before)),
-    putSession: app.putSession, open, sendHere: actions.send, sendTo: actions.sendTo, onError, moved: side.carry,
+    putSession: app.putSession, open, sendHere: actions.send, sendTo: actions.sendTo, onError: setError, moved: side.carry,
   });
 
   const openRun = useCallback((id: string, look?: Omit<Find, "run">) => {
@@ -190,9 +190,9 @@ export default function App() {
     flushSync(() => setAdding(false));
     toMessageBox();
   };
-  const moves = runMoves({ state, listed, session, openId, projectId, running: run.running, open: openRun, create: actions.newRun, stop: actions.stop, refresh: app.refresh, toggleList, put: app.putSession, forget: side.forget });
+  const moves = runMoves({ state, listed, session, openId, projectId, running: run.running, open: openRun, create: (id) => (setError(""), actions.newRun(id)), stop: actions.stop, refresh: app.refresh, toggleList, put: app.putSession, forget: side.forget });
   moveKeys.current = moves.keys;
-  const newRun = (id: string) => (setSheet(null), moves.newRun(id));
+  const newRun = (id: string) => (setSheet(null), setError(""), moves.newRun(id));
 
   const left = (
     <Runs projects={state.projects} sessions={listed} openId={wanted} projectId={projectId} practising={state.learned?.practising?.title ?? null} onOpen={openRun} onNewRun={newRun} onAddProject={() => { setSheet(null); setAdding(true); }} onSearch={() => { setSheet(null); setSearching(true); }} />
@@ -244,10 +244,10 @@ export default function App() {
             </div>
           )}
           <main className={cn("flex flex-col bg-surface", phone ? "min-w-0 flex-1" : "chat-column my-2 mr-2 overflow-clip rounded-sheet shadow-sheet", !phone && noList && "ml-2")}>
-            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} run={run} narrow={phone} runsAway={noList} sideShown={side.shown && !narrow} onMenu={toggleList} onSide={side.toggle} />
+            <ChatHeader title={title} project={session ? project?.name ?? "" : ""} empty={empty} run={run} narrow={phone} openId={openId} runsAway={noList ? listed : null} sideShown={side.shown && !narrow} onMenu={toggleList} onSide={side.toggle} />
             {app.offline && <p role="alert" className="bg-warn-soft px-5 py-2 text-warn">Lost touch with Stolos. Trying again.</p>}
             {!session ? (
-              <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={onError} errorNote={errorNote} />
+              <NoRunView opening={opening} project={project} projects={state.projects} defaultModel={state.settings.model} connections={connections} onAddProject={() => setAdding(true)} onState={(next) => app.setState((before) => ({ ...next, learned: before?.learned }))} onOpenFresh={openFresh} onError={setError} errorNote={errorNote} />
             ) : (
               <>
                 {empty ? (
@@ -260,7 +260,7 @@ export default function App() {
                 <div ref={dock} className={cn("relative z-1 mx-auto w-full max-w-190 shrink-0 px-3 pb-3 sm:px-5", !empty && "sm:pb-5")}>
                   {errorNote}
                   <MemoryUse.Provider value={run.usage}>
-                    <Composer key={session.id} session={session} folder={projectId} running={run.running} helping={workingHelpers(run).some((h) => h.stops)} waits={waiting.questions.length ? "answer" : waiting.approvals.length ? "yes" : null} options={run.configOptions} connections={connections} onError={onError} onSend={empty ? startSend : undefined} />
+                    <Composer key={session.id} session={session} folder={projectId} running={run.running} helping={workingHelpers(run).some((h) => h.stops)} waits={waiting.questions.length ? "answer" : waiting.approvals.length ? "yes" : null} options={run.configOptions} connections={connections} onError={setError} onSend={empty ? startSend : undefined} />
                   </MemoryUse.Provider>
                 </div>
                 {empty && <div className="flex-[1.4] basis-0 overflow-y-auto"><Starters previous={previous} projectId={startId} onOpen={openRun} onWrite={write} /></div>}

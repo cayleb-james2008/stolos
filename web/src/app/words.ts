@@ -13,13 +13,27 @@ const WALKS = /^(Tab|Arrow|Home|End|Page)/;
 /** The menus and dialogs that are open, the one on top first. */
 const layers = () => [...document.querySelectorAll<HTMLElement>("dialog[open], :popover-open")].reverse().sort((a, b) => Number(b.matches(":popover-open")) - Number(a.matches(":popover-open")));
 
+/** Where the cursor stood in a field when the keyboard left it. */
+const stood = new WeakMap<Element, [number, number]>();
+function onLeft(e: FocusEvent): void {
+  const field = e.target as HTMLTextAreaElement | HTMLInputElement;
+  if (field.matches?.(FIELD) && field.selectionStart != null) stood.set(field, [field.selectionStart, field.selectionEnd!]);
+}
+
 /** The box cannot have the cursor while a dialog lies over it, so what he says is put at the end of what stands there. */
 function behind(text: string, less = 0): void {
   const box = document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]");
   if (!box) return;
   box.setRangeText(text, Math.max(0, box.value.length - less), box.value.length, "end");
+  stood.set(box, [box.value.length, box.value.length]);
   // As typed: the box hears of it and keeps it.
   box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** What he said while the cursor stood in another field, where it means nothing: it goes into the box, behind what is there. */
+export function toBox(text: string): void {
+  const box = document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]");
+  behind(box && /\S$/.test(box.value) ? " " + text : text);
 }
 
 /** A paste with no field to take it. */
@@ -68,10 +82,15 @@ function onKey(e: KeyboardEvent, clicked: boolean): void {
   toMessageBox();
 }
 
-/** A menu or dialog has gone, and the browser has given the keyboard back to what opened it. It belongs to the box. */
+/** A menu or dialog has gone, and the browser has given the keyboard back to what opened it. It belongs to the box. A field
+ *  gets it back without a cursor: the keys arrive there and write nothing, until the cursor is put where it was. */
 function onClosed(e: Event): void {
   if (e.type === "toggle" && ((e as ToggleEvent).newState !== "closed" || !(e.target as Element).matches("[popover]"))) return;
-  if (!layers().length && !document.activeElement?.matches(FIELD)) toMessageBox();
+  const at = document.activeElement as HTMLTextAreaElement | null;
+  if (at?.matches(FIELD)) {
+    const cursor = getSelection();
+    if (stood.has(at) && cursor?.anchorNode?.childNodes[cursor.anchorOffset] !== at) at.setSelectionRange(...stood.get(at)!);
+  } else if (!layers().length) toMessageBox();
 }
 
 export function useWords(): void {
@@ -83,12 +102,14 @@ export function useWords(): void {
     window.addEventListener("pointerdown", pointer, true);
     window.addEventListener("keydown", key, true);
     document.addEventListener("paste", onPaste, true);
+    document.addEventListener("focusout", onLeft, true);
     document.addEventListener("toggle", onClosed, true);
     document.addEventListener("close", onClosed, true);
     return () => {
       window.removeEventListener("pointerdown", pointer, true);
       window.removeEventListener("keydown", key, true);
       document.removeEventListener("paste", onPaste, true);
+      document.removeEventListener("focusout", onLeft, true);
       document.removeEventListener("toggle", onClosed, true);
       document.removeEventListener("close", onClosed, true);
     };

@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown } from "lucide-react";
+import { toBox } from "@/app/words";
 import { toMessageBox, useStored } from "@/lib/hooks";
 import { modelKey, modelList, remember, stepEffort, type Row } from "@/lib/model-list";
 import { effortName } from "@/lib/models";
@@ -10,6 +11,11 @@ import { usePresence } from "@/lib/motion";
 import type { ConnectionId, ConnectionInfo } from "@/lib/types";
 import { ModelRows } from "./ModelRows.tsx";
 import { byMouse, MODEL_MENU, placePicker, useKeyCloses } from "./picker-place.ts";
+
+/** So many words that fit no model are not a search: he talks, and the cursor stood here. From four on the menu closes by
+ *  itself, three are kept when he closes it. */
+const TALKS = 4;
+const wordsIn = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 
 export function ModelPicker({ connections, connection, model, name, effort, efforts, working, triggerClass, onOpen, onPick, onEffort, onConnect }: {
   connections: ConnectionInfo[];
@@ -76,6 +82,16 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
     else field.current?.focus();
   };
   useKeyCloses(menu, open);
+
+  const search = (text: string) => {
+    flushSync(() => {
+      setQuery(text);
+      setMarked("");
+      setArrowed(false);
+      setDraft("");
+    });
+    if (wordsIn(text) >= TALKS && !modelList(connections, text, favourites, recent).some((g) => g.rows.length)) close();
+  };
 
   const favourite = (key: string) => {
     setFavourites(favourites.includes(key) ? favourites.filter((k) => k !== key) : [...favourites, key]);
@@ -155,6 +171,7 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
         onKeyDown={onKeyDown}
         onBeforeToggle={(e) => {
           const next = e.newState === "open";
+          if (!next && wordsIn(query) >= TALKS - 1 && !rows.length) toBox(query);
           flushSync(() => {
             setOpen(next);
             if (!next) return;
@@ -180,7 +197,7 @@ export function ModelPicker({ connections, connection, model, name, effort, effo
                 ref={(el) => { field.current = el; el?.setAttribute("autofocus", ""); }}
                 className="field"
                 value={query}
-                onChange={(e) => { setQuery(e.target.value); setMarked(""); setArrowed(false); setDraft(""); }}
+                onChange={(e) => search(e.target.value)}
                 placeholder="Search models"
                 aria-label="Search models"
                 role="combobox"

@@ -56,6 +56,19 @@ test("a step he said no to did not fail and did not run, and the request says so
   assert.deepEqual([stepWords(steps.steps[1]!, false), workSummary(steps.steps, 0), askedOf(held)[0]!.stands], ["Wanted to run npm test", "Ran 1 command", "done"]);
 });
 
+test("a step that was stopped while it waited for his yes never ran, and what a helper asks is no step of the main agent", () => {
+  const work = (more: () => FleetEvent[]) => {
+    const s = reduceEvents([...said("Look", 100), ev("tool.call", step("a", "completed", "ls"), 110), ev("tool.call", step("b", "in_progress", "npm test"), 120), ...more(), ended(300, "cancelled")]), item = s.items.find((i) => i.kind === "work");
+    assert.ok(item?.kind === "work");
+    return [stepWords(item.steps[1]!, false), workSummary(item.steps, 0)];
+  };
+  assert.deepEqual(work(() => [ev("ask", card("q"), 121), ev("ask.done", { id: "q", choice: null, by: "stolos" }, 200)]), ["Wanted to run npm test", "Ran 1 command"]);
+  assert.deepEqual(work(() => []), ["Ran npm test", "Ran 2 commands"], "one that was cut off had begun");
+  for (const done of [{ choice: null, by: "stolos" }, { choice: "reject", by: "you" }]) {
+    assert.deepEqual(work(() => [ev("ask", card("h", { background: true }), 121), ev("ask.done", { id: "h", ...done }, 200)]), ["Ran npm test", "Ran 2 commands"]);
+  }
+});
+
 test("the time it waited for him is not time it worked", () => {
   const s = reduceEvents([...said("Look", 1_000), ev("message.delta", { role: "agent", messageId: "m", text: "I look." }, 2_000), ev("ask", card("a"), 3_000), ev("ask", card("b"), 4_000), ev("ask.done", { id: "a", choice: "once", by: "you" }, 13_000), ev("ask.done", { id: "b", choice: "once", by: "you" }, 23_000), ended(25_000)]);
   const answer = s.items.find((i) => i.kind === "agent");

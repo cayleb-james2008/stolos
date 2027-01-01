@@ -109,8 +109,9 @@ export function useActions({ openId, running, asked, open, putSession, setState,
         const plain = question.options.length === 2 && question.options.every((o) => o.id === "yes" || o.id === "no");
         return { id: question.id, work: () => (plain && typeof meant(question.options, clean) === "object" ? reply(question, clean) : answer(question.id, "reply", clean)) };
       }
-      const card = asked.current.approvals.find(free);
-      if (!card || Date.now() - (card.at ?? 0) < SEEN_MS || spoken(clean).late || typeof meant(card.options, clean) === "string") return null;
+      const card = asked.current.approvals.find(free), { late, asks } = spoken(clean);
+      // A question about the step goes to the agent, which answers and then asks for it again. Other words are to be added.
+      if (!card || Date.now() - (card.at ?? 0) < SEEN_MS || late || (typeof meant(card.options, clean) === "string" && !asks)) return null;
       return { id: card.id, work: () => reply(card, clean) };
     };
 

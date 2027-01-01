@@ -36,8 +36,9 @@ function paragraph(lines: string[], key: string): React.ReactNode {
   );
 }
 
-/** Small, safe markdown -> React renderer (no HTML injection). Covers what coding agents actually emit. */
-export function Markdown({ text }: { text: string }) {
+/** Small, safe markdown -> React renderer (no HTML injection). Covers what coding agents actually emit.
+ *  `plain`: his own text. What would be a drawn piece in an answer stands there as he wrote it. */
+export function Markdown({ text, plain }: { text: string; plain?: boolean }) {
   const src = String(text || "").replace(/\r\n?/g, "\n");
   const lines = src.split("\n");
   const blocks: React.ReactNode[] = [];
@@ -63,7 +64,7 @@ export function Markdown({ text }: { text: string }) {
       const open = i >= lines.length;
       i++; // closing fence
       blocks.push(
-        lang === "ui" || lang === "ui-html" ? (
+        !plain && (lang === "ui" || lang === "ui-html") ? (
           <Piece key={k()} kind={lang} source={buf.join("\n")} open={open} />
         ) : (
           <div key={k()} className="code-block">
@@ -83,7 +84,7 @@ export function Markdown({ text }: { text: string }) {
     }
 
     // A piece whose fence was forgotten: everything up to the next empty line.
-    if (/^\s*\{\s*"piece"\s*:/.test(line)) {
+    if (!plain && /^\s*\{\s*"piece"\s*:/.test(line)) {
       const buf: string[] = [];
       while (i < lines.length && lines[i].trim() && !/^\s*`{3,}/.test(lines[i])) buf.push(lines[i++]);
       blocks.push(<Piece key={k()} kind="ui" source={buf.join("\n")} open={i >= lines.length} />);

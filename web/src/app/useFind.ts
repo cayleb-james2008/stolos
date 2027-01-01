@@ -51,8 +51,10 @@ function mark(row: HTMLElement, words: Range[]): void {
     all.set("found", now);
     setTimeout(() => all.get("found") === now && all.delete("found"), MARKED_MS);
   } else {
-    row.dataset.found = "";
-    setTimeout(() => delete row.dataset.found, MARKED_MS);
+    // His own words fill only a part of their row.
+    const on = row.querySelector<HTMLElement>("[data-mine]") ?? row;
+    on.dataset.found = "";
+    setTimeout(() => delete on.dataset.found, MARKED_MS);
   }
 }
 
@@ -88,6 +90,8 @@ export function useFind(find: Find | null, { items, more, shown, show, load, vie
     if (fromEnd > shown) return show(fromEnd + 20);
     const row = view.current?.querySelector<HTMLElement>('[data-id="' + CSS.escape(item.id) + '"]');
     if (!row) return done();
+    // What he looks for may stand in the part that is folded away.
+    if (find.text) row.querySelector<HTMLElement>('[data-more][aria-expanded="false"]')?.click();
     letGo();
     for (const ms of AGAIN_MS) {
       setTimeout(() => {

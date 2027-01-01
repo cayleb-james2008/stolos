@@ -4,8 +4,8 @@
 
 /** `more`: all he said, when it says more than the yes or the no. "but": a yes that holds with what he adds. "other": neither
  *  a yes nor a no, but something the agent can answer or do. `late`: it begins with something else, so away from the card it
- *  may be about something else. */
-export type Spoken = { says: "yes" | "always" | "no" | "but" | "unsure" | "other"; more?: string; late?: true };
+ *  may be about something else. `asks`: it is a question about the step, so the agent is to answer it before the step runs. */
+export type Spoken = { says: "yes" | "always" | "no" | "but" | "unsure" | "other"; more?: string; late?: true; asks?: true };
 type Kind = "always" | "no" | "yes" | "weak" | "doubt" | "filler" | "same" | "limit";
 
 const IT = "(it|that|this|them|these|those)";
@@ -34,7 +34,7 @@ const LISTS: Record<Exclude<Kind, "limit">, string[]> = {
   ],
   weak: ["ok", "okay", "okey", "k", "kk", "alright", "all right", "a?ight", "right", "fine", "good", "correct", "bet", "true( that)?", "uh huh", "mm hmm", "mhm", "i (guess|suppose)( so)?"],
   /** Not decided yet: nothing is answered. */
-  doubt: ["(i'm |i am |im )?not (so |too |really |quite |that )?sure( about " + IT + ")?", "i (don't|dont|do not) know", "maybe( later)?", "perhaps", "(it |that )?depends", "later", "in a (minute|moment|bit|second|sec)", "((give me|wait|just) )?(a|one) (minute|moment|second|sec)", "let me (think|see|look)"],
+  doubt: ["(i'm |i am |im )?not (so |too |really |quite |that )?sure( about " + IT + ")?", "i (don't|dont|do not) know", "(i have |i've |i've got )?(no|not a) (idea|clue)( about " + IT + ")?", "maybe( later)?", "perhaps", "(it |that )?depends", "later", "in a (minute|moment|bit|second|sec)", "((give me|wait|just) )?(a|one) (minute|moment|second|sec)", "let me (think|see|look)"],
   filler: [
     "please", "thanks( a lot| so much)?", "thank you( so much| very much)?", "thx", "bro", "bruh", "man", "dude", "mate", "buddy", "sir", "claude", "well", "so", "uh", "um", "uhm", "hm", "hmm", "oh", "ah", "hey", "like", "i mean", "you know", "i (think|guess|say|said)",
     "and", "then", "just", "it", "it's", "its", "that", "that's", "this", "the", "a", "is", "as", "to", "with", "for", "me", "in", "there", "here", "now", "right now", "already", "again", "after all", "really", "totally", "honestly", "actually", "whatever", "damn", "got it", "gotcha", "understood", "for real",
@@ -57,6 +57,19 @@ const HOW = /^(right|fine|good|correct)$/;
 /** Talking, he says no question mark. */
 const ASKS = /^(what|what's|why|how|who|where|which|is|are|does|do|did|can|could|will|would|should)\b/;
 
+/** What it does, what for and whether it is safe. "Can you also", "what about" and "when you are done" want something else. */
+const ABOUT = new RegExp("^(?:" + [
+  "(?:what|what's|whats|how|how's|hows|who|who's|whose|why|why's)(?! (?:about|i|you|we)\\b)", "(?:where|when) (?:is|are|does|do|did|will|would)", "(?:where's|when's)", "which (?:ones?|files?|folders?|pages?|pictures?|commands?|is|are|of)",
+  "(?:is|are|was|does|did|will|would|has) (?:it|this|that|these|those|they|there|the|my|i|we|anything|something)", "(?:do|have|did|are|were) you", "do (?:i|we|they)", "should (?:i|it|this|that)", "(?:can|could) (?:it|this|that|they)(?! (?:be|also)\\b)",
+  "(?:(?:can|could|will|would) you )?(?:please )?explain(?= (?:it|this|that|what|why|how|to me|first|more|please)\\b|$)", "(?:(?:can|could|will|would) you )?(?:please )?tell me (?:what|why|how|more)(?! you\\b)", "i (?:don't|dont|do not) (?:get|understand) (?:it|this|that|what|why|how)",
+].join("|") + ")(?= |$)");
+/** The same further back, behind what he says first. Only with a question mark. */
+const INSIDE = /\b(what|why|how) (is|are|does|do|did|will|would|for)\b|\b(is|are|does|did|will|would|can|could|should) (it|this|that|these|those|they)\b|\b(do|should) (i|we) (need|have|want|really)\b/;
+const WISH = /\b(can|could|will|would) (you|we)\b|\b(also|instead|please)\b/;
+const SUBJECT = /^(it|that|this|these|those|they|there|one|thing)$/;
+/** "Wait" stops nothing by itself when a question comes behind it. */
+const PAUSE = /^(wait|(hold|hang) on)$/;
+
 /** The longest thing he may have meant by the next words: "no problem" is not a no. */
 function next(words: string, agreed: boolean): [Kind, number] | null {
   let most: [Kind, number] | null = null;
@@ -71,7 +84,7 @@ export function spoken(text: string): Spoken {
   const said = [...text.matchAll(/[\p{L}\p{N}]+(?:['’]\p{L}+)*/gu)], all = text.trim();
   const words = said.map((w) => w[0].toLowerCase().replace("’", "'"));
   const before = new Set<Kind>(), after = new Set<Kind>();
-  let rest = -1, same = -1, how = false;
+  let rest = -1, same = -1, how = false, pause = true;
   for (let i = 0; i < words.length; ) {
     const meant = next(words.slice(i, i + 12).join(" "), before.has("yes"));
     // "Make it" alone says the step again, "make it blue" does not.
@@ -82,6 +95,7 @@ export function spoken(text: string): Spoken {
     same = meant?.[0] === "same" ? i : -1;
     how = meant?.[0] === "weak" && i > 0 && !before.has("weak") && HOW.test(words[i]!);
     const here = words.slice(i, i + (meant?.[1] ?? 1)).join(" ");
+    if (meant?.[0] === "no" && rest < 0 && !PAUSE.test(here)) pause = false;
     if (meant && rest < 0) before.add(meant[0] === "no" && before.has("yes") && !NO.test(here) ? "limit" : meant[0]);
     else if (meant && (meant[0] !== "yes" || CLEAR.test(here))) after.add(meant[0]);
     i += meant?.[1] ?? 1;
@@ -96,15 +110,18 @@ export function spoken(text: string): Spoken {
     if (no || before.has("limit")) return { says: strong ? "unsure" : "no" };
     return { says: yes ? says : words.length ? "unsure" : "other" };
   }
-  if (doubt) return { says: "other", more: all };
-  if (no) return strong ? { says: "other", more: all } : { says: "no", more: all };
-  if (!yes && (marked || ASKS.test(words.slice(rest).join(" ")))) return { says: "other", more: all };
-  if (!yes) return after.has("no") ? { says: "no", more: all, late: true } : after.has("yes") || after.has("always") ? { says: "but", more: all, late: true } : { says: "other", more: all };
+  const tail = words.slice(rest).join(" ").replace(/^((and|but|so) )+/, "");
+  // "Is it safe" begins with words that say nothing by themselves. In "that is the one" they say how it is.
+  const asks = words.slice(0, rest + 2).some((_, i) => !SUBJECT.test(words[i - 1] ?? "") && ABOUT.test(words.slice(i).join(" "))) || (marked && INSIDE.test(tail) && !WISH.test(tail));
+  const other: Spoken = { says: "other", more: all, ...(asks ? { asks } : {}) };
+  if (doubt || (no && !strong && pause && asks)) return other;
+  if (no) return strong ? other : { says: "no", more: all };
+  if (!yes && (marked || asks || ASKS.test(tail))) return other;
+  if (!yes) return after.has("no") ? { says: "no", more: all, late: true } : after.has("yes") || after.has("always") ? { says: "but", more: all, late: true } : other;
   let from = rest;
   while (from < words.length && JOINS.has(words[from]!)) from++;
-  const behind = words.slice(from).join(" ");
   // "Okay what does that do" only asks. After a real yes a question goes along with it.
-  if (!strong && (marked || ASKS.test(behind))) return { says: "other", more: all };
+  if (!strong && (marked || asks || ASKS.test(words.slice(from).join(" ")))) return other;
   // "Yes, and then push it", "Go ahead. Make it blue too": the yes, and what comes next.
   const apart = /[.!;\n]/.test(text.slice(rest ? said[rest - 1]!.index : 0, said[rest]!.index));
   const joined = from > rest || JOINS.has(words[rest - 1] ?? "") || apart;

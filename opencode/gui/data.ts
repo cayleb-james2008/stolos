@@ -3,7 +3,7 @@
 import { askedFor, type Asked, type End, type Said } from "./asked"
 import { checksIn, lastCheck, stillFailing, type Check, type Ran } from "./checks"
 import { createEnds } from "./ends"
-import { changedLines, doing, LEFT_MS, line, newestRequest, noesIn, noLines, ticksFromMessages, ticksFromRunPage, withRuns, type Home, type Noes, type Row, type Run, type Tick } from "./parse"
+import { changedLines, doing, headline, LEFT_MS, line, newestRequest, noesIn, noLines, ticksFromMessages, ticksFromRunPage, withRuns, type Home, type Noes, type Row, type Run, type Tick } from "./parse"
 import { createTold, TOLD } from "./told"
 import { STANDS } from "./words"
 
@@ -66,7 +66,7 @@ export function createData(ctx: any) {
     if (!chat?.id) return NO_NAME
     if (!begun.get(chat.id)) {
       const first = (await get(`/api/session/${chat.id}/message?type=user&order=asc&limit=1`))?.[0]
-      begun.set(chat.id, line(first?.metadata?.displayText ?? first?.text, 80))
+      begun.set(chat.id, line(headline(String(first?.metadata?.displayText ?? first?.text ?? "")), 80))
     }
     return begun.get(chat.id) || NO_NAME
   }

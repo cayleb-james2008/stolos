@@ -1,6 +1,7 @@
-// Dictation types for him as a program does, on a keyboard it makes up for each text: the first letter it needs lies where
-// Escape is, the fourteenth where Backspace is. Chromium goes by the place for some of these. It leaves the first letter out,
-// and a comma takes the letter before it away. What was meant is in the event all the same, so it is written here.
+// Dictation types for him as a program does, on a keyboard it makes up for each text: the first sign it needs lies where
+// Escape is, the fourteenth where Backspace is, the twenty-ninth where Ctrl is. Chromium goes by the place for some of these.
+// It leaves the first letter out, and a comma takes the letter before it away. What was meant is in the event all the same,
+// so it is written here.
 
 /** Keys that do something instead of writing, by the number the browser gives them. */
 const DOES = new Set([8, 9, 13, 16, 17, 18, 19, 20, 27, 33, 34, 35, 36, 37, 38, 39, 40, 45, 46, 91, 92, 93, 144, 145]);
@@ -12,7 +13,9 @@ export type Key = { type: string; key: string; code: string; keyCode: number; ct
 
 /** What a key was meant to write and did not. No real keyboard has a letter on Escape. `down`: it was seen going down. */
 export function lostLetter(e: Key, down: boolean): string | null {
-  if ([...e.key].length !== 1 || e.ctrlKey || e.altKey || e.metaKey) return null;
+  // A sign that lies on Ctrl says itself that Ctrl is held.
+  const held = (flag: boolean, name: string) => flag && !e.code.startsWith(name);
+  if ([...e.key].length !== 1 || held(e.ctrlKey, "Control") || held(e.altKey, "Alt") || held(e.metaKey, "Meta")) return null;
   if (e.type === "keydown") return does(e.keyCode) ? e.key : null;
   return !down && PLACES.test(e.code) ? e.key : null;
 }

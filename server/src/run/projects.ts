@@ -109,7 +109,7 @@ export function knownProjects(store: Store, opts?: { includeWorkspace?: boolean;
     byName.set(key, entry);
     out.push(entry);
   };
-  for (const project of store.listProjects()) add(project.name, project.path, false);
+  for (const project of store.listProjects()) add(project.name, project.path, true);
   listed = out.length;
   let vault: string | null = null;
   try {

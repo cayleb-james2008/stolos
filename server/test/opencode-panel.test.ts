@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { askedFor, counted } from "../../opencode/gui/asked.ts";
 import { checksIn, failing, lastCheck, stillFailing, type Ran } from "../../opencode/gui/checks.ts";
 import { covers, inWords } from "../../opencode/gui/commands.ts";
-import { changedLines, doing, lasted, newestRequest, noesIn, noLines, runPageSession, runsOf, ticksFromMessages, ticksFromRunPage, unfinished, withRuns } from "../../opencode/gui/parse.ts";
+import { changedLines, doing, headline, lasted, newestRequest, noesIn, noLines, runPageSession, runsOf, ticksFromMessages, ticksFromRunPage, unfinished, withRuns } from "../../opencode/gui/parse.ts";
 import { thisStep, wouldDo } from "../../opencode/gui/may.ts";
 import { inPlace } from "../../opencode/gui/still.ts";
 import { keepUnsent } from "../../opencode/gui/unsent.ts";
@@ -125,6 +125,11 @@ test("what he asked for, and how each of it stands", () => {
   assert.deepEqual(stands({ checks: [fails] }).map((a) => a[1]), ["done", "check", "check", "stopped", "failed"], "the next request does not make it done");
   assert.deepEqual(stands({ checks: [fails, ran(62, "check.sh", "passed")] }).map((a) => a[1]), ["done", "check", "check", "stopped", "failed"], "nor does another check that passes");
   assert.deepEqual(stands({ checks: [fails, ran(62, "check-broken.sh", "passed")] }).map((a) => a[1]), ["done", "done", "done", "stopped", "failed"], "the same one that passes later does");
+});
+
+test("a page he pasted goes by its first heading, without the marks", () => {
+  for (const [text, name] of [["# Hand-over: the shop\n\n## Goal\nA real shop", "Hand-over: the shop"], ["# Hand-over: the shop ## Goal A real shop", "Hand-over: the shop"], ["\n## **Plan** for `web`\n- a", "Plan for web"], ["Paint it\n# not the name", "Paint it\n# not the name"], ["#3 is broken", "#3 is broken"], ["#", "#"]]) assert.equal(headline(text!), name);
+  assert.deepEqual(askedFor([{ id: "a", text: "# Hand-over\n\n- one\n- two", at: 1 }], [{ at: 2, outcome: "succeeded" }], { works: false, waits: false, checks: [], noes: [] }).map((a) => a.text), ["Hand-over"]);
 });
 
 test("what was stopped or broke off and was taken up again stands as the newer work does", () => {

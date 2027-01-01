@@ -1,4 +1,4 @@
-// The start screen stands still while he looks at it. A chat that ends or asks him something says so at its own place:
+// The start screen stands still while his mouse is on it. A chat that ends or asks him something says so at its own place:
 // lists that move under his hand make him open another chat than he aimed at.
 import type { Home, Row } from "./parse.ts"
 

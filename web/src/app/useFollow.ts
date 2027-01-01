@@ -42,7 +42,7 @@ export function useFollow(): Follow {
   const [away, setAway] = useState(false);
   // `at` is where the view stands, `goal` where it is going, `lag` what lies between. A new row pushes the foot down in
   // the same moment, so `held` keeps the foot where it was and lets it go at the same pace: it seems to stand still.
-  const s = useRef({ on: true, at: 0, goal: 0, free: 0, high: 0, size: "", lag: rest(), held: rest(), footAt: -1, frame: 0, then: 0, born: 0, opened: null as Element | null, openedAt: -OPENING, calledAt: -COASTING, away: false, short: false }).current;
+  const s = useRef({ on: true, at: 0, goal: 0, free: 0, high: 0, size: "", lag: rest(), held: rest(), footAt: -1, frame: 0, then: 0, born: 0, opened: null as Element | null, openedAt: -OPENING, folds: null as { whole: HTMLElement; high: number } | null, calledAt: -COASTING, away: false, short: false }).current;
 
   // The browser moves a view too, to keep in place what is in sight as rows above get their height. While the chat
   // follows, that move would be taken for his hand. While he reads further up, it is what holds his place.
@@ -62,6 +62,15 @@ export function useFollow(): Follow {
     if (s.frame || !s.short) return;
     follow((s.short = false));
     tell(true);
+  };
+
+  /** Its button stands under what it folds. It stays under his mouse, but for when its first line would be out of sight. */
+  const folded = ({ whole, high }: { whole: HTMLElement; high: number }) => {
+    const el = view.current!, first = whole.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 12;
+    s.folds = null;
+    s.at = s.goal = Math.max(0, Math.min(s.at - high + whole.offsetHeight, first));
+    s.lag = rest();
+    el.scrollTop = Math.round(s.at);
   };
 
   const place = () => {
@@ -110,6 +119,7 @@ export function useFollow(): Follow {
       s.footAt = footAt;
       // The browser held the row he reads.
       if (!s.on && settling) s.at = s.goal = Math.min(el.scrollTop, last);
+      if (s.folds) folded(s.folds);
       // The end is in sight again.
       if (!s.on && last <= s.at + 1) follow(true);
       s.short = false;
@@ -161,8 +171,9 @@ export function useFollow(): Follow {
     tell(!s.on && end() - top > 240);
   };
   const onClickCapture = (e: MouseEvent) => {
-    const line = (e.target as Element).closest("[aria-expanded]");
-    if (line) [s.opened, s.openedAt] = [line, performance.now()];
+    const line = (e.target as Element).closest("[aria-expanded]"), whole = line?.closest<HTMLElement>("[data-opens]");
+    if (line) [s.opened, s.openedAt] = [whole ?? line, performance.now()];
+    s.folds = whole && line!.getAttribute("aria-expanded") === "true" ? { whole, high: whole.offsetHeight } : null;
   };
   const toEnd = () => {
     follow(true);

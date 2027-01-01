@@ -22,6 +22,7 @@ import { sticks } from "./flows-sticks.mjs";
 import { said } from "./flows-said.mjs";
 import { last } from "./flows-last.mjs";
 import { days } from "./flows-days.mjs";
+import { evening } from "./flows-evening.mjs";
 
 try {
   await sending();
@@ -43,6 +44,7 @@ try {
   await said();
   await last();
   await days();
+  await evening();
 
   await flow("send with Enter, keep the cursor, then steer and stop", "fix-verified", async (page, calls) => {
     assert.equal(await focused(page), "Message");
