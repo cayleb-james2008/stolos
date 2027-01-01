@@ -328,3 +328,10 @@ test("an old log, which never says what was taken, marks nothing", () => {
   const s = reduceEvents([...start(), ev("turn.steered", { text: "Cart" })]);
   assert.ok(s.items.every((i) => i.kind !== "you" || !i.waits));
 });
+test("only the newest line about one setting stands, and none when two changes cancel out", () => {
+  const line = (text: string) => ev("notice", { text, tone: "info", about: "mode" });
+  const said = (events: FleetEvent[]) => reduceEvents(events).items.flatMap((i) => (i.kind === "notice" ? [i.text] : []));
+  const before = [...start(), line("Ask first starts next."), line("Whole computer starts next.")];
+  assert.deepEqual(said(before), ["Whole computer starts next."]);
+  assert.deepEqual(said([...before, line("")]), []);
+});

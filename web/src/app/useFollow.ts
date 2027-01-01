@@ -41,6 +41,12 @@ export function useFollow(): Follow {
   // the same moment, so `held` keeps the foot where it was and lets it go at the same pace: it seems to stand still.
   const s = useRef({ on: true, at: 0, goal: 0, free: 0, high: 0, lag: rest(), held: rest(), footAt: -1, frame: 0, then: 0, born: 0, opened: null as Element | null, openedAt: -OPENING, away: false, short: false }).current;
 
+  // The browser moves a view too, to keep in place what is in sight as rows above get their height. While the chat
+  // follows, that move would be taken for his hand. While he reads further up, it is what holds his place.
+  const follow = (on: boolean) => {
+    s.on = on;
+    view.current!.style.overflowAnchor = on ? "none" : "auto";
+  };
   /** Asked at every frame of a scroll, so the chat is drawn anew only when the answer changes. */
   const tell = (far: boolean) => far !== s.away && setAway((s.away = far));
   /** How far the rows reach below the view. Less than nothing while they do not fill it. */
@@ -51,7 +57,7 @@ export function useFollow(): Follow {
   /** What he opened is longer than the view: he reads it from its first line, and new words do not pull him away. */
   const stay = () => {
     if (s.frame || !s.short) return;
-    s.on = s.short = false;
+    follow((s.short = false));
     tell(true);
   };
 
@@ -97,7 +103,7 @@ export function useFollow(): Follow {
       else s.held.x = Math.min(0, s.held.x + s.footAt - footAt);
       s.footAt = footAt;
       // The end is in sight again.
-      if (!s.on && last <= s.at + 1) s.on = true;
+      if (!s.on && last <= s.at + 1) follow(true);
       s.short = false;
       if (s.on && atOnce) {
         s.at = s.goal = last;
@@ -136,7 +142,7 @@ export function useFollow(): Follow {
       place();
     } else if (Math.abs(top - Math.round(s.at)) > 1) {
       // Not from here, so it was his hand.
-      s.on = top > s.at && top >= end() - NEAR;
+      follow(top > s.at && top >= end() - NEAR);
       s.short = false;
       s.at = s.goal = top;
       s.lag = rest();
@@ -149,7 +155,7 @@ export function useFollow(): Follow {
     if (line) [s.opened, s.openedAt] = [line, performance.now()];
   };
   const toEnd = () => {
-    s.on = true;
+    follow(true);
     s.short = false;
     s.goal = end();
     // From far away only the last stretch is travelled.
@@ -159,6 +165,6 @@ export function useFollow(): Follow {
     place();
     start();
   };
-  const letGo = () => void (s.on = false);
+  const letGo = () => follow(false);
   return { view, body, foot, room, away, onScroll, onClickCapture, toEnd, letGo };
 }

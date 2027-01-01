@@ -11,13 +11,6 @@ export type ProjectRec = {
 
 export type EngineKind = "fx" | "claude" | "opencode" | "codex" | "pi" | "gemini";
 
-export type WorktreeRec = {
-  path: string;
-  branch: string;
-  baseRef: string;
-  createdAt?: number;
-};
-
 export type IntakeSpec = {
   goal: string;
   qualityBar: string;
@@ -51,8 +44,6 @@ export type SessionRec = {
   savedBy?: EngineKind;
   /** Preferred engine backend for this run. */
   engine?: EngineKind;
-  /** Isolated git worktree attached to this run when working in parallel. */
-  worktree?: WorktreeRec;
   /** That engine has not been told yet what was said here before it took over. */
   untold?: true;
   title: string;

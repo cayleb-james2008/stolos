@@ -8,7 +8,6 @@ import { decodeParam, sendJson } from "../http-io.ts";
 import type { Runs } from "../run/runs.ts";
 import { isSecretFolder, isSecretPath } from "../secret-files.ts";
 import type { Store } from "../store.ts";
-import type { SessionRec } from "../types.ts";
 import { isSecretWorkspacePath, isSecretWorkspaceRoot, resolveWithin } from "../util.ts";
 import { fileDiff, GIT_ENV } from "./workspace-diff.ts";
 
@@ -35,14 +34,14 @@ type GitFile = {
 
 const toPosix = (rel: string): string => rel.split(path.sep).join("/");
 
-function resolveWorkspace(store: Store, id: string): { root: string; session: SessionRec } | { status: number; error: string } {
+function resolveWorkspace(store: Store, id: string): { root: string } | { status: number; error: string } {
   const session = store.getSession(id);
   if (!session || session.hidden) return { status: 404, error: "Unknown session" };
-  const candidates = [session.worktree?.path, store.getProject(session.projectId)?.path].filter((p): p is string => Boolean(p));
+  const candidates = [store.getProject(session.projectId)?.path].filter((p): p is string => Boolean(p));
   for (const folder of candidates) {
     if (isSecretWorkspaceRoot(folder)) continue;
     try {
-      if (fs.statSync(folder).isDirectory()) return { root: fs.realpathSync(folder), session };
+      if (fs.statSync(folder).isDirectory()) return { root: fs.realpathSync(folder) };
     } catch {}
   }
   return { status: 404, error: "Workspace folder not found" };
@@ -205,7 +204,7 @@ function parseGitStatus(output: string, root: string): { branch: string | null; 
   return { branch, ahead, behind, files };
 }
 
-async function gitStatus(root: string, session: SessionRec): Promise<[number, unknown]> {
+async function gitStatus(root: string): Promise<[number, unknown]> {
   const run = (args: string[]) =>
     execFileAsync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", ...args], { cwd: root, env: GIT_ENV, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
   try {
@@ -218,9 +217,9 @@ async function gitStatus(root: string, session: SessionRec): Promise<[number, un
       return name.startsWith(quote + prefix) ? quote + name.slice(quote.length + prefix.length) : name;
     };
     const own = stdout.split("\n").map((line) => (line.startsWith("## ") || !prefix ? line : line.slice(0, 3) + line.slice(3).split(" -> ").map(inside).join(" -> "))).join("\n");
-    return [200, { isRepo: true, ...parseGitStatus(own, root), worktree: session.worktree ?? null }];
+    return [200, { isRepo: true, ...parseGitStatus(own, root) }];
   } catch {
-    return [200, { isRepo: false, branch: null, ahead: 0, behind: 0, files: [], worktree: session.worktree ?? null }];
+    return [200, { isRepo: false, branch: null, ahead: 0, behind: 0, files: [] }];
   }
 }
 
@@ -247,7 +246,7 @@ export function createWorkspaceRoutes({ store }: { runs: Runs; store: Store }) {
     if (parts[4] === "tree") sendJson(res, ...listTree(resolved.root, (url.searchParams.get("dir") ?? "").trim()));
     else if (parts[4] === "read") sendJson(res, ...readWorkspaceFile(resolved.root, (url.searchParams.get("path") ?? "").trim()));
     else if (parts[4] === "diff") sendJson(res, ...(await gitDiff(resolved.root, url.searchParams.get("path") ?? "")));
-    else sendJson(res, ...(await gitStatus(resolved.root, resolved.session)));
+    else sendJson(res, ...(await gitStatus(resolved.root)));
     return true;
   };
 }

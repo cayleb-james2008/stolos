@@ -1,5 +1,5 @@
 // Dynamic swarms: ON by default for high-stakes diffs (>= 3 files or >= 60 lines -> cross-family cold verifier)
-// and multi-part tasks (>= 3 separate items -> parallel builders in isolated worktrees), with By-Job model routing.
+// and multi-part tasks (>= 3 separate items -> parallel builders), with By-Job model routing.
 import type { FileChange } from "../snapshots.ts";
 import { helperAllowed, rememberRun } from "./helper-record.ts";
 import { routeHelper, routingHint } from "./routing.ts";
@@ -47,7 +47,7 @@ export function splitRequest(message: string, dataDir: string, modelKey?: string
     routingHint("builder", { authorModel: modelKey }),
     routingHint("verifier", { authorModel: modelKey }),
   ].join("; ");
-  return `[Stolos, not the user] This request lists ${parts.length} separate parts. Split them across builder helpers now: one helper for each part, each in its own files/worktree with its own runnable check. Routing by job: ${hints}. Verify each helper's proof before merging.`;
+  return `[Stolos, not the user] This request lists ${parts.length} separate parts. Split them across builder helpers now: one helper for each part, each in its own files with its own runnable check. Routing by job: ${hints}. Verify each helper's proof. Whatever a helper made in a copy is brought back into this folder before you say it is done.`;
 }
 
 /** Save how one finished turn went under each shape it had as non-blocking telemetry. */

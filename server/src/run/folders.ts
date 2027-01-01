@@ -1,15 +1,13 @@
 // Runs share a folder and none waits for another. Who worked there at the same time is kept, because results, checks
 // and undo are all read from its files. Only putting files back needs the folder to itself.
 import fs from "node:fs";
-import type { WorktreeRec } from "../types.ts";
 import { inside } from "../box-git.ts";
-import { canIsolateWorktree, createWorktree } from "./worktrees.ts";
 
 /** The run's name, for the sentence another run is told. */
 export type About = () => string;
 /** Gives the folder back. `others` are the runs that worked in it at the same time, by title. After `seal` its
  *  files have been read for the last time, so a run that starts now shares nothing with it. */
-export type Release = (() => void) & { others: Set<string>; seal: () => void; worktree?: WorktreeRec };
+export type Release = (() => void) & { others: Set<string>; seal: () => void };
 type Claim = { folder: string; about: About; only: boolean; others: Set<string>; sealed?: true };
 
 const real = (folder: string): string => {
@@ -61,22 +59,6 @@ export class Folders {
       signal?.addEventListener("abort", leave, { once: true });
       enter();
     });
-  }
-
-  /** A second run in a Git project gets a worktree of its own; anywhere else it shares the folder. */
-  async takeOrWorktree(folder: string, sessionId: string, about: About, signal: AbortSignal, onWorktree?: (wt: WorktreeRec) => void): Promise<Release | null> {
-    if (this.blocker(folder) && canIsolateWorktree(folder).ok) {
-      try {
-        const wt = createWorktree(folder, sessionId);
-        onWorktree?.(wt);
-        const release = await this.take(wt.path, about, signal);
-        if (release) release.worktree = wt;
-        return release;
-      } catch {
-        // It shares the folder when no worktree can be made, for any reason of the host.
-      }
-    }
-    return this.take(folder, about, signal);
   }
 }
 

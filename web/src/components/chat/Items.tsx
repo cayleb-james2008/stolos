@@ -25,8 +25,11 @@ export const You = memo(function You({ item }: { item: Extract<Item, { kind: "yo
 // Old logs carry a block the engine once had to write for the app; it was never meant to be read.
 const OLD_BLOCK = /<done_contract>[\s\S]*?(<\/done_contract>|$)/g;
 
+/** What of an agent's words is meant to be read. */
+export const plainSaid = (text: string): string => text.replace(OLD_BLOCK, "").trim();
+
 export const Agent = memo(function Agent({ text }: { text: string }) {
-  const said = text.replace(OLD_BLOCK, "").trim();
+  const said = plainSaid(text);
   return said ? <Markdown text={said} /> : null;
 });
 

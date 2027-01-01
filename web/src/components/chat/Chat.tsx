@@ -11,7 +11,11 @@ import { useFollow } from "@/app/useFollow";
 import { usePresence } from "@/lib/motion";
 import { liveLine, pendingAsks, turnChecks, WAITING } from "@/lib/run-view";
 import type { Item, RunState } from "@/lib/run-state";
-import { Agent, Answered, Notice, You } from "./Items.tsx";
+import { Agent, Answered, Notice, plainSaid, You } from "./Items.tsx";
+import { Copy } from "@/components/ui/Copy";
+import { currentModel } from "@/lib/models";
+import { duration } from "@/lib/tool-text";
+import type { ConnectionInfo, SessionRec } from "@/lib/types";
 import { AskCard } from "./AskCard.tsx";
 import { FleetCard } from "./FleetCard.tsx";
 import { ResultCard } from "./ResultCard.tsx";
@@ -33,6 +37,28 @@ const Said = memo(function Said({ text, live, answered, send }: { text: string; 
   const shown = useFlow(text, live, words);
   return <PieceContext.Provider value={env}><div ref={words}><Agent text={shown} /></div></PieceContext.Provider>;
 });
+
+/** Under an answer: copy it, and quietly which model gave it in how long. On the last one it is always to be seen. */
+function Under({ items, at, models, last }: { items: Item[]; at: number; models: ConnectionInfo[]; last: boolean }) {
+  const { end } = items[at] as Extract<Item, { kind: "agent" }>;
+  // All it wrote in answer to that one message, also what it said between two pieces of work.
+  const all = () => {
+    const said: string[] = [];
+    for (let i = at; i >= 0; i--) {
+      const item = items[i]!;
+      if (item.kind === "you" && !item.steer) break;
+      if (item.kind === "agent") said.unshift(plainSaid(item.text));
+    }
+    return said.filter(Boolean).join("\n\n");
+  };
+  const name = end?.model ? currentModel(models, { model: end.model, connection: end.connection } as SessionRec, []).name : "";
+  return (
+    <div className={"-ml-1.5 flex h-8 items-center gap-1.5 text-xs text-ink-3 transition-opacity duration-(--press) focus-within:opacity-100" + (last ? "" : " pointer-fine:opacity-0 pointer-fine:group-hover/answer:opacity-100")}>
+      <Copy text={all} label="Copy the answer" />
+      <span>{[name, end?.ms ? duration(end.ms) : ""].filter(Boolean).join(", ")}</span>
+    </div>
+  );
+}
 
 function Row({ item, run, sessionId }: { item: Exclude<Item, { kind: "agent" }>; run: RunState; sessionId: string }) {
   switch (item.kind) {
@@ -56,7 +82,7 @@ function Row({ item, run, sessionId }: { item: Exclude<Item, { kind: "agent" }>;
   }
 }
 
-export function Chat({ sessionId, run, hasEarlier, loadEarlier }: { sessionId: string; run: RunState; hasEarlier: boolean; loadEarlier: () => Promise<void> }) {
+export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sessionId: string; run: RunState; models: ConnectionInfo[]; hasEarlier: boolean; loadEarlier: () => Promise<void> }) {
   const { actions } = useUi();
   const [shown, setShown] = useState(PAGE);
   // What was there when the run opened stands still; what comes later rises in. A run he has just begun has nothing old.
@@ -79,6 +105,7 @@ export function Chat({ sessionId, run, hasEarlier, loadEarlier }: { sessionId: s
   }, [mine?.id]);
 
   const items = run.items.slice(-shown);
+  const lastAnswer = items.findLast((i) => i.kind === "agent" && i.end)?.id;
   const asks = pendingAsks(run);
   const live = asks.length ? null : liveLine(run);
   // While helpers work their card is the live thing, not this line.
@@ -96,13 +123,14 @@ export function Chat({ sessionId, run, hasEarlier, loadEarlier }: { sessionId: s
 
   return (
     <div data-chat className="relative min-h-0 flex-1">
-      <div ref={view} className="h-full overflow-y-auto overflow-x-clip" tabIndex={0} role="region" aria-label="Conversation" onScroll={onScroll} onClickCapture={onClickCapture}>
+      <div ref={view} className="h-full overflow-y-auto overflow-x-clip [overflow-anchor:none]" tabIndex={0} role="region" aria-label="Conversation" onScroll={onScroll} onClickCapture={onClickCapture}>
         <div className="scroll-edge" aria-hidden="true" />
         <div ref={body} data-live={watching ? (began ? "began" : "") : undefined} className="mx-auto flex w-full max-w-190 flex-col gap-4 px-5 pt-4 pb-8">
           {(hasEarlier || run.items.length > shown) && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}
           {items.map((item, i) => (
-            <div key={item.id} data-row={item.kind} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "")}>
+            <div key={item.id} data-row={item.kind} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "") + (item.kind === "agent" ? " group/answer" : "")}>
               {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === items.length - 1} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} />}
+              {item.kind === "agent" && item.end && <Under items={items} at={i} models={models} last={item.id === lastAnswer} />}
             </div>
           ))}
           {/* What waits for him and what happens now stay last. New rows come out from behind them. */}

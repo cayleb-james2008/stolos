@@ -60,10 +60,18 @@ function sentOn(s: RunState, again: unknown): void {
   }
 }
 
-function notice(s: RunState, ev: FleetEvent, text: string, tone: "info" | "warn" | "error"): void {
+function notice(s: RunState, ev: FleetEvent, text: string, tone: "info" | "warn" | "error", about?: string): void {
+  // Only the newest line about one thing stands; with no words it just takes the old one away.
+  if (about) {
+    for (let i = s.items.length - 1; i >= 0; i--) {
+      const item = s.items[i]!;
+      if (item.kind === "you" && !item.steer) break;
+      if (item.kind === "notice" && item.about === about) drop(s, i);
+    }
+  }
   // The same line twice in a row (each reopen with a broken engine) says nothing new.
   const last = s.items[s.items.length - 1];
-  if (text && !(last?.kind === "notice" && last.text === text)) push(s, { kind: "notice", id: "n" + ev.seq, text, tone });
+  if (text && !(last?.kind === "notice" && last.text === text)) push(s, { kind: "notice", id: "n" + ev.seq, text, tone, ...(about ? { about } : {}) });
 }
 
 /** One card per turn holds its helpers, in the order they set out. */
@@ -75,6 +83,17 @@ function putHelper(s: RunState, h: Helper): void {
   if (item?.kind !== "fleet") return push(s, { kind: "fleet", id, turnId: s.turnId, helpers: [h] });
   const known = item.helpers.some((x) => x.id === h.id);
   s.items[at] = { ...item, helpers: known ? item.helpers.map((x) => (x.id === h.id ? h : x)) : [...item.helpers, h] };
+}
+
+/** The last words of the answer that just ended get its model and time. */
+function answered(s: RunState, at: number, d: any): void {
+  for (let i = s.items.length - 1; i >= 0; i--) {
+    const item = s.items[i]!;
+    if (item.kind === "you" && !item.steer) return;
+    if (item.kind !== "agent") continue;
+    s.items[i] = { ...item, end: { ms: s.turnStartedAt ? at - s.turnStartedAt : 0, ...(d.model ? { model: String(d.model), connection: String(d.connection ?? "") } : {}) } };
+    return;
+  }
 }
 
 /** The turn is over: nothing may still look busy or waiting. */
@@ -130,6 +149,7 @@ const handlers: Record<string, Handler> = {
   },
   "turn.ended": (s, ev, d) => {
     closeTurn(s, ev.at);
+    answered(s, ev.at, d);
     if (d.stopReason === "cancelled") s.stopped = true;
     const why = d.error ?? (d.stopReason === "connection_lost" ? "The engine stopped before the request was finished." : "");
     if (!why) return;
@@ -240,7 +260,7 @@ const handlers: Record<string, Handler> = {
     if (!s.items.some((i) => i.kind === "result" && i.turnId === d.turnId) && (d.word !== "ANSWERED" || d.limit)) push(s, { kind: "result", id: "r" + d.turnId, turnId: d.turnId });
   },
 
-  notice: (s, ev, d) => notice(s, ev, String(d.text || ""), d.tone === "error" || d.tone === "danger" ? "error" : d.tone === "warn" || d.tone === "warning" ? "warn" : "info"),
+  notice: (s, ev, d) => notice(s, ev, String(d.text || ""), d.tone === "error" || d.tone === "danger" ? "error" : d.tone === "warn" || d.tone === "warning" ? "warn" : "info", typeof d.about === "string" ? d.about : undefined),
 
   config: (s, _ev, d) => {
     if (Array.isArray(d.configOptions)) s.configOptions = d.configOptions;

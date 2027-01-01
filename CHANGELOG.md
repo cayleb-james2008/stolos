@@ -70,8 +70,15 @@ All notable changes to this project are documented here. The format follows
   at its end. With Tab and the arrows, Space and Enter press buttons as before.
 - **What you say while a question waits is the answer to it,** the oldest question first. It stands on the
   card. A card that asks for your yes takes no words; what you send then is added to the work as before.
+- **Every run works in your project folder.** A second run in a Git project no longer gets a hidden copy made
+  from the last commit, where it said "done" and your app stayed as it was. It sees what you have not committed
+  yet, and what it writes is there. The wrap-up and the run's routes no longer merge or discard such copies.
 - **A second run in the same folder starts at once.** The "is working in this folder" card and the wait are
   gone; the chat says in one line which run works there too, and that the result can include its changes.
+- **A pasted picture takes none of your words with it.** What you typed or said while it was being read stays,
+  and the paperclip is no longer greyed out while it works.
+- **Copy an answer or a block of code with one press.** Beside the answer's button it says quietly which model
+  gave it, and in how long.
 - **You see what finished while you were away.** Its run has a dot in the list until you open it, also after a
   reload, and a run with words you typed and did not send has a small pencil.
 - **You can add a picture while it works.** Claude Code takes it in the middle; with other engines it says
@@ -81,6 +88,13 @@ All notable changes to this project are documented here. The format follows
   message; before, it sat there until you wrote something else.
 - **The answer to a long message no longer lands out of sight.** A line that arrived just as the chat
   reached your message switched following off, without even a "Go to the newest" button.
+- **The line about a changed mode is true.** It names the mode the running work started in, there is one line
+  however often you change your mind, and none when you end where you began.
+- **A long chat stays with what you send.** On very long runs your message and its answer could end up below the
+  window and stay there. While you read further up, your line still holds still.
+- **The run list holds still.** A new name, mode, thinking level or model no longer jumps a run to the top; only
+  your message, or the end of a piece of work, moves it up.
+- The first time here, the run list starts at its top instead of part way down.
 - Dictated text could lose letters in a long chat: each letter drew the whole chat again. 900 letters now stand there
   in 0.4 s with none missing; before, the window stood still for a second and 16 were gone.
 - Clicking on a message, a panel or in Settings and then pressing a key drew a blue line round the whole

@@ -164,7 +164,7 @@ export async function talking() {
     const row = (title) => page.getByRole("navigation").locator("li", { hasText: title });
     const pdf = row("Why the PDF is cut off");
     await pdf.waitFor();
-    assert.equal(await pdf.getByRole("img").count(), 0);
+    assert.equal(await pdf.getByRole("img").count(), 0, "no mark to start with");
     server.emit("session.updated", { session: { id: "o1", projectId: "p1", unseen: true } }, "o1");
     await pdf.getByRole("img", { name: "Finished" }).waitFor();
     await page.reload();
@@ -183,6 +183,31 @@ export async function talking() {
     await box(page).fill("");
     await go(page, "Add CSV export to reports");
     await page.waitForTimeout(150);
-    assert.equal(await pdf.getByRole("img", { name: "Not sent yet" }).count(), 0);
+    assert.equal(await pdf.getByRole("img", { name: "Not sent yet" }).count(), 0, "taken out, the pencil goes");
+  });
+
+  await flow("the run he has open is always in view, and the first time the list starts at its top", "fix-verified", async (page) => {
+    const list = page.locator(".run-scroll");
+    const inView = async (title) => {
+      const row = await list.locator("li", { hasText: title }).boundingBox();
+      const box = await list.boundingBox();
+      return Boolean(row) && row.y >= box.y && row.y + row.height <= box.y + box.height;
+    };
+    const now = Date.now();
+    for (let i = 1; i <= 24; i++) server.emit("session.created", { session: { id: "x" + i, projectId: i > 12 ? "p2" : "p1", title: "Older job " + i, status: "idle", createdAt: now - i * 1e6, updatedAt: now + (i === 24 ? 1e6 : -i * 1e6), turns: 1 } }, "x" + i);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.locator("[aria-current=true]").waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await list.evaluate((el) => el.scrollTop), 0, "at its top");
+    const open = await page.locator("[aria-current=true]").innerText();
+    assert.ok(await inView(open), open);
+    // One far down, beyond the first six of its project, found by the search.
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox").fill("Older job 22");
+    await page.getByRole("option", { name: /Older job 22/ }).first().click();
+    await page.waitForTimeout(900);
+    assert.ok(await inView("Older job 22"));
+    assert.equal(await page.locator("[aria-current=true]").innerText(), "Older job 22");
   });
 }

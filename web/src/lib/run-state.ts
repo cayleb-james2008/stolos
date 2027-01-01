@@ -9,13 +9,15 @@ export type Item =
   /** `sent`: on the screen already, and still on its way to the server. `add` names what he added to running work,
    *  which `waits` until the engine has taken it. */
   | { kind: "you"; id: string; text: string; images?: PromptImage[]; steer?: boolean; sent?: boolean; add?: string; waits?: boolean }
-  | { kind: "agent"; id: string; text: string }
+  /** `end` stands on the last words of an answer that is complete: which model gave it, and in how long. */
+  | { kind: "agent"; id: string; text: string; end?: { ms: number; model?: string; connection?: string } }
   | { kind: "work"; id: string; steps: ToolState[]; startedAt: number; endedAt: number; turnId: string; pictures?: string[] }
   /** The helpers of one turn, as they were then: a later turn may give the same name new work. */
   | { kind: "fleet"; id: string; turnId: string; helpers: Helper[] }
   | { kind: "answered"; id: string; askId: string }
   | { kind: "result"; id: string; turnId: string }
-  | { kind: "notice"; id: string; text: string; tone: "info" | "warn" | "error" };
+  /** `about`: a newer line about the same thing takes its place. */
+  | { kind: "notice"; id: string; text: string; tone: "info" | "warn" | "error"; about?: string };
 
 export type AskState = Ask & { done?: AskDone };
 

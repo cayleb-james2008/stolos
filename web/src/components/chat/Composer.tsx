@@ -38,7 +38,7 @@ export function Composer({ session, running, question, options, connections, onE
   const put = (next: Parameters<typeof setDraft>[1]) => setDraft(id, next);
   const empty = !text.trim() && !images.length;
   const stops = running && empty;
-  const slash = useSlash(text, (next) => put({ text: next, images }), root);
+  const slash = useSlash(text, (next) => put((now) => ({ ...now, text: next })), root);
 
   // The cursor is at the end of what stands in the box when a run opens (not on a phone, where it would raise the keyboard).
   useEffect(() => {
@@ -57,9 +57,12 @@ export function Composer({ session, running, question, options, connections, onE
   const add = async (files: File[]) => {
     if (!files.length) return;
     try {
-      const next = await Promise.all(files.slice(0, MAX_IMAGES - images.length).map(readImage));
-      if (files.length > MAX_IMAGES - images.length) onError("At most " + MAX_IMAGES + " pictures at once.");
-      put({ text, images: [...images, ...next] });
+      const next = await Promise.all(files.slice(0, MAX_IMAGES).map(readImage));
+      // Reading takes a moment, and he goes on talking: they are added to what stands there by then.
+      put((now) => {
+        if (files.length > MAX_IMAGES - now.images.length) onError("At most " + MAX_IMAGES + " pictures at once.");
+        return { text: now.text, images: [...now.images, ...next].slice(0, MAX_IMAGES) };
+      });
     } catch (e) {
       onError(errText(e));
     }
@@ -115,7 +118,8 @@ export function Composer({ session, running, question, options, connections, onE
         onChange={(e) => {
           // Never warm a no-project or unrouted start screen before project auto-routing settles.
           if (empty && session && !session.noProject && !onSend) actions.warm();
-          put({ text: e.target.value, images });
+          const typed = e.target.value;
+          put((now) => ({ ...now, text: typed }));
         }}
         onKeyDown={onKeyDown}
         {...slash.field}
@@ -126,7 +130,7 @@ export function Composer({ session, running, question, options, connections, onE
       />
       <div className="flex items-center gap-0.5">
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
-        <Button variant="ghost" size="icon" aria-label="Add a picture" disabled={running} onClick={() => file.current?.click()}>
+        <Button variant="ghost" size="icon" aria-label="Add a picture" onClick={() => file.current?.click()}>
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
         <Pickers session={session} running={running} options={options} connections={connections} pending={pending} onPending={onPending} />

@@ -11,7 +11,7 @@ const MAX_INPUT_BYTES = 64 * 1024;
 function resolveProject(store: Store, id: string): { root: string } | { status: number; error: string } {
   const session = store.getSession(id);
   if (!session || session.hidden) return { status: 404, error: "Unknown session" };
-  const candidates = [session.worktree?.path, store.getProject(session.projectId)?.path].filter((p): p is string => Boolean(p));
+  const candidates = [store.getProject(session.projectId)?.path].filter((p): p is string => Boolean(p));
   for (const folder of candidates) {
     if (isSecretWorkspaceRoot(folder)) continue;
     try {

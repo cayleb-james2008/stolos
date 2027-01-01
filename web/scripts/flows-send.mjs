@@ -204,6 +204,45 @@ export async function sending() {
     assert.equal(await page.getByRole("alert").count(), 0);
     assert.equal(await page.getByRole("button", { name: "Remove shot.png" }).count(), 0);
   });
+  await flow("a big pasted picture takes no words with it, and the paperclip is there while it works", "big-job", async (page) => {
+    await page.getByRole("button", { name: "Stop" }).waitFor();
+    assert.ok(await page.getByRole("button", { name: "Add a picture" }).isEnabled(), "a picture can be added now too");
+    await box(page).click();
+    // He pastes and goes on talking while the picture is still being read.
+    await box(page).evaluate((el) => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(4_000_000)], "big.png", { type: "image/png" }));
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      document.execCommand("insertText", false, "make this one blue");
+    });
+    await page.getByRole("button", { name: "Remove big.png" }).waitFor();
+    assert.equal(await box(page).inputValue(), "make this one blue");
+  });
+  await flow("an answer and a block of code are copied with one press, and the answer says which model gave it in how long", "fix-verified", async (page) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const copied = () => page.evaluate(() => navigator.clipboard.readText());
+    server.emit("user.message", { text: "And the command?" });
+    server.emit("turn.started", { turnId: "c1", at: 0 });
+    server.emit("message.delta", { role: "agent", messageId: "c", text: "Run this:\n\n```sh\nnpm test\n```\n\nThat is all." });
+    await page.waitForTimeout(1200);
+    server.emit("turn.ended", { turnId: "c1", stopReason: "end_turn", model: "gpt-6-luna", connection: "chatgpt" });
+    const answers = page.getByRole("button", { name: "Copy the answer" });
+    await answers.nth(1).waitFor();
+    const last = answers.last();
+    assert.equal(await last.evaluate((el) => getComputedStyle(el.parentElement).opacity), "1", "on the last one it is always there");
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(300);
+    assert.equal(await answers.first().evaluate((el) => getComputedStyle(el.parentElement).opacity), "0");
+    await answers.first().focus();
+    await page.waitForTimeout(300);
+    assert.equal(await answers.first().evaluate((el) => getComputedStyle(el.parentElement).opacity), "1", "by keyboard too");
+    assert.match(await last.locator("..").innerText(), /^[A-Za-z0-9 .-]+, [\d.]+ (s|min)/);
+    await last.click();
+    assert.equal(await copied(), "Run this:\n\n```sh\nnpm test\n```\n\nThat is all.");
+    await page.getByRole("button", { name: "Copied" }).waitFor();
+    await page.getByRole("button", { name: "Copy this code" }).last().click();
+    assert.equal(await copied(), "npm test");
+  });
   await flow("another window was faster: his words here come back, and the work of the other one goes on", "fix-verified", async (page) => {
     let answer;
     await page.route("**/prompt", (route) => { answer = route; });
