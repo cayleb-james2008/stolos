@@ -115,7 +115,7 @@ export const SCENES = [
     await page.getByRole("button", { name: "Add a project" }).click();
     await page.getByText("Documents").waitFor();
   } },
-  { name: "44-drawer-files", fixture: "fix-verified", act: async (page) => {
+  { name: "44-files", fixture: "fix-verified", act: async (page) => {
     await page.route("**/files/tree*", (route) => route.fulfill({
       json: {
         dir: "",
@@ -135,7 +135,7 @@ export const SCENES = [
     await page.getByRole("button", { name: "README.md" }).click();
     await page.getByText("# Invoice Desk").waitFor();
   } },
-  { name: "45-drawer-terminal", fixture: "fix-verified", act: async (page) => {
+  { name: "45-terminal", fixture: "fix-verified", act: async (page) => {
     await page.route("**/terminal/stream", (route) => route.fulfill({
       status: 200,
       headers: { "content-type": "text/event-stream" },
@@ -144,7 +144,7 @@ export const SCENES = [
     await page.keyboard.press("Control+Backquote");
     await page.getByText("/home/you/Work/invoice-desk").waitFor();
   } },
-  { name: "46-drawer-git", fixture: "fix-verified", act: async (page) => {
+  { name: "46-not-committed", fixture: "fix-verified", act: async (page) => {
     await page.route("**/git/status", (route) => route.fulfill({
       json: {
         isRepo: true,
@@ -161,8 +161,9 @@ export const SCENES = [
       json: { path: "src/dates.ts", additions: 1, deletions: 1, truncated: false, changed: true, lines: [{ t: "hunk", text: "line 3" }, { t: "ctx", text: "export function weekOf(day: Date) {" }, { t: "del", text: "  return day.getDay();" }, { t: "add", text: "  return (day.getDay() + 6) % 7;" }] },
     }));
     await page.keyboard.press("Control+Shift+G");
-    await page.getByRole("button", { name: /src\/dates\.ts/ }).waitFor();
-    await page.getByRole("button", { name: /src\/dates\.ts/ }).click();
+    const row = page.getByRole("region", { name: "Not committed yet" }).getByRole("button", { name: /src\/dates\.ts/ });
+    await row.waitFor();
+    await row.click();
     await page.getByText("% 7;").waitFor();
   } },
   { name: "48-memory-and-permissions", fixture: "fix-verified", act: async (page, { server }) => {

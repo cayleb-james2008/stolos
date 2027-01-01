@@ -168,6 +168,8 @@ async function escape() {
     }
     for (const name of ["Files", "Terminal", "Memory"]) {
       await tab(page, name).click();
+      // The click itself sends the cursor on, one frame later.
+      await page.waitForTimeout(60);
       await tab(page, name).focus();
       await page.keyboard.press("Escape");
       assert.equal(await focused(page), "Message", name + ": the cursor did not come back");
