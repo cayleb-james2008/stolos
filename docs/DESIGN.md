@@ -33,7 +33,7 @@ with the reason, if the server refuses it.
 The model and its thinking level are one picker: search on top, favourites and recent first, then each
 service you are signed in to, one line per model. It is as tall as its content and stands clear of the
 message box. A menu that opens upward keeps every choice in its place: a line that only shows sometimes
-always has its room. Beside the model a thin ring says how full the memory is, once the engine has said.
+stands at the top, away from the button. Beside the model a thin ring says how full the memory is, once the engine has said.
 
 A focus ring marks what can be pressed and has no caret. A box he types in looks the same with and
 without focus. A dialog or a part that only scrolls never gets a ring; reached by keyboard, it colours

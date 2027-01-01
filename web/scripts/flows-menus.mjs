@@ -27,7 +27,7 @@ async function modelMenu() {
   });
 }
 async function modeMenu() {
-  await flow("the choices of what it may do stand in the same place whether or not something runs", "fix-verified", async (page) => {
+  await flow("the permission menu stands clear of the message box, with no blank strip, and its choices stay put whether or not something runs", "fix-verified", async (page) => {
     const places = async () => {
       await page.getByRole("button", { name: /^Mode:/ }).click();
       const menu = page.getByRole("group", { name: /^Mode:/ });
@@ -36,6 +36,10 @@ async function modeMenu() {
       const at = [];
       for (const choice of await menu.getByRole("button").all()) at.push([(await choice.innerText()).split("\n")[0], Math.round((await choice.boundingBox()).y)]);
       const said = await menu.getByText("From your next message.").isVisible();
+      const [all, typed, last] = [await menu.boundingBox(), await page.locator(".composer").boundingBox(), await menu.getByRole("button").last().boundingBox()];
+      assert.ok(all.y + all.height <= typed.y + 1, "the menu covers the message box: it ends at " + (all.y + all.height) + ", the box begins at " + typed.y);
+      assert.ok(all.y + all.height - (last.y + last.height) <= 8, "there is a blank strip under the last choice");
+      if (said) assert.ok((await menu.getByText("From your next message.").boundingBox()).y < at[0][1], "the line that comes and goes is not at the top");
       await page.keyboard.press("Escape");
       return { at, said };
     };

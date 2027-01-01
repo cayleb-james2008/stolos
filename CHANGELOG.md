@@ -14,8 +14,8 @@ All notable changes to this project are documented here. The format follows
   press there drags the edge instead of selecting the text beside it.
 - **A thin ring beside the model says how full its memory is**, once the engine has said. It turns warm at 70%, and a
   click sums the conversation up now.
-- **The permission menu keeps its place.** Its choices stand where they stood whether or not something runs, so "Whole
-  computer" is never where "Ask first" was a moment ago.
+- **The permission menu keeps its place.** It stands over the message box without covering it, and its choices are where
+  they were whether or not something runs, so "Whole computer" is never where "Ask first" was a moment ago.
 - **The model menu is as tall as what is in it** and stands clear of the message you are typing. A model without thinking
   levels shows no level, and no tooltip stands where a menu opens (the keys are listed in search).
 - **The side panel stays put.** The tab you chose stays when you change runs, and New run no longer takes the panel away
