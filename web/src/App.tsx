@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppShortcuts, type Move } from "@/app/useAppShortcuts";
 import { useSeen } from "@/app/useRunList";
-import { isBlank, useListed } from "@/app/blank";
+import { useListed } from "@/app/blank";
 import { useAppState } from "@/app/useAppState";
 import { useDrawers } from "@/app/useDrawers";
 import { useRun } from "@/app/useRun";
@@ -133,7 +133,7 @@ export default function App() {
     if (!state || booted.current) return;
     booted.current = true;
     // The run he had open. The first time here it is the newest of the first project, so the list starts at its top.
-    const newest = state.sessions.filter((s) => s.id === lastOpen || !isBlank(s)).sort((a, b) => b.updatedAt - a.updatedAt);
+    const newest = [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
     const first = newest.find((s) => s.id === lastOpen) ?? state.projects.flatMap((p) => newest.filter((s) => s.projectId === p.id))[0] ?? newest[0];
     if (first) openRun(first.id);
   }, [state, lastOpen, openRun]);
