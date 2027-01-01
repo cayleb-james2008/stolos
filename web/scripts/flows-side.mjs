@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { box, flow, focused, go, panel } from "./flow-kit.mjs";
 
+/** The cursor arrives with the next frame, after what was already there to draw. */
+const cursorIn = (page, label) => page.waitForFunction((label) => document.activeElement?.getAttribute("aria-label") === label, label);
 const handle = (page, name) => page.getByRole("separator", { name, exact: true });
 const wide = async (part) => Math.round((await part.boundingBox()).width);
 const widths = async (page) => ({
@@ -122,7 +124,7 @@ async function terminal() {
     const log = page.getByRole("log", { name: "Terminal output" });
     const field = page.getByRole("textbox", { name: "Terminal command" });
     await log.getByText("green words").waitFor();
-    assert.equal(await focused(page), "Terminal command");
+    await cursorIn(page, "Terminal command");
     assert.ok(!(await log.innerText()).includes("[32m"), "a colour code is on the screen");
     const color = (el) => getComputedStyle(el).color;
     assert.notEqual(await log.getByText("green words").evaluate(color), await log.evaluate(color), "the green is not green");
@@ -143,7 +145,7 @@ async function terminal() {
     await page.getByRole("tab", { name: "Git", exact: true }).click();
     await page.getByRole("tab", { name: "Terminal", exact: true }).click();
     await log.getByText("green words").waitFor();
-    assert.equal(await focused(page), "Terminal command");
+    await cursorIn(page, "Terminal command");
   }, { expected: /EventSource|Failed to load resource/ });
 }
 async function preview() {
@@ -160,7 +162,7 @@ async function preview() {
     await drawer.getByRole("button", { name: "Show index.html" }).waitFor();
     assert.equal(await field.inputValue(), "", "an internal address is in the field");
     assert.equal(await field.getAttribute("placeholder"), "Address of a page");
-    assert.equal(await focused(page), "Address of a page");
+    await cursorIn(page, "Address of a page");
     await page.keyboard.type("localhost:3000");
     await page.keyboard.press("Enter");
     await drawer.getByText("Nothing answers at http://localhost:3000. Start it, then try again.").waitFor();
