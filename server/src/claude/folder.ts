@@ -3,6 +3,7 @@
 import { chmodSync, closeSync, copyFileSync, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { boxEnv, which } from "../box.ts";
+import { claudeBuilder } from "../run/helper-models.ts";
 import { PROFILES } from "../run/prompt.ts";
 import { ensurePrivateDir, writePrivateFileSync } from "../util.ts";
 import { claudeHome } from "./program.ts";
@@ -112,7 +113,7 @@ function settings({ login, own }: ClaudeFolder, servers: string[]): string {
 }
 
 
-export function fillFolder(folder: ClaudeFolder, given: { boxed: boolean; ask: boolean; rules: string | null; skills: Map<string, string>; prompt: string; env: string[]; servers?: string[] }): void {
+export function fillFolder(folder: ClaudeFolder, given: { chat?: string; boxed: boolean; ask: boolean; rules: string | null; skills: Map<string, string>; prompt: string; env: string[]; servers?: string[] }): void {
   const { config, run } = folder;
   for (const dir of [folder.own, config, run]) ensurePrivateDir(dir);
   // Made anew each time: a skill or role he dropped is gone here too.
@@ -121,10 +122,11 @@ export function fillFolder(folder: ClaudeFolder, given: { boxed: boolean; ask: b
     ensurePrivateDir(join(config, name));
   }
   giveSkills(join(config, "skills"), given.skills, given.ask);
+  const model: Record<string, string> = { scout: "haiku", builder: claudeBuilder(given.chat ?? ""), reviewer: "inherit" };
   for (const [name, { description, tools, prompt }] of Object.entries(PROFILES)) {
     // The plan and the note belong to the main agent. Read-only roles get Read, Glob and Grep, never Edit/Write/Bash.
     const may = tools ? "tools: Read, Glob, Grep" : "disallowedTools: mcp__stolos__plan, mcp__stolos__note";
-    writePrivateFileSync(join(config, "agents", name + ".md"), `---\nname: ${name}\ndescription: ${description}\n${may}\n---\n${prompt}\n`);
+    writePrivateFileSync(join(config, "agents", name + ".md"), `---\nname: ${name}\ndescription: ${description}\nmodel: ${model[name]}\n${may}\n---\n${prompt}\n`);
   }
   // A copy: nothing can be mounted on a link.
   const rules = join(config, "CLAUDE.md");

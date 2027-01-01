@@ -1,21 +1,17 @@
 import { oneLine } from "../util.ts";
 import type { PromptImage } from "../types.ts";
 import { Agent } from "./agent.ts";
-import { agentTools } from "./agent-tools.ts";
 import { Asks } from "./asks.ts";
 import { Cards, type CardChange } from "./cards.ts";
-import { Helpers } from "./helpers.ts";
+import type { Helpers } from "./helpers.ts";
 import { Outside } from "./outside.ts";
 import { Updates } from "./updates.ts";
 import { askPermission, type TurnGrant } from "./permission.ts";
-import { modeOf } from "./mode.ts";
 import { Turn, type Block } from "./turn.ts";
 import type { Shared } from "./shared.ts";
 import { Session, conflict } from "./session.ts";
 import { controlOf, otherService } from "./launch.ts";
-import { openPort } from "../box-port.ts";
-import { ServerTools } from "./server-tools.ts";
-import { announcePictures } from "./pictures.ts";
+import { runHelpers, runTools } from "./run-tools.ts";
 import { Delivery } from "./delivery.ts";
 import { freeElsewhere, switchFallback, workedThisTurn } from "./fallback.ts";
 import { asNext, type Again } from "./added.ts";
@@ -24,7 +20,6 @@ import { messageBlocks } from "./message.ts";
 import { fleetNote } from "./fleet-note.ts";
 import { resumeRun } from "./resumed.ts";
 import type { ResumeTurn } from "./recover.ts";
-import { hostOf, searchForRun } from "../picker-search.ts";
 import { buildTurnHost, recordCardEvidence, recordRunEvent, sendSteerToEngine } from "./run-host.ts";
 import { fireHook } from "./hooks.ts";
 
@@ -54,13 +49,7 @@ export class Run extends Session {
   constructor(shared: Shared, id: string) {
     super(shared, id);
     this.asks = new Asks(this.emit, () => this.syncStatus());
-    this.helpers = new Helpers({
-      emit: (helper) => this.emit("helper", helper),
-      fxHome: shared.fxHome,
-      sessionId: () => this.agent.engine?.sessionId || this.rec().fxSessionId || "",
-      watching: shared.watching,
-      authorModel: () => { const r = this.rec(); return r.connection && r.model ? r.connection + "/" + r.model : r.model; },
-    });
+    this.helpers = runHelpers(shared, this.emit, () => this.rec(), () => this.agent.engine?.sessionId);
     this.updates = new Updates({
       store: shared.store,
       sessionId: id,
@@ -69,18 +58,21 @@ export class Run extends Session {
       onCard: (change) => this.onCard(change),
       onConfig: (options) => this.agent.setOptions(options),
       onHelperStep: (name, step) => this.helpers.tell(name, step),
+      onHelperModel: (name, model) => this.helpers.ranOn(name, model),
       onRefused: (no) => void (this.delivery.refused = no),
       said: () => this.turn?.words[0] ?? "",
     });
-    const serverTools = new ServerTools({
-      servers: shared.servers,
+    const { serverTools, tools } = runTools({
+      shared,
+      id,
+      emit: this.emit,
       asks: this.asks,
+      rec: () => this.rec(),
+      agent: () => this.agent,
+      outside: () => (this.outside ??= new Outside(this.agent.project().path, this.asks)),
       turn: () => (this.turn?.signal.aborted ? null : this.turn),
-      mode: () => modeOf(this.rec()),
+      turnId: () => this.turn?.id ?? "",
       grant: () => this.grant,
-      alone: () => Boolean(shared.store.getSession(id)?.practice),
-      outside: (port) => openPort(controlOf(shared, id), port),
-      keep: (server, tool, answer) => announcePictures(this.emit, shared.store.dir, id, server, tool, answer),
     });
     this.agent = new Agent(shared, id, {
       emit: this.emit,
@@ -88,21 +80,7 @@ export class Run extends Session {
       onPermission: (params) => this.permission(params),
       onExit: () => this.lost(),
       serverTools,
-      tools: {
-        ...agentTools({
-          emit: this.emit,
-          asks: this.asks,
-          turn: () => (this.turn?.signal.aborted ? null : this.turn),
-          outside: () => (this.outside ??= new Outside(this.agent.project().path, this.asks)),
-          note: () => this.agent.note,
-          project: () => this.agent.project().path,
-          alone: () => Boolean(shared.store.getSession(id)?.practice),
-          ...(shared.store.getSession(id)?.practice
-            ? {}
-            : { search: (query: string) => searchForRun(query, hostOf(this.shared, this.rec().projectId, this.agent.project().path, id, this.turn?.id ?? "")) }),
-        }),
-        server: (name) => serverTools.served(name),
-      },
+      tools,
     });
     this.delivery = new Delivery(this.agent, shared.steerTimeoutMs, () => !otherService(this.rec()), {
       worked: () => workedThisTurn(this.log),

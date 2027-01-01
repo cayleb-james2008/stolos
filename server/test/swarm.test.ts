@@ -1,4 +1,4 @@
-// Catch-22 removal, By-Job routing, SwarmBoard and the /api/sessions/:id/swarm routes.
+// Catch-22 removal, By-Job words, SwarmBoard and the /api/sessions/:id/swarm routes.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,7 +7,6 @@ import os from "node:os";
 import path from "node:path";
 import { BIG, SEPARATE, reviewRequest, splitRequest } from "../src/run/crew.ts";
 import { helperAllowed, rememberRun } from "../src/run/helper-record.ts";
-import { familyOf, routeHelper, tierForRole } from "../src/run/routing.ts";
 import { SwarmBoard } from "../src/run/swarm-board.ts";
 import { createSwarmRoutes } from "../src/routes/swarm.ts";
 import { Store } from "../src/store.ts";
@@ -44,35 +43,14 @@ test("Catch-22 removed: dynamic swarms & cold cross-family review are ON by defa
     { path: "b.ts", status: "changed", added: 35, removed: 0, binary: false, size: 700 },
   ];
   const rev = reviewRequest(files, dir, "claude/claude-opus-4-6")!;
-  assert.match(rev, /cross-family model:/);
-  assert.notEqual(familyOf(rev.match(/cross-family model: ([^)]+)\)/)?.[1]), "anthropic");
+  assert.match(rev, /Start ONE fresh reviewer helper now on/);
 
   const split = splitRequest(
     "1. Build the worktree manager module.\n2. Wire By-Job helper routing.\n3. Add swarm board API routes.",
     dir,
     "claude/claude-sonnet-4-6",
   )!;
-  assert.match(split, /Routing by job:/);
-});
-
-test("By-Job routing assigns fast/mid/cross-family flagship models cleanly", () => {
-  assert.equal(tierForRole("scout"), "fast");
-  assert.equal(tierForRole("researcher"), "fast");
-  assert.equal(tierForRole("builder"), "mid");
-  assert.equal(tierForRole("architect"), "flagship");
-  assert.equal(tierForRole("verifier"), "flagship");
-
-  const available = ["claude/claude-haiku-4-5", "claude/claude-sonnet-4-6", "claude/claude-opus-4-6", "codex/gpt-6.1-terra", "google/gemini-4-neon"];
-  assert.equal(routeHelper("scout", { available }).model, "claude/claude-haiku-4-5");
-  assert.equal(routeHelper("builder", { available }).model, "claude/claude-sonnet-4-6");
-
-  const vFromClaude = routeHelper("verifier", { authorModel: "claude/claude-opus-4-6", available });
-  assert.equal(vFromClaude.crossFamily, true);
-  assert.notEqual(vFromClaude.family, "anthropic");
-
-  const vFromCodex = routeHelper("verifier", { authorModel: "codex/gpt-6.1-terra", available });
-  assert.equal(vFromCodex.crossFamily, true);
-  assert.notEqual(vFromCodex.family, "openai");
+  assert.match(split, /By job: /);
 });
 
 test("SwarmBoard persists JSONL + Fleet-compatible members.json and the swarm HTTP routes serve it", async (t) => {

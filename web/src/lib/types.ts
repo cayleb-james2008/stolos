@@ -154,7 +154,8 @@ export type Helper = {
   doing?: string;
   report?: string;
   steps: number;
-  model?: string;
+  /** The model it runs on, by name, once the engine has said. */
+  ran?: string;
 };
 /** One row of a helper's own log, already in plain words. */
 export type HelperStep = { tool: string; text: string };

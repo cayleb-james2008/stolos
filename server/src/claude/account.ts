@@ -27,11 +27,14 @@ const FRESH_MS = 5 * 60_000;
 const PATIENCE_MS = 4000;
 const WINDOWS = [["five_hour", "5 hours"], ["seven_day", "This week"], ["seven_day_opus", "Opus this week"], ["seven_day_sonnet", "Sonnet this week"]] as const;
 
-/** claude-opus-5-6 is Opus 5.6. Claude Code's own name leaves the number out now and then. */
-function spoken(model: any): string {
-  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?![\d])/.exec(String(model.resolvedModel ?? "")) ?? [];
-  return family ? family[0]!.toUpperCase() + family.slice(1) + " " + major + (minor ? "." + minor : "") : String(model.displayName ?? model.value);
+/** claude-opus-5-6 is Opus 5.6; null for a name that is not one of Claude's. */
+export function spokenId(id: string): string | null {
+  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?![\d])/.exec(id) ?? [];
+  return family ? family[0]!.toUpperCase() + family.slice(1) + " " + major + (minor ? "." + minor : "") : null;
 }
+
+/** Claude Code's own name leaves the number out now and then. */
+const spoken = (model: any): string => spokenId(String(model.resolvedModel ?? "")) ?? String(model.displayName ?? model.value);
 
 function modelsFrom(list: any): Model[] {
   // "default" is one of the others; what runs on paid extra usage only is left out.

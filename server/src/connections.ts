@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { discoverFxGoogleModels, discoverOpencodeModels, resolveAdapter } from './acp/adapters.ts';
 import { buildAcpConnectionInfo, mergeQuotaMeters, probeAcpQuota, type AcpConnId } from './acp/quota.ts';
-import { ClaudeAccount } from './claude/account.ts';
+import { ClaudeAccount, spokenId } from './claude/account.ts';
 import { KEY_SHAPE, KeyStore } from './key-store.ts';
 import { DAY, KEY_IDS, bundled, codexModels, goModels, metadata, nvidiaModels, openRouterModels, ownSettings, wireFor } from './model-catalog.ts';
 import type { Json, KeyId, Model, ModelInfo } from './model-catalog.ts';
@@ -16,10 +16,11 @@ import type { Series } from './model-proxy.ts';
 import type { EngineKind, QuotaMeter } from './types.ts';
 
 export { KEY_IDS };
+export { engineForConnection, pickDefaultModel } from './connection-pick.ts';
 export type { KeyId, ModelInfo };
 
 type Listed = 'chatgpt' | KeyId | AcpConnId;
-type Id = 'claude' | Listed;
+export type Id = 'claude' | Listed;
 // Keep original 5 IDs first for backward compatibility; append widened ACP providers after.
 const IDS: Id[] = ['claude', 'chatgpt', ...KEY_IDS, 'opencode', 'google', 'codex', 'pi', 'gemini'];
 const ACP_IDS = new Set<string>(['opencode', 'google', 'codex', 'pi', 'gemini']);
@@ -55,24 +56,6 @@ const SERVICES = {
     list: 'https://integrate.api.nvidia.com/v1/models', check: 'https://integrate.api.nvidia.com/v1/chat/completions',
   },
 };
-
-export function engineForConnection(connection?: string): EngineKind {
-  if (connection === 'claude' || connection === 'opencode' || connection === 'codex' || connection === 'pi' || connection === 'gemini') {
-    return connection;
-  }
-  return 'fx';
-}
-
-/** Pick default connection+model, skipping >= 95%-exhausted plans when another ready connection is available. */
-export function pickDefaultModel(list: ConnectionInfo[]): { connection: Id; model: string } | null {
-  const ready = list.filter((c) => c.state === 'ready' && c.models.length > 0);
-  if (!ready.length) return null;
-  const chosen = ready.find((c) => {
-    const meters = c.quota?.length ? c.quota : c.usage ?? [];
-    return !meters.some((m) => m.percent >= 95);
-  }) ?? ready[0]!;
-  return { connection: chosen.id, model: chosen.models[0]!.id };
-}
 
 export class Connections {
   #dataDir: string;
@@ -142,6 +125,17 @@ export class Connections {
     const custom = Object.keys(providers);
     const json = { provider: signedIn || !custom.length ? 'codex' : custom[0], providers, models, effort: own.effort, fast_mode: own.fast };
     return { json: JSON.parse(JSON.stringify(json)), env: custom.length ? [RUN_TOKEN] : [] };
+  }
+
+  /** The models a service is known to offer. */
+  catalog(connection: string): Promise<Model[]> {
+    return this.#catalog(connection as Listed);
+  }
+
+  /** A model by the name the picker shows. */
+  nameOf(connection: string, id: string): string {
+    const list = connection === 'claude' ? [] : this.#load(connection as Listed)?.models ?? bundled(connection);
+    return list.find((m) => m.id === id)?.name ?? spokenId(id) ?? id;
   }
 
   fxModel(connection: string, model: string): { provider: string; model: string } {

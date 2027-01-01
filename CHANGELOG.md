@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Helpers run on the model for their job, and the screen no longer guesses it.** Looking things up goes to a smaller
+  model of your chat's own connection, building to the middle one, review stays on the chat's, and none is dearer than
+  the chat's. A helper shows a model only once the engine has said which one it is.
 - **Memory says how many notes there are**, without milliseconds, and a connection whose program is not installed says
   “Not installed” instead of “Signed out”.
 - **Your own messages have Copy**, on hover or from the keyboard.
