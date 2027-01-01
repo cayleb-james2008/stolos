@@ -64,6 +64,8 @@ All notable changes to this project are documented here. The format follows
   however often you change your mind, and none when you end where you began.
 - **A long chat stays with what you send.** On very long runs your message and its answer could end up below the
   window and stay there. While you read further up, your line still holds still.
+- **The run list holds still.** A new name, mode, thinking level or model no longer jumps a run to the top; only
+  your message, or the end of a piece of work, moves it up.
 - The first time here, the run list starts at its top instead of part way down.
 - Dictated text could lose letters in a long chat: each letter drew the whole chat again. 900 letters now stand there
   in 0.4 s with none missing; before, the window stood still for a second and 16 were gone.

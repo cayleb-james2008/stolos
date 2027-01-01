@@ -157,7 +157,7 @@ export class Run extends Session {
     this.emit("user.message", { text: message, turnId: turn.id, ...(images.length ? { images } : {}), ...more });
     this.emit("turn.started", { turnId: turn.id, at: turn.startedAt });
     const first = !rec.turns; // the record is updated in place
-    this.syncStatus({ turns: (rec.turns || 0) + 1, ...title });
+    this.syncStatus({ turns: (rec.turns || 0) + 1, ...title, updatedAt: Date.now() });
     if (first && this.agent.memory) this.emit("memory", this.agent.memory);
     fireHook(() => this.shared.hooks.beforeTurn({ sessionId: this.id, turnId: turn.id, project: this.agent.project().path, prompt: message, rec }));
     this.done = this.finish(turn, () => this.blocks(message, images, unheard, note));
@@ -256,6 +256,7 @@ export class Run extends Session {
     turn.words.push(message);
     const id = turn.added.add(message, images);
     this.emit("turn.steered", { text: message, turnId: turn.id, id, ...(images.length ? { images } : {}) });
+    this.syncStatus({ updatedAt: Date.now() });
     const typed = this.agent.typed(message);
     const send = (say: string) => sendSteerToEngine(turn, this.agent, this.delivery, this.phase, say ? typed + "\n\n" + say : typed, id, images);
     if (note) this.delivery.steers.push((this.telling = Promise.all([note, this.telling]).then(([say]) => send(say))));
@@ -277,6 +278,7 @@ export class Run extends Session {
 
   answer(askId: string, choice: string, text?: string): { ok: boolean } {
     this.asks.answer(askId, choice, text);
+    if (text?.trim()) this.syncStatus({ updatedAt: Date.now() });
     return { ok: true };
   }
 

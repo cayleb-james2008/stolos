@@ -80,7 +80,10 @@ export abstract class Session {
     if (!rec) return;
     const status = this.state === "waiting" ? "attention" : this.phase !== "idle" ? "running" : (patch.status ?? (rec.status === "error" ? "error" : "idle"));
     if (status === rec.status && !Object.keys(patch).length) return;
-    const updated = this.shared.store.updateSession(this.id, { ...patch, status, updatedAt: Date.now() })!;
+    // The run list is ordered by this and holds still: only his message (the patch says so) and the end of a piece
+    // of work move a run up. A new name, mode, thinking or model does not.
+    const ended = (rec.status === "running" || rec.status === "attention") && (status === "idle" || status === "error");
+    const updated = this.shared.store.updateSession(this.id, { ...patch, status, ...(ended ? { updatedAt: Date.now() } : {}) })!;
     this.emit("session.updated", { session: updated });
   }
 
@@ -192,7 +195,7 @@ export abstract class Session {
   async rename(title: string): Promise<{ ok: boolean; title: string }> {
     const clean = title.replace(/[\r\n]+/g, " ").trim().slice(0, 200);
     if (!clean) throw Object.assign(new Error("Empty title"), { status: 400 });
-    const rec = this.shared.store.updateSession(this.id, { title: clean, titleLocked: true, updatedAt: Date.now() });
+    const rec = this.shared.store.updateSession(this.id, { title: clean, titleLocked: true });
     if (!rec) throw new Error("Unknown session");
     this.emit("session.info", { title: clean, updatedAt: rec.updatedAt });
     this.emit("session.updated", { session: rec });
