@@ -9,7 +9,7 @@ import { Blocks, Chase } from "@/components/ui/Mark";
 import { timeAgo } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { crewName } from "@/lib/people";
-import { crewOrder, goal, liveLine, pendingAsks, planDone } from "@/lib/run-view";
+import { crewOrder, goal, liveLine, pendingAsks, planDone, WAITING, workingHelpers } from "@/lib/run-view";
 import { ticking } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
 import type { Helper, PlanStep, SwarmPost } from "@/lib/types";
@@ -18,7 +18,7 @@ import { HelperDetail } from "./HelperDetail.tsx";
 
 function PlanCard({ run }: { run: RunState }) {
   const { plan } = run;
-  const over = !run.running;
+  const over = !run.running && !workingHelpers(run).length;
   return (
     <section aria-label="Plan" className="card space-y-3 p-4">
       <div className="flex items-baseline gap-3">
@@ -125,7 +125,8 @@ function Nobody() {
 
 export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState; sessionId: string | null; selected: string | null; onSelect: (id: string | null) => void }) {
   const asks = pendingAsks(run);
-  const now = useNow(run.running);
+  const going = workingHelpers(run).length > 0;
+  const now = useNow(run.running || going);
   const helpers = crewOrder(run);
   if (!run.running && !run.items.length && !run.swarmPosts.length) return <Nobody />;
   return (
@@ -138,10 +139,10 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
           name="coordinator"
           role="coordinator"
           working={run.running && !asks.length}
-          line={liveLine(run) ?? "Standing by"}
+          line={liveLine(run) ?? (going ? WAITING : "Standing by")}
           end={run.running ? <span className="nums shrink-0 text-ink-3">{ticking(now - run.turnStartedAt)}</span> : null}
         /></div>
-        {helpers.length > 1 && <HelperCount helpers={helpers} over={!run.running} />}
+        {helpers.length > 1 && <HelperCount helpers={helpers} over={!run.running && !going} />}
         {helpers.length > 0 && <div className="card p-1.5">{helpers.map((h) => (
           <div key={h.id}>
             <Member

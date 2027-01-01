@@ -27,10 +27,12 @@ export class Notifier {
   see(event: FleetEvent): void {
     const { sessionId: id, type, at, data } = event;
     if (!id) return;
-    if (type === "turn.started") return void this.began.set(id, at);
+    if (type === "turn.started") return void (this.began.has(id) || this.began.set(id, at));
     if (type === "ask") return this.tell(id, "Asks you something");
     if (type !== "turn.ended" && type !== "session.error") return;
     const from = this.began.get(id);
+    // Its helpers work on, and it comes back to them: this was not the end.
+    if (data.going) return;
     this.began.delete(id);
     // His own Stop needs no telling.
     if (from === undefined || at - from <= LONG_MS || data.stopReason === "cancelled") return;
@@ -40,7 +42,8 @@ export class Notifier {
 
   private tell(id: string, line: string): void {
     const run = this.store.getSession(id);
-    if (!run || run.practice || !this.store.notifyOn() || [...this.windows.values()].includes(true)) return;
+    // OpenCode tells him about the chats he began there.
+    if (!run || run.practice || (run.inOpenCode && !run.mine) || !this.store.notifyOn() || [...this.windows.values()].includes(true)) return;
     this.show(run.title || "A run", line);
   }
 

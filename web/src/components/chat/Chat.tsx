@@ -6,6 +6,7 @@ import { PieceContext } from "@/components/pieces/context";
 import { Button } from "@/components/ui/Button";
 import { Swap } from "@/components/ui/Swap";
 import { useUi } from "@/app/ui";
+import { useEarlier } from "@/app/useEarlier";
 import { useFlow } from "@/app/useFlow";
 import { useFollow } from "@/app/useFollow";
 import { usePresence } from "@/lib/motion";
@@ -117,21 +118,22 @@ export function Chat({ sessionId, run, models, hasEarlier, loadEarlier }: { sess
   const now = live === WAITING ? null : live;
   const send = useMemo(() => (run.running ? null : (text: string) => void actions.send(text, [])), [actions, run.running]);
 
-  const earlier = async () => {
-    const el = view.current!;
-    const fromEnd = el.scrollHeight - el.scrollTop;
-    letGo();
-    if (run.items.length <= shown) await loadEarlier();
-    setShown((n) => n + PAGE);
-    requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - fromEnd));
-  };
+  const more = hasEarlier || run.items.length > shown;
+  const { earlier, onScroll: nearTop } = useEarlier(view, {
+    more, rows: items.length,
+    load: async () => {
+      letGo();
+      if (run.items.length <= shown) await loadEarlier();
+      setShown((n) => n + PAGE);
+    },
+  });
 
   return (
     <div data-chat className="relative min-h-0 flex-1">
-      <div ref={view} className="h-full overflow-y-auto overflow-x-clip [overflow-anchor:none]" tabIndex={0} role="region" aria-label="Conversation" onScroll={onScroll} onClickCapture={onClickCapture}>
+      <div ref={view} className="h-full overflow-y-auto overflow-x-clip [overflow-anchor:none]" tabIndex={0} role="region" aria-label="Conversation" onScroll={() => { onScroll(); nearTop(); }} onClickCapture={onClickCapture}>
         <div className="scroll-edge" aria-hidden="true" />
         <div ref={body} data-live={watching ? (began ? "began" : "") : undefined} className="mx-auto flex w-full max-w-190 flex-col gap-4 px-5 pt-4 pb-8">
-          {(hasEarlier || run.items.length > shown) && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}
+          {more && <Button className="self-center" onClick={() => void earlier()}>Show earlier</Button>}
           {items.map((item, i) => (
             <div key={item.id} data-row={item.kind} className={"enter offscreen-skip" + (item.kind === "you" ? " pt-4 first:pt-0" : "") + (item.kind === "agent" ? " group/answer" : "")}>
               {item.kind === "agent" ? <Said text={item.text} live={run.running && watching && i === tail} answered={saidAfter(items, i)} send={send} /> : <Row item={item} run={run} sessionId={sessionId} past={i < mineAt} />}

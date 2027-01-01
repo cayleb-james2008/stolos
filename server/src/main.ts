@@ -3,6 +3,7 @@ import { Store } from "./store.ts";
 import { Runs } from "./run/runs.ts";
 import { Connections } from "./connections.ts";
 import { createHttpServer } from "./server.ts";
+import { OpenCodeService } from "./opencode/service.ts";
 import { APP_VERSION } from "./version.ts";
 
 const port = Number(process.env.FLEET_IDE_PORT || 4780);
@@ -11,8 +12,10 @@ const staticDir = process.env.FLEET_IDE_WEB || path.resolve(import.meta.dirname,
 
 const store = new Store();
 store.load();
+const openCode = new OpenCodeService();
 const runs = new Runs({
   store,
+  openCode: openCode.wanted ? openCode : null,
   connections: new Connections({ dataDir: store.dir, version: APP_VERSION, keyStore: process.env.FLEET_IDE_KEY_STORE, env: process.env }),
 });
 const server = createHttpServer({ runs, store, staticDir, port });

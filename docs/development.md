@@ -16,7 +16,8 @@ npm run copy -- DIR         # a second app to click through: own port, data and 
 npm run work                # what went wrong in the real runs of the last days
 ```
 
-The box tests need `bwrap` and `pasta` and skip, saying so, when they are missing. The browser
+The chats in OpenCode are tested against a stand-in server made from the real answers (`server/test/opencode-kit.ts`); no test
+may reach yours. The box tests need `bwrap` and `pasta` and skip, saying so, when they are missing. The browser
 checks use `/usr/lib/chromium/chromium` when it is there, otherwise the browser that
 `web/node_modules/.bin/playwright-core install chromium` downloads; `CHROMIUM` picks another. To
 look at one made-up run by hand: `npm run build && node web/scripts/fixture-server.mjs big-job`.

@@ -148,14 +148,8 @@ function prettyOpencodeModel(id: string): string {
   return `${rest} (${prov})`;
 }
 
-/** Parse `opencode models` stdout into a curated, priority-sorted Model list (capped for crisp UI). */
-export function parseOpencodeModelLines(stdout: string, maxModels = 60): Model[] {
-  const ids = [...new Set(
-    stdout
-      .split("\n")
-      .map((l) => l.trim())
-      .filter((l) => l.includes("/") && !l.startsWith("[") && !/\s/.test(l)),
-  )];
+/** His plans and free models first, and of the large catalogs only a few. */
+export function rankOpencodeIds(ids: string[], max: number): string[] {
   const scored = ids.map((id) => {
     const idx = OPENCODE_PRIORITY_PREFIXES.findIndex((p) => id.startsWith(p));
     const free = isOpencodeFreeId(id);
@@ -166,26 +160,30 @@ export function parseOpencodeModelLines(stdout: string, maxModels = 60): Model[]
 
   // Cap large catalogs (like openrouter's 358 models) while keeping all daily-driver & free models.
   const perProv = new Map<string, number>();
-  const picked: Model[] = [];
+  const picked: string[] = [];
   for (const item of scored) {
     const prov = item.id.split("/")[0]!;
     const limit = prov === "openrouter" ? 8 : prov === "ollama-cloud" ? 4 : 16;
     const seen = perProv.get(prov) ?? 0;
     if (seen >= limit) continue;
     perProv.set(prov, seen + 1);
-    picked.push({
-      id: item.id,
-      name: prettyOpencodeModel(item.id),
-      efforts: ["minimal", "low", "medium", "high", "xhigh"],
-      context: null,
-      output: null,
-      pictures: true,
-      responses: false,
-      free: item.free,
-    });
-    if (picked.length >= maxModels) break;
+    picked.push(item.id);
+    if (picked.length >= max) break;
   }
   return picked;
+}
+
+/** Parse `opencode models` stdout into a curated, priority-sorted Model list (capped for crisp UI). */
+export function parseOpencodeModelLines(stdout: string, maxModels = 60): Model[] {
+  const ids = [...new Set(
+    stdout
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.includes("/") && !l.startsWith("[") && !/\s/.test(l)),
+  )];
+  return rankOpencodeIds(ids, maxModels).map((id) => ({
+    id, name: prettyOpencodeModel(id), efforts: ["minimal", "low", "medium", "high", "xhigh"], context: null, output: null, pictures: true, responses: false, free: isOpencodeFreeId(id),
+  }));
 }
 
 function runText(cmd: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number): Promise<string> {

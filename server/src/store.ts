@@ -39,7 +39,7 @@ export class Store {
     this.saver.schedule();
   }
 
-  private set(settings: NonNullable<State["settings"]>): void {
+  set(settings: NonNullable<State["settings"]>): void {
     this.state.settings = { ...this.state.settings, ...settings };
     this.scheduleSave();
   }
@@ -187,6 +187,21 @@ export class Store {
     this.state.sessions.push(rec);
     this.scheduleSave();
     return rec;
+  }
+
+  /** The whole row, in the place of the one before. */
+  putSession(rec: SessionRec): SessionRec {
+    const at = this.state.sessions.findIndex((s) => s.id === rec.id);
+    if (at < 0) return this.addSession(rec);
+    this.state.sessions[at] = rec;
+    this.scheduleSave();
+    return rec;
+  }
+
+  /** Only the row: what it is about is somewhere else and stays. */
+  dropSession(id: string): void {
+    this.state.sessions = this.state.sessions.filter((s) => s.id !== id);
+    this.scheduleSave();
   }
 
   updateSession(id: string, patch: Partial<SessionRec>): SessionRec | undefined {

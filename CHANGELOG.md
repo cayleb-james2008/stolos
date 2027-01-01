@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] — 2027-01-01
+
+Stolos and OpenCode are two screens on the same chats.
+
+### One chat, two screens
+
+- **Your OpenCode chats are in Stolos,** under their folders, with their steps, changes, pictures, helpers and questions. What
+  happens in one shows in the other as it happens, letter by letter.
+- **Begin in one and go on in the other.** A new run in Stolos is a chat in OpenCode from its first words. What you add, take
+  back, answer, stop, rename or remove, the model you pick and what you have seen count on both.
+- **Helpers may work on after the answer.** The run stays marked as working until they are done, each row says what its helper
+  does now, and a question from a helper stands in the chat under its name.
+- **OpenCode may be closed or start again.** The list stays, an open chat loads again by itself, and opening a chat or sending
+  starts OpenCode's server.
+- **A panel for OpenCode** ([INSTALL.md](INSTALL.md#5-with-opencode)): what you asked for with ticks, who works on it, the last
+  check, three short lists on the start screen, and “Open in Stolos”. Runs that are in Stolos only are in those lists too.
+- Such a chat runs in OpenCode, by OpenCode's own permissions and not in the box, so it has no Undo and no result line.
+
+### Also
+
+- Older messages load by themselves when you scroll up, and the place you read stays where it is.
+- `fleet-ide run ID` shows one run in the Stolos window.
+- Files lists what programs keep for themselves, with a dot before the name, after your own files.
 ## [0.16.0] — 2027-01-01
 
 A calmer screen that behaves like the chat apps you already know, on the new, smaller Fleet.
@@ -697,7 +720,8 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.17.0
 [0.16.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.16.0
 [0.15.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.15.0
 [0.14.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.14.0

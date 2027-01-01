@@ -107,7 +107,11 @@ export function useRun(listener: MutableRefObject<Listener>, putSession: (s: Ses
         const mine = onTheWay.get(ev.sessionId!);
         const here = mine?.findIndex((one) => isIn([ev], one)) ?? -1;
         if (here >= 0) mine!.splice(here, 1);
+        // Asked for from outside: the launcher, or OpenCode's "Open in Stolos".
+        if (ev.type === "run.show" && ev.sessionId) return void open(ev.sessionId);
         if (!ev.sessionId || ev.sessionId !== log.current.id) return;
+        // OpenCode was away, or took something back: what stands here is read again.
+        if (ev.type === "run.reload") return void open(ev.sessionId);
         log.current.events.push(ev);
         // While its first page is on the way the screen still shows another run.
         if (ev.sessionId !== onScreen.current) return;

@@ -99,6 +99,30 @@ with your own words from Fleet, after a summary or when another engine takes ove
 longer than 1.5 seconds or fails is left out. Fleet keeps your messages in its own private store, as it
 does for your other apps. Without Fleet nothing is asked.
 
+## Chats in OpenCode
+
+With OpenCode on this computer, a chat there and a run here are one thing on two screens
+([ADR 0017](adr/0017-one-chat-two-screens.md)). It lives in OpenCode; nothing is copied. All of it is in `server/src/opencode/`:
+
+- `service.ts` finds the server OpenCode runs (`~/.local/state/opencode/service.json`), calls its API and listens to its
+  events. It sends the password in that file to this computer only.
+- `list.ts` keeps the rows: chats you looked at, of the last 30 days, and what works or is new. A helper's chat is no row, it
+  stands in the chat that sent it out, which counts as working until its helpers are done. `folders.ts` puts each under its project.
+- `open.ts` and `talk.ts` turn the messages of an open chat into the events every run has, so one screen draws both: letters
+  as they are written, steps and diffs (`steps.ts`), helpers (`crew.ts`), questions and permissions, also a helper's (`asks.ts`,
+  `waits.ts`). Older requests are read when you scroll up.
+- `chats.ts` passes on what you do: words and pictures, taking back, stop, answers, name, model, what you have seen, removing.
+  OpenCode hears of a new run with its first words, so it gets no empty chats.
+
+When the line breaks or OpenCode starts again, everything is read anew and an open chat is loaded again (`run.reload`). With
+OpenCode closed the list stays; opening a chat or sending runs `opencode service start`, in a systemd scope of its own so
+that it does not end with Stolos. Such a chat has no box, no snapshots, no Undo and no result line: OpenCode does the work, by
+its own permissions. Search finds it by its name. A Stolos with its own `FLEET_IDE_DATA` leaves your chats alone, and
+`STOLOS_OPENCODE_SERVICE` names another service file or switches all of this `off`.
+
+The plugin in `opencode/` is the other direction. Inside OpenCode it shows what you asked for (from the run page in your notes
+that names the chat, or its to-do list), who works on it and the last check, adds the runs that are in Stolos only to the start
+screen, and opens a chat in the Stolos window (`fleet-ide run ID`).
 ## One message, from Enter to the result line
 
 1. The daemon records a snapshot of the project, then sends your words to `fx`.
@@ -266,6 +290,7 @@ All paths are under `server/src/`.
 | `attic.ts`, `attic-restore.ts` | Copies of files a snapshot leaves out, and their undo. |
 | `checks.ts`, `check-words.ts`, `check-project.ts`, `check-output.ts` | Spot, run and read checks. |
 | `verdict.ts` | Asks the Rattle core; holds the TypeScript mirror. |
+| `opencode/`, `routes/chats.ts` | The chats that live in OpenCode: list, open, live, and what you do in them. |
 | `connections.ts`, `key-store.ts`, `model-proxy.ts`, `model-catalog.ts` | Model services, keys and lists. |
 | `practice/practice.ts`, `practice/lesson.ts` | When to practise, and from a correction to a kept rule. |
 | `practice/find.ts`, `practice/coach.ts`, `practice/judge.ts` | Spot a correction, ask for the rule, judge an answer. |
@@ -284,12 +309,13 @@ Each event is numbered, logged and sent over `GET /api/events`. Removal events a
 
 | Group | Types |
 | --- | --- |
-| Runs | `session.created`, `session.updated`, `session.info`, `session.error`, `session.removed`, `project.removed` |
+| Runs | `session.created`, `session.updated`, `session.info`, `session.error`, `session.removed`, `project.removed`; only sent: `run.show` (open this one), `run.reload` (read it anew) |
 | Turn | `user.message`, `turn.started`, `turn.steered`, `turn.held`, `turn.withdrawn`, `turn.taken`, `turn.ended`, `turn.cancelled`, `turn.resumed` |
 | Agent | `message.delta`, `thought.delta`, `tool.call`, `tool.update`, `tool.pictures`, `plan`, `helper`, `memory`, `noted` |
 | Waiting | `ask`, `ask.done` |
 | Proof | `check`, `changes`, `result` |
 | Other | `notice`, `config`, `commands`, `usage` |
+| OpenCode | `state.changed` (the list is another one), `models.changed` (only sent) |
 | Practice | `learned` (in the session a rule came from), `learned.updated` (only sent) |
 
 ## HTTP routes
@@ -306,7 +332,7 @@ POST bodies must be `application/json`.
 | `/api/learned` | GET; POST `trigger`, `/:id/forget`, `/:id/everywhere`, `/:id/revert` |
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/git/diff`, `/terminal/stream` |
-| `/api/sessions/:id/` | POST `warm`, `again`, `seen`, `prompt`, `steer`, `takeback`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/interrupt`, `terminal/give`, `terminal/stop` |
+| `/api/sessions/:id/` | POST `warm`, `again`, `seen`, `show`, `prompt`, `steer`, `takeback`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/interrupt`, `terminal/give`, `terminal/stop` |
 | `/api/front` | POST `{window, front}`: whether that page is in front. `window` is the name it opened `/api/events?window=` with. |
 
 ## Your data

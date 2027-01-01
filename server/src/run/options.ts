@@ -2,6 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Store } from "../store.ts";
 import type { Connections } from "../connections.ts";
+import type { OpenCodeService } from "../opencode/service.ts";
 import { Snapshots } from "../snapshots.ts";
 import { Learned } from "../practice/learned.ts";
 import { ToolServers } from "../tool-servers/servers.ts";
@@ -17,6 +18,8 @@ export type RunsOptions = {
   fxPath?: string;
   fxHome?: string;
   connections?: Connections | null;
+  /** His running OpenCode, whose chats are here too. */
+  openCode?: OpenCodeService | null;
   idleMs?: number;
   cancelGraceMs?: number;
   steerTimeoutMs?: number;

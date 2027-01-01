@@ -1,0 +1,11 @@
+id = "stolos"
+name = "Stolos"
+version = "0.2.0"
+contract = "1.22"
+entry = "init.ts"
+description = "What you asked for, who is working on it, and what was last checked"
+# server-rpc: asks its own server half for this chat's run page and for Stolos's own runs, and to open Stolos.
+capabilities = ["server-rpc"]
+
+[[stores]]
+name = "sized"

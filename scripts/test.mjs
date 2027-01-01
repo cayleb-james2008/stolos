@@ -16,7 +16,8 @@ process.on("exit", () => fs.rmSync(folder, { recursive: true, force: true, maxRe
 const bin = path.join(folder, "bin");
 fs.mkdirSync(bin);
 fs.writeFileSync(path.join(bin, "notify-send"), "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"" + folder + "/notified\"\n", { mode: 0o755 });
-const env = { ...process.env, TMPDIR: folder, STOLOS_CLAUDE: "", PATH: bin + path.delimiter + process.env.PATH }; // never his own Claude Code
+// Never his own Claude Code, nor the chats in his OpenCode.
+const env = { ...process.env, TMPDIR: folder, STOLOS_CLAUDE: "", STOLOS_OPENCODE_SERVICE: "off", PATH: bin + path.delimiter + process.env.PATH };
 
 const tests = spawn(process.execPath, ["--test", "--test-timeout=600000", ...files], { cwd: root, stdio: "inherit", env });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => tests.kill(signal));

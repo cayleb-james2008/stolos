@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stolos launcher: ensure the local daemon, then open the app window.
 #   fleet-ide            open (start the server if needed, then focus or open the window)
+#   fleet-ide run ID     the same, and show that run
 #   fleet-ide serve      start the server and print its URL
 #   fleet-ide stop       stop the daemon
 #   fleet-ide status     print health JSON and how the daemon was started
@@ -25,7 +26,7 @@ LOG="${STATE_DIR}/${NAME}.log"
 PID_FILE="${STATE_DIR}/${NAME}.pid"
 STOP_TIMEOUT="${FLEET_IDE_STOP_TIMEOUT:-5}"
 
-usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # shellcheck source=scripts/fleet-ide-daemon.sh
 source "${HERE}/scripts/fleet-ide-daemon.sh"
@@ -145,6 +146,14 @@ cmd="${1:-open}"
 case "${cmd}" in
   open)
     ensure_server
+    open_window
+    ;;
+  run)
+    [[ "${2:-}" =~ ^[A-Za-z0-9_-]{4,80}$ ]] || { echo "fleet-ide: which run?" >&2; exit 2; }
+    ensure_server
+    # An open window goes there by itself. A new one reads it from its address.
+    curl -fsS -m 30 -X POST -H 'content-type: application/json' -d '{}' "${URL}api/sessions/$2/show" >/dev/null 2>&1 || true
+    APP_URL="${APP_URL}?run=$2"
     open_window
     ;;
   serve)

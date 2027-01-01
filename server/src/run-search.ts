@@ -239,11 +239,14 @@ export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
   };
 
   outer: for (const session of sessions as SessionRec[]) {
-    if (sessionsScanned >= maxSessions) {
-      truncated = true;
-      break;
+    // A chat in OpenCode has only its title here, and that costs nothing.
+    if (!session.inOpenCode) {
+      if (sessionsScanned >= maxSessions) {
+        truncated = true;
+        continue;
+      }
+      sessionsScanned++;
     }
-    sessionsScanned++;
     const sessionTitle = session.title || "Untitled run";
     let perSession = 0;
     const titleClip: Clip = { clipped: false };
@@ -253,6 +256,7 @@ export function searchRuns(store: RunSearchStore, rawQuery: string, opts: {
       if (!add({ sessionId: session.id, projectId: session.projectId, sessionTitle, seq: 0, kind: "Run", snippet: titleMatch, at: session.updatedAt || session.createdAt || 0 })) break;
       perSession++;
     }
+    if (session.inOpenCode) continue;
     // Ask for one extra event so we can still report truncation, while the store only reads the
     // bounded tail of the log instead of parsing the whole file. Stores that ignore the limit
     // (test doubles) still take the slice path below with identical results.

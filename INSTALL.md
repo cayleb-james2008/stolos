@@ -67,6 +67,21 @@ To see the whole path work once with a real model, run `npm run smoke`. It does 
 throwaway copy of the app, on a free model unless you name another with
 `-- --model <connection>/<id>`.
 
+## 5. With OpenCode
+
+Your chats need no setup. Stolos finds the server OpenCode 2 runs on this computer, lists your chats of the last 30 days and
+starts new runs there. To keep the two apart, set `STOLOS_OPENCODE_SERVICE=off` for the app
+(`systemctl --user edit fleet-ide`, under `[Service]`: `Environment=STOLOS_OPENCODE_SERVICE=off`).
+
+The panel inside OpenCode is a plugin in this folder. Name it in `~/.config/opencode/opencode.jsonc`, with your own path, and
+start OpenCode again:
+
+```jsonc
+"plugins": ["/home/YOU/.local/share/stolos/opencode"]
+```
+
+OpenCode asks whether it may load it, once now and once after each update that changed it. `Ctrl+Shift+H` opens the panel.
+
 ## Your notes
 
 Stolos starts the agent with your rule file (`~/.agents/AGENTS.md`), your notes folder

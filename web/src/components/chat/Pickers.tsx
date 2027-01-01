@@ -107,6 +107,10 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
   const efforts = now.model ? now.model.efforts : effortOption?.options?.map((o) => o.value) ?? [];
   const mode = MODES.find((m) => m.id === chosen?.mode) ?? MODES[0];
 
+  // A chat of his OpenCode works by the rules he has there, and goes on with a model from there.
+  const there = Boolean(session?.inOpenCode);
+  const offered = there && session!.turns ? connections.connections.filter((c) => c.id === "opencode") : connections.connections;
+
   const chooseModel = (connection: ConnectionId, model: string, nextEffort?: string) => {
     if (!session) return onPending?.({ ...pending, connection, model, effort: nextEffort });
     tell({ connection, model, effort: nextEffort }, () => actions.pickModel(connection, model, nextEffort));
@@ -126,8 +130,8 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
   // The keys for thinking and mode. A key never gives the run the whole computer: that stays a pick in the menu.
   useEffect(() => {
     const step = (e: Event) => {
-      if ((e as CustomEvent).detail === "mode") chooseMode(mode.id === "auto" ? "ask" : "auto");
-      else if (efforts.length) chooseEffort(efforts[(efforts.indexOf(effort) + 1) % efforts.length]!);
+      if ((e as CustomEvent).detail === "mode") return there ? undefined : chooseMode(mode.id === "auto" ? "ask" : "auto");
+      if (efforts.length) chooseEffort(efforts[(efforts.indexOf(effort) + 1) % efforts.length]!);
     };
     window.addEventListener(CYCLE, step);
     return () => window.removeEventListener(CYCLE, step);
@@ -136,7 +140,7 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
   return (
     <div className="flex min-w-0 flex-1 items-center gap-0.5">
       <ModelPicker
-        connections={connections.connections}
+        connections={offered}
         connection={now.connection?.id ?? null}
         model={now.id}
         name={now.name}
@@ -150,7 +154,7 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
         onConnect={openSettings}
       />
       <MemoryRing sessionId={session?.id ?? null} running={running} />
-      <Menu id="mode-menu" label={"Mode: " + mode.name} triggerClass={TRIGGER + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
+      {!there && <Menu id="mode-menu" label={"Mode: " + mode.name} triggerClass={TRIGGER + (mode.id === "full-access" ? " !text-warn" : "")} trigger={<Label text={mode.name} />}>
         {(close) => (
           <div className="w-72">
             {/* At the top, away from the button: the menu opens upward, so this line moves no choice. */}
@@ -160,7 +164,7 @@ export const Pickers = memo(function Pickers({ session, running, options, connec
             ))}
           </div>
         )}
-      </Menu>
+      </Menu>}
     </div>
   );
 });

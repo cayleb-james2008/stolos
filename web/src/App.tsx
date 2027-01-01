@@ -64,7 +64,7 @@ export default function App() {
     return async (sent: boolean | null) => (await settle(sent)) || (takeBack(), false);
   }, [leaving, say, app.begin]);
   const actions = useActions({ openId, running, asked, open, putSession: app.putSession, setState: app.setState, refresh: app.refresh, setConfig, say: sayFrom, stopping, onError });
-  const connections = useConnections();
+  const connections = useConnections(app.offers);
   const { theme, setTheme } = useTheme();
   const phone = useMediaQuery("(max-width: 759px)");
   const [listHidden, setListHidden] = useStored("stolos.runs-hidden", false);
@@ -125,9 +125,11 @@ export default function App() {
   useEffect(() => {
     if (!state || booted.current) return;
     booted.current = true;
-    // The run he had open. The first time here it is the newest of the first project, so the list starts at its top.
+    // The run the address names, or the one he had open. The first time here it is the newest of the first project, so the list starts at its top.
     const newest = [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
-    const first = newest.find((s) => s.id === lastOpen) ?? state.projects.flatMap((p) => newest.filter((s) => s.projectId === p.id))[0] ?? newest[0];
+    const named = new URLSearchParams(location.search).get("run");
+    if (named) history.replaceState(null, "", location.pathname);
+    const first = newest.find((s) => s.id === (named ?? lastOpen)) ?? state.projects.flatMap((p) => newest.filter((s) => s.projectId === p.id))[0] ?? newest[0];
     if (first) openRun(first.id);
   }, [state, lastOpen, openRun]);
 
@@ -217,6 +219,7 @@ export default function App() {
   const panel = (
     <Panel
       sessionId={session?.id ?? null}
+      inOpenCode={Boolean(session?.inOpenCode)}
       run={run}
       tab={side.tab}
       onTab={side.choose}

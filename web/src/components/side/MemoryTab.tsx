@@ -21,7 +21,8 @@ const Line = ({ icon: Icon, children }: { icon: LucideIcon; children: React.Reac
 
 export type Lessons = { learned: Learned; projectId: string | null; sessions: Set<string>; onOpenRun: (id: string) => void };
 
-export function MemoryTab({ run, vaultPath, lessons }: { run: RunState; vaultPath: string; lessons: Lessons | null }) {
+/** `elsewhere`: another app loads this run's rules and notes, and does not say which. */
+export function MemoryTab({ run, vaultPath, lessons, elsewhere }: { run: RunState; vaultPath: string; lessons: Lessons | null; elsewhere: boolean }) {
   return (
     <div className="space-y-3">
       {lessons && <LearnedCard {...lessons} />}
@@ -34,7 +35,7 @@ export function MemoryTab({ run, vaultPath, lessons }: { run: RunState; vaultPat
           </ul>
         </Card>
       )}
-      <Card title="Loaded for this run">
+      {!elsewhere && <Card title="Loaded for this run">
         {run.memory ? (
           <ul className="space-y-2">
             {run.memory.notes.map((note) => <Line key={note} icon={FileText}>{note}</Line>)}
@@ -48,7 +49,7 @@ export function MemoryTab({ run, vaultPath, lessons }: { run: RunState; vaultPat
         ) : (
           <p className="text-ink-2">Your rules and notes load with the first message.</p>
         )}
-      </Card>
+      </Card>}
       {run.skills.length > 0 && (
         <Card title="Skills it read">
           <ul className="space-y-2">{run.skills.map((s) => <Line key={s} icon={Sparkle}>{s}</Line>)}</ul>

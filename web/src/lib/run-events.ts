@@ -31,7 +31,9 @@ function notice(s: RunState, ev: FleetEvent, text: string, tone: "info" | "warn"
 function putHelper(s: RunState, h: Helper): void {
   s.helpers[h.id] = h;
   const id = "f" + s.turnId;
-  const at = lastIndex(s.items, id);
+  // One that works on after its answer stays on the card it set out from.
+  const old = h.background ? s.items.findLastIndex((i) => i.kind === "fleet" && i.helpers.some((x) => x.id === h.id)) : -1;
+  const at = old >= 0 ? old : lastIndex(s.items, id);
   const item = s.items[at];
   if (item?.kind !== "fleet") return push(s, { kind: "fleet", id, turnId: s.turnId, helpers: [h] });
   const known = item.helpers.some((x) => x.id === h.id);
@@ -59,8 +61,8 @@ function closeTurn(s: RunState, at: number): void {
   s.stopping = false;
   // What never left stays "Waiting", but there is no longer a queue to take it from.
   s.items = s.items.map((i) => (i.kind === "you" && i.held ? { ...i, held: false } : i));
-  for (const [id, ask] of Object.entries(s.asks)) if (!ask.done) delete s.asks[id];
-  for (const h of Object.values(s.helpers)) if (h.state === "working") putHelper(s, { ...h, state: "stopped", endedAt: at });
+  for (const [id, ask] of Object.entries(s.asks)) if (!ask.done && !ask.background) delete s.asks[id];
+  for (const h of Object.values(s.helpers)) if (h.state === "working" && !h.background) putHelper(s, { ...h, state: "stopped", endedAt: at });
   s.checks = s.checks.map((c) => (c.state === "running" ? { ...c, state: "failed", line: "Did not finish" } : c));
 }
 

@@ -7,7 +7,7 @@ export type IntakeSpec = { goal: string; qualityBar: string; checks: string[]; v
 export type SwarmPost = { seq: number; at: number; agent: string; text: string; role?: string; model?: string };
 export type QuotaMeter = { label: string; percent: number; resetsAt: string };
 
-export type ProjectRec = { id: string; path: string; name: string; addedAt: number };
+export type ProjectRec = { id: string; path: string; name: string; addedAt: number; guest?: true };
 export type SessionStatus = "idle" | "running" | "attention" | "done" | "error";
 export type SessionRec = {
   id: string;
@@ -25,6 +25,8 @@ export type SessionRec = {
   /** What he picked while it worked: from his next message. */
   next?: { connection?: ConnectionId; model?: string; effort?: string };
   turns: number;
+  /** It lives in his OpenCode, and shows there too. */
+  inOpenCode?: true;
   /** A run with no project: shown under "No project". */
   noProject?: true;
   lastStopReason?: string | null;
@@ -156,6 +158,8 @@ export type Helper = {
   doing?: string;
   report?: string;
   steps: number;
+  /** It may work on after the answer that sent it out. */
+  background?: boolean;
   /** The model it runs on, by name, once the engine has said. */
   ran?: string;
   /** What he said to it with "to NAME:". `add` names what he added to running work, which he may take back. */
@@ -185,6 +189,8 @@ export type Ask = {
   diff?: DiffPreview;
   options: AskOption[];
   freeText?: boolean;
+  /** A helper asks that works on after the answer that sent it out. */
+  background?: boolean;
 };
 export type AskDone = { choice: string | null; text?: string; by: "you" | "stolos" };
 

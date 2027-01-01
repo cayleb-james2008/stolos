@@ -35,6 +35,8 @@ export function useAppState() {
   const [state, setState] = useState<AppState | null>(null);
   const [bootError, setBootError] = useState("");
   const [offline, setOffline] = useState(false);
+  /** Counts up when there may be other models to pick from than before. */
+  const [offers, setOffers] = useState(0);
   const listener = useRef<Listener>({ event: () => {}, reconnected: () => {} });
 
   const refresh = useCallback(async () => {
@@ -54,6 +56,7 @@ export function useAppState() {
       quiet = reportFront();
       if (!first) {
         refresh().catch(() => {});
+        setOffers((n) => n + 1);
         listener.current.reconnected();
       }
       first = false;
@@ -66,6 +69,9 @@ export function useAppState() {
       } catch {
         return;
       }
+      // The list is another one: OpenCode came or went, or brought a folder.
+      if (ev.type === "state.changed") void refresh().catch(() => {});
+      if (ev.type === "state.changed" || ev.type === "models.changed") setOffers((n) => n + 1);
       setState((s) => (s ? fold(s, ev) : s));
       if (ev.type === "session.removed") setDraft(ev.data?.id || ev.sessionId, NO_DRAFT);
       listener.current.event(ev);
@@ -89,5 +95,5 @@ export function useAppState() {
     // What the server has said about the run since then is newer.
     return () => put((s) => (s === begun ? before! : s));
   }, []);
-  return { state, setState, bootError, offline, listener, refresh, putSession, begin };
+  return { state, setState, bootError, offline, offers, listener, refresh, putSession, begin };
 }

@@ -22,6 +22,10 @@ what is kept from it and where the protection stops. Read the gaps before you ru
   using. While the run is open, the token can be seen in the computer's process list.
 - **Leaving the box:** the agent can ask to run one command outside. It runs once, after your yes to that exact
   text, with your full rights. A script that command calls may have been written by the agent.
+- **Chats that live in OpenCode** run in OpenCode on your computer, not in the box. What they may do is what OpenCode's own
+  permissions say, also when you type in Stolos, and as the app has no login, what can reach Stolos can reach them. Stolos
+  reads the address and password of OpenCode's server from the file OpenCode keeps them in and sends them to this computer
+  only. `STOLOS_OPENCODE_SERVICE=off` switches this off.
 - **Connected tools:** the MCP servers you set up in OpenCode (your browser, Blender, Fleet) run on your computer,
   outside the box, with your rights. They are programs you installed and Stolos does not check what they do. A run
   asks you at the first use, once per run, and you can set each one to Ask, Always or Off in Settings; a server a

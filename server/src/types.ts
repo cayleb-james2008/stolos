@@ -5,6 +5,8 @@ export type ProjectRec = {
   addedAt: number;
   /** A throwaway copy for practice: the screen never hears of it. */
   hidden?: true;
+  /** In the list only for the chats he has there in OpenCode. */
+  guest?: true;
   /** A run's own empty folder when no project fits: shown as "No project", not in the project list. */
   noProject?: true;
 };
@@ -62,6 +64,10 @@ export type SessionRec = {
   next?: { connection?: string; model?: string; effort?: string };
   turns: number;
   hidden?: true;
+  /** It lives in his OpenCode (opencode/chats.ts): this is only its row in the list. */
+  inOpenCode?: true;
+  /** He began that chat here. */
+  mine?: true;
   /** A run with no project: its own empty folder in Stolos's data folder. */
   noProject?: true;
   /** A practice run: the rules it is given (and no others) and the project it practises for. */
@@ -86,6 +92,8 @@ export type State = {
     notify?: boolean;
     model?: { connection: string; model: string; effort?: string };
     tools?: Record<string, ToolUse>;
+    /** Folders he took off the list whose chats stay in OpenCode only. */
+    away?: string[];
   };
 };
 
