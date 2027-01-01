@@ -33,18 +33,19 @@ checked.
   says when one of your plans is running low.
 - **One chat, two screens.** With OpenCode on the computer, your chats there are in Stolos too, and a run you start in
   Stolos is a chat in OpenCode: the same words, questions, helpers and names on both, as they happen. Begin in one and go on
-  in the other. A [panel for OpenCode](INSTALL.md#5-with-opencode) shows there what you asked for, what of it is done, who
-  works on it and the last check. These chats run by OpenCode's own permissions, not in the box, and have no Undo or result line.
+  in the other. Stolos starts what it needs of OpenCode itself, without its window. A [panel for
+  OpenCode](INSTALL.md#5-with-opencode) shows there what Stolos's side shows. These chats run by OpenCode's own permissions, not
+  in the box, and have no Undo or result line.
 - **It finds the project.** Type with no folder open and the job goes to the project your words mean,
   by the names in your notes. [Fleet](https://github.com/cayleb-james2008/fleet) reads the same notes.
 - **Every job works in your project folder.** A second one in the same folder starts at once and sees what
   the first has written; the chat says which run works there too.
 - **It remembers.** Your notes are plain Markdown files. Stolos searches them, your skills and earlier
   runs, and hands a job what fits. What it learned from a mistake is listed, and one click undoes it.
-- **A calm screen.** Runs on the left, the chat in the middle, one side on the right with tabs for
-  the helpers, what changed, your files, a preview, a terminal that works only inside the project, and
-  what Stolos remembers. The keys are OpenCode's where a browser window allows it, and `Ctrl+K` lists
-  them all.
+- **A calm screen.** Runs on the left, the chat in the middle, one side on the right. It shows what goes on: who works,
+  what each does now, the latest pictures, how far it is, the last check and what is left of your plans. Its other tabs are
+  what changed, your files, a preview, a terminal, and what Stolos remembers. The keys are OpenCode's where a browser window
+  allows it, and `Ctrl+K` lists them all.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-dark.png">

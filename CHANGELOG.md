@@ -6,6 +6,38 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.18.0] — 2027-01-01
+
+The side says what goes on, not what was asked.
+
+### The side, in Stolos and in OpenCode
+
+- **What goes on, in one look.** From the top: what needs your yes, who works on it and what was said last, the helpers as pixel
+  soldiers with what each does now, the latest pictures, one bar for how far it is, the last check, and how much of your plans is
+  used. The long list of what you asked for is gone; what is still open of it is one click away.
+- **The latest pictures.** What an agent looked at or made shows in the side and under the step in the chat, also in OpenCode's
+  chats, where Stolos left them out before. A click opens one large.
+- **The panel in OpenCode** lists your other chats with what they do, and opens the chat in Stolos.
+
+### On its own
+
+- **Stolos needs no OpenCode window.** It starts OpenCode's server itself, without a window, while a Stolos screen is open, and
+  again when it was stopped or crashed.
+
+### Easier to read
+
+- The list on the left goes by when you last used a chat; folders that have been quiet are folded.
+- A chat is called by what it is about, not by the skill or the file path its first message began with.
+- Long texts an agent or you pasted are set like a page instead of showing their marks.
+- Tabs stand evenly, and a count is a number beside the word.
+- While a job works, Changes lists the files it has changed so far.
+- Settings and the side name the same colours and the same time when a plan runs low.
+
+### Mended
+
+- A chat in your home folder has a terminal now. It is a plain one, as on your desktop, and says so; in a project it stays in the box.
+- What OpenCode's own rules allow at once no longer says "You said yes to".
+- Search results and the line to go on with on the start screen show words without marks.
 - A list of more than fifty points has one bar that stays inside its card.
 
 ## [0.17.0] — 2027-01-01

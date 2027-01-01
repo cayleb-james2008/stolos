@@ -79,7 +79,7 @@ engines or loses a saved session, `run/handover.ts` tells the new one where thin
   on. What helpers post is kept in a file per run (`run/swarm-board.ts`).
 - `routes/workspace.ts` and `routes/terminal.ts` serve the side's Files, Changes and Terminal tabs: files, Git status and what changed in one
   file since the last commit (`routes/workspace-diff.ts`, which runs nothing the project's Git settings name),
-  all read-only, and a terminal in the box.
+  all read-only, and a terminal: in the box for a project, a plain one for a chat in the home folder, which no box can hold.
 - `@` in the message box asks `/api/projects/:id/files?q=` (`file-names.ts`): in a Git project Git's own list, so
   ignored files stay out, and no secret is named. The list is kept for 5 seconds.
 - A terminal's shell lives with its run (`run/shells.ts`), not with the screen that shows it. It ends on Stop,
@@ -111,8 +111,8 @@ With OpenCode on this computer, a chat there and a run here are one thing on two
   under its project. A chat with no name yet goes by its first words.
 - `open.ts` and `talk.ts` turn the messages of an open chat into the events every run has, so one screen draws both: letters
   as they are written, steps and diffs (`steps.ts`), helpers (`crew.ts`), questions and permissions, also a helper's (`asks.ts`,
-  `waits.ts`). Older requests are read when you scroll up. The Fleet tab shows the boxes of the run page that names the chat and
-  the last check.
+  `waits.ts`). Older requests are read when you scroll up. Pictures a tool shows or an agent opens stay where OpenCode keeps them
+  and are fetched one by one.
 - `chats.ts` passes on what you do: words and pictures, taking back, stop, answers, name, model, what you have seen, removing.
   OpenCode hears of a new run with its first words, so it gets no empty chats. “Ask first” is two permission rules of that chat
   (`rules.ts`), which its helpers inherit. `words.ts` finds a chat by what you said in it, read when you search.
@@ -123,14 +123,17 @@ With OpenCode on this computer, a chat there and a run here are one thing on two
   says yes to it once (`waits.ts`).
 
 When the line breaks or OpenCode starts again, everything is read anew and an open chat is loaded again (`run.reload`). With
-OpenCode closed the list stays; opening a chat or sending runs `opencode service start`, in a systemd scope of its own so
-that it does not end with Stolos. Such a chat has no box, no snapshots, no Undo and no result line: OpenCode does the work, by
+OpenCode closed the list stays. While a Stolos screen is open, and when you open a chat, start a run or send, Stolos runs
+`opencode service start` (no window), at most every 10 seconds and in a systemd scope of its own, so that it does not end with
+Stolos. It does so only where OpenCode is installed and has had chats in Stolos before. Such a chat has no box, no snapshots, no Undo and no result line: OpenCode does the work, by
 its own permissions. A Stolos with its own `FLEET_IDE_DATA` leaves your chats alone, and
 `STOLOS_OPENCODE_SERVICE` names another service file or switches all of this `off`.
 
-The plugin in `opencode/` is the other direction. Inside OpenCode it shows what you asked for (from the run page in your notes
-that names the chat, or its to-do list), who works on it and the last check, adds the runs that are in Stolos only to the start
-screen, and opens a chat in the Stolos window (`fleet-ide run ID`).
+The plugin in `opencode/` is the other direction. Inside OpenCode it shows what Stolos's side shows: what needs your yes, who
+works on it and what was said last, the helpers, the latest pictures, how far it is (the boxes of the run page in your notes that
+names the chat, or its to-do list), the last check, your other chats and your plans. It adds the runs that are in Stolos only to
+the start screen, and opens a chat in the Stolos window (`fleet-ide run ID`). The words and the order both sides share are in
+`opencode/gui/side.ts` and `words.ts`, the chats' names in `names.ts`, the pixel soldiers in `soldiers.ts`.
 
 ## One message, from Enter to the result line
 

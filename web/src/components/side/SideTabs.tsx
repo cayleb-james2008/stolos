@@ -1,5 +1,5 @@
-// The side's six tabs, in words; where words do not fit, in icons of one width with the names as tips. Every tab
-// keeps its place: the columns are fixed, and a count lies on the tab instead of pushing it.
+// The side's six tabs, in words with the same room around each; where words do not fit, in icons of one width with the
+// names as tips. Every tab keeps its place: only its word gives it its width, and a count beside it pushes nothing.
 import { useRef, type KeyboardEvent } from "react";
 import { Brain, Eye, FileDiff, FolderTree, Terminal, Users } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -8,9 +8,6 @@ import { KEY } from "@/app/shortcuts";
 import type { SideTab } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** These three can have a count, and keep room for it beside their word, so the word does not move when one comes. A wider
- *  side has that room as it is. */
-const COUNTED: SideTab[] = ["fleet", "changes", "memory"];
 const TABS: Array<{ id: SideTab; label: string; icon: typeof Users; key?: string }> = [
   { id: "fleet", label: "Fleet", icon: Users },
   { id: "changes", label: "Changes", icon: FileDiff, key: KEY.changes },
@@ -39,7 +36,7 @@ export function SideTabs({ tab, counts, asks, onTab }: {
 
   return (
     <div className="@container min-w-0 flex-1">
-      <div role="tablist" aria-label="Side panel" className="grid grid-cols-6 rounded-control bg-track p-0.5 @min-[370px]:grid-cols-[56fr_81fr_38fr_58fr_65fr_76fr]">
+      <div role="tablist" aria-label="Side panel" className="flex rounded-control bg-track p-0.5">
         {TABS.map(({ id, label, icon: Icon, key }, i) => (
           <button
             key={id}
@@ -54,12 +51,14 @@ export function SideTabs({ tab, counts, asks, onTab }: {
             // A click of the mouse or a finger: his next words are for the work, not for the row of tabs.
             onClick={(e) => { onTab(id); if (e.detail) backToWords(); }}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={cn("relative flex h-7 min-w-0 items-center justify-center rounded-chip text-meta font-medium transition-colors duration-(--press) pointer-coarse:h-10", COUNTED.includes(id) && "@min-[370px]:pr-4", (counts[id] ?? 0) < 10 && "@min-[400px]:pr-1.5", tab === id ? "bg-surface text-ink shadow-sheet" : "text-ink-2 hover:text-ink")}
+            className={cn("relative flex h-7 min-w-0 flex-1 items-center justify-center rounded-chip text-meta font-medium transition-colors duration-(--press) @min-[370px]:flex-auto pointer-coarse:h-10", tab === id ? "bg-surface text-ink shadow-sheet" : "text-ink-2 hover:text-ink")}
           >
             <Icon className="size-4 @min-[370px]:hidden" aria-hidden="true" />
             <span className="sr-only @min-[370px]:not-sr-only">{label}</span>
             {Boolean(counts[id]) && (
-              <Badge tone={id === "fleet" && asks ? "warn" : "quiet"} className="absolute -top-1 right-0 h-4 min-w-4 px-1 @min-[370px]:top-1/2 @min-[370px]:right-px @min-[370px]:-translate-y-1/2">{counts[id]}</Badge>
+              <span className="w-0 self-stretch @min-[370px]:relative">
+                <Badge tone={id === "fleet" && asks ? "warn" : "quiet"} className="absolute -top-1 right-0 h-4 min-w-4 px-1 @min-[370px]:top-1/2 @min-[370px]:right-auto @min-[370px]:left-[3px] @min-[370px]:min-w-0 @min-[370px]:-translate-y-1/2 @min-[370px]:bg-transparent @min-[370px]:px-0 @min-[370px]:font-normal">{counts[id]}</Badge>
+              </span>
             )}
           </button>
         ))}

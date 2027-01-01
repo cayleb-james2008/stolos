@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyEvents, emptyRun, reduceEvents } from "../src/lib/run-state.ts";
 import { goal, helperNow, helperTask, liveLine, pendingAsks, statusWord, turnChecks, workingHelpers } from "../src/lib/run-view.ts";
+import { changedSoFar } from "../src/lib/side-view.ts";
 import { duration, stepWords, workSummary } from "../src/lib/tool-text.ts";
 import type { FleetEvent } from "../src/lib/types.ts";
 
@@ -362,4 +363,22 @@ test("files he sent along stand there by name, and the last check goes to the si
   const s = reduceEvents([ev("user.message", { text: "read this", files: ["check.sh", 3] }), ev("turn.started", { turnId: "t1" }), ev("last.check", { command: "npm test", verdict: "failed", detail: "1 failed" })]);
   assert.deepEqual(s.items.flatMap((i) => (i.kind === "you" ? [i.files] : [])), [["check.sh"]]);
   assert.deepEqual(s.lastCheck, { command: "npm test", verdict: "failed", detail: "1 failed" });
+});
+
+test("what the steps of his last request changed so far: each file once, the newest first, and only what was done", () => {
+  const edit = (id: string, path: string, more: object = {}, status = "completed") => ev("tool.call", { tool: { ...tool(id, "edit", { path }, status), diff: { path, additions: 2, deletions: 1, lines: [], truncated: false, ...more } } });
+  const s = reduceEvents([
+    ...start(),
+    edit("a", "before.ts"),
+    ev("turn.ended", { turnId: "t1", stopReason: "end_turn" }),
+    ev("user.message", { text: "Now the page" }),
+    ev("turn.started", { turnId: "t2" }),
+    edit("b", "page.html", { created: true }),
+    edit("c", "look.css"),
+    ev("message.delta", { role: "agent", messageId: "m1", text: "Once more." }),
+    edit("d", "page.html"),
+    edit("e", "asked.ts", {}, "pending"),
+  ]);
+  assert.deepEqual(changedSoFar(s).map(({ file: f }) => [f.path, f.status, f.added, f.removed]), [["page.html", "added", 4, 2], ["look.css", "changed", 2, 1]]);
+  assert.equal(changedSoFar(s)[0]!.id, s.items.at(-1)!.id, "where it was changed last");
 });

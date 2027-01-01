@@ -5,6 +5,7 @@ import { clock } from "./format.ts";
 import type { RunState } from "./run-state.ts";
 import { askedOf, pendingAsks, workedFor, workingHelpers } from "./run-view.ts";
 import { duration, ticking } from "./tool-text.ts";
+import type { FileChange } from "./types.ts";
 
 /** How it stands, since when or how long it took, and what its agent said last about what he asked for. `id`: where in the
  *  chat it said that. */
@@ -20,6 +21,21 @@ export function standsNow(s: RunState, now: number): { how: Standing["how"]; tit
     aside: s.running ? ticking(workedFor(s, now)) : over && text?.end?.ms ? "took " + duration(text.end.ms) : "",
     said: text ? firstWords(text.text) : "", id: text?.id,
   };
+}
+
+/** What the steps of his last request have changed so far, the newest first, and where in the chat each was changed last. */
+export function changedSoFar(s: RunState): { file: FileChange; id: string }[] {
+  const from = s.items.findLastIndex((i) => i.kind === "you" && !i.steer);
+  const all = new Map<string, { file: FileChange; id: string }>();
+  for (const item of s.items.slice(from + 1)) {
+    for (const { diff, status } of item.kind === "work" ? item.steps : []) {
+      if (!diff || status !== "completed") continue;
+      const had = all.get(diff.path)?.file;
+      all.delete(diff.path);
+      all.set(diff.path, { id: item.id, file: { path: diff.path, status: had?.status ?? (diff.created ? "added" : "changed"), added: (had?.added ?? 0) + diff.additions, removed: (had?.removed ?? 0) + diff.deletions, binary: false, size: 0 } });
+    }
+  }
+  return [...all.values()].reverse();
 }
 
 const MOST = 12;

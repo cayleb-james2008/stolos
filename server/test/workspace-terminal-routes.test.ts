@@ -248,7 +248,7 @@ test("a chat in the home folder has a plain terminal there, with Ctrl+C, and not
     // As a chat of OpenCode is there that belongs to no project.
     const project = ctx.store.addProject(home);
     ctx.store.addSession({ id: "ses_home", projectId: project.id, fxSessionId: null, title: "At home", createdAt: 1, updatedAt: 1, status: "idle", mode: "auto", turns: 1 });
-    let said = "";
+    let said = ""; // with each command as he typed it too, so what is waited for is never written there as such
     const stream = http.get({ host: "127.0.0.1", port: ctx.port, path: "/api/sessions/ses_home/terminal/stream", headers: getHeaders(ctx.port) }, (res) => res.setEncoding("utf8").on("data", (part) => (said += part)));
     const until = async (what: RegExp) => {
       for (const end = Date.now() + 8000; !what.test(said); await new Promise((done) => setTimeout(done, 20))) assert.ok(Date.now() < end, "waited for " + what + " in " + said.replace(/\n/g, " / "));
@@ -256,15 +256,15 @@ test("a chat in the home folder has a plain terminal there, with Ctrl+C, and not
     await until(/event: ready/);
     assert.match(said, /"boxed":false/);
     const send = (what: string, body: object) => request(ctx.port, "POST", "/api/sessions/ses_home/terminal/" + what, { headers: jsonHeaders(ctx.port), body: JSON.stringify(body) });
-    await send("input", { command: "pwd; echo kept > here.txt; echo [$STOLOS_TEST_ONLY]", job: 1 });
-    await until(/\[\]/);
+    await send("input", { command: "pwd; echo kept > here.txt; echo none:$STOLOS_TEST_ONLY:", job: 1 });
+    await until(/none::/);
     assert.ok(said.includes(home));
     assert.equal(fs.readFileSync(path.join(home, "here.txt"), "utf8"), "kept\n", "it works in his real folder");
-    await send("input", { command: "echo sleeps; sleep 60", job: 2 });
-    await until(/sleeps/);
+    await send("input", { command: "echo is-'asleep'; sleep 60", job: 2 });
+    await until(/is-asleep/);
     await send("interrupt", { job: 2 });
-    await send("input", { command: "echo goes on", job: 3 });
-    await until(/goes on/);
+    await send("input", { command: "echo goes-'on'", job: 3 });
+    await until(/goes-on/);
     assert.equal(ctx.runs.shells.stop("ses_home"), true);
     await until(/event: exit/);
     stream.destroy();

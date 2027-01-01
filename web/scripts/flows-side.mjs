@@ -66,14 +66,21 @@ async function still() {
       for (const width of [1350, 1700]) {
         await page.setViewportSize({ width, height: 900 });
         await settle(page);
-        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[aria-label="Side panel"] [role="tab"]')].filter((tab) => {
-          const [word, count] = tab.querySelectorAll(":scope > span");
-          if (!count) return false;
-          const range = document.createRange();
-          range.selectNodeContents(word);
-          const [a, b] = [range.getBoundingClientRect(), count.getBoundingClientRect()];
-          return a.width > 2 && a.right > b.left + 0.5 && a.bottom > b.top && a.top < b.bottom;
-        }).map((tab) => tab.id)), [], "a count lies on the word at " + width);
+        const row = await page.evaluate(() => {
+          const tabs = [...document.querySelectorAll('[aria-label="Side panel"] [role="tab"]')];
+          const words = tabs.map((tab) => {
+            const range = document.createRange();
+            range.selectNodeContents(tab.querySelector("span"));
+            return range.getBoundingClientRect();
+          });
+          const covered = tabs.flatMap((tab, i) => {
+            const b = tab.querySelector("span span")?.getBoundingClientRect();
+            return b ? [i, i + 1].filter((n) => words[n] && words[n].width > 2 && words[n].right > b.left + 0.5 && words[n].left < b.right - 0.5).map((n) => tab.id + " on " + tabs[n].id) : [];
+          });
+          return { covered, gaps: words.slice(1).map((word, i) => Math.round(word.left - words[i].right)) };
+        });
+        assert.deepEqual(row.covered, [], "a count lies on a word at " + width);
+        assert.ok(Math.max(...row.gaps) - Math.min(...row.gaps) <= 1, "the words stand unevenly at " + width + ": " + row.gaps);
       }
     };
     await uncovered(/Changes|Memory/);
@@ -250,6 +257,23 @@ async function coordinator() {
     assert.equal(await crew.getByRole("button", { name: /Working/ }).count(), 0, "it has said nothing yet: nothing to press");
     server.emit("helper", { id: "helper_Iris", name: "Iris", role: "scout", task: "Look", state: "working", startedAt: Date.now(), steps: 0 });
     await crew.getByRole("button", { name: /Iris/ }).waitFor();
+  });
+  await flow("while it works, Changes lists what its steps have changed so far, and a click brings the step up", "fix-verified", async (page) => {
+    await tool(page, "Changes");
+    server.emit("user.message", { text: "Now the page" });
+    server.emit("turn.started", { turnId: "k2" });
+    await aside(page).getByText("It has changed no files so far.").waitFor();
+    server.emit("tool.call", { tool: { toolCallId: "so-far", kind: "edit", status: "completed", rawInput: { path: "site/index.html" }, diff: { path: "site/index.html", additions: 3, deletions: 1, lines: [{ t: "add", text: "<p>Hello</p>" }], truncated: false } } });
+    const row = aside(page).getByRole("region", { name: "Changes", exact: true }).getByRole("button", { name: /index\.html/ });
+    await row.waitFor();
+    await aside(page).getByText("Changed so far").waitFor();
+    server.emit("message.delta", { role: "agent", messageId: "long", text: "A long answer.\n\n".repeat(80) });
+    await page.getByRole("region", { name: "Conversation" }).getByText("A long answer.").last().waitFor();
+    await row.click();
+    await page.waitForFunction(() => {
+      const step = [...document.querySelectorAll('[data-row="work"]')].at(-1).getBoundingClientRect(), box = document.querySelector('[aria-label="Conversation"]').getBoundingClientRect();
+      return step.top < box.bottom && step.bottom > box.top;
+    });
   });
 }
 

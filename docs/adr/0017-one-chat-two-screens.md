@@ -26,7 +26,8 @@ breaks, two writers, a restart in the middle of an answer.
 
 ## Consequences
 
-- With OpenCode closed the list stays as it was last seen. Opening a chat or sending starts OpenCode's server.
+- With OpenCode closed the list stays as it was last seen. An open Stolos screen, opening a chat or sending starts OpenCode's
+  server, without its window.
 - After a broken line, a restart or a step back in OpenCode, the chat is read again as a whole rather than patched up.
 - Stolos depends on OpenCode's API. The tests run against a stand-in made from the real answers
   (`server/test/opencode-kit.ts`); a new OpenCode has to be tried against it.
