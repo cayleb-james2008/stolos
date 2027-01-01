@@ -17,7 +17,8 @@ The side says what goes on, not what was asked.
   used. The long list of what you asked for is gone; what is still open of it is one click away.
 - **The latest pictures.** What an agent looked at or made shows in the side and under the step in the chat, also in OpenCode's
   chats, where Stolos left them out before. A click opens one large.
-- **The panel in OpenCode** lists your other chats with what they do, and opens the chat in Stolos.
+- **The panel in OpenCode** goes along from chat to chat until you close it, lists what waits for you, works or is new in your
+  other chats and the ones you used last, and opens the chat in Stolos.
 
 ### On its own
 
@@ -37,6 +38,8 @@ The side says what goes on, not what was asked.
 
 - A chat in your home folder has a terminal now. It is a plain one, as on your desktop, and says so; in a project it stays in the box.
 - What OpenCode's own rules allow at once no longer says "You said yes to".
+- “Say what is wrong” pressed by mistake: Escape takes “Not right:” back, and it is gone when you go to another chat.
+- A request you stopped and then made again in the same words no longer counts as stopped.
 - Search results and the line to go on with on the start screen show words without marks.
 - A list of more than fifty points has one bar that stays inside its card.
 

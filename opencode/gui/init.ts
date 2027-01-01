@@ -1,6 +1,7 @@
 // Stolos inside OpenCode: a side panel, short lists on the start screen, and under an answer what he said no to and the
 // button "Say what is wrong".
 import plugin from "@opencode/plugin"
+import { goesAlong } from "./along"
 import { createData } from "./data"
 import { homeView } from "./home"
 import { steady } from "./bits"
@@ -31,6 +32,9 @@ export default plugin.defineWindow((ctx: any) => {
       })
     narrow(15)
   }
+  const Store = ctx.GetService("Store")
+  const along = goesAlong(Layout, "main", { shut: Store.SessionValue("shut", false), had: Store.SessionValue("had", false) }, fit)
+  ctx.GetService("App").RouteChanged.Connect(() => along(Sessions.Routed()?.id))
   ctx.AddPanel({ id: "main", title: "Stolos", icon: "checklist", launcher: true, width: 360, render: steady("panel", panelView(ctx, data)) })
   ctx.AddCommand({
     id: "open",

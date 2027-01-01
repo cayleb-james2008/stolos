@@ -37,6 +37,11 @@ export const STANDS = {
 export type Stands = keyof typeof STANDS
 
 const WRONG = "Not right: "
+/** The same without a "Not right:" he has said nothing behind. */
+export function unsaid(text: string): string {
+  const now = text.trimEnd()
+  return now.endsWith(WRONG.trim()) ? now.slice(0, -WRONG.trim().length).trimEnd() : text
+}
 /** What the button "Say what is wrong" puts into the message box: behind what stands there already, and once however often
  *  he presses it. */
 export function sayWrong(already: string): string {

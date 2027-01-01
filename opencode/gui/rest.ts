@@ -52,7 +52,7 @@ export function checkLines(chat: Chat) {
 }
 
 /** One that works has a mark that blinks, as its soldier has in its own panel. */
-const MARKS: Record<Other["list"], [string, object]> = { waiting: ["status-warning", {}], working: ["text-strong", { loop: "blink:1.4:0.25" }], left: ["icon-weak", {}], done: ["status-success", {}] }
+const MARKS: Record<Other["list"], [string, object]> = { waiting: ["status-warning", {}], working: ["text-strong", { loop: "blink:1.4:0.25" }], left: ["icon-weak", {}], done: ["status-success", {}], seen: ["", {}] }
 export function others(view: any, rows: Other[], open: (row: Other) => void) {
   if (!rows.length) return null
   const now = Date.now()
@@ -60,9 +60,9 @@ export function others(view: any, rows: Other[], open: (row: Other) => void) {
     heading("Your other chats"),
     card(rows.map((row) => {
       const [color, more] = MARKS[row.list]
-      const line = row.list === "waiting" ? row.note : row.list === "working" ? row.said || row.note : ""
+      const line = row.list === "waiting" ? row.note : row.list === "working" ? row.said || row.note : row.stolos ? "opens in Stolos" : ""
       return pressRow(view, `other-${row.id}`, `Open ${row.title}`, () => open(row), [
-        dot(color, more),
+        color ? dot(color, more) : ui.box({ w: 14, h: 18 }, []),
         ui.col({ grow: 1, gap: 1 }, [
           ui.text(row.title, { size: 13, color: "text-strong", truncate: true, w: "full" }),
           line ? ui.text(line, { size: 12, color: (row.list === "waiting" ? "status-warning" : "text-weak") as any, truncate: true, w: "full" }) : null,

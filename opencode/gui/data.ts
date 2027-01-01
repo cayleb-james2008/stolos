@@ -18,8 +18,8 @@ type Wish = { file: string; lines: string[] }
  *  boxes of its run page, else the steps its agent wrote down. `shots`: the pictures it has, by key. `fails`: checks that still
  *  fail, beside the last one. `last`: the first message of the newest answer, which is how the app calls all of it. */
 export type Chat = { root: string; stands: Standing; step: string; ticks: Tick[]; page: boolean; asked: Asked[]; helpers: Helper[]; check: Check | null; fails: Check[]; shots: string[]; noes: Noes[]; wants: Wish[]; works: boolean; last: string }
-/** A row about another chat. */
-export type Other = Row & { list: keyof Home }
+/** A row about another chat. `seen`: nothing new in it, he was in it lately. */
+export type Other = Row & { list: keyof Home | "seen" }
 
 const GAP_MS = 2000
 const NO_NAME = "Untitled session"
@@ -38,6 +38,8 @@ export function createData(ctx: any) {
   const changed = ctx.CreateSignal()
   const chats = new Map<string, Chat>()
   let home: Home = { working: [], waiting: [], left: [], done: [] }
+  /** The chats he was in last. */
+  let used: Row[] = []
   let stamp = ""
   let pending = false
   let running = false
@@ -142,6 +144,10 @@ export function createData(ctx: any) {
       done: done.sort((a, b) => b.at - a.at),
     }
 
+    const last = (s: any): number => Number(s.time.idle) || Number(s.time.updated) || 0
+    used = await Promise.all(list.filter((s: any) => !s.parentID && !s.time.archived && s.time.viewed).sort((a: any, b: any) => last(b) - last(a)).slice(0, 2 * OTHERS)
+      .map(async (s: any) => ({ id: s.id, title: await nameOf(s), at: last(s), note: "" })))
+
     // The chat on screen, plus any other chat a panel or line is showing for the first time.
     const show = new Set([screen().sessionId, ...wanted].filter(Boolean) as string[])
     wanted.clear()
@@ -219,7 +225,7 @@ export function createData(ctx: any) {
           pending = false
           last = Date.now()
           await load()
-          const next = JSON.stringify([home, [...chats]])
+          const next = JSON.stringify([home, used, [...chats]])
           if (next !== stamp) {
             stamp = next
             changed.Fire()
@@ -291,10 +297,12 @@ export function createData(ctx: any) {
     plans: stolos.plans,
     /** The newest pictures of a chat; what is in them is not part of `Chat`, for that is compared again and again. */
     pictures: (root: string) => recent.pictures(root),
-    /** What else goes on: what waits for him, what works, and what is done and he has not seen. */
+    /** What else goes on: what waits for him, what works, what is done and he has not seen. Then the chats he was in last. */
     others(root: string): Other[] {
-      const all = lists(), of = (list: keyof Home) => all[list].map((row) => ({ ...row, list }))
-      return [...of("waiting"), ...of("working"), ...of("done").filter((row) => row.note.startsWith("new"))].filter((row) => row.id !== root && row.root !== root).slice(0, OTHERS)
+      const all = lists(), of = (list: keyof Home) => all[list].map((row): Other => ({ ...row, list })), isNew = (row: Row) => row.note.startsWith("new")
+      const first = [...of("waiting"), ...of("working"), ...of("done").filter(isNew)], there = new Set(first.map((row) => row.root ?? row.id))
+      const rest = [...used, ...all.done.filter((row) => row.stolos && !isNew(row))].filter((row) => !there.has(row.id)).sort((a, b) => b.at - a.at)
+      return [...first, ...rest.map((row): Other => ({ ...row, list: "seen" }))].filter((row) => (row.root ?? row.id) !== root).slice(0, OTHERS)
     },
     chat(id: string): Chat | undefined {
       if (!chats.has(id) && !wanted.has(id)) {

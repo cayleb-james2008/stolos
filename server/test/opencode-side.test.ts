@@ -1,6 +1,7 @@
 // The side of a chat, in Stolos and in OpenCode: what its plain functions say, what a chat is called, and its pictures.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { goesAlong } from "../../opencode/gui/along.ts";
 import { chatName, firstText, isPoorName } from "../../opencode/gui/names.ts";
 import { createRecent } from "../../opencode/gui/recent.ts";
 import { firstWords, moment, openTicks, pictureName, picturesIn, plansOf, saidLast, shortTick, standing } from "../../opencode/gui/side.ts";
@@ -20,6 +21,35 @@ test("one line says what its agent said last, and nothing of how it was written"
   assert.equal(firstWords(""), "");
   const text = (t: string) => ({ type: "text", text: t });
   assert.equal(saidLast([answer("b", [step("s", [])]), answer("a", [text("First."), text("I look at the menu now.")])]), "I look at the menu now.");
+});
+
+test("the panel goes along from chat to chat, and stays closed where he closed it", () => {
+  const open = new Map<string, string>(), opened: string[] = [], now = { at: "", narrow: false };
+  const kept = () => { const all = new Map<string, boolean>(); return { Get: (id: string) => all.get(id) ?? false, Set: (id: string, value: boolean) => void all.set(id, value) }; };
+  const layout = {
+    PanelState: (panel: string, id: string) => (open.get(id) === panel ? "visible" : open.has(id) ? "hidden" : "closed"),
+    RegionOpen: (id: string) => open.has(id), Narrow: () => now.narrow, OpenPanel: (panel: string) => void open.set(now.at, panel),
+  };
+  const go = goesAlong(layout, "main", { shut: kept(), had: kept() }, (id) => opened.push(id));
+  const to = (id: string) => { now.at = id; go(id || undefined); return open.get(id) ?? "closed"; };
+  assert.equal(to("a"), "closed", "nobody has asked for it yet");
+  assert.equal(to("b"), "closed");
+  open.set("b", "main");
+  assert.equal(to("c"), "main", "open where he was: open where he goes");
+  open.delete("c");
+  assert.equal(to("b"), "main");
+  assert.equal(to("c"), "closed", "he closed it there");
+  assert.equal(to("d"), "closed", "and it does not come back from a chat without it");
+  open.set("c", "main");
+  to("c");
+  assert.equal(to(""), "closed");
+  assert.equal(to("d"), "main", "the start screen in between changes nothing");
+  open.set("e", "files");
+  assert.equal(to("e"), "files", "another panel of his is left alone");
+  to("d");
+  now.narrow = true;
+  assert.equal(to("f"), "closed", "it would cover the chat");
+  assert.deepEqual(opened, ["c", "d"]);
 });
 
 test("what is still open is one short line, without its number, its day or how it was settled", () => {

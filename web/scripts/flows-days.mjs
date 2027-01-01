@@ -197,6 +197,15 @@ async function keeping() {
     const say = page.getByRole("button", { name: "Say what is wrong" });
     await say.click();
     assert.equal(await box(page).inputValue(), "Not right: ");
+    await page.keyboard.press("Escape");
+    assert.equal(await box(page).inputValue(), "", "pressed by mistake: Escape takes it back");
+    // Or he goes elsewhere: nothing of his stands there unsent.
+    await say.click();
+    await go(page, "Why the PDF is cut off");
+    await go(page, "Fix Sunday in the weekly report");
+    await say.waitFor();
+    assert.equal(await box(page).inputValue(), "");
+    await say.click();
     await page.keyboard.type("the week is off", { delay: 2 });
     await say.click();
     assert.equal(await box(page).inputValue(), "Not right: the week is off\nNot right: ");
