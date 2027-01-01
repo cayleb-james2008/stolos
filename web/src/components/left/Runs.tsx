@@ -11,6 +11,7 @@ import { useRunList } from "@/app/useRunList";
 import { useNow, useStored } from "@/lib/hooks";
 import { runTitle, timeAgo } from "@/lib/format";
 import { useDrafted } from "@/lib/drafts";
+import { useFreeing } from "@/lib/freeing";
 import { KEY } from "@/app/shortcuts";
 import { byAttention, inPlace } from "@/lib/run-order";
 import { cn } from "@/lib/utils";
@@ -36,14 +37,17 @@ const MORE = "grid h-8 w-8 shrink-0 place-items-center rounded-control text-icon
 function RunRow({ run, open, unsent, now, onOpen, onEdit }: { run: SessionRec; open: boolean; unsent: boolean; now: number; onOpen: (id: string) => void; onEdit: (edit: Edit) => void }) {
   const { actions } = useUi();
   const title = runTitle(run.title);
+  const free = useFreeing(run.id);
   return (
     <li data-id={run.id} className={cn("row group relative gap-0", open && "bg-surface shadow-sheet hover:bg-surface")}>
-      <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className="flex h-8 min-w-0 flex-1 items-center rounded-control pr-10 pl-2 text-left pointer-coarse:h-11 pointer-coarse:pr-21">
+      <button type="button" aria-current={open || undefined} onClick={() => onOpen(run.id)} className={cn("flex h-8 min-w-0 flex-1 items-center rounded-control pl-2 text-left pointer-coarse:h-11", free ? "pr-36 pointer-coarse:pr-45" : "pr-10 pointer-coarse:pr-21")}>
         <span className="grid w-6 shrink-0 place-items-start"><RunMark status={run.status} unseen={run.unseen && !open} /></span>
         <span className={cn("min-w-0 flex-1 truncate", open ? "text-ink" : "text-ink-2", run.unseen && !open && "font-medium text-ink")}>{title}</span>
         {unsent && <Pencil role="img" aria-label="Not sent yet" className="ml-1.5 size-3.5 shrink-0 text-icon" />}
       </button>
-      <span aria-hidden="true" className="pointer-events-none absolute right-2.5 text-xs text-ink-3 tabular-nums group-focus-within:opacity-0 pointer-coarse:right-12 pointer-fine:group-hover:opacity-0">{timeAgo(run.updatedAt, now)}</span>
+      {free
+        ? <span role="status" className="pointer-events-none absolute right-9 text-xs text-ink-2 pointer-coarse:right-12">{free === "busy" ? "Freeing memory…" : "Memory freed"}</span>
+        : <span aria-hidden="true" className="pointer-events-none absolute right-2.5 text-xs text-ink-3 tabular-nums group-focus-within:opacity-0 pointer-coarse:right-12 pointer-fine:group-hover:opacity-0">{timeAgo(run.updatedAt, now)}</span>}
       <span className="absolute right-0">
         <Menu below label={"Options for " + title} triggerClass={MORE} trigger={<Ellipsis className="size-4" aria-hidden="true" />}>
           {(close) => (

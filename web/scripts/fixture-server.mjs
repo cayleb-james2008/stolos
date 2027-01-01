@@ -171,6 +171,12 @@ export function fixtureServer() {
       emit("turn.taken", { ids: [added] }, id);
     }
     if (action === "takeback") emit("turn.withdrawn", { id: body.id }, id);
+    // As the real one: it says that it began, and answers when it is done.
+    if (action === "compact") {
+      emit("notice", { text: "Freeing up its memory.", tone: "info", about: "memory" }, id);
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      emit("notice", { text: "Its memory is freed up.", tone: "info", about: "memory", summed: true }, id);
+    }
     if (action === "cancel") emit("turn.ended", { stopReason: "cancelled" }, id);
     // As the real one: it answers when the check is over.
     if (action === "check") {

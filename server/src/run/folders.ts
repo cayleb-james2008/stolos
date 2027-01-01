@@ -62,9 +62,15 @@ export class Folders {
   }
 }
 
-/** The line the chat gets when a run starts beside others in one folder, or null when it is alone. */
-export function besideLine(others: Set<string>): string | null {
-  if (!others.size) return null;
+/** Who this chat was last told works in its folder, by the line or by a result. */
+export function toldBeside(log: { type: string; data: Record<string, unknown> }[]): string[] {
+  const last = log.findLast((e) => (e.type === "notice" && Array.isArray(e.data.beside)) || (e.type === "result" && Array.isArray(e.data.shared)));
+  return last ? ((last.data.beside ?? last.data.shared) as string[]) : [];
+}
+
+/** The line the chat gets when a run starts beside others in one folder. Null when it is alone, or has been told. */
+export function besideLine(others: Set<string>, told: string[] = []): string | null {
+  if ([...others].every((title) => told.includes(title))) return null;
   const names = [...others].map((title) => "\"" + title + "\"");
   const many = names.length > 1;
   return (many ? names.slice(0, -1).join(", ") + " and " + names.at(-1) + " work" : names[0] + " works") + " in this folder too, so this result can include " + (many ? "their" : "its") + " changes.";

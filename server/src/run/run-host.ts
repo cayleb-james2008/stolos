@@ -8,7 +8,7 @@ import type { Outside } from "./outside.ts";
 import { askCheck, type TurnGrant } from "./permission.ts";
 import { boxOf } from "./launch.ts";
 import { modeOf } from "./mode.ts";
-import { besideLine, type About } from "./folders.ts";
+import { besideLine, toldBeside, type About } from "./folders.ts";
 import type { Turn, TurnHost } from "./turn.ts";
 import { commandOf, exitOf, isShell, type CardChange } from "./cards.ts";
 import { looksLikeCheck } from "../checks.ts";
@@ -172,8 +172,8 @@ export function buildTurnHost(deps: TurnHostDeps): TurnHost {
     project,
     folder: async (signal) => {
       const release = await shared.folders.take(baseFolder(), deps.about, signal);
-      const beside = release && besideLine(release.others);
-      if (beside) deps.emit("notice", { text: beside, tone: "info" });
+      const beside = release && besideLine(release.others, toldBeside(deps.log()));
+      if (beside) deps.emit("notice", { text: beside, tone: "info", beside: [...release.others] });
       return release;
     },
     snapshots: shared.snapshots,

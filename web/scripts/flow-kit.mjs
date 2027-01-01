@@ -36,7 +36,7 @@ export async function flow(name, fixture, run, { still = false, expected = /$^/ 
     console.log("ok   " + name + (note ? " (" + note + ")" : ""));
   } catch (e) {
     failed++;
-    console.log("FAIL " + name + ": " + e.message.split("\n").slice(0, process.env.LONG ? 40 : 3).join("\n"));
+    console.log("FAIL " + name + ": " + e.message.split("\n").slice(0, 3).join(" "));
   }
   // A request a flow left unanswered must not hold up the rest.
   await page.unrouteAll({ behavior: "ignoreErrors" });

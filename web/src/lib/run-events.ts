@@ -191,13 +191,20 @@ const handlers: Record<string, Handler> = {
   },
   result: (s, ev, d) => {
     const known = s.results[d.turnId];
-    s.results[d.turnId] = { at: known?.at ?? ev.at, ...d, undo: d.undo ?? { ready: false } };
+    // Said already, by the line when it began or by an earlier card: this card does not repeat it.
+    const shared: string[] = Array.isArray(d.shared) ? d.shared : [];
+    const sharedSaid = known?.sharedSaid ?? (shared.length > 0 && shared.every((title) => s.beside.includes(title)));
+    if (shared.length) s.beside = shared;
+    s.results[d.turnId] = { at: known?.at ?? ev.at, ...d, undo: d.undo ?? { ready: false }, ...(shared.length ? { sharedSaid } : {}) };
     // The card says the refusal itself, so the notice that announced it goes.
     if (d.limit) s.items = s.items.filter((i) => i.kind !== "notice" || i.text !== d.line);
     if (!s.items.some((i) => i.kind === "result" && i.turnId === d.turnId) && (d.word !== "ANSWERED" || d.limit)) push(s, { kind: "result", id: "r" + d.turnId, turnId: d.turnId });
   },
 
-  notice: (s, ev, d) => notice(s, ev, String(d.text || ""), d.tone === "error" || d.tone === "danger" ? "error" : d.tone === "warn" || d.tone === "warning" ? "warn" : "info", typeof d.about === "string" ? d.about : undefined),
+  notice: (s, ev, d) => {
+    if (Array.isArray(d.beside)) s.beside = d.beside;
+    notice(s, ev, String(d.text || ""), d.tone === "error" || d.tone === "danger" ? "error" : d.tone === "warn" || d.tone === "warning" ? "warn" : "info", typeof d.about === "string" ? d.about : undefined);
+  },
 
   config: (s, _ev, d) => {
     if (Array.isArray(d.configOptions)) s.configOptions = d.configOptions;

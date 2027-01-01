@@ -191,7 +191,7 @@ test("summing up says so, or why it did not work", { skip }, async (t) => {
   const f = await claudeRun(t);
   await f.go({ do: [{ say: "Hi." }] });
   await f.runs.compact(f.id);
-  assert.equal(f.of("notice").at(-1).text, "Context compacted.");
+  assert.equal(f.of("notice").at(-1).text, "Its memory is freed up.");
   f.put(".fake-fx/no-compact", "");
   await assert.rejects(f.runs.compact(f.id), /^Error: There is nothing to sum up yet\.$/);
   assert.equal(f.said(), "Hi.");

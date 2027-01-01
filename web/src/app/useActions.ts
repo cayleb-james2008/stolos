@@ -3,6 +3,7 @@ import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } fr
 import { api, errText, NoAnswer, sessionUrl } from "@/lib/api";
 import { setDraft } from "@/lib/drafts";
 import { toMessageBox } from "@/lib/hooks";
+import { freeing } from "@/lib/freeing";
 import type { AppState, ConfigOption, ConnectionId, ProjectRec, PromptImage, SessionRec } from "@/lib/types";
 
 type Deps = {
@@ -64,7 +65,7 @@ export function useActions({ openId, running, asked, open, putSession, setState,
       newRun,
       async send(text: string, images: PromptImage[]): Promise<boolean> {
         const clean = text.trim();
-        if (clean === "/compact") return post("Could not compact", "compact");
+        if (clean === "/compact") return openId ? freeing(openId, () => post("Could not free up its memory", "compact", {}, openId)) : false;
         const rename = /^\/rename\s+(.+)$/.exec(clean);
         if (rename) return post("Could not rename", "rename", { title: rename[1] });
         if (!openId) return false;
@@ -119,7 +120,7 @@ export function useActions({ openId, running, asked, open, putSession, setState,
             })
           : Promise.resolve(false),
       rename: (id: string, title: string) => post("Could not rename", "rename", { title }, id).then(() => refresh()),
-      compact: (id: string) => post("Could not compact", "compact", {}, id),
+      compact: (id: string) => freeing(id, () => post("Could not free up its memory", "compact", {}, id)),
       /** A message that still waits comes back into the box, before what stands there. */
       async takeBack(id: string, add: string, text: string, images: PromptImage[] = []): Promise<void> {
         if (!(await post("Could not take it back", "takeback", { id: add }, id))) return;

@@ -36,6 +36,7 @@ export function isValidState(raw: unknown): raw is State {
     (isRecord(raw.settings) &&
       (raw.settings.vaultPath === undefined || typeof raw.settings.vaultPath === "string") &&
       (raw.settings.intake === undefined || typeof raw.settings.intake === "boolean") &&
-      (raw.settings.codeMode === undefined || typeof raw.settings.codeMode === "boolean"));
+      (raw.settings.codeMode === undefined || typeof raw.settings.codeMode === "boolean") &&
+      (raw.settings.notify === undefined || typeof raw.settings.notify === "boolean"));
   return projectsOk && sessionsOk && settingsOk;
 }

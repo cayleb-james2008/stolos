@@ -1,6 +1,6 @@
 // The helpers of one turn. While they work each has a row with what it does this moment; afterwards one line is enough.
 import { memo, useState } from "react";
-import { Check, ChevronRight, Square, X } from "lucide-react";
+import { Check, ChevronRight, CircleSlash, X } from "lucide-react";
 import { RankAvatar } from "@/components/avatar/RankAvatar";
 import { Fold } from "@/components/ui/Fold";
 import { useUi } from "@/app/ui";
@@ -14,7 +14,8 @@ import { cn } from "@/lib/utils";
 const ENDED = {
   done: [Check, "text-good", "Finished"],
   failed: [X, "text-bad", "Could not finish"],
-  stopped: [Square, "text-icon", "Was stopped"],
+  // Not a square: an empty one reads as a box to tick.
+  stopped: [CircleSlash, "text-icon", "Was stopped"],
 } as const;
 
 /** How a helper stands: a mark once it is over, its own clock until then. */
@@ -25,6 +26,8 @@ export function HelperEnd({ helper, now }: { helper: Helper; now: number }) {
 }
 
 export const helperLine = (h: Helper): string => (h.state === "working" ? helperNow(h) : h.state === "failed" ? "Could not finish: " + helperTask(h) : helperTask(h));
+/** The line of a helper that is open: how it stands. Its task is just below. */
+export const helperStands = (h: Helper): string => (h.state === "working" ? h.doing || "At work" : ENDED[h.state][2]);
 
 function headline(helpers: Helper[], working: number): string {
   if (working) return working === helpers.length ? plural(working, "helper") + " at work" : working + " of " + helpers.length + " helpers at work";

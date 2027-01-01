@@ -213,6 +213,10 @@ async function work({ id, texts, images }) {
   if (script) ({ do: steps = [], then: later = [] } = JSON.parse(script[1]));
   else if (prompt === "/compact") steps = flag("no-compact") ? [{ emit: own("Error: No messages to compact") }] : [{ emit: { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", post_tokens: 50 } } }];
   else if (later.length) steps = later.shift();
+  // Stolos says "to NAME:" meant a helper: his words go to it, and one line says what came back.
+  const name = /He means the helper "([^"]+)"/.exec(texts.join("\n"))?.[1];
+  const words = prompt.replace(/^to [^:]+:\s*/i, "");
+  if (name) steps = [{ helper: { name, role: "helper", task: words, output: "Got it: " + words } }, { say: name + " says: Got it: " + words }];
   for (const s of steps) {
     await step(s);
     if (mine.stopped) return;

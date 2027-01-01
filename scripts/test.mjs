@@ -12,7 +12,13 @@ const files = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(p
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "stolos-test-"));
 process.on("exit", () => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
 
-const tests = spawn(process.execPath, ["--test", "--test-timeout=600000", ...files], { cwd: root, stdio: "inherit", env: { ...process.env, TMPDIR: folder, STOLOS_CLAUDE: "" } }); // never his own Claude Code
+// No test may show a notification on his screen: what would have been shown goes to a file.
+const bin = path.join(folder, "bin");
+fs.mkdirSync(bin);
+fs.writeFileSync(path.join(bin, "notify-send"), "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"" + folder + "/notified\"\n", { mode: 0o755 });
+const env = { ...process.env, TMPDIR: folder, STOLOS_CLAUDE: "", PATH: bin + path.delimiter + process.env.PATH }; // never his own Claude Code
+
+const tests = spawn(process.execPath, ["--test", "--test-timeout=600000", ...files], { cwd: root, stdio: "inherit", env });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => tests.kill(signal));
 setTimeout(() => {
   console.error("Not finished after 15 minutes. What still runs is named below.");

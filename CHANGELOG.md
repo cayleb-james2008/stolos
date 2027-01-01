@@ -12,6 +12,14 @@ All notable changes to this project are documented here. The format follows
   Runs in the list keep their places while the mouse is over it and glide to their new ones when it leaves. A click
   on a run no longer scrolls the list. A team's card in the chat stays open when its helpers finish and folds with
   your next message.
+- **Nothing is silent.** “Free up its memory” says at once that it began and then that it is done, in the row or the
+  open chat. A helper that was stopped no longer shows a square that looks like a box to tick, and an opened one
+  says its task once. That another run works in the same folder is said once per run, not on every message.
+- **“Message” a helper arrives.** What you send as “to NAME: …” stands with that helper, the agent is told whom you
+  mean, and the button stays for a helper that has finished. Words said right after pressing it no longer land in
+  the middle of “to NAME:”.
+- **You are told when a run is done or asks** while no Stolos window is in front: one desktop notification with the
+  run's title, through `notify-send`. Settings switches it off.
 - **What you do sticks.** A side you closed in a run stays closed there until you open it. The run list can be pulled
   wider while the side is wide. A thinking level picked with the mouse closes the model menu and puts the cursor in
   the message box.

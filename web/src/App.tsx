@@ -147,13 +147,18 @@ export default function App() {
   }, [asks, title, session?.id]);
 
   const write = useCallback((text: string) => {
-    setSheet(null);
-    if (openId) setDraft(openId, (now) => ({ text, images: now.images }));
-    requestAnimationFrame(() => {
+    flushSync(() => {
+      setSheet(null);
+      if (openId) setDraft(openId, (now) => ({ text, images: now.images }));
+    });
+    const put = () => {
       const box = messageBox();
       box?.focus();
       box?.setSelectionRange(text.length, text.length);
-    });
+    };
+    // At once: words he says straight after go in behind these. A sheet that closes may still take the cursor back.
+    put();
+    requestAnimationFrame(() => document.activeElement !== messageBox() && put());
   }, [openId, setSheet]);
 
   const ui = useMemo(() => ({
@@ -285,7 +290,7 @@ export default function App() {
       </PieceContext.Provider>
       <DiffDialog sessionId={openId} target={side.diff} onClose={() => side.setDiff(null)} />
       <FolderDialog open={adding} onClose={() => setAdding(false)} onPick={addProject} />
-      <SettingsDialog open={settings} onClose={closeSettings} theme={theme} onTheme={setTheme} connections={connections} practice={state.settings.practice !== false} today={state.learned?.today} evolution={state.learned?.evolution} vaultPath={state.settings.vaultPath} home={state.home} onSaved={app.refresh} />
+      <SettingsDialog open={settings} onClose={closeSettings} theme={theme} onTheme={setTheme} connections={connections} notify={state.settings.notify !== false} practice={state.settings.practice !== false} today={state.learned?.today} evolution={state.learned?.evolution} vaultPath={state.settings.vaultPath} home={state.home} onSaved={app.refresh} />
     </UiContext.Provider>
   );
 }

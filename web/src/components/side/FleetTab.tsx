@@ -1,7 +1,7 @@
 // What waits for him, how far the plan is, the crew roster with model chips, and live swarm board posts.
 import { Check, GitBranch } from "lucide-react";
 import { AskCard } from "@/components/chat/AskCard";
-import { HelperEnd, helperLine } from "@/components/chat/FleetCard";
+import { HelperEnd, helperLine, helperStands } from "@/components/chat/FleetCard";
 import { inferRank, RANK_META, RankAvatar, type AgentRank } from "@/components/avatar/RankAvatar";
 import { Badge } from "@/components/ui/Badge";
 import { Fold } from "@/components/ui/Fold";
@@ -135,7 +135,7 @@ export function FleetTab({ run, sessionId, selected, onSelect }: { run: RunState
               role={h.role}
               model={h.ran}
               working={h.state === "working"}
-              line={helperLine(h)}
+              line={selected === h.id ? helperStands(h) : helperLine(h)}
               end={<HelperEnd helper={h} now={now} />}
               expanded={selected === h.id}
               onClick={() => onSelect(selected === h.id ? null : h.id)}

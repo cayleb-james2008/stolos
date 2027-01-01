@@ -1,6 +1,7 @@
 // Projects and runs, kept current by the event stream. Run events are handed to whoever has the run open.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errText } from "@/lib/api";
+import { reportFront, WINDOW } from "./front.ts";
 import { firstWords, UNTITLED } from "@/lib/format";
 import type { AppState, FleetEvent, Learned, SessionRec } from "@/lib/types";
 
@@ -42,10 +43,14 @@ export function useAppState() {
 
   useEffect(() => {
     refresh().catch((e) => setBootError(errText(e)));
-    const source = new EventSource("/api/events");
+    const source = new EventSource("/api/events?window=" + WINDOW);
     let first = true;
+    let quiet = () => {};
     source.addEventListener("hello", () => {
       setOffline(false);
+      // A server that started again knows nothing of this window.
+      quiet();
+      quiet = reportFront();
       if (!first) {
         refresh().catch(() => {});
         listener.current.reconnected();
@@ -63,7 +68,10 @@ export function useAppState() {
       setState((s) => (s ? fold(s, ev) : s));
       listener.current.event(ev);
     });
-    return () => source.close();
+    return () => {
+      quiet();
+      source.close();
+    };
   }, [refresh]);
 
   const putSession = useCallback((s: SessionRec) => setState((prev) => (prev ? { ...prev, sessions: upsert(prev.sessions, s) } : prev)), []);

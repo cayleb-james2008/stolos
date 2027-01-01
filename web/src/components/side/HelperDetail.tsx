@@ -24,7 +24,9 @@ export function HelperDetail({ sessionId, helper }: { sessionId: string; helper:
 
   return (
     <div className="space-y-4 px-2.5 pt-1 pb-4 pl-12.5">
-      <p className="text-meta break-words text-ink-2">{helper.task}</p>
+      {/* A task that is only what he said to it stands once, as his words. */}
+      {!helper.said?.some((x) => x.text === helper.task) && <p className="text-meta break-words text-ink-2">{helper.task}</p>}
+      {helper.said?.map((x, i) => <p key={i} className="text-meta break-words">You: {x.text}</p>)}
       {helper.report && <div className="small-md"><Markdown text={helper.report} /></div>}
       {steps === null ? (
         <p className="text-meta text-ink-3">Reading the steps</p>
@@ -35,12 +37,10 @@ export function HelperDetail({ sessionId, helper }: { sessionId: string; helper:
       ) : (
         <p className="text-meta text-ink-3">No steps to show.</p>
       )}
-      {helper.state === "working" && (
-        <Button onClick={() => write("to " + helper.name + ": ")}>
-          <MessageSquare className="size-4 text-icon" aria-hidden="true" />
-          Message {crewName(helper.name)}
-        </Button>
-      )}
+      <Button onClick={() => write("to " + helper.name + ": ")}>
+        <MessageSquare className="size-4 text-icon" aria-hidden="true" />
+        Message {crewName(helper.name)}
+      </Button>
     </div>
   );
 }

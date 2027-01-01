@@ -101,7 +101,7 @@ export class Runs {
       settings: {
         ...vaultSettings(this.store.state.settings?.vaultPath),
         model: this.store.state.settings?.model ?? null,
-        practice: this.store.practiceOn(),
+        practice: this.store.practiceOn(), notify: this.store.notifyOn(),
         intake: this.store.intakeOn(),
         codeMode: this.store.codeModeOn(),
       },

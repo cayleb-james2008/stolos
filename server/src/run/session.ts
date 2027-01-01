@@ -197,12 +197,14 @@ export abstract class Session {
     else compactedSessions.delete(this.id);
   }
 
+  /** It takes a while, so the chat says that it began; the next line takes its place, or takes it away. */
   async compact() {
     return this.between(async () => {
-      const engine = await this.agent.ensure();
-      const res = await engine.compact();
+      const say = (text: string, more = {}) => this.emit("notice", { text, tone: "info", about: "memory", ...more });
+      say("Freeing up its memory.");
+      const res = await this.agent.ensure().then((engine) => engine.compact()).catch((error) => { say(""); throw error; });
       this.compacted = true;
-      this.emit("notice", { text: "Context compacted.", tone: "info", summed: true });
+      say("Its memory is freed up.", { summed: true });
       return { ok: true, usage: res?.usage ?? null };
     });
   }

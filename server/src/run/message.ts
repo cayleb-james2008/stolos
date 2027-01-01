@@ -17,6 +17,7 @@ import { logOffered } from "../picker-log.ts";
 import { hostOf, keptForSession } from "../picker-search.ts";
 import type { Block } from "./turn.ts";
 import { ensureForm, formNote } from "../practice/forms.ts";
+import { helperNote } from "./to-helper.ts";
 import { classifyIntent } from "../intake/classifier.ts";
 import { formatIntakeSpec, synthesizeSpec } from "../intake/spec.ts";
 import { continuityBlock } from "./handover.ts";
@@ -147,6 +148,7 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
     }
   }
 
+  const toOne = practice ? null : helperNote(sessionEvents, message);
   const look = message && !practice && asksAboutProject(message) ? LOOK_FIRST : "";
   const modelKey = rec.connection && rec.model ? rec.connection + "/" + rec.model : undefined;
   const wrapped = isWrapUpIntent(message) || hasWrapUpInLog(sessionEvents);
@@ -161,6 +163,7 @@ export async function beside(shared: Shared, agent: Agent, rec: SessionRec, mess
     ...(form ? [form] : []),
     ...(order ? [order] : []),
     ...(split ? [split] : []),
+    ...(toOne ? [toOne] : []),
   ];
 }
 

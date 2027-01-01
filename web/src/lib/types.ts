@@ -88,6 +88,7 @@ export type AppState = {
     practice?: boolean;
     intake?: boolean;
     codeMode?: boolean;
+    notify?: boolean;
   };
   home?: string;
   learned?: Learned;
@@ -157,6 +158,8 @@ export type Helper = {
   steps: number;
   /** The model it runs on, by name, once the engine has said. */
   ran?: string;
+  /** What he said to it with "to NAME:". `add` names what he added to running work, which he may take back. */
+  said?: { text: string; add?: string }[];
 };
 /** One row of a helper's own log, already in plain words. */
 export type HelperStep = { tool: string; text: string };
@@ -231,6 +234,8 @@ export type Result = {
   outside?: number;
   /** Runs he let work in the folder at the same time, by title. */
   shared?: string[];
+  /** The chat has said all of that already. The screen's own note. */
+  sharedSaid?: boolean;
 };
 
 export type ToolUse = "ask" | "always" | "off";

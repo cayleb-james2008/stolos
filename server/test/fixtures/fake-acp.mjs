@@ -179,7 +179,8 @@ async function step(s) {
   if (s.steered) {
     while (!turn.steers.length && !turn.took.length) await pause(20);
     if (!turn.took.length) take(turn);
-    return say("steered: " + turn.took.shift());
+    const got = turn.took.shift();
+    return (await handOn(got)) || say("steered: " + got);
   }
   if (s.hang) return new Promise(() => {});
   if (s.exit) process.exit(1);
@@ -211,8 +212,18 @@ function behaviour(prompt) {
   return list.find((b) => prompt.includes(b.match) && (!b.told || told.includes(b.told)))?.do ?? null;
 }
 
+/** Stolos says "to NAME:" meant a helper: his words go to it, and one line says what came back. */
+async function handOn(said, came = [said]) {
+  const name = /He means the helper "([^"]+)"/.exec(came.join("\n"))?.[1];
+  if (!name) return false;
+  const words = said.replace(/\n\n\[Stolos[\s\S]*$/, "").replace(/^to [^:]+:\s*/i, "");
+  await helper({ name, profile: "helper", task: words, output: "Got it: " + words });
+  say(name + " says: Got it: " + words);
+  return true;
+}
+
 async function run(prompt) {
-  if (prompt === "/compact" || prompt.startsWith("/rename ")) return;
+  if (prompt === "/compact" || prompt.startsWith("/rename ") || (await handOn(prompt, turn.blocks))) return;
   let steps = [{ say: "Hello." }];
   const script = /^go (\{.*\})$/s.exec(prompt);
   if (script) {
@@ -226,6 +237,10 @@ async function run(prompt) {
     await step(s);
     // Between two steps fx takes what came in meanwhile.
     while (turn?.steers.length && !turn.cancelled) take(turn);
+    for (const added of turn?.took.filter((t) => t.includes("He means the helper")) ?? []) {
+      turn.took.splice(turn.took.indexOf(added), 1);
+      await handOn(added);
+    }
   }
 }
 

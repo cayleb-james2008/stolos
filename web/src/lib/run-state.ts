@@ -35,6 +35,8 @@ export type RunState = {
   memory: Memory | null;
   /** How much of its memory the engine says is used, once it has said numbers. */
   usage: { used: number; size: number } | null;
+  /** Who the chat was last told works in its folder. */
+  beside: string[];
   noted: Noted[];
   running: boolean;
   turnId: string;
@@ -59,7 +61,7 @@ export type RunState = {
 export function emptyRun(): RunState {
   return {
     items: [], toolAt: {}, asks: {}, helpers: {}, checks: [], changes: {},
-    results: {}, plan: [], skills: [], memory: null, usage: null, noted: [], running: false, turnId: "", turnStartedAt: 0, writing: false, heard: false, turns: 0,
+    results: {}, plan: [], skills: [], memory: null, usage: null, beside: [], noted: [], running: false, turnId: "", turnStartedAt: 0, writing: false, heard: false, turns: 0,
     stopped: false, aside: null, stopping: false, configOptions: [], swarmPosts: [], intakeSpec: null, wrappedUp: false, seq: 0,
   };
 }

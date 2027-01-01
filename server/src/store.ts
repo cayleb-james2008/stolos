@@ -61,6 +61,15 @@ export class Store {
     this.set({ practice: on });
   }
 
+  /** He is told when a run finishes or asks, unless he switched it off. */
+  notifyOn(): boolean {
+    return this.state.settings?.notify !== false;
+  }
+
+  setNotify(on: boolean): void {
+    this.set({ notify: on });
+  }
+
   /** Prompt-to-pro-output intake is on unless switched off. */
   intakeOn(): boolean {
     return this.state.settings?.intake !== false;

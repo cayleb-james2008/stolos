@@ -243,7 +243,8 @@ All paths are under `server/src/`.
 | `run/runs.ts`, `run/run.ts`, `run/session.ts` | All runs, one run, its state between turns. |
 | `run/turn.ts`, `run/evidence.ts`, `run/proof.ts` | The turn loop and what counts as proof. |
 | `run/compare.ts`, `run/old-tests.ts`, `run/manual.ts` | New or old failure, old tests, "Check now". |
-| `run/folders.ts` | Who works in which folder: nobody waits, and each result names who else was there. |
+| `run/folders.ts` | Who works in which folder: nobody waits, and each result names who else was there. The chat is told once, and again only when it is another run. |
+| `notify.ts` | A `notify-send` notification when a run finishes, asks or stops with an error while no window is in front. |
 | `run/agent.ts`, `run/engine.ts`, `run/launch.ts`, `rpc.ts`, `lines.ts` | The engine of a run, its box, `fx` over ACP. |
 | `run/run-children.ts` | Ends the programs a run started in "Whole computer", which can leave its process group. |
 | `claude/engine.ts`, `claude/launch.ts`, `claude/wire.ts` | Your Claude Code as the engine. |
@@ -254,7 +255,7 @@ All paths are under `server/src/`.
 | `run/handover.ts`, `run/fallback.ts` | What a new engine is told; the next free model when the current one is used up, withdrawn, refuses or stops answering. |
 | `run/listener.ts`, `run/door.ts`, `run/agent-tools.ts`, `run/outside.ts` | The agent's tools, and approved commands. |
 | `run/asks.ts`, `run/permission.ts` | Cards waiting for your answer. |
-| `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts`, `run/helper-models.ts`, `run/run-tools.ts`, `run/crew.ts`, `run/helper-record.ts` | Events, tool steps, helpers, the app's decision when a helper joins, and its measured record by job shape. |
+| `run/events.ts`, `run/updates.ts`, `run/cards.ts`, `run/helpers.ts`, `run/helper-models.ts`, `run/to-helper.ts`, `run/run-tools.ts`, `run/crew.ts`, `run/helper-record.ts` | Events, tool steps, helpers, the app's decision when a helper joins, and its measured record by job shape. |
 | `run/changes.ts`, `run/history.ts`, `run/recover.ts`, `run/resumed.ts` | Diffs, undo, clean-up after a restart, the turn that goes on. |
 | `run/prompt.ts`, `run/skills.ts`, `commands.ts` | The agent's instructions, helper roles, your skills and commands. |
 | `run/look.ts` | A run that changed nothing gets a short look, then a change, answer, plan or one question; only a long quiet run with no tool running and nothing changed is stopped. |
@@ -305,6 +306,7 @@ POST bodies must be `application/json`.
 | `/api/sessions` | POST a new run |
 | `/api/sessions/:id` | GET; also `/events`, `/changes`, `/diff`, `/helpers/:name`, `/pictures/:name`, `/swarm`, `/files/tree`, `/files/read`, `/git/status`, `/git/diff`, `/terminal/stream` |
 | `/api/sessions/:id/` | POST `warm`, `seen`, `prompt`, `steer`, `takeback`, `cancel`, `answer`, `config`, `model`, `compact`, `rename`, `check`, `undo`, `keep`, `open-port`, `attach`, `remove`, `swarm/post`, `terminal/input`, `terminal/stop` |
+| `/api/front` | POST `{window, front}`: whether that page is in front. `window` is the name it opened `/api/events?window=` with. |
 
 ## Your data
 

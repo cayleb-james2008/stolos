@@ -16,7 +16,7 @@ import { ModelSettings } from "./ModelSettings.tsx";
 
 const LOOKS: Record<Theme, typeof Sun> = { system: Monitor, light: Sun, dark: Moon };
 const SIZE = { name: "settings", label: "Resize Settings", min: 520, max: 1200 };
-const PARTS = [["look", "Look"], ["models", "Models"], ["tools", "Connected tools"], ["learning", "Learning"], ["memory", "Memory folder"]] as const;
+const PARTS = [["look", "Look"], ["telling", "Notifications"], ["models", "Models"], ["tools", "Connected tools"], ["learning", "Learning"], ["memory", "Memory folder"]] as const;
 type Part = (typeof PARTS)[number][0];
 
 function Vault({ path, onSaved }: { path: string; onSaved: () => Promise<void> }) {
@@ -43,12 +43,30 @@ function Vault({ path, onSaved }: { path: string; onSaved: () => Promise<void> }
   );
 }
 
-export function SettingsDialog({ open, onClose, theme, onTheme, connections, practice, today, evolution, vaultPath, home, onSaved }: {
+function Telling({ on, onSaved }: { on: boolean; onSaved: () => Promise<void> }) {
+  const [problem, setProblem] = useState("");
+  const flip = () => api("/api/settings", { notify: !on }).then(() => (setProblem(""), onSaved())).catch((e) => setProblem(errText(e)));
+  return (
+    <div className="space-y-2">
+      <label className="flex cursor-pointer items-start gap-3">
+        <input type="checkbox" role="switch" className="switch mt-0.5" checked={on} onChange={() => void flip()} aria-describedby="telling-what" />
+        <span className="min-w-0">
+          Tell me when a run finishes or asks
+          <span id="telling-what" className="mt-0.5 block text-meta text-ink-2">A desktop notification with the run's title, only while no Stolos window is in front: for a question, or for work that took more than ten seconds.</span>
+        </span>
+      </label>
+      {problem && <p role="alert" className="break-words text-bad">{problem}</p>}
+    </div>
+  );
+}
+
+export function SettingsDialog({ open, onClose, theme, onTheme, connections, notify, practice, today, evolution, vaultPath, home, onSaved }: {
   open: boolean;
   onClose: () => void;
   theme: Theme;
   onTheme: (t: Theme) => void;
   connections: Connections;
+  notify: boolean;
   practice: boolean;
   today?: Learned["today"];
   evolution?: Learned["evolution"];
@@ -104,6 +122,10 @@ export function SettingsDialog({ open, onClose, theme, onTheme, connections, pra
                 );
               })}
             </div>
+          </section>
+          <section data-part="telling" className="space-y-3">
+            <h3 className="font-medium">Notifications</h3>
+            <Telling on={notify} onSaved={onSaved} />
           </section>
           <section data-part="models" className="space-y-3">
             <h3 className="font-medium">Models</h3>

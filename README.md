@@ -78,7 +78,10 @@ enters the box.
 2. Watch, or do something else. What you type while it works is passed on to it, and says "Waiting" until
    the agent has taken it in; while it has not left for the agent yet you can take it back. Stop stands
    beside Send for as long as it works, and what still waits then is sent on by itself as your next
-   message. If a question waits, what you send is your answer to it, or you can skip it.
+   message. If a question waits, what you send is your answer to it, or you can skip it. Start a message
+   with "to NAME:" and it is handed to that helper, also one that has finished. While no Stolos window is in
+   front, a desktop notification says that a run has finished, asks you something or stopped with an error
+   (only its title; Settings switches it off).
 3. Read the result line. Open the changes, see the check's output, or undo the whole thing. `Ctrl K`
    finds any run.
 
@@ -103,7 +106,7 @@ the agent reads go to the model service you chose.
 ## Limits
 
 - Linux only, one user, one computer.
-- Every job works in the project folder itself. Two jobs in one folder run side by side: each says so, and
+- Every job works in the project folder itself. Two jobs in one folder run side by side: each says so once, and
   neither can be undone, because Stolos cannot tell whose change is whose.
 - A passing check is as good as your tests. Stolos cannot know what they do not cover.
 - The rule that picks the result word is a small program written in Rattle, a research preview. A

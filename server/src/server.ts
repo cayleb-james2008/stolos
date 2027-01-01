@@ -16,6 +16,7 @@ import { decodeParam, readJson, sendJson } from "./http-io.ts";
 import { createOnce } from "./once.ts";
 import { createRequestGuard, serveStatic } from "./static-serving.ts";
 import { openEventStream } from "./event-stream.ts";
+import { Notifier } from "./notify.ts";
 import { createPreview } from "./preview.ts";
 import { servePiece } from "./piece-page.ts";
 import { servePageFrame } from "./page-frame.ts";
@@ -82,6 +83,8 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
   const swarmRoutes = createSwarmRoutes({ runs, store });
   const workspaceRoutes = createWorkspaceRoutes({ runs, store });
   const terminalRoutes = createTerminalRoutes({ runs, store });
+  const notifier = new Notifier(store);
+  const quiet = runs.events.subscribe((ev) => notifier.see(ev));
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -95,7 +98,18 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       if (pathname === "/piece.html") return servePiece(req, res);
       if (pathname === "/page-frame.html") return servePageFrame(req, res);
 
-      if (pathname === "/api/events" && method === "GET") return openEventStream(runs, req, res);
+      if (pathname === "/api/events" && method === "GET") {
+        const window = url.searchParams.get("window");
+        if (window) res.on("close", () => notifier.gone(window));
+        return openEventStream(runs, req, res);
+      }
+      // The page says whether it is in front: then there is no need to tell him anything.
+      if (pathname === "/api/front" && method === "POST") {
+        const body = await readJson(req);
+        if (typeof body.window !== "string" || !body.window) return sendJson(res, 400, { error: "Missing window" });
+        notifier.front(body.window.slice(0, 60), body.front === true);
+        return sendJson(res, 200, { ok: true });
+      }
       if (pathname === "/api/health" && method === "GET") {
         const state = runs.state();
         return sendJson(res, 200, { ok: true, name: "fleet-ide", version: APP_VERSION, core: state.core, box: state.box, fx: state.fx, logs: state.logs });
@@ -108,12 +122,13 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
       if (pathname === "/api/settings" && method === "POST") {
         const body = await readJson(req);
         const vault = typeof body.vaultPath === "string";
-        const hasFlag = typeof body.practice === "boolean" || typeof body.intake === "boolean" || typeof body.codeMode === "boolean";
+        const hasFlag = typeof body.practice === "boolean" || typeof body.intake === "boolean" || typeof body.codeMode === "boolean" || typeof body.notify === "boolean";
         if (!vault && !hasFlag) return sendJson(res, 400, { error: "Missing vaultPath" });
         if (vault) store.setVaultPath(validateConfiguredVaultPath(body.vaultPath as string, "Vault path"));
         if (typeof body.practice === "boolean") practice.switch(body.practice);
         if (typeof body.intake === "boolean") store.setIntake(body.intake);
         if (typeof body.codeMode === "boolean") store.setCodeMode(body.codeMode);
+        if (typeof body.notify === "boolean") store.setNotify(body.notify);
         return sendJson(res, 200, { settings: runs.state().settings });
       }
       if (pathname === "/api/skills" && method === "GET") return sendJson(res, 200, { skills: listSkills(), commands: listCommands() });
@@ -175,6 +190,6 @@ export function createHttpServer({ runs, store, staticDir, port }: HttpOptions):
     }
   });
 
-  server.on("close", () => void practice.close());
+  server.on("close", () => (quiet(), void practice.close()));
   return server;
 }

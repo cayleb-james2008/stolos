@@ -83,6 +83,7 @@ export type State = {
     practice?: boolean;
     intake?: boolean;
     codeMode?: boolean;
+    notify?: boolean;
     model?: { connection: string; model: string; effort?: string };
     tools?: Record<string, ToolUse>;
   };

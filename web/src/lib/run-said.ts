@@ -41,6 +41,15 @@ function said(s: RunState, ev: FleetEvent, text: unknown, raw: unknown, steered:
   push(s, { kind: "you", id: "u" + ev.seq, text, ...(pics.length ? { images: pics } : {}), ...(steer ? { steer: true, ...held } : {}) });
 }
 
+const plain = (name: string): string => name.toLowerCase().replace(/[-_\s]+/g, " ").trim();
+
+/** "to NAME: words" also stands with that helper. */
+function toHelper(s: RunState, text: unknown, add?: unknown): void {
+  const said = /^to ([^:\n]{1,60}):\s*([\s\S]*\S)/i.exec(String(text).trim());
+  const helper = said && Object.values(s.helpers).find((h) => plain(h.name) === plain(said[1]!));
+  if (helper) s.helpers[helper.id] = { ...helper, said: [...(helper.said ?? []), { text: said![2]!, ...(typeof add === "string" ? { add } : {}) }] };
+}
+
 /** What he added before Stop went out as his next message: it stands there now, and only there. */
 function sentOn(s: RunState, again: unknown): void {
   if (!Array.isArray(again)) return;
@@ -72,8 +81,12 @@ export const saidHandlers: Record<string, Handler> = {
   "user.message": (s, ev, d) => {
     sentOn(s, d.again);
     said(s, ev, d.text, d.images, false);
+    toHelper(s, d.text);
   },
-  "turn.steered": (s, ev, d) => said(s, ev, d.text, d.images, true, d.id),
+  "turn.steered": (s, ev, d) => {
+    said(s, ev, d.text, d.images, true, d.id);
+    toHelper(s, d.text, d.id);
+  },
   "turn.held": (s, _ev, d) => {
     s.items = s.items.map((i) => (i.kind === "you" && i.waits && i.add === d.id ? { ...i, held: true } : i));
   },
@@ -81,6 +94,9 @@ export const saidHandlers: Record<string, Handler> = {
   "turn.withdrawn": (s, _ev, d) => {
     const at = s.items.findIndex((i) => i.kind === "you" && i.add === d.id);
     if (at >= 0) drop(s, at);
+    for (const h of Object.values(s.helpers)) {
+      if (h.said?.some((x) => x.add === d.id)) s.helpers[h.id] = { ...h, said: h.said.filter((x) => x.add !== d.id) };
+    }
   },
   "turn.taken": (s, ev, d) => {
     if (!Array.isArray(d.ids)) return;
