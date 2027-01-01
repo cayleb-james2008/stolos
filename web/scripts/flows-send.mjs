@@ -175,7 +175,8 @@ export async function sending() {
     server.emit("turn.taken", { ids: ["a1"] });
     await row("Also the totals").getByText("Still waits").waitFor({ state: "detached" });
     assert.equal(await row("And in bold").getByText("Still waits").count(), 1);
-    await page.getByRole("button", { name: "Stop" }).click();
+    // Stop has reached the server before it says what comes next, or it would end that too.
+    await Promise.all([page.waitForResponse("**/cancel"), page.getByRole("button", { name: "Stop" }).click()]);
     server.emit("user.message", { text: "And in bold", again: ["a2"] });
     server.emit("turn.started", { turnId: "t9" });
     await page.getByRole("button", { name: "Stop" }).waitFor();
