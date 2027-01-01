@@ -75,8 +75,10 @@ enters the box.
    `@` finds a file of the project by name and puts its path in (never a secret or a file Git ignores). An
    order you begin with `/NAME` stays in force on later messages, also after a summary, until you say
    "normal mode" or "stop NAME".
-2. Watch, or do something else. What you type while it works is passed on to it, and says "Still waits"
-   until the agent has taken it in. If a question waits, what you send is your answer to it, or you can skip it. While it has not left for the agent yet you can take it back. If you press Stop first, it is sent on by itself as your next message.
+2. Watch, or do something else. What you type while it works is passed on to it, and says "Waiting" until
+   the agent has taken it in; while it has not left for the agent yet you can take it back. Stop stands
+   beside Send for as long as it works, and what still waits then is sent on by itself as your next
+   message. If a question waits, what you send is your answer to it, or you can skip it.
 3. Read the result line. Open the changes, see the check's output, or undo the whole thing. `Ctrl K`
    finds any run.
 
