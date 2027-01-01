@@ -3,6 +3,7 @@ import { Check, ChevronRight, CircleAlert, Minus, X } from "lucide-react";
 import { Chase } from "@/components/ui/Mark";
 import { Counts } from "@/components/DiffView";
 import { useUi } from "@/app/ui";
+import { workingHelpers } from "@/lib/run-view";
 import { changedSoFar } from "@/lib/side-view";
 import { duration, plural } from "@/lib/tool-text";
 import type { RunState } from "@/lib/run-state";
@@ -67,7 +68,8 @@ export function ChangesTab({ run, sessionId }: { run: RunState; sessionId: strin
   const { showDiff, find } = useUi();
   const files = run.changes[run.turnId]?.files ?? [];
   // Until the work is done its steps are what is known; a click brings one up in the chat.
-  const soFar = run.running && !files.length ? changedSoFar(run) : [];
+  const works = run.running || workingHelpers(run).length > 0;
+  const soFar = works && !files.length ? changedSoFar(run) : [];
   // Each request that changed files, under his own words for it.
   const asked = new Map<string, string>();
   let last = "A request";
@@ -94,7 +96,7 @@ export function ChangesTab({ run, sessionId }: { run: RunState; sessionId: strin
           <ul className="px-1.5">{soFar.map(({ file, id }) => <li key={file.path}><FileRow file={file} onClick={() => find({ id })} /></li>)}</ul>
         </section>
       ) : (
-        <p className="px-2 pt-2 text-ink-2">{run.running ? "It has changed no files so far." : nothing}</p>
+        <p className="px-2 pt-2 text-ink-2">{works ? "It has changed no files so far." : nothing}</p>
       )}
       {checks.length > 0 && (
         <section aria-label="Checks" className="card pb-1.5">
