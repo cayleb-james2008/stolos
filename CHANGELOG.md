@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
 
 - The panel in OpenCode is a column wherever you open it. First opened in a narrow window, or from OpenCode's own “+”, it took
   two thirds of the window once that was wide. A width you drag stays yours.
+- In the terminal the next commands no longer wait forever when a program you left running behind (`npm run dev &`) printed at
+  the very moment a command was done.
 
 ## [0.18.0] — 2027-01-01
 

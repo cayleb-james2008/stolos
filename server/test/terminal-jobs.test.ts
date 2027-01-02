@@ -54,6 +54,17 @@ test("a running command is said, the next one waits, and Ctrl+C ends only the ru
   assert.equal(seen.out.includes("[gone]"), false);
 });
 
+test("what runs behind may print at any moment: every line is known to be done, and nothing of that is seen", { skip }, async (t) => {
+  const { shells, seen, out, idle } = await terminal(t);
+  shells.run("run", "(while true; do echo tick; sleep 0.001; done) &", 1);
+  await out("tick");
+  for (let n = 2; n < 42; n++) shells.run("run", "true", n);
+  shells.run("run", "echo after", 42);
+  await out("after");
+  await idle();
+  assert.deepEqual([...new Set(seen.out.split("\n"))].sort(), ["", "after", "tick"]);
+});
+
 test("Ctrl+C ends a loop and a read, and what he did before stays", { skip }, async (t) => {
   const { shells, seen, out, idle } = await terminal(t);
   shells.run("run", "cd /usr && export WHO=him", 1);

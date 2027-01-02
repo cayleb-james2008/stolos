@@ -12,8 +12,10 @@ export const BEGIN = "trap 'return 130 2>/dev/null' INT\n";
 
 const quoted = (text: string): string => "'" + text.replaceAll("'", "'\\''") + "'";
 /** What the shell is given for a job: read like a file, so that Ctrl+C can leave it wherever it is and what it
- *  declares stays. When it is done it says so, and what still runs behind it; `$?` stays the command's own. */
-export const wrapped = (job: Job): string => `. /dev/fd/3 3<<<${quoted(job.command)}; __was=$?; printf '\\036%s:' ${job.n}; echo $(jobs -p); (exit $__was)\n`;
+ *  declares stays. When it is done it says so, and what still runs behind it, in one go: what runs behind prints
+ *  whenever it likes, also between two writes. `$?` stays the command's own. */
+export const wrapped = (job: Job): string =>
+  `. /dev/fd/3 3<<<${quoted(job.command)}; __was=$?; __behind=$(jobs -p); printf '\\036%s:%s\\n' ${job.n} "\${__behind//$'\\n'/ }"; (exit $__was)\n`;
 
 const DONE = /\x1e(\d+):([\d ]*)\n/g;
 
