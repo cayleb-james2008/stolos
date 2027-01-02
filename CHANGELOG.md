@@ -805,7 +805,7 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.18.1...HEAD
 [0.18.1]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.18.1
 [0.18.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.18.0
 [0.17.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.17.0
