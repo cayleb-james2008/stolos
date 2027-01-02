@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.18.1] — 2027-01-01
+
+### Mended
+
+- The panel in OpenCode is a column wherever you open it. First opened in a narrow window, or from OpenCode's own “+”, it took
+  two thirds of the window once that was wide. A width you drag stays yours.
+- In the terminal the next commands no longer wait forever when a program you left running behind (`npm run dev &`) printed at
+  the very moment a command was done.
+
 ## [0.18.0] — 2027-01-01
 
 The side says what goes on, not what was asked.
@@ -798,7 +807,9 @@ engine per run, and a proof gate that only counts real verification commands.
 - The daemon binds to `127.0.0.1` only. Engine login belongs to `fx`; no credentials are stored.
 - State lives in one folder (`~/.local/share/fleet-ide/`); there is no database.
 
-[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/cayleb-james2008/stolos/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.18.1
+[0.18.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.18.0
 [0.17.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.17.0
 [0.16.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.16.0
 [0.15.0]: https://github.com/cayleb-james2008/stolos/releases/tag/v0.15.0

@@ -133,7 +133,7 @@ The plugin in `opencode/` is the other direction. Inside OpenCode it shows what 
 works on it and what was said last, the helpers, the latest pictures, how far it is (the boxes of the run page in your notes that
 names the chat, or its to-do list), the last check, your other chats and your plans. It adds the runs that are in Stolos only to
 the start screen, and opens a chat in the Stolos window (`fleet-ide run ID`). The words and the order both sides share are in
-`opencode/gui/side.ts` and `words.ts`, the chats' names in `names.ts`, the pixel soldiers in `soldiers.ts`. `along.ts` takes the panel along from chat to chat.
+`opencode/gui/side.ts` and `words.ts`, the chats' names in `names.ts`, the pixel soldiers in `soldiers.ts`. `along.ts` takes the panel along from chat to chat, `column.ts` gives it its width.
 
 ## One message, from Enter to the result line
 

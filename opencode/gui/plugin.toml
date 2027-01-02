@@ -1,6 +1,6 @@
 id = "stolos"
 name = "Stolos"
-version = "0.4.0"
+version = "0.4.1"
 contract = "1.22"
 entry = "init.ts"
 description = "Who is working on what, the latest pictures, how far it is, your other chats and your plans"
