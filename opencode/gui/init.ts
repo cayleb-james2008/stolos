@@ -2,6 +2,7 @@
 // button "Say what is wrong".
 import plugin from "@opencode/plugin"
 import { goesAlong } from "./along"
+import { columnOnce } from "./column"
 import { createData } from "./data"
 import { homeView } from "./home"
 import { steady } from "./bits"
@@ -11,40 +12,22 @@ import { keepUnsent } from "./unsent"
 
 /** So many runs of Stolos can be found from here. */
 const FINDS = 15
-/** As wide as the panel is when he opens it for the first time in a chat. */
-const COLUMN = 400
 
 export default plugin.defineWindow((ctx: any) => {
   const Layout = ctx.GetService("Layout")
   const data = createData(ctx)
-  // The app opens a chat's side panel very wide. Ask for a column once per chat; after that the width is his.
-  const sized = ctx.GetService("Store").SessionValue("sized", false)
   const Sessions = ctx.GetService("Sessions")
-  const fit = (id?: string) => {
-    if (!id || sized.Get(id)) return
-    sized.Set(id, true)
-    // It has a width only once it is open, and that takes the app a moment.
-    const narrow = (tries: number) =>
-      task.delay(0.1, () => {
-        if (!Layout.RegionOpen(id)) return tries > 0 ? narrow(tries - 1) : undefined
-        Layout.ResizeSide(COLUMN)
-        if (tries > 0 && Math.abs(Layout.SideWidth() - COLUMN) > 20) narrow(tries - 1)
-      })
-    narrow(15)
-  }
   const Store = ctx.GetService("Store")
-  const along = goesAlong(Layout, "main", { shut: Store.SessionValue("shut", false), had: Store.SessionValue("had", false) }, fit)
+  const fit = columnOnce(Layout, Store.SessionValue("sized", false), () => Sessions.Routed()?.id, (seconds, then) => task.delay(seconds, then))
+  const along = goesAlong(Layout, "main", { shut: Store.SessionValue("shut", false), had: Store.SessionValue("had", false) })
   ctx.GetService("App").RouteChanged.Connect(() => along(Sessions.Routed()?.id))
-  ctx.AddPanel({ id: "main", title: "Stolos", icon: "checklist", launcher: true, width: 360, render: steady("panel", panelView(ctx, data)) })
+  ctx.AddPanel({ id: "main", title: "Stolos", icon: "checklist", launcher: true, width: 360, render: steady("panel", panelView(ctx, data, fit)) })
   ctx.AddCommand({
     id: "open",
     title: "Stolos: show or hide the panel",
     bind: "mod+shift+h",
     requiresSession: true,
-    run: () => {
-      Layout.TogglePanel("main")
-      fit(Sessions.Routed()?.id)
-    },
+    run: () => Layout.TogglePanel("main"),
   })
 
   ctx.AddCommand({

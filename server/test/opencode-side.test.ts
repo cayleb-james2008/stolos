@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { goesAlong } from "../../opencode/gui/along.ts";
+import { columnOnce } from "../../opencode/gui/column.ts";
 import { asksHim } from "../../opencode/gui/may.ts";
 import { chatName, firstText, isPoorName } from "../../opencode/gui/names.ts";
 import { createRecent } from "../../opencode/gui/recent.ts";
@@ -29,9 +30,9 @@ test("the panel goes along from chat to chat, and stays closed where he closed i
   const kept = () => { const all = new Map<string, boolean>(); return { Get: (id: string) => all.get(id) ?? false, Set: (id: string, value: boolean) => void all.set(id, value) }; };
   const layout = {
     PanelState: (panel: string, id: string) => (open.get(id) === panel ? "visible" : open.has(id) ? "hidden" : "closed"),
-    RegionOpen: (id: string) => open.has(id), Narrow: () => now.narrow, OpenPanel: (panel: string) => void open.set(now.at, panel),
+    RegionOpen: (id: string) => open.has(id), Narrow: () => now.narrow, OpenPanel: (panel: string) => (opened.push(now.at), void open.set(now.at, panel)),
   };
-  const go = goesAlong(layout, "main", { shut: kept(), had: kept() }, (id) => opened.push(id));
+  const go = goesAlong(layout, "main", { shut: kept(), had: kept() });
   const to = (id: string) => { now.at = id; go(id || undefined); return open.get(id) ?? "closed"; };
   assert.equal(to("a"), "closed", "nobody has asked for it yet");
   assert.equal(to("b"), "closed");
@@ -51,6 +52,33 @@ test("the panel goes along from chat to chat, and stays closed where he closed i
   now.narrow = true;
   assert.equal(to("f"), "closed", "it would cover the chat");
   assert.deepEqual(opened, ["c", "d"]);
+});
+
+test("the panel is a column once per chat, also when its window was too narrow for one at first", () => {
+  const sized = new Map<string, boolean>(), app = { window: 1225, open: false, asked: 0, width: 0 };
+  /** As the app does it: a width that does not fit is forgotten, and without one the side takes two thirds. */
+  const layout = {
+    RegionOpen: () => app.open,
+    SideWidth: () => Math.min(app.width || (app.window * 2) / 3, app.window - 322),
+    ResizeSide: (width: number) => { app.asked++; if (width <= app.window - 322) app.width = width; },
+  };
+  let waits: (() => void)[] = [], chat = "a";
+  const pass = (times: number) => { for (let i = 0; i < times && waits.length; i++) { const now = waits; waits = []; now.forEach((run) => run()); } };
+  const fit = columnOnce(layout, { Get: (id) => sized.get(id) ?? false, Set: (id, value) => void sized.set(id, value) }, () => chat, (_, then) => void waits.push(then));
+  fit("a"); pass(3); app.open = true; pass(5);
+  assert.deepEqual([layout.SideWidth(), sized.get("a"), waits.length], [400, true, 0]);
+  app.width = 600; fit("a"); pass(20);
+  assert.equal(layout.SideWidth(), 600, "what he drags stays");
+  Object.assign(app, { window: 560, width: 0 }); chat = "b"; fit("b"); pass(40);
+  assert.deepEqual([layout.SideWidth(), sized.get("b") ?? false], [238, false], "no room for a column");
+  app.width = 200; const asked = app.asked; pass(10);
+  assert.deepEqual([layout.SideWidth(), app.asked], [200, asked], "his hand is left alone there too");
+  Object.assign(app, { window: 1225, width: 0 }); pass(3);
+  assert.deepEqual([layout.SideWidth(), sized.get("b"), waits.length], [400, true, 0]);
+  chat = "c"; fit("c"); app.open = false; pass(40);
+  assert.equal(waits.length, 0, "a panel that is not opened is not waited for");
+  Object.assign(app, { window: 560, open: true, width: 0 }); fit("c"); pass(30); chat = "a"; pass(2);
+  assert.equal(waits.length, 0, "he went elsewhere");
 });
 
 test("what is still open is one short line, without its number, its day or how it was settled", () => {

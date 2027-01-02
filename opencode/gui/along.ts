@@ -4,8 +4,8 @@
 type Kept = { Get(id: string): boolean; Set(id: string, value: boolean): void }
 type Layout = { PanelState(panel: string, id: string): string; RegionOpen(id: string): boolean; Narrow(): boolean; OpenPanel(panel: string): void }
 
-/** `shut`: he closed it there. `had`: it was there when he was in that chat. `opened` is told where it was opened. */
-export function goesAlong(layout: Layout, panel: string, { shut, had }: { shut: Kept; had: Kept }, opened: (id: string) => void) {
+/** `shut`: he closed it there. `had`: it was there when he was in that chat. */
+export function goesAlong(layout: Layout, panel: string, { shut, had }: { shut: Kept; had: Kept }) {
   let at: string | undefined
   /** He is in chat `to` now; on the start screen or in the settings there is none. */
   return (to: string | undefined): void => {
@@ -19,6 +19,5 @@ export function goesAlong(layout: Layout, panel: string, { shut, had }: { shut: 
     if (!shows || shut.Get(to) || layout.RegionOpen(to) || layout.Narrow()) return
     had.Set(to, true)
     layout.OpenPanel(panel)
-    opened(to)
   }
 }

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.18.1] — 2027-01-01
+
+### Mended
+
+- The panel in OpenCode is a column wherever you open it. First opened in a narrow window, or from OpenCode's own “+”, it took
+  two thirds of the window once that was wide. A width you drag stays yours.
+
 ## [0.18.0] — 2027-01-01
 
 The side says what goes on, not what was asked.

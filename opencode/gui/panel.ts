@@ -16,7 +16,8 @@ const wishes = (chat: Chat) =>
     ], { pad: 12, gap: 4, border: "status-warning" }),
   )
 
-export function panelView(ctx: any, data: Data) {
+/** `fit`: told of the chat the panel stands beside, however it was opened there. */
+export function panelView(ctx: any, data: Data, fit: (id?: string) => void) {
   const Tabs = ctx.GetService("Tabs")
   const soldier = createSoldiers(ctx), pictures = createPictures(ctx, () => data.changed.Fire())
   const open = (sessionId: string) => Tabs.Open({ sessionId, focus: true })
@@ -27,6 +28,7 @@ export function panelView(ctx: any, data: Data) {
   }
 
   return (view: any, props: any) => {
+    fit(props.sessionId)
     const chat = data.chat(props.sessionId), shots = pictures.take(chat ? data.pictures(chat.root) : [])
     return view.Memo("panel", `${props.sessionId}:${data.version()}:${all}:${pictures.version(shots)}`, () => {
       const page = (children: any[]) => ui.col({ w: "full", h: "full", pad: 16, gap: 22, fill: "bg-base", scrollY: true, key: "stolos-panel" }, children)
